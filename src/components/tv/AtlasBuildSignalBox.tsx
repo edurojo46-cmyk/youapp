@@ -39,6 +39,7 @@ const INSPIRATION_CHIPS = [
 ];
 
 const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
+  { id: 'general', label: 'General' },
   { id: 'documental', label: 'Documental' },
   { id: 'tutorial', label: 'Tutorial' },
   { id: 'musica', label: 'Música / Vivo' }
@@ -49,7 +50,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
   const setSignal = useSignalStore((s) => s.setSignal);
 
   const [topic, setTopic] = useState('');
-  const [style, setStyle] = useState<AtlasSignalStyle>('documental');
+  const [style, setStyle] = useState<AtlasSignalStyle>('general');
   const [isBuilding, setIsBuilding] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);

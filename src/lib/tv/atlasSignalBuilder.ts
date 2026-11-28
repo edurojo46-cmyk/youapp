@@ -12,7 +12,7 @@ import { supabase } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
-export type AtlasSignalStyle = 'documental' | 'tutorial' | 'musica';
+export type AtlasSignalStyle = 'general' | 'documental' | 'tutorial' | 'musica';
 
 export interface AtlasDraftVideo {
   videoId: string;
@@ -427,11 +427,13 @@ export async function buildAtlasDraftSignal(opts: {
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =
-    opts.style === 'musica'
-      ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
-      : opts.style === 'tutorial'
-        ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
-        : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
+    opts.style === 'general'
+      ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
+      : opts.style === 'musica'
+        ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
+        : opts.style === 'tutorial'
+          ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
+          : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
 
   const slug = cleanTopic
     .normalize('NFD')

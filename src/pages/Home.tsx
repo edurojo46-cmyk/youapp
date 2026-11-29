@@ -502,6 +502,60 @@ export default function Home() {
             </button>
           </div>
         </section>
+
+        {/* ── 5. GUÍA RÁPIDA EJECUTIVA (VERSIÓN CORTA DEL MANUAL) ── */}
+        <section className="home-section" aria-label="¿Cómo funciona YOUAPP?">
+          <div className="home-manual-brief">
+            <div className="home-mb-head">
+              <div>
+                <span className="home-mb-eyebrow">GUÍA RÁPIDA · 1 MINUTO</span>
+                <h2>¿Cómo funciona YOUAPP?</h2>
+                <p>
+                  Una señal es mucho más que una lista de videos: es tu propio canal de TV digital conectado a una red de comunidades, creadores y medios.
+                </p>
+              </div>
+              <div className="home-mb-cta-group">
+                <button
+                  type="button"
+                  className="home-mb-btn primary"
+                  onClick={() => navigate('/repetidoras')}
+                >
+                  <span>Red de Repetidoras</span>
+                  <ChevronRight size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="home-mb-btn"
+                  onClick={() => navigate('/perfil?tab=manual')}
+                >
+                  <BookOpen size={13} />
+                  <span>Manual completo (30 puntos)</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="home-mb-pillars">
+              <div className="home-mb-pillar">
+                <strong>1. Mi Señal</strong>
+                <span>
+                  Creá tu propia televisión digital seleccionando videos y canales de YouTube sin volver a subir archivos.
+                </span>
+              </div>
+              <div className="home-mb-pillar">
+                <strong>2. Repetidoras (Yo repito · Me repiten)</strong>
+                <span>
+                  Conectá tu señal con otras comunidades por afinidad o territorio (pruebas de 7 días) para crecer sin pagar publicidad.
+                </span>
+              </div>
+              <div className="home-mb-pillar">
+                <strong>3. Atlas + Resultados reales</strong>
+                <span>
+                  Elegí dónde querés llegar y medí visitas, tiempo real de reproducción aportado, clics a YouTube y espectadores que regresan.
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
       </main>
 
       <style>{`
@@ -1047,7 +1101,111 @@ export default function Home() {
           border-color: rgba(100, 210, 255, 0.55);
         }
 
+        /* ── 5. GUÍA RÁPIDA EJECUTIVA (MANUAL CORTO) ── */
+        .home-manual-brief {
+          padding: 20px 22px;
+          border-radius: 20px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.08) 0%,
+            rgba(16, 22, 36, 0.72) 55%,
+            rgba(10, 14, 24, 0.86) 100%
+          );
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+        .home-mb-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+        }
+        .home-mb-eyebrow {
+          display: inline-block;
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          color: #64d2ff;
+          margin-bottom: 4px;
+        }
+        .home-mb-head h2 {
+          margin: 0 0 5px;
+          font-size: 18px;
+          font-weight: 800;
+          color: #ffffff;
+        }
+        .home-mb-head p {
+          margin: 0;
+          max-width: 580px;
+          font-size: 13px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.8);
+        }
+        .home-mb-cta-group {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .home-mb-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 8px 13px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 720;
+          cursor: pointer;
+          transition: background 0.14s ease, border-color 0.14s ease;
+        }
+        .home-mb-btn:hover {
+          background: rgba(255, 255, 255, 0.16);
+          border-color: rgba(100, 210, 255, 0.6);
+        }
+        .home-mb-btn.primary {
+          background: #0071e3;
+          border-color: #64d2ff;
+        }
+        .home-mb-btn.primary:hover {
+          background: #0a84ff;
+        }
+        .home-mb-pillars {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .home-mb-pillar {
+          padding: 13px 14px;
+          border-radius: 14px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.05);
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .home-mb-pillar strong {
+          font-size: 13.5px;
+          font-weight: 780;
+          color: #ffffff;
+        }
+        .home-mb-pillar span {
+          font-size: 12px;
+          line-height: 1.42;
+          color: rgba(226, 232, 240, 0.76);
+        }
+
         @media (max-width: 960px) {
+          .home-mb-pillars {
+            grid-template-columns: 1fr;
+          }
           .home-navbar {
             display: none;
           }

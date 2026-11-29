@@ -59,8 +59,9 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
-type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad';
+type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad' | 'manual';
 type ProfileCardCategory = 'tv' | 'musica' | 'lecturas' | 'reels';
 
 interface OwnerProfileNote {
@@ -146,7 +147,18 @@ export default function ChannelProfile() {
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
 
-  const [activeTab, setActiveTab] = useState<ProfileTab>('senales');
+  const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
+    const params = new URLSearchParams(location.search);
+    return params.get('tab') === 'manual' ? 'manual' : 'senales';
+  });
+  const [manualQuery, setManualQuery] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('tab') === 'manual') {
+      setActiveTab('manual');
+    }
+  }, [location.search]);
   const [activeCountry, setActiveCountry] = useState<CountryProfile>(() => getActiveCountryProfile());
   const [userSignals, setUserSignals] = useState<UserSignalSummary[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
@@ -775,6 +787,17 @@ export default function ChannelProfile() {
                 <Bell size={14} />
                 <span>Actividad</span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'manual'}
+                className={`fbp-tab ${activeTab === 'manual' ? 'active' : ''}`}
+                onClick={() => setActiveTab('manual')}
+              >
+                <BookOpen size={14} />
+                <span>Manual</span>
+                <em>30</em>
+              </button>
             </div>
           </div>
         </section>
@@ -1233,6 +1256,96 @@ export default function ChannelProfile() {
             </section>
           </div>
         )}
+
+        {activeTab === 'manual' && (() => {
+          const q = manualQuery.trim().toLowerCase();
+          const visibleSections = q
+            ? YOUAPP_MANUAL_SECTIONS.filter((sec) => {
+                const text = `${sec.num} ${sec.title} ${sec.body.join(' ')} ${(sec.bullets || []).join(' ')} ${sec.highlight || ''}`.toLowerCase();
+                return text.includes(q);
+              })
+            : YOUAPP_MANUAL_SECTIONS;
+          return (
+            <section className="fbp-panel fbp-manual-wrap" aria-label="Manual oficial de YOUAPP">
+              <div className="fbp-manual-hero">
+                <div>
+                  <span className="fbp-manual-eyebrow">DOCUMENTACIÓN OFICIAL · 30 CAPÍTULOS</span>
+                  <h2>{YOUAPP_MANUAL_META.title}</h2>
+                  <p className="fbp-manual-sub">{YOUAPP_MANUAL_META.subtitle}</p>
+                  <p className="fbp-manual-aud">{YOUAPP_MANUAL_META.audience}</p>
+                </div>
+                <div className="fbp-manual-search-box">
+                  <Search size={14} />
+                  <input
+                    type="text"
+                    value={manualQuery}
+                    onChange={(e) => setManualQuery(e.target.value)}
+                    placeholder="Buscar tema en el manual (ej. Caballito, Ads, YouTube)…"
+                    aria-label="Buscar en el manual de YOUAPP"
+                  />
+                </div>
+              </div>
+
+              <div className="fbp-manual-list">
+                {visibleSections.map((sec) => (
+                  <article key={sec.num} className="fbp-manual-card">
+                    <h3>
+                      <span className="fbp-manual-num">{sec.num}</span>
+                      <span>{sec.title}</span>
+                    </h3>
+                    {sec.body.map((p, idx) => (
+                      <p key={idx}>{p}</p>
+                    ))}
+                    {sec.bullets && (
+                      <ul className="fbp-manual-bullets">
+                        {sec.bullets.map((b, idx) => (
+                          <li key={idx}>{b}</li>
+                        ))}
+                      </ul>
+                    )}
+                    {sec.table && (
+                      <div className="fbp-manual-table-wrap">
+                        <table className="fbp-manual-table">
+                          <thead>
+                            <tr>
+                              {sec.table.headers.map((h) => (
+                                <th key={h}>{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {sec.table.rows.map((row, rIdx) => (
+                              <tr key={rIdx}>
+                                {row.map((cell, cIdx) => (
+                                  <td key={cIdx}>{cell}</td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    {sec.highlight && <div className="fbp-manual-quote">{sec.highlight}</div>}
+                  </article>
+                ))}
+              </div>
+
+              <div className="fbp-manual-closing">
+                <h3>YOUAPP en tres frases</h3>
+                <div className="fbp-manual-closing-grid">
+                  {YOUAPP_MANUAL_META.closingLines.map((line) => (
+                    <div key={line.label} className="fbp-manual-closing-item">
+                      <strong>{line.label}</strong>
+                      <span>{line.text}</span>
+                    </div>
+                  ))}
+                </div>
+                <p className="fbp-manual-motto">{YOUAPP_MANUAL_META.closingMotto}</p>
+                <p className="fbp-manual-note">{YOUAPP_MANUAL_META.projectNote}</p>
+              </div>
+            </section>
+          );
+        })()}
       </main>
 
       <style>{`
@@ -2326,6 +2439,203 @@ export default function ChannelProfile() {
           .fbp-signals-grid {
             grid-template-columns: 1fr;
           }
+          .fbp-manual-closing-grid {
+            grid-template-columns: 1fr;
+          }
+        }
+        /* --- Manual Oficial de YOUAPP (30 puntos en Mi Perfil) --- */
+        .fbp-manual-wrap {
+          display: flex;
+          flex-direction: column;
+          gap: 16px;
+        }
+        .fbp-manual-hero {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 14px;
+          flex-wrap: wrap;
+          padding-bottom: 14px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .fbp-manual-eyebrow {
+          display: inline-block;
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: 0.08em;
+          color: #64d2ff;
+          margin-bottom: 4px;
+        }
+        .fbp-manual-hero h2 {
+          margin: 0 0 4px;
+          font-size: 20px;
+          font-weight: 820;
+          color: #ffffff;
+        }
+        .fbp-manual-sub {
+          margin: 0 0 3px;
+          font-size: 13.5px;
+          font-weight: 650;
+          color: rgba(245, 245, 247, 0.9);
+        }
+        .fbp-manual-aud {
+          margin: 0;
+          font-size: 12px;
+          color: rgba(226, 232, 240, 0.68);
+        }
+        .fbp-manual-search-box {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 0 12px;
+          height: 38px;
+          min-width: 260px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.07);
+          color: rgba(245, 245, 247, 0.8);
+        }
+        .fbp-manual-search-box input {
+          flex: 1;
+          border: 0;
+          background: transparent;
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .fbp-manual-list {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .fbp-manual-card {
+          padding: 15px 17px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          background: rgba(255, 255, 255, 0.04);
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .fbp-manual-card h3 {
+          margin: 0;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          font-size: 15px;
+          font-weight: 780;
+          color: #ffffff;
+        }
+        .fbp-manual-num {
+          min-width: 24px;
+          height: 24px;
+          border-radius: 8px;
+          background: rgba(10, 132, 255, 0.22);
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          color: #7dd3fc;
+          font-size: 11.5px;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .fbp-manual-card p {
+          margin: 0;
+          font-size: 13px;
+          line-height: 1.5;
+          color: rgba(226, 232, 240, 0.85);
+        }
+        .fbp-manual-bullets {
+          margin: 0;
+          padding-left: 18px;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          font-size: 12.5px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.84);
+        }
+        .fbp-manual-table-wrap {
+          overflow-x: auto;
+        }
+        .fbp-manual-table {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 12.5px;
+        }
+        .fbp-manual-table th,
+        .fbp-manual-table td {
+          text-align: left;
+          padding: 8px 10px;
+          border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .fbp-manual-table th {
+          color: #7dd3fc;
+          font-weight: 760;
+          background: rgba(255, 255, 255, 0.04);
+        }
+        .fbp-manual-table td {
+          color: rgba(245, 245, 247, 0.88);
+        }
+        .fbp-manual-quote {
+          padding: 9px 12px;
+          border-left: 3px solid #0a84ff;
+          border-radius: 0 10px 10px 0;
+          background: rgba(10, 132, 255, 0.12);
+          color: #e0f2fe;
+          font-size: 12.5px;
+          font-weight: 680;
+        }
+        .fbp-manual-closing {
+          padding: 18px;
+          border-radius: 18px;
+          border: 1px solid rgba(100, 210, 255, 0.3);
+          background: linear-gradient(145deg, rgba(10, 132, 255, 0.14), rgba(15, 23, 42, 0.72));
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .fbp-manual-closing h3 {
+          margin: 0;
+          font-size: 16px;
+          font-weight: 800;
+          color: #ffffff;
+        }
+        .fbp-manual-closing-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .fbp-manual-closing-item {
+          padding: 11px 12px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .fbp-manual-closing-item strong {
+          font-size: 13px;
+          color: #64d2ff;
+        }
+        .fbp-manual-closing-item span {
+          font-size: 12px;
+          line-height: 1.4;
+          color: rgba(245, 245, 247, 0.88);
+        }
+        .fbp-manual-motto {
+          margin: 0;
+          font-size: 13.5px;
+          font-weight: 740;
+          color: #ffffff;
+        }
+        .fbp-manual-note {
+          margin: 0;
+          font-size: 11px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.62);
         }
       `}</style>
     </div>

@@ -352,13 +352,16 @@ const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
 
 const AR_NEWS_SIGNAL_RE =
-  /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|radio mitre|radio 10|radio rivadavia|urbana play|perfil|ambito|ámbito|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
+  /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|el destape|eldestape|destape|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|radio mitre|radio 10|radio rivadavia|urbana play|perfil|ambito|ámbito|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
 
 const TOP_AR_OUTLETS_RE =
-  /\b(todo noticias|^tn$|tn\b|c5n|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telenoche|eltrece|el trece|cronica tv|crónica tv|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|tv publica|tv pública|perfil)\b/i;
+  /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telefe|telenoche|eltrece|el trece|cronica tv|crónica tv|cronica|crónica|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|tv publica|tv pública|perfil)\b/i;
+
+const TOP_INTL_OUTLETS_RE =
+  /\b(dw español|dw noticias|bbc news mundo|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve noticias|rtve|euronews|el pais|el país|telemundo noticias|telemundo|univision|ntn24|vatican news)\b/i;
 
 const INTL_NEWS_SIGNAL_RE =
-  /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
+  /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|vatican news|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
 
 function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): number {
   let bonus = 0;
@@ -527,7 +530,13 @@ export async function buildAtlasDraftSignal(opts: {
           ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16)
           : Promise.resolve([]);
     const outletsPromise = isArgentinaNews
-      ? searchYouTubeVideos(`${cleanTopic} TN C5N Infobae Clarin LN+`, 22)
+      ? Promise.all([
+          searchYouTubeVideos(`${cleanTopic} TN`, 8),
+          searchYouTubeVideos(`${cleanTopic} C5N`, 8),
+          searchYouTubeVideos(`${cleanTopic} Clarin`, 8),
+          searchYouTubeVideos(`${cleanTopic} Infobae`, 8),
+          searchYouTubeVideos(`${cleanTopic} El Destape`, 8)
+        ]).then((groups) => groups.flat())
       : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
       recentPromise,
@@ -698,9 +707,17 @@ export async function buildAtlasDraftSignal(opts: {
       pickedIds.add(e.video.videoId);
     }
 
-    // 2 noticias internacionales finales
+    // 2 noticias internacionales finales (priorizando medios internacionales líderes: DW, BBC, CNN, France 24, RTVE, etc.)
+    const intlSorted = [...intlPool].sort((a, b) => {
+      const topA = TOP_INTL_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
+      const topB = TOP_INTL_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
+      if (topB !== topA) return topB - topA;
+      const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
+      if (diffTs !== 0) return diffTs;
+      return b.score + b.styleScore - (a.score + a.styleScore);
+    });
     const pickedIntl: AtlasDraftVideo[] = [];
-    for (const e of intlPool) {
+    for (const e of intlSorted) {
       if (pickedIntl.length >= 2) break;
       if (pickedIds.has(e.video.videoId)) continue;
       pickedIntl.push(e.video);
@@ -719,7 +736,19 @@ export async function buildAtlasDraftSignal(opts: {
     orderedFinal = [...pickedAr, ...pickedIntl, ...restReserve];
   } else {
     const recentCount = opts.style === 'noticias' ? targetCount : Math.min(3, targetCount);
-    const topRecent = sortByNewest(sortedScored.filter((e) => (e.video.publishedTs || 0) > 0))
+    // En General/Documental/Tutorial/Música: para los 3 primeros más actuales, preferir canales
+    // reconocidos (medios líderes, canales verificados o >= 5.000 vistas) para no subir canales
+    // desconocidos por encima de fuentes serias.
+    const credibleRecent = sortedScored.filter(
+      (e) =>
+        (e.video.publishedTs || 0) > 0 &&
+        (TOP_AR_OUTLETS_RE.test(e.video.channelName) ||
+          TOP_INTL_OUTLETS_RE.test(e.video.channelName) ||
+          e.video.isVerified ||
+          (e.video.viewsCount || 0) >= 5000)
+    );
+    const recentSource = credibleRecent.length >= recentCount ? credibleRecent : sortedScored.filter((e) => (e.video.publishedTs || 0) > 0);
+    const topRecent = sortByNewest(recentSource)
       .slice(0, recentCount)
       .map((e) => e.video);
     const topRecentIds = new Set(topRecent.map((v) => v.videoId));

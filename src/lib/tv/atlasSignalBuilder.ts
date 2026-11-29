@@ -352,7 +352,10 @@ const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
 
 const AR_NEWS_SIGNAL_RE =
-  /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
+  /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|radio mitre|radio 10|radio rivadavia|urbana play|perfil|ambito|ámbito|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
+
+const TOP_AR_OUTLETS_RE =
+  /\b(todo noticias|^tn$|tn\b|c5n|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telenoche|eltrece|el trece|cronica tv|crónica tv|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|tv publica|tv pública|perfil)\b/i;
 
 const INTL_NEWS_SIGNAL_RE =
   /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
@@ -379,6 +382,7 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
   const popBonus = scorePopularityAndAuthority(video, topic);
   if (style === 'noticias') {
     let bonus = popBonus;
+    if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 125;
     if (NEWS_NOTE_NOISE_RE.test(hay)) bonus += 85;
     if ((video.publishedTs || 0) > Date.now() - 14 * 86_400_000) bonus += 90;
     else if ((video.publishedTs || 0) > Date.now() - 60 * 86_400_000) bonus += 40;
@@ -522,14 +526,18 @@ export async function buildAtlasDraftSignal(opts: {
         : isArgentinaNews
           ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16)
           : Promise.resolve([]);
-    const [recentItems, webItems, secondaryItems] = await Promise.all([
+    const outletsPromise = isArgentinaNews
+      ? searchYouTubeVideos(`${cleanTopic} TN C5N Infobae Clarin LN+`, 22)
+      : Promise.resolve([]);
+    const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
       recentPromise,
       primaryPromise,
-      secondaryPromise
+      secondaryPromise,
+      outletsPromise
     ]);
 
     if (isArgentinaNews) {
-      for (const v of [...recentItems, ...webItems]) {
+      for (const v of [...recentItems, ...webItems, ...outletItems]) {
         if (v?.videoId) arLocalIds.add(v.videoId);
       }
       for (const v of secondaryItems) {
@@ -538,7 +546,7 @@ export async function buildAtlasDraftSignal(opts: {
     }
 
     pushSemanticUnique(
-      [...recentItems, ...webItems, ...secondaryItems]
+      [...outletItems, ...recentItems, ...webItems, ...secondaryItems]
         .filter((v) => isCleanCandidate(v.videoId, v.title))
         .map(mapWebVideo)
     );
@@ -653,8 +661,34 @@ export async function buildAtlasDraftSignal(opts: {
           !AR_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`))
     );
 
-    const pickedAr = arPool.slice(0, 8).map((e) => e.video);
-    const pickedIds = new Set(pickedAr.map((v) => v.videoId));
+    // Priorizar medios argentinos líderes (TN, C5N, Infobae, Clarín, LN+, A24, Telefe, Crónica, Mitre, etc.)
+    // diversificando (máximo 2 por mismo medio en primera pasada) para tener variedad real.
+    const arSorted = [...arPool].sort((a, b) => {
+      const topA = TOP_AR_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
+      const topB = TOP_AR_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
+      if (topB !== topA) return topB - topA;
+      const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
+      if (diffTs !== 0) return diffTs;
+      return b.score + b.styleScore - (a.score + a.styleScore);
+    });
+
+    const pickedAr: AtlasDraftVideo[] = [];
+    const pickedIds = new Set<string>();
+    const channelCounts = new Map<string, number>();
+    for (const e of arSorted) {
+      if (pickedAr.length >= 8) break;
+      const chKey = normSemantic(e.video.channelName) || e.video.videoId;
+      if ((channelCounts.get(chKey) || 0) >= 2) continue;
+      pickedAr.push(e.video);
+      pickedIds.add(e.video.videoId);
+      channelCounts.set(chKey, (channelCounts.get(chKey) || 0) + 1);
+    }
+    for (const e of arSorted) {
+      if (pickedAr.length >= 8) break;
+      if (pickedIds.has(e.video.videoId)) continue;
+      pickedAr.push(e.video);
+      pickedIds.add(e.video.videoId);
+    }
 
     // Completar hasta 8 locales si faltara alguno
     for (const e of newestAll) {

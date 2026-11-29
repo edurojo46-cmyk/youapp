@@ -187,7 +187,7 @@ export default function Home() {
               <span>YOUAPP · TV PERSONALIZADA CON ATLAS</span>
             </span>
             <h1 className="home-hero-title">
-              <RadioTower className="home-hero-tower-ico" size={34} color="#64d2ff" />
+              <RadioTower className="home-hero-tower-ico" size={34} color="#ffffff" />
               <span>Armá tu señal de TV</span>
             </h1>
             <p>
@@ -559,7 +559,7 @@ export default function Home() {
         }
         .home-hero-tower-ico {
           flex-shrink: 0;
-          filter: drop-shadow(0 4px 14px rgba(100, 210, 255, 0.45));
+          filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
         }
         .home-hero-copy p {
           margin: 0;

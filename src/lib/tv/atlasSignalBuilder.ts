@@ -395,6 +395,12 @@ const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
     styleOnly: ['musica']
   },
   {
+    triggers: ['papa leon xiv', 'papa leon 14', 'leon xiv', 'leon 14', 'robert prevost'],
+    canonicalQuery: 'Papa Leon XIV',
+    aliases: ['papa leon xiv', 'papa leon 14', 'leon xiv', 'robert prevost', 'vaticano'],
+    negativeRe: /\b(papas fritas|pure de papa|receta|cocina|patata|horno|ingredientes)\b/i
+  },
+  {
     triggers: ['papa francisco', 'papa'],
     canonicalQuery: 'Papa Francisco',
     aliases: ['papa francisco', 'vaticano', 'bergoglio'],
@@ -515,6 +521,20 @@ function parseSemanticQuery(
     };
   }
 
+  // 3b. Si la frase contiene "papa leon 14 ..." (con contexto extra como "en peru", "discurso", etc.),
+  // consultar con "Papa Leon XIV ..." que es como titulan los medios, aceptando ambas formas en aliases.
+  if (/\b(?:papa\s+)?leon\s+14\b/i.test(coreNorm)) {
+    const romanTopic = coreTopic.replace(/\ble[oó]n\s+14\b/gi, 'León XIV');
+    return {
+      displayTopic: coreTopic,
+      searchTopic: romanTopic,
+      coreTopic: romanTopic,
+      effectiveStyle,
+      aliases: Array.from(new Set([coreNorm, normSemantic(romanTopic), 'papa leon xiv', 'robert prevost'])),
+      negativeRe: /\b(papas fritas|pure de papa|receta|cocina|patata|horno|ingredientes)\b/i
+    };
+  }
+
   return {
     displayTopic: coreTopic,
     searchTopic: coreTopic,
@@ -524,9 +544,40 @@ function parseSemanticQuery(
   };
 }
 
+const ROMAN_ARABIC_EQUIV: Record<string, string> = {
+  '1': 'i', i: '1',
+  '2': 'ii', ii: '2',
+  '3': 'iii', iii: '3',
+  '4': 'iv', iv: '4',
+  '5': 'v', v: '5',
+  '6': 'vi', vi: '6',
+  '7': 'vii', vii: '7',
+  '8': 'viii', viii: '8',
+  '9': 'ix', ix: '9',
+  '10': 'x', x: '10',
+  '11': 'xi', xi: '11',
+  '12': 'xii', xii: '12',
+  '13': 'xiii', xiii: '13',
+  '14': 'xiv', xiv: '14',
+  '15': 'xv', xv: '15',
+  '16': 'xvi', xvi: '16',
+  '17': 'xvii', xvii: '17',
+  '18': 'xviii', xviii: '18',
+  '19': 'xix', xix: '19',
+  '20': 'xx', xx: '20',
+  '21': 'xxi', xxi: '21',
+  '22': 'xxii', xxii: '22',
+  '23': 'xxiii', xxiii: '23'
+};
+
 function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): boolean {
   if (!word) return false;
   if (new RegExp(`(?:^|\\s)${escapeRegExp(word)}(?:\\s|$)`).test(hayNorm)) return true;
+  // Equivalencia automática arábigo <-> romano (ej. "14" <-> "xiv", "13" <-> "xiii", "2" <-> "ii", "20" <-> "xx")
+  const romanEquiv = ROMAN_ARABIC_EQUIV[word];
+  if (romanEquiv && new RegExp(`(?:^|\\s)${escapeRegExp(romanEquiv)}(?:\\s|$)`).test(hayNorm)) {
+    return true;
+  }
   // Tolerancia de plural/singular natural para palabras >= 5 letras (ej. "stone" <-> "stones", "beatle" <-> "beatles")
   // sin afectar palabras cortas ambiguas de 4 letras como "papa" vs "papas".
   if (word.length >= 5) {

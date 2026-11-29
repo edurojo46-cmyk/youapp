@@ -40,7 +40,8 @@ import {
   Tv,
   LayoutGrid,
   Bell,
-  BellRing
+  BellRing,
+  Wand2
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -68,6 +69,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
+import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
 import { SignalPollsDrawer } from '../components/tv/SignalPollsDrawer';
 import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
@@ -732,6 +734,7 @@ export default function MiSenal1() {
   const setIsAnalyzingYOU4 = usePlayerStore((state) => state.setIsAnalyzingYOU4);
 
   const playerRef = useRef<YouAppPlayerHandle>(null);
+  const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3579,6 +3582,37 @@ export default function MiSenal1() {
           </div>
           </PlayerControlsDrawer>
           </section>
+
+          {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
+          <div className={`ms-atlas-drawer ${showAtlasBuilderDrawer ? 'is-open' : ''}`}>
+            <button
+              type="button"
+              className="ms-atlas-drawer-btn"
+              aria-expanded={showAtlasBuilderDrawer}
+              onClick={() => setShowAtlasBuilderDrawer((v) => !v)}
+            >
+              <span className="ms-atlas-drawer-left">
+                <span className="ms-atlas-drawer-ico">
+                  <Wand2 size={13} color="#64d2ff" />
+                </span>
+                <strong>Armá tu señal con ATLAS</strong>
+                <span className="ms-atlas-drawer-pill">IA</span>
+              </span>
+              {showAtlasBuilderDrawer ? (
+                <ChevronUp size={15} color="rgba(245, 245, 247, 0.78)" />
+              ) : (
+                <ChevronDown size={15} color="rgba(245, 245, 247, 0.78)" />
+              )}
+            </button>
+            {showAtlasBuilderDrawer && (
+              <div className="ms-atlas-drawer-body">
+                <AtlasBuildSignalBox
+                  compact
+                  onSignalLaunched={() => setShowAtlasBuilderDrawer(false)}
+                />
+              </div>
+            )}
+          </div>
 
           {/* SELECTOR TÁCTIL SOLO EN CELULAR / TABLET (< 1024px) */}
           <div className="ms-mobile-tabs" role="tablist" aria-label="Secciones de Mi Señal">
@@ -7393,6 +7427,70 @@ export default function MiSenal1() {
         /* Portada movida a Mi Perfil (/perfil): Mi Señal queda 100% enfocada en ver TV + programación + repetidoras */
         .ms-hero-shell {
           display: none !important;
+        }
+        .ms-atlas-drawer {
+          margin-bottom: 10px;
+          border-radius: 14px;
+          background: rgba(16, 20, 30, 0.74);
+          border: 1px solid rgba(100, 210, 255, 0.24);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          overflow: hidden;
+        }
+        .ms-atlas-drawer-btn {
+          width: 100%;
+          border: 0;
+          background: transparent;
+          color: #ffffff;
+          padding: 9px 12px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          cursor: pointer;
+          text-align: left;
+        }
+        .ms-atlas-drawer-btn:hover {
+          background: rgba(255, 255, 255, 0.05);
+        }
+        .ms-atlas-drawer-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+        }
+        .ms-atlas-drawer-ico {
+          width: 24px;
+          height: 24px;
+          border-radius: 8px;
+          background: rgba(0, 113, 227, 0.22);
+          border: 1px solid rgba(100, 210, 255, 0.35);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ms-atlas-drawer-left strong {
+          font-size: 13px;
+          font-weight: 740;
+          color: #ffffff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ms-atlas-drawer-pill {
+          font-size: 10px;
+          font-weight: 800;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(100, 210, 255, 0.16);
+          border: 1px solid rgba(100, 210, 255, 0.42);
+          color: #bae6fd;
+          flex-shrink: 0;
+        }
+        .ms-atlas-drawer-body {
+          padding: 0 10px 10px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
         }
         .ms-compact-bar {
           display: flex;

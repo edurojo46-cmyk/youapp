@@ -139,7 +139,7 @@ export default function Home() {
     return out.slice(0, 12);
   }, [favoriteIds]);
 
-  const orbAmbientThumb = '/home-autumn-crimson-bg.png';
+  const orbAmbientThumb = '/home-autumn-forest-path-bg.jpg';
 
   return (
     <div className="home-layout">

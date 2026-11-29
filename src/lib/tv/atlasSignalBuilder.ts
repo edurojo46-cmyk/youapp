@@ -225,7 +225,7 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-function hasWholeWord(hayNorm: string, word: string): boolean {
+function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): boolean {
   if (!word) return false;
   if (new RegExp(`(?:^|\\s)${escapeRegExp(word)}(?:\\s|$)`).test(hayNorm)) return true;
   // Tolerancia de plural/singular natural para palabras >= 5 letras (ej. "stone" <-> "stones", "beatle" <-> "beatles")
@@ -238,6 +238,11 @@ function hasWholeWord(hayNorm: string, word: string): boolean {
         return true;
       }
     }
+  }
+  // Tolerancia de 1 letra faltante al final en temas compuestos (ej. "river plat" -> "river plate"),
+  // excluyendo palabras ambiguas como "papa".
+  if (allowOneCharTypo && word.length >= 4 && word !== 'papa') {
+    if (new RegExp(`(?:^|\\s)${escapeRegExp(word)}[a-z](?:\\s|$)`).test(hayNorm)) return true;
   }
   return false;
 }
@@ -259,9 +264,10 @@ function scoreTopicMatch(title: string, channelName: string, topic: string): num
   const tokens = extractKeywords(topic);
   if (tokens.length === 0) return score;
 
+  const allowTypo = tokens.length >= 2;
   let hits = 0;
   for (const tok of tokens) {
-    if (hasWholeWord(hay, tok)) {
+    if (hasWholeWord(hay, tok, allowTypo)) {
       hits += 1;
       score += 40;
     } else if (tok.length >= 6 && hay.includes(tok)) {
@@ -304,7 +310,9 @@ async function queryYouAppIndexStrict(
       req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
     }
 
-    const { data, error } = await req.limit(limit);
+    const { data, error } = await req
+      .order('published_at', { ascending: false, nullsFirst: false })
+      .limit(limit);
     if (error || !Array.isArray(data)) return [];
 
     return data
@@ -447,7 +455,8 @@ export async function buildAtlasDraftSignal(opts: {
       : true
   ).length;
 
-  // 2. Completar con búsqueda pública YouTube (0 cuota) priorizando populares y canales oficiales
+  // 2. Búsqueda pública YouTube (0 cuota): SIEMPRE traer actualidad ("hoy") para garantizar
+  // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
   const styleQuerySuffix =
     opts.style === 'documental'
       ? 'documental'
@@ -456,62 +465,68 @@ export async function buildAtlasDraftSignal(opts: {
         : opts.style === 'musica'
           ? 'official music video'
           : '';
-  if (strongStyleCount < targetCount + 4 || opts.style === 'musica') {
-    opts.onProgress?.(
-      1,
-      opts.style === 'documental'
-        ? 'Buscando documentales verificados (filtrando notas cortas)…'
-        : opts.style === 'tutorial'
-          ? 'Buscando tutoriales y guías paso a paso verificadas…'
-          : opts.style === 'musica'
-            ? 'Buscando los videos oficiales y conciertos más populares…'
-            : 'Ampliando fuentes verificadas para completar tu programación…'
+  opts.onProgress?.(
+    1,
+    opts.style === 'documental'
+      ? 'Buscando lo más actual y documentales verificados…'
+      : opts.style === 'tutorial'
+        ? 'Buscando tutoriales recientes y guías paso a paso…'
+        : opts.style === 'musica'
+          ? 'Buscando lo último y los videos oficiales más populares…'
+          : 'Buscando lo más actual y relevante para tu señal…'
+  );
+  try {
+    const recentQuery =
+      opts.style === 'musica' ? `${cleanTopic} 2026` : `${cleanTopic} hoy`;
+    const recentPromise = searchYouTubeVideos(recentQuery, 18);
+    const shouldFetchMain = strongStyleCount < targetCount + 4 || opts.style === 'musica';
+    const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
+    const primaryPromise = shouldFetchMain ? searchYouTubeVideos(ytQuery, 30) : Promise.resolve([]);
+    const secondaryPromise =
+      opts.style === 'musica'
+        ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
+        : Promise.resolve([]);
+    const [recentItems, webItems, secondaryItems] = await Promise.all([
+      recentPromise,
+      primaryPromise,
+      secondaryPromise
+    ]);
+    pushSemanticUnique(
+      [...recentItems, ...webItems, ...secondaryItems]
+        .filter((v) => isCleanCandidate(v.videoId, v.title))
+        .map(mapWebVideo)
     );
-    try {
-      const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
-      const primaryPromise = searchYouTubeVideos(ytQuery, 30);
-      const secondaryPromise =
-        opts.style === 'musica'
-          ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
-          : Promise.resolve([]);
-      const [webItems, secondaryItems] = await Promise.all([primaryPromise, secondaryPromise]);
+    // Si con sufijo de estilo todavía faltan videos para 10 + reserva, ampliar con el tema limpio
+    if (scoredPool.length < targetCount + 2 && styleQuerySuffix) {
+      const plainItems = await searchYouTubeVideos(cleanTopic, 30);
       pushSemanticUnique(
-        [...webItems, ...secondaryItems]
+        plainItems
           .filter((v) => isCleanCandidate(v.videoId, v.title))
           .map(mapWebVideo)
       );
-      // Si con sufijo de estilo todavía faltan videos para 10 + reserva, ampliar con el tema limpio
-      if (scoredPool.length < targetCount + 2 && styleQuerySuffix) {
-        const plainItems = await searchYouTubeVideos(cleanTopic, 30);
+    }
+    // Si aún faltan para completar exactamente 10 videos reales, hacer búsquedas complementarias sin cuota
+    if (scoredPool.length < targetCount) {
+      const extraQueries =
+        opts.style === 'musica'
+          ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`]
+          : opts.style === 'documental'
+            ? [`${cleanTopic} historia`, `${cleanTopic} especial`]
+            : opts.style === 'tutorial'
+              ? [`${cleanTopic} guia`, `${cleanTopic} curso`]
+              : [`${cleanTopic} completo`, `${cleanTopic} especial`];
+      for (const extraQ of extraQueries) {
+        if (scoredPool.length >= targetCount + 2) break;
+        const extraItems = await searchYouTubeVideos(extraQ, 26);
         pushSemanticUnique(
-          plainItems
+          extraItems
             .filter((v) => isCleanCandidate(v.videoId, v.title))
             .map(mapWebVideo)
         );
       }
-      // Si aún faltan para completar exactamente 10 videos reales, hacer búsquedas complementarias sin cuota
-      if (scoredPool.length < targetCount) {
-        const extraQueries =
-          opts.style === 'musica'
-            ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`]
-            : opts.style === 'documental'
-              ? [`${cleanTopic} historia`, `${cleanTopic} especial`]
-              : opts.style === 'tutorial'
-                ? [`${cleanTopic} guia`, `${cleanTopic} curso`]
-                : [`${cleanTopic} completo`, `${cleanTopic} especial`];
-        for (const extraQ of extraQueries) {
-          if (scoredPool.length >= targetCount + 2) break;
-          const extraItems = await searchYouTubeVideos(extraQ, 26);
-          pushSemanticUnique(
-            extraItems
-              .filter((v) => isCleanCandidate(v.videoId, v.title))
-              .map(mapWebVideo)
-          );
-        }
-      }
-    } catch {
-      // silent fallback
     }
+  } catch {
+    // silent fallback
   }
 
   if (scoredPool.length === 0) return null;
@@ -547,13 +562,17 @@ export async function buildAtlasDraftSignal(opts: {
   }
   const sorted = sortedScored.map((entry) => entry.video);
 
-  // 4. Regla editorial: los 3 primeros videos son los más actuales dentro de los mejores candidatos
-  // relevantes/populares, y los 7 siguientes completan por popularidad y relevancia sin duplicar.
-  const recentCandidatePool = sorted.slice(0, Math.max(targetCount + 8, 18));
-  const top3Recent = [...recentCandidatePool]
-    .filter((v) => (v.publishedTs || 0) > 0)
-    .sort((a, b) => (b.publishedTs || 0) - (a.publishedTs || 0))
-    .slice(0, Math.min(3, targetCount));
+  // 4. Regla editorial estricta: los 3 primeros videos SIEMPRE son los más actuales de todo el pool
+  // relevante (sin recortar a los más vistos históricos), y los 7 siguientes completan por popularidad.
+  const top3Recent = [...sortedScored]
+    .filter((e) => (e.video.publishedTs || 0) > 0)
+    .sort((a, b) => {
+      const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
+      if (diffTs !== 0) return diffTs;
+      return b.score + b.styleScore - (a.score + a.styleScore);
+    })
+    .slice(0, Math.min(3, targetCount))
+    .map((e) => e.video);
   const top3Ids = new Set(top3Recent.map((v) => v.videoId));
   const orderedFinal = [...top3Recent, ...sorted.filter((v) => !top3Ids.has(v.videoId))];
 

@@ -151,7 +151,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           disabled={isBuilding}
         />
         <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
-          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Sparkles size={14} />}
+          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Radio size={14} />}
           <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
         </button>
       </form>

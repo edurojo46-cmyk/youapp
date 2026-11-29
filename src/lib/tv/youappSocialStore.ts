@@ -35,9 +35,19 @@ export interface LikedVideoMeta {
   likedAt: string;
 }
 
+export interface FollowedSignalMeta {
+  id: string;
+  name: string;
+  route: string;
+  thumbnailUrl?: string;
+  videoCount?: number;
+  joinedAt: string;
+}
+
 export interface YouAppSocialGraph {
   likedSignalIds: string[];
   followedSignalIds: string[];
+  followedSignalsMeta?: FollowedSignalMeta[];
   likedVideoKeys: string[];
   followedCreatorsMeta?: FollowedCreatorMeta[];
   likedVideosMeta?: LikedVideoMeta[];
@@ -50,6 +60,7 @@ function defaultGraph(): YouAppSocialGraph {
   return {
     likedSignalIds: [],
     followedSignalIds: [],
+    followedSignalsMeta: [],
     likedVideoKeys: [],
     followedCreatorsMeta: [],
     likedVideosMeta: [],
@@ -68,6 +79,7 @@ export function loadSocialGraph(): YouAppSocialGraph {
     return {
       likedSignalIds: Array.isArray(parsed?.likedSignalIds) ? parsed.likedSignalIds : [],
       followedSignalIds: Array.isArray(parsed?.followedSignalIds) ? parsed.followedSignalIds : [],
+      followedSignalsMeta: Array.isArray(parsed?.followedSignalsMeta) ? parsed.followedSignalsMeta : [],
       likedVideoKeys: Array.isArray(parsed?.likedVideoKeys) ? parsed.likedVideoKeys : [],
       followedCreatorsMeta: Array.isArray(parsed?.followedCreatorsMeta) ? parsed.followedCreatorsMeta : [],
       likedVideosMeta: Array.isArray(parsed?.likedVideosMeta) ? parsed.likedVideosMeta : [],
@@ -84,6 +96,7 @@ export function saveSocialGraph(graph: YouAppSocialGraph): YouAppSocialGraph {
   const next: YouAppSocialGraph = {
     likedSignalIds: Array.from(new Set(graph.likedSignalIds)).slice(0, 120),
     followedSignalIds: Array.from(new Set(graph.followedSignalIds)).slice(0, 120),
+    followedSignalsMeta: (graph.followedSignalsMeta || []).slice(0, 120),
     likedVideoKeys: Array.from(new Set(graph.likedVideoKeys)).slice(0, 200),
     followedCreatorsMeta: (graph.followedCreatorsMeta || []).slice(0, 120),
     likedVideosMeta: (graph.likedVideosMeta || []).slice(0, 120),
@@ -101,6 +114,29 @@ export function saveSocialGraph(graph: YouAppSocialGraph): YouAppSocialGraph {
   }
   void syncSocialGraphToCloud(next);
   return next;
+}
+
+export function toggleFollowSignalWithMeta(
+  prev: YouAppSocialGraph,
+  meta: Omit<FollowedSignalMeta, 'joinedAt'>
+): { graph: YouAppSocialGraph; active: boolean } {
+  const exists = prev.followedSignalIds.includes(meta.id);
+  const nextIds = exists
+    ? prev.followedSignalIds.filter((x) => x !== meta.id)
+    : [meta.id, ...prev.followedSignalIds.filter((x) => x !== meta.id)];
+  const prevMeta = prev.followedSignalsMeta || [];
+  const nextMeta = exists
+    ? prevMeta.filter((x) => x.id !== meta.id)
+    : [
+        { ...meta, joinedAt: new Date().toISOString() },
+        ...prevMeta.filter((x) => x.id !== meta.id)
+      ];
+  const saved = saveSocialGraph({
+    ...prev,
+    followedSignalIds: nextIds,
+    followedSignalsMeta: nextMeta
+  });
+  return { graph: saved, active: !exists };
 }
 
 export function toggleLikeVideoWithMeta(

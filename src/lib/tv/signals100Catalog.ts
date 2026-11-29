@@ -160,3 +160,91 @@ export function toggleFavoriteSignalId(signalId: string): { ids: string[]; activ
   }
   return { ids: next, active: !exists };
 }
+
+const STOPWORDS_ES = new Set([
+  'para', 'como', 'todo', 'esta', 'este', 'esto', 'sobre', 'desde', 'hasta',
+  'con', 'sin', 'por', 'del', 'las', 'los', 'una', 'uno', 'unos', 'unas',
+  'que', 'senal', 'canal', 'video', 'videos', 'youapp', 'atlas', 'vivo', 'hoy'
+]);
+
+function tokenizeSignalText(text: string): string[] {
+  return String(text || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .split(/\s+/)
+    .filter((w) => w.length >= 3 && !STOPWORDS_ES.has(w));
+}
+
+/**
+ * Sugiere 3 repetidoras afines del catálogo de 100 Señales para que ninguna
+ * señal (propia, curada o armada con ATLAS) arranque aislada. US$ 0.
+ */
+export function suggestRelatedSignals100(
+  signalName: string,
+  currentSignalId?: string | null,
+  blockTitles: string[] = [],
+  limit = 3
+): Signal100Definition[] {
+  const curId = String(currentSignalId || '').trim().toLowerCase();
+  const curNameNorm = tokenizeSignalText(signalName).join(' ');
+  const queryTokens = new Set([
+    ...tokenizeSignalText(signalName),
+    ...blockTitles.slice(0, 8).flatMap((t) => tokenizeSignalText(t))
+  ]);
+
+  const candidates = SIGNALS_100_CATALOG.filter((s) => {
+    if (curId && s.id.toLowerCase() === curId) return false;
+    if (curNameNorm && tokenizeSignalText(s.title).join(' ') === curNameNorm) return false;
+    return true;
+  });
+
+  const scored = candidates.map((s) => {
+    const haystack = tokenizeSignalText(
+      `${s.title} ${s.subtitle} ${s.theme} ${s.videos.slice(0, 4).map((v) => `${v.title} ${v.channel}`).join(' ')}`
+    );
+    const haySet = new Set(haystack);
+    let score = 0;
+    for (const tok of queryTokens) {
+      if (haySet.has(tok)) {
+        score += 3;
+      } else {
+        for (const h of haySet) {
+          if (h.length >= 4 && tok.length >= 4 && (h.startsWith(tok) || tok.startsWith(h))) {
+            score += 1.5;
+            break;
+          }
+        }
+      }
+    }
+    return { sig: s, score };
+  });
+
+  scored.sort((a, b) => b.score - a.score);
+
+  const picked: Signal100Definition[] = [];
+  const usedIds = new Set<string>();
+  for (const item of scored) {
+    if (item.score > 0 && !usedIds.has(item.sig.id)) {
+      usedIds.add(item.sig.id);
+      picked.push(item.sig);
+      if (picked.length >= limit) break;
+    }
+  }
+
+  // Si no hubo suficientes coincidencias directas, completar con 1 de cada temática
+  if (picked.length < limit) {
+    const themes: Signal100ThemeId[] = ['mundo', 'cultura', 'musica'];
+    for (const theme of themes) {
+      if (picked.length >= limit) break;
+      const fallback = candidates.find((s) => s.theme === theme && !usedIds.has(s.id));
+      if (fallback) {
+        usedIds.add(fallback.id);
+        picked.push(fallback);
+      }
+    }
+  }
+
+  return picked.slice(0, limit);
+}

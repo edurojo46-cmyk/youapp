@@ -77,22 +77,47 @@ function extractYtIdFromThumbOrUrl(thumb?: string, url?: string): string | null 
   return null;
 }
 
+function withSignalAttribution(rawUrl: string, src: string, isSignal: boolean): string {
+  if (!isSignal) return rawUrl;
+  try {
+    const parsed = new URL(
+      rawUrl,
+      typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com'
+    );
+    if (!parsed.searchParams.has('follow')) {
+      parsed.searchParams.set('follow', '1');
+    }
+    if (src) {
+      parsed.searchParams.set('src', src);
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 /**
  * Construye el enlace dinámico con Open Graph real (Cloudflare Worker text/html)
  * para que WhatsApp, Telegram y X muestren la miniatura y el título exactos del video/señal
  * y al tocarlo abran directo youapptv.com.
  */
-function buildDynamicPreviewShareUrl(payload: ShareSheetPayload): string {
+function buildDynamicPreviewShareUrl(
+  payload: ShareSheetPayload,
+  opts?: { preserveFullSignalUrl?: boolean; targetUrl?: string }
+): string {
+  const effectiveUrl = opts?.targetUrl || payload.url;
   try {
-    const parsed = new URL(payload.url);
+    const parsed = new URL(effectiveUrl);
     const isYouAppHost =
       parsed.hostname === 'youapptv.com' ||
       parsed.hostname === 'www.youapptv.com' ||
       parsed.hostname === 'youapp.tv';
-    if (!isYouAppHost) return payload.url;
+    if (!isYouAppHost) return effectiveUrl;
 
-    const ytId = extractYtIdFromThumbOrUrl(payload.thumbnailUrl, payload.url);
-    // Enlace ultra-corto y limpio (/v/<ID>, /m/<ID>, /y/<ID>) sin choclo de parámetros
+    const ytId = opts?.preserveFullSignalUrl
+      ? null
+      : extractYtIdFromThumbOrUrl(payload.thumbnailUrl, effectiveUrl);
+    // Enlace ultra-corto y limpio (/v/<ID>, /m/<ID>, /y/<ID>) para videos individuales
     if (ytId) {
       const mode = parsed.pathname.startsWith('/mitv') || parsed.pathname.startsWith('/misenal1')
         ? 'm'
@@ -103,7 +128,7 @@ function buildDynamicPreviewShareUrl(payload: ShareSheetPayload): string {
     }
 
     const sp = new URLSearchParams();
-    sp.set('to', payload.url);
+    sp.set('to', effectiveUrl);
     const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
     if (cleanTitle) sp.set('t', `${cleanTitle.slice(0, 95)} · YOUAPP TV`);
     const desc = payload.subtitle
@@ -115,7 +140,7 @@ function buildDynamicPreviewShareUrl(payload: ShareSheetPayload): string {
     }
     return `${DYNAMIC_OG_SHARE_BASE}?${sp.toString()}`;
   } catch {
-    return payload.url;
+    return effectiveUrl;
   }
 }
 
@@ -525,13 +550,26 @@ export const GlobalShareSheet: React.FC = () => {
     typeof window !== 'undefined' &&
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
-  const richShareUrl = buildDynamicPreviewShareUrl(payload);
+  const richShareUrl = buildDynamicPreviewShareUrl(payload, {
+    preserveFullSignalUrl: signalShare,
+    targetUrl: withSignalAttribution(payload.url, 'direct', signalShare)
+  });
+  const waShareUrl = buildDynamicPreviewShareUrl(payload, {
+    preserveFullSignalUrl: signalShare,
+    targetUrl: withSignalAttribution(payload.url, 'whatsapp', signalShare)
+  });
+  const xShareUrl = buildDynamicPreviewShareUrl(payload, {
+    preserveFullSignalUrl: signalShare,
+    targetUrl: withSignalAttribution(payload.url, 'x', signalShare)
+  });
   const cleanLabel = payload.text?.trim() || 'YOUAPP TV';
-  const waMessage = `${cleanLabel}\n${richShareUrl}`;
+  const waMessage = `${cleanLabel}\n${waShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(payload.text)}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(payload.text)}&url=${encodeURIComponent(richShareUrl)}`;
-  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(payload.url)}`;
+  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(payload.text)}&url=${encodeURIComponent(xShareUrl)}`;
+  const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
+    withSignalAttribution(payload.url, 'direct', signalShare)
+  )}`;
 
   const handleCopy = async () => {
     try {

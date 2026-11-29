@@ -15,6 +15,7 @@ import {
   X,
   Share2,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Copy,
   Repeat,
@@ -86,9 +87,8 @@ import {
   formatPublishedDateEs,
   loadSocialGraph,
   loadSocialGraphFromCloud,
-  saveSocialGraph,
   toggleFollowCreatorWithMeta,
-  toggleInList,
+  toggleFollowSignalWithMeta,
   toggleLikeVideoWithMeta,
   type VideoPublicMeta,
   type YouAppSocialGraph
@@ -156,7 +156,8 @@ import {
 } from '../lib/tv/curatedSignalsCatalog';
 import {
   findSignal100ById,
-  buildCustomSignalFrom100
+  buildCustomSignalFrom100,
+  suggestRelatedSignals100
 } from '../lib/tv/signals100Catalog';
 import {
   buildShareableSignalUrl,
@@ -2167,21 +2168,34 @@ export default function MiSenal1() {
                   navigate(`/login?next=${encodeURIComponent(backUrl)}`);
                   return;
                 }
-                setSocialGraph((prev) => {
-                  const nextIds = prev.followedSignalIds.includes(sigKey)
-                    ? prev.followedSignalIds
-                    : [sigKey, ...prev.followedSignalIds];
-                  return saveSocialGraph({ ...prev, followedSignalIds: nextIds });
-                });
+                const firstThumb =
+                  rawSchedule[0]?.contentItem?.thumbnailUrl ||
+                  (rawSchedule[0]?.contentItem?.providerId
+                    ? `https://i.ytimg.com/vi/${rawSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                    : undefined);
+                const cleanRoute = `${window.location.pathname}${window.location.search}`
+                  .replace(/([?&])follow=1(&|$)/, '$1')
+                  .replace(/[?&]$/, '');
+                setSocialGraph((prev) =>
+                  prev.followedSignalIds.includes(sigKey)
+                    ? prev
+                    : toggleFollowSignalWithMeta(prev, {
+                        id: sigKey,
+                        name: activeSignal?.name || 'Mi Señal',
+                        route: cleanRoute || `/misenal1?signal=${encodeURIComponent(sigKey)}`,
+                        thumbnailUrl: firstThumb,
+                        videoCount: rawSchedule.length
+                      }).graph
+                );
                 recordBridgeFollow(sigKey, incomingBridgeSource);
                 const nextParams = new URLSearchParams(searchParams);
                 nextParams.delete('follow');
                 setSearchParams(nextParams, { replace: true });
-                setCuratedToast(`¡Ahora seguís a «${activeSignal?.name || 'esta señal'}» en YOUAPP!`);
+                setCuratedToast(`¡Ya sos parte de «${activeSignal?.name || 'esta señal'}» en YOUAPP!`);
               }}
             >
               <UserPlus size={13} />
-              <span>Seguir en 1 clic</span>
+              <span>Unirme en 1 clic</span>
             </button>
           </div>
         )}
@@ -2416,10 +2430,26 @@ export default function MiSenal1() {
                         className={`ms-hero-subscribe-btn ${isSub ? 'subscribed' : ''}`}
                         onClick={() => {
                           const willSubscribe = !isSub;
-                          setSocialGraph((prev) => {
-                            const { next } = toggleInList(prev.followedSignalIds, sigKey);
-                            return saveSocialGraph({ ...prev, followedSignalIds: next });
-                          });
+                          const firstThumb =
+                            rawSchedule[0]?.contentItem?.thumbnailUrl ||
+                            (rawSchedule[0]?.contentItem?.providerId
+                              ? `https://i.ytimg.com/vi/${rawSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                              : undefined);
+                          const cleanRoute = `${window.location.pathname}${window.location.search}`
+                            .replace(/([?&])follow=1(&|$)/, '$1')
+                            .replace(/[?&]$/, '');
+                          setSocialGraph((prev) =>
+                            toggleFollowSignalWithMeta(prev, {
+                              id: sigKey,
+                              name: activeSignal?.name || 'Mi Señal',
+                              route: cleanRoute || `/misenal1?signal=${encodeURIComponent(sigKey)}`,
+                              thumbnailUrl: firstThumb,
+                              videoCount: rawSchedule.length
+                            }).graph
+                          );
+                          if (willSubscribe) {
+                            recordBridgeFollow(sigKey, incomingBridgeSource);
+                          }
                           if (willSubscribe && heroYtSubUrl) {
                             window.open(
                               heroYtSubUrl,
@@ -2427,27 +2457,27 @@ export default function MiSenal1() {
                               'width=540,height=660,noopener,noreferrer'
                             );
                             setCuratedToast(
-                              `Suscripto a «${activeSignal?.name || 'Mi Señal'}» en YOUAPP · Confirmá también en YouTube.`
+                              `¡Ya sos parte de «${activeSignal?.name || 'Mi Señal'}» en YOUAPP! · Confirmá también en YouTube.`
                             );
                           } else {
                             setCuratedToast(
                               willSubscribe
-                                ? `Suscripto a «${activeSignal?.name || 'Mi Señal'}» en YOUAPP.`
-                                : `Suscripción quitada de «${activeSignal?.name || 'Mi Señal'}».`
+                                ? `¡Ya sos parte de «${activeSignal?.name || 'Mi Señal'}»! La guardamos en tu Inicio.`
+                                : `Dejaste de seguir a «${activeSignal?.name || 'Mi Señal'}».`
                             );
                           }
                         }}
                         title={
                           heroYtSubUrl
-                            ? `${isSub ? 'Suscripto' : 'Suscribite'} · Suscripción universal (YOUAPP + YouTube)`
+                            ? `${isSub ? 'Sos parte de esta señal' : 'Unirme a esta señal'} · YOUAPP + YouTube`
                             : isSub
-                            ? 'Suscripto a esta señal'
-                            : 'Suscribite a esta señal'
+                            ? 'Sos parte de esta señal (tocá para salir)'
+                            : 'Unirme a esta señal y guardarla en mi Inicio'
                         }
-                        aria-label={isSub ? 'Suscripto' : 'Suscribite'}
+                        aria-label={isSub ? 'Sos parte de esta señal' : 'Unirme a esta señal'}
                       >
                         {isSub ? <UserCheck size={13} /> : <UserPlus size={13} />}
-                        <span>{isSub ? 'Suscripto' : 'Suscribite'}</span>
+                        <span>{isSub ? 'Sos parte' : 'Unirme a esta señal'}</span>
                       </button>
                     </div>
                   );
@@ -4860,6 +4890,70 @@ export default function MiSenal1() {
 
       {/* --- SECCIÓN INFERIOR: REPETIDORAS + SEÑALES CURADAS --- */}
       <footer className="ms-bottom-section">
+        {(() => {
+          const suggestedRepeaters = suggestRelatedSignals100(
+            activeSignal?.name || '',
+            activeSignal?.id || activeSignalKey,
+            rawSchedule.map((b) => b.contentItem?.title || ''),
+            3
+          );
+          if (suggestedRepeaters.length === 0) return null;
+          return (
+            <section className="ms-atlas-rep-strip" aria-label="Repetidoras sugeridas por ATLAS">
+              <div className="ms-atlas-rep-head">
+                <div className="ms-atlas-rep-title-wrap">
+                  <Radio size={15} color="#0071e3" />
+                  <div>
+                    <strong>Repetidoras sugeridas por ATLAS</strong>
+                    <span>Señales afines para descubrir y conectar audiencias</span>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="ms-atlas-rep-all"
+                  onClick={() => navigate('/repetidoras')}
+                >
+                  <span>Red de repetidoras</span>
+                  <ChevronRight size={13} />
+                </button>
+              </div>
+              <div className="ms-atlas-rep-grid">
+                {suggestedRepeaters.map((rep) => (
+                  <button
+                    key={rep.id}
+                    type="button"
+                    className="ms-atlas-rep-card"
+                    onClick={() =>
+                      navigate(
+                        `/misenal1?signal=${encodeURIComponent(rep.id)}&src=repetidora&from_signal=${encodeURIComponent(
+                          activeSignalKey
+                        )}`
+                      )
+                    }
+                  >
+                    <div className="ms-atlas-rep-thumb">
+                      <img
+                        src={`https://i.ytimg.com/vi/${rep.coverVideoId}/hqdefault.jpg`}
+                        alt={rep.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      <span className="ms-atlas-rep-badge" style={{ borderColor: rep.accent }}>
+                        Repetidora afín
+                      </span>
+                    </div>
+                    <div className="ms-atlas-rep-meta">
+                      <strong>{rep.title}</strong>
+                      <span>
+                        {rep.subtitle} · {rep.videos.length} videos
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
         <div className={mobileTab === 'network' ? 'mobile-show' : 'mobile-hide'}>
           <SignalAssociatedRepeatersRail
             signalId={activeSignal?.id}
@@ -8669,6 +8763,131 @@ export default function MiSenal1() {
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        /* --- Repetidoras sugeridas por ATLAS --- */
+        .ms-atlas-rep-strip {
+          margin-bottom: 18px;
+          padding: 16px 18px;
+          border-radius: 20px;
+          background: rgba(255, 255, 255, 0.88);
+          border: 1px solid rgba(15, 23, 42, 0.08);
+          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .ms-atlas-rep-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .ms-atlas-rep-title-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 9px;
+        }
+        .ms-atlas-rep-title-wrap strong {
+          display: block;
+          font-size: 14px;
+          font-weight: 800;
+          color: #1d1d1f;
+        }
+        .ms-atlas-rep-title-wrap span {
+          display: block;
+          font-size: 11.5px;
+          color: #6e6e73;
+        }
+        .ms-atlas-rep-all {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 6px 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(0, 113, 227, 0.25);
+          background: rgba(0, 113, 227, 0.08);
+          color: #0071e3;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .ms-atlas-rep-all:hover {
+          background: rgba(0, 113, 227, 0.15);
+        }
+        .ms-atlas-rep-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .ms-atlas-rep-card {
+          display: flex;
+          flex-direction: column;
+          text-align: left;
+          padding: 0;
+          border-radius: 14px;
+          overflow: hidden;
+          border: 1px solid rgba(15, 23, 42, 0.09);
+          background: #ffffff;
+          cursor: pointer;
+          transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+        }
+        .ms-atlas-rep-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(0, 113, 227, 0.45);
+          box-shadow: 0 10px 22px rgba(15, 23, 42, 0.1);
+        }
+        .ms-atlas-rep-thumb {
+          position: relative;
+          aspect-ratio: 16 / 9;
+          width: 100%;
+          background: #0f172a;
+          overflow: hidden;
+        }
+        .ms-atlas-rep-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .ms-atlas-rep-badge {
+          position: absolute;
+          top: 7px;
+          left: 7px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          background: rgba(10, 14, 24, 0.78);
+          border: 1px solid rgba(100, 210, 255, 0.65);
+          color: #ffffff;
+          font-size: 10px;
+          font-weight: 700;
+          backdrop-filter: blur(8px);
+        }
+        .ms-atlas-rep-meta {
+          padding: 9px 11px 11px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .ms-atlas-rep-meta strong {
+          font-size: 13px;
+          font-weight: 760;
+          color: #1d1d1f;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ms-atlas-rep-meta span {
+          font-size: 11px;
+          color: #6e6e73;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        @media (max-width: 760px) {
+          .ms-atlas-rep-grid {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
     </div>

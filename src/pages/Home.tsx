@@ -25,6 +25,11 @@ import {
   findSignal100ById,
   loadFavoriteSignalIds
 } from '../lib/tv/signals100Catalog';
+import {
+  SOCIAL_GRAPH_CHANGED_EVENT,
+  loadSocialGraph,
+  type YouAppSocialGraph
+} from '../lib/tv/youappSocialStore';
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 
@@ -50,6 +55,7 @@ export default function Home() {
   const recentCheckpoints = getLatestForUser(user?.id, 6);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
+  const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
 
   const scrollSignalsTrack = (dir: -1 | 1) => {
@@ -67,9 +73,51 @@ export default function Home() {
 
   useEffect(() => {
     const syncFavs = () => setFavoriteIds(loadFavoriteSignalIds());
+    const syncSocial = () => setSocialGraph(loadSocialGraph());
     window.addEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
-    return () => window.removeEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
+    window.addEventListener(SOCIAL_GRAPH_CHANGED_EVENT, syncSocial);
+    return () => {
+      window.removeEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
+      window.removeEventListener(SOCIAL_GRAPH_CHANGED_EVENT, syncSocial);
+    };
   }, []);
+
+  const joinedSignals = useMemo(() => {
+    const out: Array<{
+      id: string;
+      name: string;
+      route: string;
+      thumbnailUrl?: string;
+      videoCount?: number;
+    }> = [];
+    const seen = new Set<string>();
+    for (const meta of socialGraph.followedSignalsMeta || []) {
+      if (!meta?.id || seen.has(meta.id)) continue;
+      seen.add(meta.id);
+      out.push({
+        id: meta.id,
+        name: meta.name || 'Señal seguida',
+        route: meta.route || `/misenal1?signal=${encodeURIComponent(meta.id)}`,
+        thumbnailUrl: meta.thumbnailUrl,
+        videoCount: meta.videoCount
+      });
+    }
+    for (const fid of socialGraph.followedSignalIds || []) {
+      if (!fid || seen.has(fid)) continue;
+      const found100 = findSignal100ById(fid);
+      if (found100) {
+        seen.add(fid);
+        out.push({
+          id: found100.id,
+          name: found100.title,
+          route: `/misenal1?signal=${encodeURIComponent(found100.id)}`,
+          thumbnailUrl: `https://i.ytimg.com/vi/${found100.coverVideoId}/hqdefault.jpg`,
+          videoCount: found100.videos.length
+        });
+      }
+    }
+    return out.slice(0, 12);
+  }, [socialGraph]);
 
   // Favoritas primero, luego selección destacada de las 100 Señales sin duplicar
   const featuredSignals = useMemo(() => {
@@ -194,6 +242,61 @@ export default function Home() {
             <AtlasBuildSignalBox compact />
           </div>
         </section>
+
+        {/* ── 1B. SEÑALES A LAS QUE TE UNISTE (solo si seguís al menos 1) ── */}
+        {joinedSignals.length > 0 && (
+          <section className="home-section" aria-label="Señales a las que te uniste">
+            <div className="home-sec-head">
+              <div className="home-sec-title">
+                <RadioTower size={15} color="#64d2ff" />
+                <h2>Señales a las que te uniste</h2>
+              </div>
+              <button
+                type="button"
+                className="home-sec-link"
+                onClick={() => navigate('/repetidoras')}
+              >
+                <span>Red de repetidoras</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div className="home-hscroll">
+              {joinedSignals.map((sig) => (
+                <button
+                  key={sig.id}
+                  type="button"
+                  className="home-sig-card"
+                  onClick={() => navigate(sig.route)}
+                >
+                  {sig.thumbnailUrl ? (
+                    <img
+                      src={sig.thumbnailUrl}
+                      alt={sig.name}
+                      width={480}
+                      height={270}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                  ) : (
+                    <div className="home-cw-fallback" style={{ width: '100%', height: '100%' }}>
+                      <RadioTower size={24} color="#7dd3fc" />
+                    </div>
+                  )}
+                  <div className="home-sig-scrim" />
+                  <span className="home-sig-pill" style={{ borderColor: '#38bdf8' }}>
+                    <Radio size={10} color="#64d2ff" />
+                    <span>{sig.videoCount ? `Sos parte · ${sig.videoCount} videos` : 'Sos parte'}</span>
+                  </span>
+                  <div className="home-sig-info">
+                    <strong>{sig.name}</strong>
+                    <span>Tocá para sintonizar ahora</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── 2. SEGUIR VIENDO (solo si el usuario tiene historial real) ── */}
         {recentCheckpoints.length > 0 && (

@@ -12,7 +12,7 @@ import { supabase } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
-export type AtlasSignalStyle = 'general' | 'documental' | 'tutorial' | 'musica';
+export type AtlasSignalStyle = 'general' | 'noticias' | 'documental' | 'tutorial' | 'musica';
 
 export interface AtlasDraftVideo {
   videoId: string;
@@ -370,6 +370,13 @@ function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): num
 function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: string): number {
   const hay = `${video.title} ${video.channelName}`;
   const popBonus = scorePopularityAndAuthority(video, topic);
+  if (style === 'noticias') {
+    let bonus = popBonus;
+    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus += 85;
+    if ((video.publishedTs || 0) > Date.now() - 14 * 86_400_000) bonus += 90;
+    else if ((video.publishedTs || 0) > Date.now() - 60 * 86_400_000) bonus += 40;
+    return bonus;
+  }
   if (style === 'documental') {
     let bonus = popBonus;
     if (DOCUMENTARY_POSITIVE_RE.test(hay)) bonus += 95;
@@ -458,28 +465,37 @@ export async function buildAtlasDraftSignal(opts: {
   // 2. Búsqueda pública YouTube (0 cuota): SIEMPRE traer actualidad ("hoy") para garantizar
   // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
   const styleQuerySuffix =
-    opts.style === 'documental'
-      ? 'documental'
-      : opts.style === 'tutorial'
-        ? 'tutorial paso a paso'
-        : opts.style === 'musica'
-          ? 'official music video'
-          : '';
+    opts.style === 'noticias'
+      ? 'noticias hoy'
+      : opts.style === 'documental'
+        ? 'documental'
+        : opts.style === 'tutorial'
+          ? 'tutorial paso a paso'
+          : opts.style === 'musica'
+            ? 'official music video'
+            : '';
   opts.onProgress?.(
     1,
-    opts.style === 'documental'
-      ? 'Buscando lo más actual y documentales verificados…'
-      : opts.style === 'tutorial'
-        ? 'Buscando tutoriales recientes y guías paso a paso…'
-        : opts.style === 'musica'
-          ? 'Buscando lo último y los videos oficiales más populares…'
-          : 'Buscando lo más actual y relevante para tu señal…'
+    opts.style === 'noticias'
+      ? 'Buscando noticias de hoy y últimas novedades verificadas…'
+      : opts.style === 'documental'
+        ? 'Buscando lo más actual y documentales verificados…'
+        : opts.style === 'tutorial'
+          ? 'Buscando tutoriales recientes y guías paso a paso…'
+          : opts.style === 'musica'
+            ? 'Buscando lo último y los videos oficiales más populares…'
+            : 'Buscando lo más actual y relevante para tu señal…'
   );
   try {
     const recentQuery =
-      opts.style === 'musica' ? `${cleanTopic} 2026` : `${cleanTopic} hoy`;
+      opts.style === 'musica'
+        ? `${cleanTopic} 2026`
+        : opts.style === 'noticias'
+          ? `${cleanTopic} ultimo momento`
+          : `${cleanTopic} hoy`;
     const recentPromise = searchYouTubeVideos(recentQuery, 18);
-    const shouldFetchMain = strongStyleCount < targetCount + 4 || opts.style === 'musica';
+    const shouldFetchMain =
+      strongStyleCount < targetCount + 4 || opts.style === 'musica' || opts.style === 'noticias';
     const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
     const primaryPromise = shouldFetchMain ? searchYouTubeVideos(ytQuery, 30) : Promise.resolve([]);
     const secondaryPromise =
@@ -562,19 +578,22 @@ export async function buildAtlasDraftSignal(opts: {
   }
   const sorted = sortedScored.map((entry) => entry.video);
 
-  // 4. Regla editorial estricta: los 3 primeros videos SIEMPRE son los más actuales de todo el pool
-  // relevante (sin recortar a los más vistos históricos), y los 7 siguientes completan por popularidad.
-  const top3Recent = [...sortedScored]
+  // 4. Regla editorial estricta:
+  // - En Noticias: ordenar priorizando lo más actual en toda la grilla.
+  // - En los demás modos: los 3 primeros videos SIEMPRE son los más actuales de todo el pool
+  //   relevante, y los 7 siguientes completan por popularidad.
+  const recentCount = opts.style === 'noticias' ? targetCount : Math.min(3, targetCount);
+  const topRecent = [...sortedScored]
     .filter((e) => (e.video.publishedTs || 0) > 0)
     .sort((a, b) => {
       const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
       if (diffTs !== 0) return diffTs;
       return b.score + b.styleScore - (a.score + a.styleScore);
     })
-    .slice(0, Math.min(3, targetCount))
+    .slice(0, recentCount)
     .map((e) => e.video);
-  const top3Ids = new Set(top3Recent.map((v) => v.videoId));
-  const orderedFinal = [...top3Recent, ...sorted.filter((v) => !top3Ids.has(v.videoId))];
+  const topRecentIds = new Set(topRecent.map((v) => v.videoId));
+  const orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
 
   // Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
   const picked = orderedFinal.slice(0, targetCount).map((v, idx) => ({
@@ -585,13 +604,15 @@ export async function buildAtlasDraftSignal(opts: {
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =
-    opts.style === 'general'
-      ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
-      : opts.style === 'musica'
-        ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
-        : opts.style === 'tutorial'
-          ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
-          : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
+    opts.style === 'noticias'
+      ? `Noticias, actualidad y últimas novedades sobre ${formattedTopic}, curada por ATLAS.`
+      : opts.style === 'general'
+        ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
+        : opts.style === 'musica'
+          ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
+          : opts.style === 'tutorial'
+            ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
+            : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
 
   const slug = cleanTopic
     .normalize('NFD')

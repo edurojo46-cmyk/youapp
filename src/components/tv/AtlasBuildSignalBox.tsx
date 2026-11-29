@@ -39,6 +39,7 @@ const INSPIRATION_CHIPS = [
 
 const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
   { id: 'general', label: 'General' },
+  { id: 'noticias', label: 'Noticias' },
   { id: 'documental', label: 'Documental' },
   { id: 'tutorial', label: 'Tutorial' },
   { id: 'musica', label: 'Música / Vivo' }
@@ -404,39 +405,52 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           display: flex;
           align-items: center;
           justify-content: center;
+          width: 100%;
         }
+        /* Barra segmentada unida estilo Cinema Stage (todos los modos dentro de una misma cápsula de vidrio) */
         .abx-styles {
           display: inline-flex;
           align-items: center;
-          justify-content: center;
-          gap: 6px;
-          flex-wrap: wrap;
+          flex-wrap: nowrap;
+          gap: 2px;
+          padding: 4px;
+          max-width: 100%;
+          overflow-x: auto;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          border-radius: 999px;
+          background: rgba(12, 16, 26, 0.56);
+          border: 1px solid rgba(255, 255, 255, 0.26);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.18),
+            0 8px 24px rgba(0, 0, 0, 0.34);
+          backdrop-filter: blur(20px) saturate(160%);
+          -webkit-backdrop-filter: blur(20px) saturate(160%);
+        }
+        .abx-styles::-webkit-scrollbar {
+          display: none;
         }
         .abx-style-chip {
           padding: 6px 14px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.28);
-          background: rgba(12, 16, 26, 0.52);
-          backdrop-filter: blur(14px);
-          -webkit-backdrop-filter: blur(14px);
-          color: rgba(255, 255, 255, 0.92);
+          border: 0;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.84);
           font-size: 12px;
           font-weight: 680;
+          white-space: nowrap;
+          flex-shrink: 0;
           cursor: pointer;
-          transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, scale 140ms ease-out;
+          transition: background 150ms ease-out, color 150ms ease-out, box-shadow 150ms ease-out;
         }
         .abx-style-chip:hover {
-          background: rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.14);
           color: #ffffff;
         }
         .abx-style-chip.active {
-          background: rgba(0, 113, 227, 0.94);
-          border-color: rgba(147, 215, 255, 0.9);
+          background: linear-gradient(135deg, #0071e3 0%, #0a84ff 100%);
           color: #ffffff;
-          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.5);
-        }
-        .abx-style-chip:active {
-          scale: 0.96;
+          box-shadow: 0 3px 12px rgba(0, 113, 227, 0.5);
         }
         .abx-ideas-carousel {
           display: flex;

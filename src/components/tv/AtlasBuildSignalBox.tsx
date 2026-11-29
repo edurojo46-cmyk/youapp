@@ -152,7 +152,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         </button>
       </form>
 
-      {/* LÍNEA BLANCA MINIMALISTA DESPLEGABLE (sin palabras, abre/cierra ambas barras) */}
+      {/* LÍNEA BLANCA MINIMALISTA CON TRIANGULITO CENTRAL DESPLEGABLE */}
       <div className="abx-handle-wrap">
         <button
           type="button"
@@ -160,8 +160,10 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           onClick={() => setShowOptions((v) => !v)}
           aria-expanded={showOptions}
           aria-label={showOptions ? 'Ocultar opciones de señal' : 'Mostrar opciones de señal'}
-          title={showOptions ? 'Ocultar opciones' : 'Opciones de señal'}
+          title={showOptions ? 'Ocultar opciones' : 'Desplegar opciones'}
         >
+          <span className="abx-handle-line" aria-hidden="true" />
+          <span className="abx-handle-caret" aria-hidden="true" />
           <span className="abx-handle-line" aria-hidden="true" />
         </button>
       </div>
@@ -424,27 +426,45 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         .abx-handle-btn {
           border: 0;
           background: transparent;
-          padding: 8px 24px;
+          padding: 8px 22px;
           cursor: pointer;
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          gap: 7px;
           border-radius: 999px;
           touch-action: manipulation;
         }
         .abx-handle-line {
           display: block;
-          width: 52px;
-          height: 4px;
+          width: 24px;
+          height: 3px;
           border-radius: 999px;
           background: rgba(255, 255, 255, 0.78);
           box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
           transition: width 160ms ease-out, background 160ms ease-out;
         }
+        .abx-handle-caret {
+          display: inline-block;
+          width: 0;
+          height: 0;
+          border-left: 5px solid transparent;
+          border-right: 5px solid transparent;
+          border-top: 6px solid rgba(255, 255, 255, 0.92);
+          filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.5));
+          transition: transform 180ms ease-out, border-top-color 160ms ease-out;
+        }
         .abx-handle-btn:hover .abx-handle-line,
         .abx-handle-btn.is-open .abx-handle-line {
-          width: 68px;
+          width: 32px;
           background: #ffffff;
+        }
+        .abx-handle-btn:hover .abx-handle-caret {
+          border-top-color: #ffffff;
+        }
+        .abx-handle-btn.is-open .abx-handle-caret {
+          transform: rotate(180deg);
+          border-top-color: #ffffff;
         }
         .abx-options-drawer {
           display: flex;

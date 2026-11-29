@@ -178,20 +178,22 @@ export default function Home() {
       </nav>
 
       <main className="home-main">
-        {/* ── 1. HERO PROTAGONISTA: TU CANAL EN 5 SEGUNDOS ── */}
+        {/* ── 1. HERO PROTAGONISTA EN CONTENEDOR ESTILIZADO COMPACTO ── */}
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
-          <div className="home-hero-copy">
-            <h1 className="home-hero-title">
-              <RadioTower className="home-hero-tower-ico" size={34} color="#ffffff" />
-              <span>Armá tu señal de TV</span>
-            </h1>
-            <p>
-              Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
-            </p>
-          </div>
+          <div className="home-hero-frame">
+            <div className="home-hero-copy">
+              <h1 className="home-hero-title">
+                <RadioTower className="home-hero-tower-ico" size={26} color="#ffffff" />
+                <span>Armá tu señal de TV</span>
+              </h1>
+              <p>
+                Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
+              </p>
+            </div>
 
-          <div className="home-hero-builder">
-            <AtlasBuildSignalBox />
+            <div className="home-hero-builder">
+              <AtlasBuildSignalBox compact />
+            </div>
           </div>
         </section>
 
@@ -510,61 +512,70 @@ export default function Home() {
           gap: 30px;
         }
 
-        /* ── 1. HERO PROTAGONISTA ── */
+        /* ── 1. HERO PROTAGONISTA EN CONTENEDOR COMPACTO LIQUID GLASS ── */
         .home-hero {
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 18px;
-          padding: 12px 0 4px;
+          padding: 4px 0 2px;
         }
-        .home-hero-copy {
-          text-align: center;
+        .home-hero-frame {
+          width: 100%;
           max-width: 680px;
+          padding: 22px 24px 16px;
+          border-radius: 26px;
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.14) 0%,
+            rgba(14, 18, 28, 0.56) 48%,
+            rgba(10, 14, 24, 0.72) 100%
+          );
+          border: 1px solid rgba(255, 255, 255, 0.28);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.34),
+            0 22px 54px rgba(0, 0, 0, 0.5);
+          backdrop-filter: blur(26px) saturate(175%);
+          -webkit-backdrop-filter: blur(26px) saturate(175%);
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 8px;
+          gap: 14px;
+          box-sizing: border-box;
         }
-        .home-hero-eyebrow {
-          display: inline-flex;
+        .home-hero-copy {
+          text-align: center;
+          max-width: 560px;
+          display: flex;
+          flex-direction: column;
           align-items: center;
           gap: 6px;
-          padding: 4px 12px;
-          border-radius: 999px;
-          background: rgba(100, 210, 255, 0.14);
-          border: 1px solid rgba(100, 210, 255, 0.36);
-          color: #bae6fd;
-          font-size: 11px;
-          font-weight: 780;
-          letter-spacing: 0.06em;
         }
         .home-hero-copy h1 {
           margin: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 10px;
-          font-size: clamp(26px, 4.4vw, 42px);
+          gap: 9px;
+          font-size: clamp(22px, 3.2vw, 31px);
           font-weight: 820;
           letter-spacing: -0.025em;
-          line-height: 1.12;
+          line-height: 1.14;
           color: #ffffff;
-          text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+          text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
         }
         .home-hero-tower-ico {
           flex-shrink: 0;
-          filter: drop-shadow(0 4px 14px rgba(0, 0, 0, 0.45));
+          filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.45));
         }
         .home-hero-copy p {
           margin: 0;
-          font-size: 14.5px;
-          line-height: 1.45;
+          font-size: 13px;
+          line-height: 1.42;
           color: rgba(245, 245, 247, 0.8);
         }
         .home-hero-builder {
           width: 100%;
-          max-width: 860px;
+          max-width: 620px;
         }
 
         /* ── SECCIONES ── */

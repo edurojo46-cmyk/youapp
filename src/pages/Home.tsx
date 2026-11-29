@@ -139,7 +139,7 @@ export default function Home() {
     return out.slice(0, 12);
   }, [favoriteIds]);
 
-  const orbAmbientThumb = '/home-autumn-crimson-bg.png';
+  const orbAmbientThumb = '/home-restraint-light-bg.jpg';
 
   return (
     <div className="home-layout">
@@ -152,7 +152,7 @@ export default function Home() {
 
       {/* ── TOP NAV (Desktop) ── */}
       <nav className="home-navbar">
-        <YouAppOfficialLogo theme="dark" />
+        <YouAppOfficialLogo theme="light" />
 
         <div className="nav-links">
           <button
@@ -221,7 +221,7 @@ export default function Home() {
         </div>
 
         <div className="user-area">
-          <TvUserSessionMenu variant="glass" />
+          <TvUserSessionMenu variant="light" />
         </div>
       </nav>
 
@@ -230,7 +230,7 @@ export default function Home() {
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
           <div className="home-hero-copy">
             <h1 className="home-hero-title">
-              <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
+              <RadioTower className="home-hero-tower-ico" size={28} color="#1d1d1f" />
               <span>Armá tu señal de TV</span>
             </h1>
             <p className="home-hero-subtitle">
@@ -248,7 +248,7 @@ export default function Home() {
           <section className="home-section" aria-label="Señales a las que te uniste">
             <div className="home-sec-head">
               <div className="home-sec-title">
-                <RadioTower size={15} color="#64d2ff" />
+                <RadioTower size={15} color="#0071e3" />
                 <h2>Señales a las que te uniste</h2>
               </div>
               <button
@@ -303,7 +303,7 @@ export default function Home() {
           <section className="home-section" aria-label="Seguir viendo">
             <div className="home-sec-head">
               <div className="home-sec-title">
-                <Clock size={15} color="#64d2ff" />
+                <Clock size={15} color="#0071e3" />
                 <h2>Seguir viendo</h2>
               </div>
               <button
@@ -360,7 +360,7 @@ export default function Home() {
           <div className="home-sec-head">
             <div>
               <div className="home-sec-title">
-                <Radio size={15} color="#64d2ff" />
+                <Radio size={15} color="#0071e3" />
                 <h2>Señales listas para sintonizar ahora</h2>
               </div>
               <span className="home-sec-sub">
@@ -515,8 +515,8 @@ export default function Home() {
           position: relative;
           isolation: isolate;
           min-height: 100dvh;
-          background-color: #10141c;
-          color: #f5f5f7;
+          background-color: #f3f3f4;
+          color: #1d1d1f;
           display: flex;
           flex-direction: column;
           font-family: var(--you-font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif);
@@ -528,11 +528,11 @@ export default function Home() {
           position: fixed;
           inset: -14px;
           z-index: 0;
-          background-color: #16090b;
+          background-color: #f3f3f4;
           background-size: cover;
           background-position: center;
           opacity: 1;
-          filter: brightness(0.76) saturate(1.12) contrast(1.06);
+          filter: none;
           transform: scale(1.02) translateZ(0);
           contain: strict;
           pointer-events: none;
@@ -544,9 +544,9 @@ export default function Home() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(12, 8, 12, 0.36) 0%,
-            rgba(14, 10, 14, 0.28) 46%,
-            rgba(8, 8, 14, 0.72) 100%
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(255, 255, 255, 0.04) 50%,
+            rgba(242, 243, 245, 0.34) 100%
           );
           pointer-events: none;
         }
@@ -562,10 +562,10 @@ export default function Home() {
           align-items: center;
           gap: 16px;
           padding: 12px 28px;
-          background: rgba(12, 16, 26, 0.42);
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
-          border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.62);
+          backdrop-filter: blur(20px) saturate(160%);
+          -webkit-backdrop-filter: blur(20px) saturate(160%);
+          border-bottom: 1px solid rgba(15, 23, 42, 0.08);
           position: sticky;
           top: 0;
           z-index: 60;
@@ -584,16 +584,16 @@ export default function Home() {
           align-items: center;
           justify-content: center;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.07);
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          color: rgba(245, 245, 247, 0.86);
+          background: rgba(255, 255, 255, 0.72);
+          border: 1px solid rgba(15, 23, 42, 0.1);
+          color: #1d1d1f;
           cursor: pointer;
           transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
         }
         .nav-link.nav-icon-only:hover {
-          color: #ffffff;
-          background: rgba(255, 255, 255, 0.18);
-          border-color: rgba(100, 210, 255, 0.55);
+          color: #0071e3;
+          background: #ffffff;
+          border-color: rgba(0, 113, 227, 0.38);
         }
         .user-area {
           display: flex;
@@ -639,20 +639,20 @@ export default function Home() {
           font-weight: 820;
           letter-spacing: -0.025em;
           line-height: 1.12;
-          color: #ffffff;
-          text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
+          color: #1d1d1f;
+          text-shadow: none;
         }
         .home-hero-tower-ico {
           flex-shrink: 0;
-          filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.5));
+          filter: none;
         }
         .home-hero-subtitle {
           margin: 0;
           max-width: 520px;
           font-size: 13px;
           line-height: 1.45;
-          color: #cbd5e1;
-          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+          color: #515154;
+          text-shadow: none;
         }
         .home-hero-builder {
           width: 100%;
@@ -681,13 +681,13 @@ export default function Home() {
           margin: 0;
           font-size: 16px;
           font-weight: 780;
-          color: #ffffff;
+          color: #1d1d1f;
         }
         .home-sec-sub {
           display: block;
           margin-top: 2px;
           font-size: 12px;
-          color: rgba(245, 245, 247, 0.68);
+          color: #6e6e73;
         }
         .home-sec-link {
           display: inline-flex;
@@ -695,14 +695,14 @@ export default function Home() {
           gap: 3px;
           border: 0;
           background: transparent;
-          color: #7dd3fc;
+          color: #0071e3;
           font-size: 12.5px;
           font-weight: 700;
           cursor: pointer;
           padding: 4px 6px;
         }
         .home-sec-link:hover {
-          color: #ffffff;
+          color: #0051a3;
         }
         .home-sec-controls {
           display: inline-flex;
@@ -718,9 +718,9 @@ export default function Home() {
           width: 32px;
           height: 32px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          background: rgba(255, 255, 255, 0.08);
-          color: #ffffff;
+          border: 1px solid rgba(15, 23, 42, 0.12);
+          background: rgba(255, 255, 255, 0.8);
+          color: #1d1d1f;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -729,8 +729,9 @@ export default function Home() {
           transition: background 150ms ease-out, border-color 150ms ease-out, scale 150ms ease-out;
         }
         .home-carousel-btn:hover {
-          background: rgba(255, 255, 255, 0.18);
-          border-color: rgba(100, 210, 255, 0.55);
+          background: #ffffff;
+          border-color: rgba(0, 113, 227, 0.45);
+          color: #0071e3;
         }
         .home-carousel-btn:active {
           scale: 0.94;
@@ -741,9 +742,9 @@ export default function Home() {
           gap: 4px;
           padding: 7px 14px;
           border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.45);
-          background: rgba(0, 113, 227, 0.28);
-          color: #e0f2fe;
+          border: 1px solid rgba(0, 113, 227, 0.35);
+          background: rgba(0, 113, 227, 0.1);
+          color: #0071e3;
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
@@ -799,21 +800,23 @@ export default function Home() {
           flex-shrink: 0;
           padding: 8px;
           border-radius: 15px;
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          background: rgba(16, 20, 30, 0.64);
+          border: 1px solid rgba(15, 23, 42, 0.09);
+          background: rgba(255, 255, 255, 0.8);
           backdrop-filter: blur(14px);
           -webkit-backdrop-filter: blur(14px);
-          color: #ffffff;
+          color: #1d1d1f;
+          box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
           text-align: left;
           display: flex;
           flex-direction: column;
           gap: 6px;
           cursor: pointer;
-          transition: transform 0.16s ease, border-color 0.16s ease;
+          transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
         }
         .home-cw-card:hover {
           transform: translateY(-2px);
-          border-color: rgba(100, 210, 255, 0.55);
+          border-color: rgba(0, 113, 227, 0.42);
+          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.1);
         }
         .home-cw-thumb {
           position: relative;
@@ -869,7 +872,7 @@ export default function Home() {
         }
         .home-cw-sub {
           font-size: 11px;
-          color: rgba(245, 245, 247, 0.68);
+          color: #6e6e73;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
@@ -957,19 +960,21 @@ export default function Home() {
           gap: 11px;
           padding: 13px 14px;
           border-radius: 16px;
-          border: 1px solid rgba(255, 255, 255, 0.18);
-          background: rgba(18, 22, 32, 0.66);
+          border: 1px solid rgba(15, 23, 42, 0.09);
+          background: rgba(255, 255, 255, 0.78);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
-          color: #ffffff;
+          color: #1d1d1f;
+          box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
           text-align: left;
           cursor: pointer;
-          transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+          transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
         }
         .home-eco-card:hover {
           transform: translateY(-2px);
-          border-color: rgba(100, 210, 255, 0.52);
-          background: rgba(24, 30, 44, 0.8);
+          border-color: rgba(0, 113, 227, 0.4);
+          background: rgba(255, 255, 255, 0.94);
+          box-shadow: 0 10px 24px rgba(15, 23, 42, 0.09);
         }
         .home-eco-card.is-split {
           cursor: default;
@@ -998,20 +1003,20 @@ export default function Home() {
           flex-shrink: 0;
         }
         .home-eco-ico.is-tv {
-          background: rgba(10, 132, 255, 0.22);
-          color: #64d2ff;
+          background: rgba(0, 113, 227, 0.12);
+          color: #0071e3;
         }
         .home-eco-ico.is-music {
-          background: rgba(236, 72, 153, 0.22);
-          color: #f9a8d4;
+          background: rgba(219, 39, 119, 0.12);
+          color: #db2777;
         }
         .home-eco-ico.is-read {
-          background: rgba(245, 158, 11, 0.22);
-          color: #fcd34d;
+          background: rgba(217, 119, 6, 0.12);
+          color: #b45309;
         }
         .home-eco-ico.is-profile {
-          background: rgba(52, 211, 153, 0.22);
-          color: #6ee7b7;
+          background: rgba(5, 150, 105, 0.12);
+          color: #047857;
         }
         .home-eco-text {
           min-width: 0;
@@ -1023,15 +1028,15 @@ export default function Home() {
         .home-eco-text strong {
           font-size: 13.5px;
           font-weight: 760;
-          color: #ffffff;
+          color: #1d1d1f;
         }
         .home-eco-text span {
           font-size: 11.5px;
-          color: rgba(245, 245, 247, 0.72);
+          color: #6e6e73;
           line-height: 1.25;
         }
         .home-eco-arrow {
-          color: rgba(245, 245, 247, 0.5);
+          color: #86868b;
           flex-shrink: 0;
         }
         .home-eco-mini-pill {
@@ -1040,17 +1045,18 @@ export default function Home() {
           gap: 4px;
           padding: 5px 9px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.22);
-          background: rgba(255, 255, 255, 0.1);
-          color: #ffffff;
+          border: 1px solid rgba(15, 23, 42, 0.12);
+          background: rgba(15, 23, 42, 0.05);
+          color: #1d1d1f;
           font-size: 11px;
           font-weight: 700;
           cursor: pointer;
           flex-shrink: 0;
         }
         .home-eco-mini-pill:hover {
-          background: rgba(100, 210, 255, 0.24);
-          border-color: rgba(100, 210, 255, 0.55);
+          background: rgba(0, 113, 227, 0.12);
+          border-color: rgba(0, 113, 227, 0.4);
+          color: #0071e3;
         }
 
         @media (max-width: 960px) {

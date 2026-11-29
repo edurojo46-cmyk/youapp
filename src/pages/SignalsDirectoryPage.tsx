@@ -59,7 +59,7 @@ export default function SignalsDirectoryPage() {
     if (SIGNALS_100_CATALOG.length === 0) return;
     const pick = SIGNALS_100_CATALOG[Math.floor(Math.random() * SIGNALS_100_CATALOG.length)];
     if (!pick) return;
-    usePlayerStore.getState().setMuted(false, true);
+    usePlayerStore.getState().setIsMuted(false, true);
     navigate(`/misenal1?signal=${encodeURIComponent(pick.id)}`);
   };
 
@@ -336,7 +336,7 @@ export default function SignalsDirectoryPage() {
                       if (coverSrc) setHoveredThumb(coverSrc);
                     }}
                     onClick={() => {
-                      usePlayerStore.getState().setMuted(false, true);
+                      usePlayerStore.getState().setIsMuted(false, true);
                       navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                     }}
                     onKeyDown={(e) => {
@@ -475,7 +475,7 @@ export default function SignalsDirectoryPage() {
                     role="button"
                     tabIndex={0}
                     onClick={() => {
-                      usePlayerStore.getState().setMuted(false, true);
+                      usePlayerStore.getState().setIsMuted(false, true);
                       navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                     }}
                     onKeyDown={(e) => {
@@ -639,13 +639,13 @@ export default function SignalsDirectoryPage() {
                               if (coverSrc) setHoveredThumb(coverSrc);
                             }}
                             onClick={() => {
-                              usePlayerStore.getState().setMuted(false, true);
+                              usePlayerStore.getState().setIsMuted(false, true);
                               navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                             }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
-                                usePlayerStore.getState().setMuted(false, true);
+                                usePlayerStore.getState().setIsMuted(false, true);
                                 navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                               }
                             }}
@@ -736,7 +736,7 @@ export default function SignalsDirectoryPage() {
                     if (coverSrc) setHoveredThumb(coverSrc);
                   }}
                   onClick={() => {
-                    usePlayerStore.getState().setMuted(false, true);
+                    usePlayerStore.getState().setIsMuted(false, true);
                     navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                   }}
                   onKeyDown={(e) => {

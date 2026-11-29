@@ -298,7 +298,7 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
               type="button"
               className="agp-card"
               onClick={() => {
-                usePlayerStore.getState().setMuted(false, true);
+                usePlayerStore.getState().setIsMuted(false, true);
                 onNavigateAway?.();
                 navigate(
                   `/misenal1?signal=${encodeURIComponent(m.signal.id)}&src=repetidora&from_signal=${encodeURIComponent(

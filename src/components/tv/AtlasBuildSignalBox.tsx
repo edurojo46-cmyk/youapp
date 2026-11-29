@@ -166,7 +166,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         recordBuilderChannelFeedback(v.channelName, 1);
       }
       const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle);
-      usePlayerStore.getState().setMuted(false, true);
+      usePlayerStore.getState().setIsMuted(false, true);
       setSignal(builtSignal, { saveToOwn: false });
       onSignalLaunched?.(builtSignal.id);
       navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}`);

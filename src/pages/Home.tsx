@@ -263,7 +263,7 @@ export default function Home() {
                   type="button"
                   className="home-sig-card"
                   onClick={() => {
-                    usePlayerStore.getState().setMuted(false, true);
+                    usePlayerStore.getState().setIsMuted(false, true);
                     navigate(sig.route);
                   }}
                 >
@@ -408,7 +408,7 @@ export default function Home() {
                   className="home-sig-card"
                   aria-label={`${sig.title} (${idx + 1} de ${featuredSignals.length})`}
                   onClick={() => {
-                    usePlayerStore.getState().setMuted(false, true);
+                    usePlayerStore.getState().setIsMuted(false, true);
                     navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
                   }}
                 >

@@ -10,6 +10,7 @@
 
 import { supabase } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
+import { getActiveCountryProfile } from '../geo/userCountry';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 export type AtlasSignalStyle = 'general' | 'noticias' | 'documental' | 'tutorial' | 'musica';
@@ -350,6 +351,12 @@ const MUSIC_AMATEUR_NOISE_RE =
 const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
 
+const AR_NEWS_SIGNAL_RE =
+  /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
+
+const INTL_NEWS_SIGNAL_RE =
+  /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
+
 function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): number {
   let bonus = 0;
   const views = video.viewsCount || 0;
@@ -462,11 +469,18 @@ export async function buildAtlasDraftSignal(opts: {
       : true
   ).length;
 
+  const activeCountry = getActiveCountryProfile();
+  const isArgentinaNews = opts.style === 'noticias' && activeCountry.code === 'AR';
+  const arLocalIds = new Set<string>();
+  const intlNewsIds = new Set<string>();
+
   // 2. Búsqueda pública YouTube (0 cuota): SIEMPRE traer actualidad ("hoy") para garantizar
   // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
   const styleQuerySuffix =
     opts.style === 'noticias'
-      ? 'noticias hoy'
+      ? isArgentinaNews
+        ? 'noticias argentina hoy'
+        : 'noticias hoy'
       : opts.style === 'documental'
         ? 'documental'
         : opts.style === 'tutorial'
@@ -476,24 +490,28 @@ export async function buildAtlasDraftSignal(opts: {
             : '';
   opts.onProgress?.(
     1,
-    opts.style === 'noticias'
-      ? 'Buscando noticias de hoy y últimas novedades verificadas…'
-      : opts.style === 'documental'
-        ? 'Buscando lo más actual y documentales verificados…'
-        : opts.style === 'tutorial'
-          ? 'Buscando tutoriales recientes y guías paso a paso…'
-          : opts.style === 'musica'
-            ? 'Buscando lo último y los videos oficiales más populares…'
-            : 'Buscando lo más actual y relevante para tu señal…'
+    isArgentinaNews
+      ? 'Buscando 8 noticias de Argentina de hoy + 2 internacionales…'
+      : opts.style === 'noticias'
+        ? 'Buscando noticias de hoy y últimas novedades verificadas…'
+        : opts.style === 'documental'
+          ? 'Buscando lo más actual y documentales verificados…'
+          : opts.style === 'tutorial'
+            ? 'Buscando tutoriales recientes y guías paso a paso…'
+            : opts.style === 'musica'
+              ? 'Buscando lo último y los videos oficiales más populares…'
+              : 'Buscando lo más actual y relevante para tu señal…'
   );
   try {
     const recentQuery =
       opts.style === 'musica'
         ? `${cleanTopic} 2026`
-        : opts.style === 'noticias'
-          ? `${cleanTopic} ultimo momento`
-          : `${cleanTopic} hoy`;
-    const recentPromise = searchYouTubeVideos(recentQuery, 18);
+        : isArgentinaNews
+          ? `${cleanTopic} argentina ultimo momento`
+          : opts.style === 'noticias'
+            ? `${cleanTopic} ultimo momento`
+            : `${cleanTopic} hoy`;
+    const recentPromise = searchYouTubeVideos(recentQuery, 20);
     const shouldFetchMain =
       strongStyleCount < targetCount + 4 || opts.style === 'musica' || opts.style === 'noticias';
     const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
@@ -501,17 +519,47 @@ export async function buildAtlasDraftSignal(opts: {
     const secondaryPromise =
       opts.style === 'musica'
         ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
-        : Promise.resolve([]);
+        : isArgentinaNews
+          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16)
+          : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems] = await Promise.all([
       recentPromise,
       primaryPromise,
       secondaryPromise
     ]);
+
+    if (isArgentinaNews) {
+      for (const v of [...recentItems, ...webItems]) {
+        if (v?.videoId) arLocalIds.add(v.videoId);
+      }
+      for (const v of secondaryItems) {
+        if (v?.videoId && !arLocalIds.has(v.videoId)) intlNewsIds.add(v.videoId);
+      }
+    }
+
     pushSemanticUnique(
       [...recentItems, ...webItems, ...secondaryItems]
         .filter((v) => isCleanCandidate(v.videoId, v.title))
         .map(mapWebVideo)
     );
+    // En Noticias Argentina: si la consulta específica internacional devolvió < 2 que pasen
+    // el filtro del tema exacto, complementar con noticias internacionales del día
+    if (isArgentinaNews) {
+      const intlMatchedCount = scoredPool.filter(
+        (e) => intlNewsIds.has(e.video.videoId) || INTL_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`)
+      ).length;
+      if (intlMatchedCount < 2) {
+        const worldNewsItems = await searchYouTubeVideos('noticias internacionales hoy mundo', 10);
+        for (const v of worldNewsItems) {
+          if (!isCleanCandidate(v.videoId, v.title)) continue;
+          if (seen.has(v.videoId)) continue;
+          const mapped = mapWebVideo(v);
+          seen.add(mapped.videoId);
+          intlNewsIds.add(mapped.videoId);
+          scoredPool.push({ video: mapped, score: 60, styleScore: scoreStyleFit(mapped, 'noticias', cleanTopic) });
+        }
+      }
+    }
     // Si con sufijo de estilo todavía faltan videos para 10 + reserva, ampliar con el tema limpio
     if (scoredPool.length < targetCount + 2 && styleQuerySuffix) {
       const plainItems = await searchYouTubeVideos(cleanTopic, 30);
@@ -579,21 +627,70 @@ export async function buildAtlasDraftSignal(opts: {
   const sorted = sortedScored.map((entry) => entry.video);
 
   // 4. Regla editorial estricta:
-  // - En Noticias: ordenar priorizando lo más actual en toda la grilla.
+  // - En Noticias desde Argentina (AR): 8 noticias argentinas más actuales primero + 2 internacionales al final.
+  // - En Noticias (otros países): ordenar priorizando lo más actual en toda la grilla.
   // - En los demás modos: los 3 primeros videos SIEMPRE son los más actuales de todo el pool
   //   relevante, y los 7 siguientes completan por popularidad.
-  const recentCount = opts.style === 'noticias' ? targetCount : Math.min(3, targetCount);
-  const topRecent = [...sortedScored]
-    .filter((e) => (e.video.publishedTs || 0) > 0)
-    .sort((a, b) => {
+  const sortByNewest = (list: typeof sortedScored) =>
+    [...list].sort((a, b) => {
       const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
       if (diffTs !== 0) return diffTs;
       return b.score + b.styleScore - (a.score + a.styleScore);
-    })
-    .slice(0, recentCount)
-    .map((e) => e.video);
-  const topRecentIds = new Set(topRecent.map((v) => v.videoId));
-  const orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
+    });
+
+  let orderedFinal: AtlasDraftVideo[];
+  if (isArgentinaNews && targetCount >= 10) {
+    const newestAll = sortByNewest(sortedScored);
+    const arPool = newestAll.filter(
+      (e) =>
+        (arLocalIds.has(e.video.videoId) || AR_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`)) &&
+        !intlNewsIds.has(e.video.videoId)
+    );
+    const intlPool = newestAll.filter(
+      (e) =>
+        intlNewsIds.has(e.video.videoId) ||
+        (INTL_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`) &&
+          !AR_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`))
+    );
+
+    const pickedAr = arPool.slice(0, 8).map((e) => e.video);
+    const pickedIds = new Set(pickedAr.map((v) => v.videoId));
+
+    // Completar hasta 8 locales si faltara alguno
+    for (const e of newestAll) {
+      if (pickedAr.length >= 8) break;
+      if (pickedIds.has(e.video.videoId) || intlNewsIds.has(e.video.videoId)) continue;
+      pickedAr.push(e.video);
+      pickedIds.add(e.video.videoId);
+    }
+
+    // 2 noticias internacionales finales
+    const pickedIntl: AtlasDraftVideo[] = [];
+    for (const e of intlPool) {
+      if (pickedIntl.length >= 2) break;
+      if (pickedIds.has(e.video.videoId)) continue;
+      pickedIntl.push(e.video);
+      pickedIds.add(e.video.videoId);
+    }
+    for (const e of newestAll) {
+      if (pickedIntl.length >= 2) break;
+      if (pickedIds.has(e.video.videoId)) continue;
+      pickedIntl.push(e.video);
+      pickedIds.add(e.video.videoId);
+    }
+
+    const restReserve = newestAll
+      .map((e) => e.video)
+      .filter((v) => !pickedIds.has(v.videoId));
+    orderedFinal = [...pickedAr, ...pickedIntl, ...restReserve];
+  } else {
+    const recentCount = opts.style === 'noticias' ? targetCount : Math.min(3, targetCount);
+    const topRecent = sortByNewest(sortedScored.filter((e) => (e.video.publishedTs || 0) > 0))
+      .slice(0, recentCount)
+      .map((e) => e.video);
+    const topRecentIds = new Set(topRecent.map((v) => v.videoId));
+    orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
+  }
 
   // Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
   const picked = orderedFinal.slice(0, targetCount).map((v, idx) => ({
@@ -604,9 +701,11 @@ export async function buildAtlasDraftSignal(opts: {
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =
-    opts.style === 'noticias'
-      ? `Noticias, actualidad y últimas novedades sobre ${formattedTopic}, curada por ATLAS.`
-      : opts.style === 'general'
+    isArgentinaNews
+      ? `8 noticias de Argentina de hoy + 2 internacionales sobre ${formattedTopic}, curada por ATLAS.`
+      : opts.style === 'noticias'
+        ? `Noticias, actualidad y últimas novedades sobre ${formattedTopic}, curada por ATLAS.`
+        : opts.style === 'general'
         ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
         : opts.style === 'musica'
           ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`

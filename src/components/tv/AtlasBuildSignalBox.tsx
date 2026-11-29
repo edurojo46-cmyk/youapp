@@ -17,6 +17,7 @@ import {
   convertAtlasDraftToCustomSignal,
   EDITORIAL_ROLE_LABELS,
   formatShortDuration,
+  recordBuilderChannelFeedback,
   type AtlasDraftSignal,
   type AtlasSignalStyle
 } from '../../lib/tv/atlasSignalBuilder';
@@ -30,6 +31,7 @@ interface Props {
 }
 
 const VIDEO_COUNT_OPTIONS = [3, 6, 9, 12, 18] as const;
+const BUILDER_PREFS_KEY = 'youapp_atlas_builder_prefs_v1';
 
 const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
   { id: 'general', label: 'General' },
@@ -39,13 +41,37 @@ const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
   { id: 'musica', label: 'Música / Vivo' }
 ];
 
+function loadBuilderPrefs(): { style: AtlasSignalStyle; videoCount: number } {
+  try {
+    const raw = localStorage.getItem(BUILDER_PREFS_KEY);
+    if (!raw) return { style: 'general', videoCount: 9 };
+    const parsed = JSON.parse(raw);
+    const validStyle = STYLE_OPTIONS.some((o) => o.id === parsed?.style)
+      ? (parsed.style as AtlasSignalStyle)
+      : 'general';
+    const validCount = VIDEO_COUNT_OPTIONS.includes(parsed?.videoCount) ? Number(parsed.videoCount) : 9;
+    return { style: validStyle, videoCount: validCount };
+  } catch {
+    return { style: 'general', videoCount: 9 };
+  }
+}
+
+function saveBuilderPrefs(style: AtlasSignalStyle, videoCount: number): void {
+  try {
+    localStorage.setItem(BUILDER_PREFS_KEY, JSON.stringify({ style, videoCount }));
+  } catch {
+    // ignore
+  }
+}
+
 export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props) {
   const navigate = useNavigate();
   const setSignal = useSignalStore((s) => s.setSignal);
 
+  const initialPrefs = loadBuilderPrefs();
   const [topic, setTopic] = useState('');
-  const [style, setStyle] = useState<AtlasSignalStyle>('general');
-  const [videoCount, setVideoCount] = useState<number>(9);
+  const [style, setStyle] = useState<AtlasSignalStyle>(initialPrefs.style);
+  const [videoCount, setVideoCount] = useState<number>(initialPrefs.videoCount);
   const [showOptions, setShowOptions] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false);
   const [progressText, setProgressText] = useState('');
@@ -94,6 +120,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
     if (draft.reservePool.length === 0) return;
     const [replacement, ...restReserve] = draft.reservePool;
     const current = draft.videos[idx];
+    recordBuilderChannelFeedback(current.channelName, -1);
     const nextVideos = [...draft.videos];
     nextVideos[idx] = { ...replacement, role: current.role };
     setDraft({
@@ -104,8 +131,25 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
     });
   };
 
+  const handleMoveVideo = (idx: number, dir: -1 | 1) => {
+    if (!draft) return;
+    const targetIdx = idx + dir;
+    if (targetIdx < 0 || targetIdx >= draft.videos.length) return;
+    const nextVideos = [...draft.videos];
+    const tmp = nextVideos[idx];
+    nextVideos[idx] = nextVideos[targetIdx];
+    nextVideos[targetIdx] = tmp;
+    setDraft({
+      ...draft,
+      coverVideoId: nextVideos[0]?.videoId || draft.coverVideoId,
+      videos: nextVideos
+    });
+  };
+
   const handleRemoveVideo = (idx: number) => {
     if (!draft || draft.videos.length <= 1) return;
+    const removed = draft.videos[idx];
+    if (removed) recordBuilderChannelFeedback(removed.channelName, -1);
     const nextVideos = draft.videos.filter((_, i) => i !== idx);
     setDraft({
       ...draft,
@@ -118,6 +162,9 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
     if (!draft || isLaunching) return;
     setIsLaunching(true);
     try {
+      for (const v of draft.videos.slice(0, 3)) {
+        recordBuilderChannelFeedback(v.channelName, 1);
+      }
       const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle);
       setSignal(builtSignal, { saveToOwn: true });
       void persistSignal(builtSignal);
@@ -182,7 +229,10 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
                   role="tab"
                   aria-selected={style === opt.id}
                   className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
-                  onClick={() => setStyle(opt.id)}
+                  onClick={() => {
+                    setStyle(opt.id);
+                    saveBuilderPrefs(opt.id, videoCount);
+                  }}
                   disabled={isBuilding}
                 >
                   {opt.label}
@@ -201,7 +251,10 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
                   aria-checked={videoCount === num}
                   className={`abx-count-pill ${videoCount === num ? 'active' : ''}`}
                   disabled={isBuilding}
-                  onClick={() => setVideoCount(num)}
+                  onClick={() => {
+                    setVideoCount(num);
+                    saveBuilderPrefs(style, num);
+                  }}
                 >
                   {num}
                 </button>
@@ -313,6 +366,28 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
                   <strong>{v.title}</strong>
                 </div>
                 <div className="abx-row-btns">
+                  {idx > 0 && (
+                    <button
+                      type="button"
+                      className="abx-mini-btn"
+                      onClick={() => handleMoveVideo(idx, -1)}
+                      title="Subir video"
+                      aria-label="Subir video"
+                    >
+                      <ChevronUp size={13} />
+                    </button>
+                  )}
+                  {idx < draft.videos.length - 1 && (
+                    <button
+                      type="button"
+                      className="abx-mini-btn"
+                      onClick={() => handleMoveVideo(idx, 1)}
+                      title="Bajar video"
+                      aria-label="Bajar video"
+                    >
+                      <ChevronDown size={13} />
+                    </button>
+                  )}
                   {draft.reservePool.length > 0 && (
                     <button
                       type="button"

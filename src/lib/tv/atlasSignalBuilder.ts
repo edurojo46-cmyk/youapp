@@ -609,6 +609,99 @@ function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): 
 const CLICKBAIT_NOISE_RE =
   /\b(reacciono a|mi reaccion|mi reacción|reacts to|no vas a creer|te quedaras sin palabras|compilado random|compilation random|top 100 random)\b/i;
 
+const NON_LATIN_SCRIPT_RE = /[\u0400-\u04FF\u0600-\u06FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]/;
+const FOREIGN_LATIN_NOISE_RE =
+  /\b(ao vivo|not[ií]cias|entrevista com|saiba|voc[eê]|hoje em|jornal nacional|globo news|cnn brasil|uol|notizie|intervista|oggi|perch[eé]|chiesa|actualit[eé]s|aujourd'hui|pourquoi|nachrichten|breaking news)\b/i;
+const SPANISH_POSITIVE_RE =
+  /[áéíóúñ¿¡]|\b(el|la|los|las|del|con|para|por|sobre|hoy|argentina|espa[nñ]ol|historia|documental|noticias|entrevista|completo|cap[ií]tulo)\b/i;
+
+function scoreLanguageFit(video: AtlasDraftVideo, style: AtlasSignalStyle): number {
+  const hay = `${video.title} ${video.channelName}`;
+  if (NON_LATIN_SCRIPT_RE.test(hay)) return -220;
+  if (style === 'musica') return 0; // En música el inglés oficial de la banda es válido
+  if (FOREIGN_LATIN_NOISE_RE.test(hay)) return -90;
+  if (SPANISH_POSITIVE_RE.test(hay)) return 25;
+  return 0;
+}
+
+const CHANNEL_FEEDBACK_KEY = 'youapp_atlas_channel_feedback_v1';
+const DRAFT_CACHE_KEY = 'youapp_atlas_draft_cache_v1';
+
+function loadChannelFeedbackMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CHANNEL_FEEDBACK_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, number>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function recordBuilderChannelFeedback(channelName: string, delta: 1 | -1): void {
+  if (typeof window === 'undefined') return;
+  const key = normSemantic(channelName);
+  if (!key || key === 'youtube') return;
+  try {
+    const map = loadChannelFeedbackMap();
+    const nextVal = Math.max(-3, Math.min(3, (map[key] || 0) + delta));
+    map[key] = nextVal;
+    const entries = Object.entries(map).slice(-120);
+    window.localStorage.setItem(CHANNEL_FEEDBACK_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getChannelFeedbackScore(channelName: string): number {
+  const key = normSemantic(channelName);
+  if (!key) return 0;
+  const map = loadChannelFeedbackMap();
+  return (map[key] || 0) * 35;
+}
+
+interface CachedDraftEntry {
+  savedAt: number;
+  draft: AtlasDraftSignal;
+}
+
+function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftSignal | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
+    if (!raw) return null;
+    const store = JSON.parse(raw) as Record<string, CachedDraftEntry>;
+    const entry = store?.[cacheKey];
+    if (!entry || !entry.draft || !Array.isArray(entry.draft.videos) || entry.draft.videos.length === 0) {
+      return null;
+    }
+    const ttlMs = style === 'noticias' ? 15 * 60_000 : 12 * 60 * 60_000;
+    if (Date.now() - entry.savedAt > ttlMs) return null;
+    // Filtrar videos que hayan sido marcados como no reproducibles desde que se guardó la caché
+    const cleanVideos = entry.draft.videos.filter((v) => !isVideoMarkedUnplayable(v.videoId));
+    if (cleanVideos.length < Math.min(3, entry.draft.videos.length)) return null;
+    return { ...entry.draft, videos: cleanVideos, coverVideoId: cleanVideos[0].videoId };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedDraft(cacheKey: string, draft: AtlasDraftSignal): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
+    const store: Record<string, CachedDraftEntry> = raw ? JSON.parse(raw) : {};
+    store[cacheKey] = { savedAt: Date.now(), draft };
+    const pruned = Object.entries(store)
+      .sort((a, b) => (b[1]?.savedAt || 0) - (a[1]?.savedAt || 0))
+      .slice(0, 12);
+    window.localStorage.setItem(DRAFT_CACHE_KEY, JSON.stringify(Object.fromEntries(pruned)));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
  * Compuerta semántica estricta con expansión de alias, desambiguación de homónimos,
  * peso por posición en el título (Title-First) y corrección difusa controlada.
@@ -772,7 +865,9 @@ function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): num
 function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: string): number {
   const hay = `${video.title} ${video.channelName}`;
   const clickbaitPenalty = CLICKBAIT_NOISE_RE.test(hay) ? -75 : 0;
-  const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty;
+  const langBonus = scoreLanguageFit(video, style);
+  const feedbackBonus = getChannelFeedbackScore(video.channelName);
+  const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty + langBonus + feedbackBonus;
   if (style === 'noticias') {
     let bonus = popBonus;
     if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 125;
@@ -811,6 +906,7 @@ export async function buildAtlasDraftSignal(opts: {
   topic: string;
   style: AtlasSignalStyle;
   count?: number;
+  bypassCache?: boolean;
   onProgress?: (stepIndex: number, label: string) => void;
 }): Promise<AtlasDraftSignal | null> {
   const rawClean = sanitizeTerm(opts.topic);
@@ -822,6 +918,13 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
+  const draftCacheKey = `${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  if (!opts.bypassCache) {
+    const cached = readCachedDraft(draftCacheKey, effectiveStyle);
+    if (cached) {
+      return cached;
+    }
+  }
   const keywords = extractKeywords(cleanTopic);
 
   opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
@@ -1220,7 +1323,7 @@ export async function buildAtlasDraftSignal(opts: {
     .replace(/^-|-$/g, '')
     .slice(0, 28);
 
-  return {
+  const builtDraft: AtlasDraftSignal = {
     id: `atlas-custom-${slug || 'senal'}-${Date.now().toString(36)}`,
     title: formattedTopic,
     subtitle: styleSubtitle,
@@ -1230,6 +1333,8 @@ export async function buildAtlasDraftSignal(opts: {
     videos: picked,
     reservePool
   };
+  writeCachedDraft(draftCacheKey, builtDraft);
+  return builtDraft;
 }
 
 export function convertAtlasDraftToCustomSignal(
@@ -1400,7 +1505,8 @@ export async function refreshSignalWithToday(
   const draft = await buildAtlasDraftSignal({
     topic,
     style: detectedStyle,
-    count: Math.max(6, Math.min(12, existingSchedule.length || 9))
+    count: Math.max(6, Math.min(12, existingSchedule.length || 9)),
+    bypassCache: true
   });
   if (!draft || draft.videos.length === 0) return null;
 

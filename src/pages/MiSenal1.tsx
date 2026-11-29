@@ -5154,7 +5154,7 @@ export default function MiSenal1() {
             <section className="ms-atlas-rep-strip" aria-label="Repetidoras sugeridas por ATLAS">
               <div className="ms-atlas-rep-head">
                 <div className="ms-atlas-rep-title-wrap">
-                  <Radio size={15} color="#0071e3" />
+                  <Radio size={15} color="#64d2ff" />
                   <div>
                     <strong>Repetidoras sugeridas por ATLAS</strong>
                     <span>Señales afines para descubrir y conectar audiencias</span>
@@ -9017,14 +9017,23 @@ export default function MiSenal1() {
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        /* --- Repetidoras sugeridas por ATLAS --- */
+        /* --- Repetidoras sugeridas por ATLAS (Estilo Glaseado Liquid Glass) --- */
         .ms-atlas-rep-strip {
           margin-bottom: 18px;
           padding: 16px 18px;
-          border-radius: 20px;
-          background: rgba(255, 255, 255, 0.88);
-          border: 1px solid rgba(15, 23, 42, 0.08);
-          box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+          border-radius: 22px;
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(18, 24, 38, 0.56) 52%,
+            rgba(12, 16, 28, 0.72) 100%
+          );
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.24),
+            0 14px 36px rgba(0, 0, 0, 0.34);
+          backdrop-filter: blur(22px) saturate(170%);
+          -webkit-backdrop-filter: blur(22px) saturate(170%);
           display: flex;
           flex-direction: column;
           gap: 12px;
@@ -9045,28 +9054,31 @@ export default function MiSenal1() {
           display: block;
           font-size: 14px;
           font-weight: 800;
-          color: #1d1d1f;
+          color: #ffffff;
         }
         .ms-atlas-rep-title-wrap span {
           display: block;
           font-size: 11.5px;
-          color: #6e6e73;
+          color: rgba(226, 232, 240, 0.76);
         }
         .ms-atlas-rep-all {
           display: inline-flex;
           align-items: center;
           gap: 4px;
-          padding: 6px 11px;
+          padding: 6px 12px;
           border-radius: 999px;
-          border: 1px solid rgba(0, 113, 227, 0.25);
-          background: rgba(0, 113, 227, 0.08);
-          color: #0071e3;
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          background: rgba(10, 132, 255, 0.22);
+          color: #e0f2fe;
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
+          transition: background 0.14s ease, border-color 0.14s ease;
         }
         .ms-atlas-rep-all:hover {
-          background: rgba(0, 113, 227, 0.15);
+          background: rgba(10, 132, 255, 0.36);
+          border-color: rgba(100, 210, 255, 0.75);
+          color: #ffffff;
         }
         .ms-atlas-rep-grid {
           display: grid;
@@ -9078,17 +9090,21 @@ export default function MiSenal1() {
           flex-direction: column;
           text-align: left;
           padding: 0;
-          border-radius: 14px;
+          border-radius: 15px;
           overflow: hidden;
-          border: 1px solid rgba(15, 23, 42, 0.09);
-          background: #ffffff;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.08);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
           cursor: pointer;
-          transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+          transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease, background 0.16s ease;
         }
         .ms-atlas-rep-card:hover {
           transform: translateY(-2px);
-          border-color: rgba(0, 113, 227, 0.45);
-          box-shadow: 0 10px 22px rgba(15, 23, 42, 0.1);
+          border-color: rgba(100, 210, 255, 0.6);
+          background: rgba(255, 255, 255, 0.14);
+          box-shadow: 0 12px 26px rgba(0, 0, 0, 0.36);
         }
         .ms-atlas-rep-thumb {
           position: relative;
@@ -9125,14 +9141,14 @@ export default function MiSenal1() {
         .ms-atlas-rep-meta strong {
           font-size: 13px;
           font-weight: 760;
-          color: #1d1d1f;
+          color: #ffffff;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
         .ms-atlas-rep-meta span {
           font-size: 11px;
-          color: #6e6e73;
+          color: rgba(226, 232, 240, 0.74);
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;

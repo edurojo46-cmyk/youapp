@@ -6,6 +6,7 @@ import {
   ExternalLink,
   MessageCircle,
   QrCode,
+  RadioTower,
   Send,
   Share2,
   Smartphone,
@@ -20,8 +21,48 @@ export interface ShareSheetPayload {
   text: string;
   url: string;
   thumbnailUrl?: string;
+  railThumbnails?: string[];
   subtitle?: string;
   badge?: string;
+}
+
+function extractSignalRailThumbnails(payload: ShareSheetPayload): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (u?: string) => {
+    const clean = String(u || '').trim();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    out.push(clean);
+  };
+  if (Array.isArray(payload.railThumbnails)) {
+    for (const u of payload.railThumbnails) push(u);
+  }
+  try {
+    const parsed = new URL(payload.url, typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com');
+    const idsParam = parsed.searchParams.get('ids');
+    if (idsParam) {
+      for (const rawId of idsParam.split(',')) {
+        const vid = rawId.trim();
+        if (/^[A-Za-z0-9_-]{11}$/.test(vid)) {
+          push(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+        }
+      }
+    }
+  } catch {
+    // ignore invalid URL
+  }
+  if (out.length === 0 && payload.thumbnailUrl) {
+    push(payload.thumbnailUrl);
+  }
+  return out.slice(0, 4);
+}
+
+function isSignalSharePayload(payload: ShareSheetPayload): boolean {
+  if (Array.isArray(payload.railThumbnails) && payload.railThumbnails.length >= 2) return true;
+  if (/sharedSignal=1|[?&]ids=/i.test(payload.url || '')) return true;
+  if (/se[nñ]al/i.test(payload.badge || '')) return true;
+  return false;
 }
 
 const SHARE_SHEET_EVENT = 'youapp:open-share-sheet';
@@ -63,7 +104,7 @@ function buildDynamicPreviewShareUrl(payload: ShareSheetPayload): string {
 
     const sp = new URLSearchParams();
     sp.set('to', payload.url);
-    const cleanTitle = payload.title.replace(/\s*·\s*(YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+    const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
     if (cleanTitle) sp.set('t', `${cleanTitle.slice(0, 95)} · YOUAPP TV`);
     const desc = payload.subtitle
       ? `${payload.subtitle.slice(0, 70)} · Miralo gratis en YOUAPP TV`
@@ -225,7 +266,7 @@ async function drawStoryCardFrame(
   ctx.restore();
 
   // 5. Título y subtítulo
-  const cleanTitle = payload.title.replace(/\s*·\s*(YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 50px system-ui, -apple-system, sans-serif';
   const titleLines = wrapCanvasText(ctx, cleanTitle || 'Mi Señal en YOUAPP', thumbW, 3);
@@ -269,7 +310,144 @@ async function loadThumbImage(url?: string): Promise<HTMLImageElement | null> {
   }
 }
 
+function drawCoverClipped(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  // Recorta bandas negras 4:3 de hqdefault (12.5% arriba/abajo)
+  const isHq43 = Math.abs(img.width / Math.max(1, img.height) - 4 / 3) < 0.08;
+  let sx = 0;
+  let sy = isHq43 ? Math.round(img.height * 0.125) : 0;
+  let sw = img.width;
+  let sh = isHq43 ? Math.round(img.height * 0.75) : img.height;
+  const srcRatio = sw / Math.max(1, sh);
+  const dstRatio = w / Math.max(1, h);
+  if (srcRatio > dstRatio) {
+    const newW = Math.round(sh * dstRatio);
+    sx += Math.round((sw - newW) / 2);
+    sw = newW;
+  } else {
+    const newH = Math.round(sw / dstRatio);
+    sy += Math.round((sh - newH) / 2);
+    sh = newH;
+  }
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, r);
+  ctx.clip();
+  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+  ctx.restore();
+}
+
+async function generateSignalRailCardBlob(payload: ShareSheetPayload): Promise<Blob | null> {
+  const baseFrame = await loadThumbImage('/share-signal-rail-frame.jpg');
+  if (!baseFrame) return null;
+  const W = baseFrame.width || 1376;
+  const H = baseFrame.height || 768;
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.drawImage(baseFrame, 0, 0, W, H);
+  const thumbs = extractSignalRailThumbnails(payload);
+  const loadedThumbs = await Promise.all(thumbs.map((u) => loadThumbImage(u)));
+
+  // 1. Pantalla principal izquierda
+  const mainX = W * 0.0685;
+  const mainY = H * 0.126;
+  const mainW = W * 0.646;
+  const mainH = H * 0.673;
+  const mainR = W * 0.014;
+  if (loadedThumbs[0]) {
+    drawCoverClipped(ctx, loadedThumbs[0], mainX, mainY, mainW, mainH, mainR);
+  }
+
+  // Degradado inferior + título real
+  ctx.save();
+  drawRoundedRect(ctx, mainX, mainY, mainW, mainH, mainR);
+  ctx.clip();
+  const scrimY = mainY + mainH * 0.58;
+  const scrim = ctx.createLinearGradient(0, scrimY, 0, mainY + mainH);
+  scrim.addColorStop(0, 'rgba(5, 8, 16, 0)');
+  scrim.addColorStop(1, 'rgba(5, 8, 16, 0.9)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(mainX, scrimY, mainW, mainH * 0.42);
+
+  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `800 ${Math.round(W * 0.028)}px system-ui, -apple-system, sans-serif`;
+  const titleLines = wrapCanvasText(ctx, cleanTitle || 'Mi Señal en YOUAPP', mainW - W * 0.05, 1);
+  ctx.fillText(titleLines[0] || cleanTitle, mainX + W * 0.024, mainY + mainH - H * 0.082);
+  ctx.fillStyle = '#7dd3fc';
+  ctx.font = `700 ${Math.round(W * 0.0155)}px system-ui, -apple-system, sans-serif`;
+  const subText = payload.subtitle || 'Señal de TV en cadena · Emisión continua';
+  ctx.fillText(subText.slice(0, 62), mainX + W * 0.024, mainY + mainH - H * 0.036);
+  ctx.restore();
+
+  // Badge superior izquierdo: [torre] YOUAPPTV
+  const bx = W * 0.082;
+  const by = H * 0.148;
+  const bw = W * 0.228;
+  const bh = H * 0.094;
+  ctx.save();
+  drawRoundedRect(ctx, bx, by, bw, bh, bh / 2);
+  const bGrad = ctx.createLinearGradient(bx, by, bx, by + bh);
+  bGrad.addColorStop(0, 'rgba(28, 34, 48, 0.92)');
+  bGrad.addColorStop(1, 'rgba(12, 16, 26, 0.96)');
+  ctx.fillStyle = bGrad;
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // Copiar el ícono blanco de torre desde el marco base
+  ctx.drawImage(
+    baseFrame,
+    W * 0.096,
+    H * 0.161,
+    W * 0.036,
+    H * 0.072,
+    bx + W * 0.013,
+    by + bh * 0.13,
+    W * 0.033,
+    bh * 0.74
+  );
+
+  ctx.font = `800 ${Math.round(W * 0.0245)}px system-ui, -apple-system, sans-serif`;
+  ctx.textBaseline = 'middle';
+  const tx = bx + W * 0.052;
+  const ty = by + bh * 0.52;
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('YOUAPP', tx, ty);
+  const w1 = ctx.measureText('YOUAPP').width;
+  ctx.fillStyle = '#3b82f6';
+  ctx.fillText('TV', tx + w1 + 1, ty);
+  ctx.textBaseline = 'alphabetic';
+  ctx.restore();
+
+  // 2. Tres miniaturas en cadena a la derecha
+  const ys = [0.151, 0.386, 0.621];
+  for (let i = 0; i < 3; i += 1) {
+    const tImg = loadedThumbs[i + 1] || loadedThumbs[0];
+    if (tImg) {
+      drawCoverClipped(ctx, tImg, W * 0.7625, H * ys[i], W * 0.191, H * 0.188, W * 0.009);
+    }
+  }
+
+  return new Promise<Blob | null>((resolve) => canvas.toBlob((b) => resolve(b), 'image/png'));
+}
+
 async function generateStoryCardBlob(payload: ShareSheetPayload): Promise<Blob | null> {
+  if (isSignalSharePayload(payload)) {
+    const railBlob = await generateSignalRailCardBlob(payload);
+    if (railBlob) return railBlob;
+  }
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
   canvas.height = 1350;
@@ -340,7 +518,9 @@ export const GlobalShareSheet: React.FC = () => {
 
   if (!payload) return null;
 
-  const cleanTitle = payload.title.replace(/\s*·\s*(YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const signalShare = isSignalSharePayload(payload);
+  const railThumbs = signalShare ? extractSignalRailThumbnails(payload) : [];
   const isAndroidWebView =
     typeof window !== 'undefined' &&
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
@@ -520,46 +700,93 @@ export const GlobalShareSheet: React.FC = () => {
           </button>
         </div>
 
-        {/* TARJETA VISUAL GLASEADA (ESTILO APPLE TV / SPOTIFY) */}
-        <div className="ya-share-card">
-          {payload.thumbnailUrl && (
-            <div
-              className="ya-share-card-ambient"
-              style={{ backgroundImage: `url(${payload.thumbnailUrl})` }}
+        {/* TARJETA VISUAL: CONTENEDOR TV NETWORK RAIL (SEÑALES) O TARJETA GLASEADA */}
+        {signalShare && !showQr ? (
+          <div className="ya-share-rail-wrap" aria-label={`Vista previa de señal ${cleanTitle}`}>
+            <img
+              src="/share-signal-rail-frame.jpg"
+              alt=""
+              className="ya-share-rail-bg"
               aria-hidden="true"
             />
-          )}
-          <div className="ya-share-card-inner">
-            <div className="ya-share-card-top">
-              <YouAppOfficialLogo size="sm" theme="dark" />
-              <span className="ya-share-badge">{payload.badge || 'YOUAPP TV'}</span>
+            <div className="ya-share-rail-main">
+              {railThumbs[0] && (
+                <img
+                  src={railThumbs[0]}
+                  alt={cleanTitle}
+                  className="ya-share-rail-cover"
+                  referrerPolicy="no-referrer"
+                />
+              )}
+              <div className="ya-share-rail-scrim" />
+              <span className="ya-share-rail-brand">
+                <RadioTower size={13} color="#ffffff" />
+                <span>
+                  YOUAPP<em>TV</em>
+                </span>
+              </span>
+              <div className="ya-share-rail-caption">
+                <strong>{cleanTitle || payload.title}</strong>
+                {payload.subtitle && <span>{payload.subtitle}</span>}
+              </div>
             </div>
-
-            {showQr ? (
-              <div className="ya-share-qr-box">
-                <img src={qrSrc} alt="Código QR para abrir en otro dispositivo" />
-                <span>Escaneá con la cámara para abrir al instante</span>
-              </div>
-            ) : (
-              <div className="ya-share-card-media-row">
-                {payload.thumbnailUrl && (
-                  <div className="ya-share-thumb-frame">
-                    <img
-                      src={payload.thumbnailUrl}
-                      alt=""
-                      className="ya-share-thumb"
-                      loading="lazy"
-                    />
-                  </div>
-                )}
-                <div className="ya-share-card-meta">
-                  <strong>{cleanTitle || payload.title}</strong>
-                  {payload.subtitle && <span>{payload.subtitle}</span>}
+            {[0, 1, 2].map((slotIdx) => {
+              const slotThumb = railThumbs[slotIdx + 1] || railThumbs[0];
+              const topPct = slotIdx === 0 ? '15.1%' : slotIdx === 1 ? '38.6%' : '62.1%';
+              return (
+                <div
+                  key={slotIdx}
+                  className="ya-share-rail-slot"
+                  style={{ top: topPct }}
+                >
+                  {slotThumb && (
+                    <img src={slotThumb} alt="" referrerPolicy="no-referrer" />
+                  )}
                 </div>
-              </div>
-            )}
+              );
+            })}
           </div>
-        </div>
+        ) : (
+          <div className="ya-share-card">
+            {payload.thumbnailUrl && (
+              <div
+                className="ya-share-card-ambient"
+                style={{ backgroundImage: `url(${payload.thumbnailUrl})` }}
+                aria-hidden="true"
+              />
+            )}
+            <div className="ya-share-card-inner">
+              <div className="ya-share-card-top">
+                <YouAppOfficialLogo size="sm" theme="dark" />
+                <span className="ya-share-badge">{payload.badge || 'YOUAPP TV'}</span>
+              </div>
+
+              {showQr ? (
+                <div className="ya-share-qr-box">
+                  <img src={qrSrc} alt="Código QR para abrir en otro dispositivo" />
+                  <span>Escaneá con la cámara para abrir al instante</span>
+                </div>
+              ) : (
+                <div className="ya-share-card-media-row">
+                  {payload.thumbnailUrl && (
+                    <div className="ya-share-thumb-frame">
+                      <img
+                        src={payload.thumbnailUrl}
+                        alt=""
+                        className="ya-share-thumb"
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
+                  <div className="ya-share-card-meta">
+                    <strong>{cleanTitle || payload.title}</strong>
+                    {payload.subtitle && <span>{payload.subtitle}</span>}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* CÁPSULA DE ENLACE + COPIAR */}
         <div className="ya-share-link-pill">
@@ -754,6 +981,107 @@ export const GlobalShareSheet: React.FC = () => {
         }
 
         /* Tarjeta visual glaseada */
+        .ya-share-rail-wrap {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 1376 / 768;
+          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: #070b14;
+          box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+        }
+        .ya-share-rail-bg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+          pointer-events: none;
+        }
+        .ya-share-rail-main {
+          position: absolute;
+          left: 6.85%;
+          top: 12.6%;
+          width: 64.6%;
+          height: 67.3%;
+          border-radius: 8px;
+          overflow: hidden;
+          background: #050810;
+        }
+        .ya-share-rail-cover {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .ya-share-rail-scrim {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(180deg, rgba(5, 8, 16, 0.14) 0%, rgba(5, 8, 16, 0) 48%, rgba(5, 8, 16, 0.9) 100%);
+        }
+        .ya-share-rail-brand {
+          position: absolute;
+          top: 4%;
+          left: 2.5%;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: linear-gradient(180deg, rgba(28, 34, 48, 0.92), rgba(12, 16, 26, 0.96));
+          border: 1px solid rgba(255, 255, 255, 0.55);
+          color: #ffffff;
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: 0.02em;
+        }
+        .ya-share-rail-brand em {
+          font-style: normal;
+          color: #3b82f6;
+        }
+        .ya-share-rail-caption {
+          position: absolute;
+          left: 3.5%;
+          right: 3.5%;
+          bottom: 5%;
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .ya-share-rail-caption strong {
+          font-size: 12px;
+          font-weight: 800;
+          color: #ffffff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          text-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
+        }
+        .ya-share-rail-caption span {
+          font-size: 9px;
+          font-weight: 700;
+          color: #7dd3fc;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ya-share-rail-slot {
+          position: absolute;
+          left: 76.25%;
+          width: 19.1%;
+          height: 18.8%;
+          border-radius: 5px;
+          overflow: hidden;
+          background: #0a101e;
+        }
+        .ya-share-rail-slot img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
         .ya-share-card {
           position: relative;
           border-radius: 18px;

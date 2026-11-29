@@ -139,15 +139,9 @@ export default function Home() {
     return out.slice(0, 12);
   }, [favoriteIds]);
 
-  const orbAmbientThumb = '/home-autumn-forest-path-bg.jpg';
-
   return (
     <div className="home-layout">
-      <div
-        className="home-ambient-bg"
-        aria-hidden="true"
-        style={{ backgroundImage: `url(${orbAmbientThumb})` }}
-      />
+      <div className="home-ambient-bg" aria-hidden="true" />
       <div className="home-ambient-veil" aria-hidden="true" />
 
       {/* ── TOP NAV (Desktop) ── */}
@@ -526,14 +520,15 @@ export default function Home() {
         }
         .home-ambient-bg {
           position: fixed;
-          inset: -14px;
+          inset: 0;
           z-index: 0;
-          background-color: #16090b;
-          background-size: cover;
-          background-position: center;
+          background-color: #070a12;
+          background-image:
+            radial-gradient(68% 48% at 50% 18%, rgba(28, 118, 255, 0.24) 0%, rgba(18, 62, 148, 0.08) 48%, rgba(7, 10, 18, 0) 76%),
+            radial-gradient(46% 38% at 84% 12%, rgba(99, 102, 241, 0.14) 0%, rgba(7, 10, 18, 0) 70%),
+            radial-gradient(42% 36% at 14% 24%, rgba(245, 158, 11, 0.09) 0%, rgba(7, 10, 18, 0) 68%),
+            linear-gradient(180deg, #0b101d 0%, #070a12 52%, #05070d 100%);
           opacity: 1;
-          filter: brightness(0.76) saturate(1.12) contrast(1.06);
-          transform: scale(1.02) translateZ(0);
           contain: strict;
           pointer-events: none;
           overflow: hidden;
@@ -542,11 +537,10 @@ export default function Home() {
           position: fixed;
           inset: 0;
           z-index: 1;
-          background: linear-gradient(
-            180deg,
-            rgba(12, 8, 12, 0.36) 0%,
-            rgba(14, 10, 14, 0.28) 46%,
-            rgba(8, 8, 14, 0.72) 100%
+          background: radial-gradient(
+            90% 60% at 50% 0%,
+            rgba(255, 255, 255, 0.03) 0%,
+            rgba(5, 7, 13, 0.22) 100%
           );
           pointer-events: none;
         }

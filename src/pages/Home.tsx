@@ -91,7 +91,7 @@ export default function Home() {
     return out.slice(0, 12);
   }, [favoriteIds]);
 
-  const orbAmbientThumb = '/home-keynote-stage-bg.jpg';
+  const orbAmbientThumb = '/home-autumn-crimson-bg.png';
 
   return (
     <div className="home-layout">
@@ -426,11 +426,11 @@ export default function Home() {
           position: fixed;
           inset: -14px;
           z-index: 0;
-          background-color: #16293a;
+          background-color: #16090b;
           background-size: cover;
           background-position: center;
           opacity: 1;
-          filter: brightness(0.68) contrast(1.08);
+          filter: brightness(0.76) saturate(1.12) contrast(1.06);
           transform: scale(1.02) translateZ(0);
           contain: strict;
           pointer-events: none;
@@ -442,9 +442,9 @@ export default function Home() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(10, 14, 24, 0.42) 0%,
-            rgba(14, 18, 28, 0.34) 48%,
-            rgba(8, 12, 20, 0.72) 100%
+            rgba(12, 8, 12, 0.36) 0%,
+            rgba(14, 10, 14, 0.28) 46%,
+            rgba(8, 8, 14, 0.72) 100%
           );
           pointer-events: none;
         }

@@ -148,47 +148,45 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         </div>
       </div>
 
+      {/* OPCIÓN A — CINEMA STAGE (APPLE TV+ LIQUID GLASS FLOATING PILL) */}
       <form
-        className="abx-composer"
+        className="abx-cinema-bar"
         onSubmit={(e) => {
           e.preventDefault();
           void runBuild();
         }}
       >
-        <div className="abx-input-wrap">
-          <input
-            type="text"
-            value={topic}
-            onChange={(e) => setTopic(e.target.value)}
-            placeholder="¿De qué querés tu señal hoy? Ej: U2, Historia de Roma, Fútbol táctico…"
-            aria-label="Tema para armar tu señal"
-            disabled={isBuilding}
-          />
-        </div>
-
-        <div className="abx-composer-bar">
-          <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
-            {STYLE_OPTIONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={style === opt.id}
-                className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
-                onClick={() => setStyle(opt.id)}
-                disabled={isBuilding}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
-            {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Sparkles size={14} />}
-            <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
-          </button>
-        </div>
+        <input
+          type="text"
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+          placeholder="Ej: U2, Historia de Roma, Fútbol táctico, Asado…"
+          aria-label="Tema para armar tu señal"
+          disabled={isBuilding}
+        />
+        <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
+          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Sparkles size={14} />}
+          <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
+        </button>
       </form>
+
+      <div className="abx-cinema-modes">
+        <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
+          {STYLE_OPTIONS.map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={style === opt.id}
+              className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
+              onClick={() => setStyle(opt.id)}
+              disabled={isBuilding}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       <div className="abx-ideas-carousel" aria-label="Ideas rápidas">
         {INSPIRATION_CHIPS.map((idea) => (
@@ -331,28 +329,30 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
       )}
 
       <style>{`
+        /* OPCIÓN A — CINEMA STAGE (Apple TV+ Liquid Glass) */
         .abx-box {
-          border-radius: 22px;
-          padding: 18px 18px 16px;
+          border-radius: 26px;
+          padding: 18px 20px 16px;
           background: linear-gradient(
-            180deg,
-            rgba(15, 20, 32, 0.88) 0%,
-            rgba(9, 13, 22, 0.94) 100%
+            155deg,
+            rgba(255, 255, 255, 0.14) 0%,
+            rgba(18, 22, 32, 0.48) 52%,
+            rgba(10, 14, 24, 0.58) 100%
           );
-          border: 1px solid rgba(255, 255, 255, 0.16);
+          border: 1px solid rgba(255, 255, 255, 0.26);
           box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.18),
-            0 20px 48px rgba(0, 0, 0, 0.44);
-          backdrop-filter: blur(22px) saturate(140%);
-          -webkit-backdrop-filter: blur(22px) saturate(140%);
+            inset 0 1px 0 rgba(255, 255, 255, 0.34),
+            0 24px 56px rgba(0, 0, 0, 0.46);
+          backdrop-filter: blur(28px) saturate(185%);
+          -webkit-backdrop-filter: blur(28px) saturate(185%);
           display: flex;
           flex-direction: column;
-          gap: 12px;
-          color: #f8fafc;
+          gap: 13px;
+          color: #ffffff;
         }
         .abx-box.is-compact {
-          padding: 14px 14px 12px;
-          border-radius: 18px;
+          padding: 14px 15px 13px;
+          border-radius: 20px;
           gap: 10px;
         }
         .abx-head {
@@ -370,7 +370,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
-          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.42);
+          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.45);
         }
         .abx-head-text {
           min-width: 0;
@@ -395,35 +395,41 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           font-weight: 760;
           padding: 2px 8px;
           border-radius: 999px;
-          background: rgba(56, 189, 248, 0.14);
-          border: 1px solid rgba(56, 189, 248, 0.36);
-          color: #bae6fd;
+          background: rgba(255, 255, 255, 0.14);
+          border: 1px solid rgba(255, 255, 255, 0.3);
+          color: #f8fafc;
         }
         .abx-head-text p {
           margin: 0;
           font-size: 12px;
-          color: rgba(226, 232, 240, 0.68);
+          color: rgba(245, 245, 247, 0.8);
           line-height: 1.35;
         }
-        .abx-composer {
-          border-radius: 16px;
-          background: rgba(5, 8, 15, 0.78);
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-          overflow: hidden;
-          transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
-        }
-        .abx-composer:focus-within {
-          border-color: rgba(100, 210, 255, 0.78);
+        .abx-cinema-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 6px 6px 18px;
+          border-radius: 999px;
+          background: rgba(12, 16, 26, 0.56);
+          border: 1px solid rgba(255, 255, 255, 0.3);
           box-shadow:
-            0 0 0 3px rgba(0, 113, 227, 0.24),
-            inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            inset 0 1px 0 rgba(255, 255, 255, 0.2),
+            0 10px 28px rgba(0, 0, 0, 0.32);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          transition: border-color 160ms ease-out, box-shadow 160ms ease-out, background 160ms ease-out;
         }
-        .abx-input-wrap {
-          padding: 13px 15px 11px;
+        .abx-cinema-bar:focus-within {
+          background: rgba(12, 16, 26, 0.72);
+          border-color: rgba(100, 210, 255, 0.9);
+          box-shadow:
+            0 0 0 3px rgba(0, 113, 227, 0.32),
+            0 12px 32px rgba(0, 0, 0, 0.4);
         }
-        .abx-input-wrap input {
-          width: 100%;
+        .abx-cinema-bar input {
+          flex: 1;
+          min-width: 0;
           border: 0;
           background: transparent;
           color: #ffffff;
@@ -431,76 +437,74 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           font-weight: 500;
           outline: none;
         }
-        .abx-input-wrap input::placeholder {
-          color: rgba(203, 213, 225, 0.48);
-        }
-        .abx-composer-bar {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          flex-wrap: wrap;
-          padding: 8px 10px;
-          background: rgba(255, 255, 255, 0.03);
-          border-top: 1px solid rgba(255, 255, 255, 0.08);
+        .abx-cinema-bar input::placeholder {
+          color: rgba(245, 245, 247, 0.62);
         }
         .abx-submit-btn {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 8px 16px;
+          padding: 10px 20px;
           border-radius: 999px;
-          border: 0;
-          background: linear-gradient(135deg, #0071e3 0%, #0ea5e9 100%);
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: linear-gradient(135deg, #0071e3 0%, #0a84ff 100%);
           color: #ffffff;
-          font-size: 12.5px;
+          font-size: 13px;
           font-weight: 760;
           cursor: pointer;
           white-space: nowrap;
           flex-shrink: 0;
-          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.4);
+          box-shadow: 0 6px 20px rgba(0, 113, 227, 0.5);
           transition: filter 150ms ease-out, scale 150ms ease-out;
         }
         .abx-submit-btn:hover:not(:disabled) {
-          filter: brightness(1.08);
+          filter: brightness(1.09);
         }
         .abx-submit-btn:active:not(:disabled) {
           scale: 0.97;
         }
         .abx-submit-btn:disabled {
-          opacity: 0.45;
+          opacity: 0.48;
           cursor: not-allowed;
           box-shadow: none;
+        }
+        .abx-cinema-modes {
+          display: flex;
+          align-items: center;
+          justify-content: center;
         }
         .abx-styles {
           display: inline-flex;
           align-items: center;
-          gap: 3px;
-          padding: 3px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.1);
+          justify-content: center;
+          gap: 6px;
           flex-wrap: wrap;
         }
         .abx-style-chip {
-          padding: 5px 11px;
+          padding: 6px 14px;
           border-radius: 999px;
-          border: 0;
-          background: transparent;
-          color: rgba(226, 232, 240, 0.76);
-          font-size: 11.5px;
-          font-weight: 660;
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: rgba(255, 255, 255, 0.1);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: rgba(255, 255, 255, 0.88);
+          font-size: 12px;
+          font-weight: 680;
           cursor: pointer;
-          transition: background 140ms ease-out, color 140ms ease-out;
+          transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, scale 140ms ease-out;
         }
         .abx-style-chip:hover {
+          background: rgba(255, 255, 255, 0.2);
           color: #ffffff;
-          background: rgba(255, 255, 255, 0.08);
         }
         .abx-style-chip.active {
-          background: #ffffff;
-          color: #0b1120;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+          background: rgba(0, 113, 227, 0.9);
+          border-color: rgba(147, 215, 255, 0.85);
+          color: #ffffff;
+          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.48);
+        }
+        .abx-style-chip:active {
+          scale: 0.96;
         }
         .abx-ideas-carousel {
           display: flex;
@@ -519,21 +523,23 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           display: inline-flex;
           align-items: center;
           gap: 5px;
-          padding: 5px 11px;
+          padding: 5px 12px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          background: rgba(255, 255, 255, 0.05);
-          color: rgba(226, 232, 240, 0.84);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(12, 16, 26, 0.42);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          color: rgba(255, 255, 255, 0.9);
           font-size: 11.5px;
           font-weight: 600;
           white-space: nowrap;
           flex-shrink: 0;
           cursor: pointer;
-          transition: background 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+          transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
         }
         .abx-idea-chip:hover {
-          background: rgba(0, 113, 227, 0.22);
-          border-color: rgba(100, 210, 255, 0.5);
+          background: rgba(255, 255, 255, 0.2);
+          border-color: rgba(255, 255, 255, 0.45);
           color: #ffffff;
         }
         .abx-progress {

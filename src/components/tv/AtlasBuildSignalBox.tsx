@@ -7,7 +7,6 @@ import {
   RefreshCw,
   X,
   Loader2,
-  Wand2,
   Share2
 } from 'lucide-react';
 import {
@@ -135,19 +134,6 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
       className={`abx-box ${compact ? 'is-compact' : ''}`}
       aria-label="Armá tu señal con ATLAS"
     >
-      <div className="abx-head">
-        <div className="abx-head-ico">
-          <Wand2 size={16} />
-        </div>
-        <div className="abx-head-text">
-          <div className="abx-title-row">
-            <strong>Armá tu señal con ATLAS</strong>
-            <span className="abx-pill">IA · 10 videos reales</span>
-          </div>
-          <p>Escribí cualquier tema y ATLAS + IA arman tu propio canal de TV listo para ver y compartir.</p>
-        </div>
-      </div>
-
       {/* OPCIÓN A — CINEMA STAGE (APPLE TV+ LIQUID GLASS FLOATING PILL) */}
       <form
         className="abx-cinema-bar"

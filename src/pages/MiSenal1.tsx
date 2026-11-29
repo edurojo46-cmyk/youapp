@@ -748,6 +748,7 @@ export default function MiSenal1() {
   const playerRef = useRef<YouAppPlayerHandle>(null);
   const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
+  const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3845,37 +3846,7 @@ export default function MiSenal1() {
           <section className="ms-schedule-panel">
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="ms-continuous-pill"
-                  disabled={isRefreshingToday || !activeSignal}
-                  onClick={async () => {
-                    if (!activeSignal || isRefreshingToday) return;
-                    setIsRefreshingToday(true);
-                    setCuratedToast(`Buscando lo último de hoy para «${activeSignal.name}»…`);
-                    try {
-                      const res = await refreshSignalWithToday(activeSignal as any);
-                      if (res && res.addedCount > 0) {
-                        setSignal(res.signal as any, { saveToOwn: true });
-                        void persistSignal(res.signal as any);
-                        setCuratedToast(
-                          `✓ Señal actualizada con ${res.addedCount} video${res.addedCount === 1 ? '' : 's'} nuevo${res.addedCount === 1 ? '' : 's'} de hoy.`
-                        );
-                      } else {
-                        setCuratedToast('Esta señal ya tiene los videos más recientes disponibles.');
-                      }
-                    } catch {
-                      setCuratedToast('No se pudo actualizar la señal ahora. Intentá en unos segundos.');
-                    } finally {
-                      setIsRefreshingToday(false);
-                    }
-                  }}
-                  title="Refrescar los primeros videos de esta señal con lo más actual de hoy"
-                >
-                  <RotateCcw size={11} />
-                  <span>{isRefreshingToday ? 'Actualizando…' : 'Actualizar hoy'}</span>
-                </button>
+              <div className="ms-rail-head-actions">
                 <button
                   type="button"
                   className="ms-continuous-pill on"
@@ -3914,32 +3885,138 @@ export default function MiSenal1() {
                   title="Compartir esta señal completa por WhatsApp o enlace"
                 >
                   <Share2 size={11} />
-                  <span>Compartir señal</span>
+                  <span>Compartir</span>
                 </button>
+
                 <button
                   type="button"
-                  className={`ms-continuous-pill ${continuousChannelMode ? 'on' : ''}`}
+                  className="ms-continuous-pill"
                   onClick={() => {
-                    setContinuousChannelMode((prev) => {
-                      const nextVal = !prev;
-                      try {
-                        localStorage.setItem('youapp_continuous_channel_mode_v1', nextVal ? '1' : '0');
-                      } catch {
-                        // ignore
-                      }
-                      setCuratedToast(
-                        nextVal
-                          ? 'Emisión continua activada: al terminar un video pasa al siguiente canal.'
-                          : 'Emisión continua desactivada.'
-                      );
-                      return nextVal;
-                    });
+                    if (!activeSignal) return;
+                    setSignal(activeSignal as any, { saveToOwn: true });
+                    void persistSignal(activeSignal as any);
+                    setCuratedToast(`✓ Señal «${activeSignal.name}» guardada en tu cuenta.`);
                   }}
-                  title="Al terminar un video, salta automáticamente al siguiente canal de tu señal"
+                  title="Guardar esta señal en tus señales"
                 >
-                  <Repeat size={11} />
-                  <span>{continuousChannelMode ? 'Continua' : 'Manual'}</span>
+                  <BookmarkPlus size={11} />
+                  <span>Guardar</span>
                 </button>
+
+                <div className="ms-opt-dropdown-wrap">
+                  <button
+                    type="button"
+                    className={`ms-continuous-pill ${scheduleOptionsOpen ? 'on' : ''}`}
+                    onClick={() => setScheduleOptionsOpen((v) => !v)}
+                    aria-expanded={scheduleOptionsOpen}
+                    aria-label="Más opciones de la señal"
+                    title="Actualizar, Ordenar, Continua, Señal viva y Señal abierta/cerrada"
+                  >
+                    <SlidersHorizontal size={11} />
+                    <span>Opciones</span>
+                    {scheduleOptionsOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                  </button>
+
+                  {scheduleOptionsOpen && (
+                    <div className="ms-opt-menu" role="menu" aria-label="Opciones de la señal">
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ms-opt-item"
+                        disabled={isRefreshingToday || !activeSignal}
+                        onClick={async () => {
+                          setScheduleOptionsOpen(false);
+                          if (!activeSignal || isRefreshingToday) return;
+                          setIsRefreshingToday(true);
+                          setCuratedToast(`Buscando lo último de hoy para «${activeSignal.name}»…`);
+                          try {
+                            const res = await refreshSignalWithToday(activeSignal as any);
+                            if (res && res.addedCount > 0) {
+                              setSignal(res.signal as any, { saveToOwn: true });
+                              void persistSignal(res.signal as any);
+                              setCuratedToast(
+                                `✓ Señal actualizada con ${res.addedCount} video${res.addedCount === 1 ? '' : 's'} nuevo${res.addedCount === 1 ? '' : 's'} de hoy.`
+                              );
+                            } else {
+                              setCuratedToast('Esta señal ya tiene los videos más recientes disponibles.');
+                            }
+                          } catch {
+                            setCuratedToast('No se pudo actualizar la señal ahora. Intentá en unos segundos.');
+                          } finally {
+                            setIsRefreshingToday(false);
+                          }
+                        }}
+                      >
+                        <RotateCcw size={13} />
+                        <span>{isRefreshingToday ? 'Actualizando…' : 'Actualizar hoy'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="ms-opt-item"
+                        onClick={() => {
+                          setScheduleOptionsOpen(false);
+                          handleAtlasOrderSignal();
+                        }}
+                      >
+                        <Sparkles size={13} />
+                        <span>Ordenar con ATLAS</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`ms-opt-item ${continuousChannelMode ? 'is-on' : ''}`}
+                        onClick={() => {
+                          setContinuousChannelMode((prev) => {
+                            const nextVal = !prev;
+                            try {
+                              localStorage.setItem('youapp_continuous_channel_mode_v1', nextVal ? '1' : '0');
+                            } catch {
+                              // ignore
+                            }
+                            setCuratedToast(
+                              nextVal
+                                ? 'Emisión continua activada: al terminar un video pasa al siguiente canal.'
+                                : 'Emisión continua desactivada.'
+                            );
+                            return nextVal;
+                          });
+                        }}
+                      >
+                        <Repeat size={13} />
+                        <span>Emisión: {continuousChannelMode ? 'Continua' : 'Manual'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`ms-opt-item ${collabConfig.liveEnabled ? 'is-on' : ''}`}
+                        onClick={() => {
+                          handleToggleLiveEnabled();
+                          setScheduleOptionsOpen(false);
+                        }}
+                      >
+                        <Radio size={13} />
+                        <span>Señal viva: {collabConfig.liveEnabled ? 'Activa' : 'Apagada'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className={`ms-opt-item ${collabConfig.mode === 'open' ? 'is-on' : ''}`}
+                        onClick={() => {
+                          handleToggleCollabMode();
+                          setScheduleOptionsOpen(false);
+                        }}
+                      >
+                        <UserPlus size={13} />
+                        <span>{collabConfig.mode === 'open' ? 'Señal abierta' : 'Señal cerrada'}</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -4089,37 +4166,7 @@ export default function MiSenal1() {
             </div>
             )}
 
-            {/* Barra integrada neutra: Ordenar · Señal viva · Señal cerrada/abierta */}
-            <div className="ms-pulse-filter" role="group" aria-label="Controles de la señal">
-              <button
-                type="button"
-                className="ms-pulse-tab"
-                onClick={handleAtlasOrderSignal}
-                title="ATLAS ordena tu señal alternando canales, quitando duplicados y priorizando aportes valorados"
-              >
-                <span>Ordenar</span>
-              </button>
-
-              <button
-                type="button"
-                className={`ms-pulse-tab ${collabConfig.liveEnabled ? 'active' : ''}`}
-                onClick={handleToggleLiveEnabled}
-                aria-pressed={collabConfig.liveEnabled}
-                title="Activar o desactivar encuentros en vivo (presencia voluntaria y saludos)"
-              >
-                <span>Señal viva</span>
-              </button>
-
-              <button
-                type="button"
-                className={`ms-pulse-tab ${collabConfig.mode === 'open' ? 'active' : ''}`}
-                onClick={handleToggleCollabMode}
-                aria-pressed={collabConfig.mode === 'open'}
-                title="Cambiar entre Señal Abierta (comunidad aporta videos) y Señal Cerrada (solo propietario)"
-              >
-                <span>{collabConfig.mode === 'open' ? 'Señal abierta' : 'Señal cerrada'}</span>
-              </button>
-            </div>
+            {/* Controles secundarios movidos al desplegable «Opciones» en la cabecera */}
 
             {(collabConfig.mode === 'open' || collabConfig.pending.length > 0) && (
               <div className="ms-pulse-filter" style={{ marginTop: 6 }}>
@@ -9183,6 +9230,63 @@ export default function MiSenal1() {
           background: rgba(16, 185, 129, 0.22);
           border-color: rgba(52, 211, 153, 0.6);
           color: #a7f3d0;
+        }
+        /* --- Desplegable limpio de Opciones en la cabecera de la grilla --- */
+        .ms-rail-head-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+          flex-wrap: wrap;
+        }
+        .ms-opt-dropdown-wrap {
+          position: relative;
+          display: inline-flex;
+        }
+        .ms-opt-menu {
+          position: absolute;
+          top: calc(100% + 6px);
+          right: 0;
+          z-index: 80;
+          min-width: 215px;
+          padding: 6px;
+          border-radius: 14px;
+          background: rgba(18, 22, 34, 0.96);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        .ms-opt-item {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          padding: 8px 10px;
+          border-radius: 9px;
+          border: 0;
+          background: transparent;
+          color: rgba(245, 245, 247, 0.9);
+          font-size: 12.5px;
+          font-weight: 650;
+          text-align: left;
+          cursor: pointer;
+          transition: background 0.12s ease, color 0.12s ease;
+        }
+        .ms-opt-item:hover {
+          background: rgba(255, 255, 255, 0.12);
+          color: #ffffff;
+        }
+        .ms-opt-item.is-on {
+          color: #64d2ff;
+          background: rgba(10, 132, 255, 0.16);
+        }
+        .ms-opt-item:disabled {
+          opacity: 0.5;
+          cursor: wait;
         }
       `}</style>
     </div>

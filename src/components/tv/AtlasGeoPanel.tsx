@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePlayerStore } from '../../store/usePlayerStore';
 import { Compass, Handshake, MapPin, Radio, Sparkles, Trash2 } from 'lucide-react';
 import {
   ATLAS_GEO_CHANGED_EVENT,
@@ -297,6 +298,7 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
               type="button"
               className="agp-card"
               onClick={() => {
+                usePlayerStore.getState().setMuted(false, true);
                 onNavigateAway?.();
                 navigate(
                   `/misenal1?signal=${encodeURIComponent(m.signal.id)}&src=repetidora&from_signal=${encodeURIComponent(

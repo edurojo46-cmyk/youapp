@@ -32,6 +32,7 @@ import {
 } from '../lib/tv/youappSocialStore';
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
+import { usePlayerStore } from '../store/usePlayerStore';
 
 const BASE_FEATURED_SIGNALS = [
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'cultura').slice(0, 4),
@@ -261,7 +262,10 @@ export default function Home() {
                   key={sig.id}
                   type="button"
                   className="home-sig-card"
-                  onClick={() => navigate(sig.route)}
+                  onClick={() => {
+                    usePlayerStore.getState().setMuted(false, true);
+                    navigate(sig.route);
+                  }}
                 >
                   {sig.thumbnailUrl ? (
                     <img
@@ -398,13 +402,16 @@ export default function Home() {
             aria-label="Lista de señales destacadas"
           >
             {featuredSignals.map((sig, idx) => (
-              <button
-                key={sig.id}
-                type="button"
-                className="home-sig-card"
-                aria-label={`${sig.title} (${idx + 1} de ${featuredSignals.length})`}
-                onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
-              >
+                <button
+                  key={sig.id}
+                  type="button"
+                  className="home-sig-card"
+                  aria-label={`${sig.title} (${idx + 1} de ${featuredSignals.length})`}
+                  onClick={() => {
+                    usePlayerStore.getState().setMuted(false, true);
+                    navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                  }}
+                >
                 <img
                   src={`https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`}
                   alt={sig.title}

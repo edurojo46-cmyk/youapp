@@ -17,6 +17,7 @@ import {
 import { findCuratedSignalById } from '../lib/tv/curatedSignalsCatalog';
 import { listSwitchableSignals, type UserSignalSummary } from '../lib/tv/associationsService';
 import { useSignalStore } from '../lib/tv/signalStore';
+import { usePlayerStore } from '../store/usePlayerStore';
 import { loadCloudBranding } from '../lib/tv/signalPersistence';
 
 type SignalBrandingEntry = {
@@ -289,7 +290,10 @@ export default function SignalsDirectoryPage() {
                     onMouseEnter={() => {
                       if (coverSrc) setHoveredThumb(coverSrc);
                     }}
-                    onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                    onClick={() => {
+                      usePlayerStore.getState().setMuted(false, true);
+                      navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -425,7 +429,10 @@ export default function SignalsDirectoryPage() {
                     className="sd-card has-cover"
                     role="button"
                     tabIndex={0}
-                    onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                    onClick={() => {
+                      usePlayerStore.getState().setMuted(false, true);
+                      navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
@@ -550,7 +557,10 @@ export default function SignalsDirectoryPage() {
                   onMouseEnter={() => {
                     if (coverSrc) setHoveredThumb(coverSrc);
                   }}
-                  onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                  onClick={() => {
+                    usePlayerStore.getState().setMuted(false, true);
+                    navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();

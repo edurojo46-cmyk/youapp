@@ -23,6 +23,7 @@ import {
 } from '../../lib/tv/atlasSignalBuilder';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 interface Props {
   compact?: boolean;
@@ -165,6 +166,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         recordBuilderChannelFeedback(v.channelName, 1);
       }
       const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle);
+      usePlayerStore.getState().setMuted(false, true);
       setSignal(builtSignal, { saveToOwn: false });
       onSignalLaunched?.(builtSignal.id);
       navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}`);

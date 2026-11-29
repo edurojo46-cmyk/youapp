@@ -746,6 +746,7 @@ export default function MiSenal1() {
   const setIsAnalyzingYOU4 = usePlayerStore((state) => state.setIsAnalyzingYOU4);
 
   const playerRef = useRef<YouAppPlayerHandle>(null);
+  const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
@@ -1341,6 +1342,32 @@ export default function MiSenal1() {
   const [moments, setMoments] = useState<VideoMoment[]>([]);
   const [signalMemberships, setSignalMemberships] = useState<SignalMembershipItem[]>([]);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  // Al abrir cualquier señal (?signal=...), enfocar directo en el reproductor y disparar autoplay
+  useEffect(() => {
+    if (!activeSignal?.id) return;
+    if (requestedSignalParam) {
+      const scrollTimer = window.setTimeout(() => {
+        stageBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 160);
+      const playTimer1 = window.setTimeout(() => {
+        if (usePlayerStore.getState().playbackState !== 'playing') {
+          void playerRef.current?.play();
+        }
+      }, 480);
+      const playTimer2 = window.setTimeout(() => {
+        if (usePlayerStore.getState().playbackState !== 'playing') {
+          void playerRef.current?.play();
+        }
+      }, 1200);
+      return () => {
+        window.clearTimeout(scrollTimer);
+        window.clearTimeout(playTimer1);
+        window.clearTimeout(playTimer2);
+      };
+    }
+    return undefined;
+  }, [requestedSignalParam, activeSignal?.id]);
 
   // Audiencia aportada al creador: mide reproducciones iniciadas y segundos reales de reproducción activa
   useEffect(() => {
@@ -3037,6 +3064,7 @@ export default function MiSenal1() {
             </div>
           )}
           <div
+            ref={stageBoxRef}
             className="you-tv-stage ms-stage-box"
             onMouseMove={revealStageControls}
             onTouchStart={revealStageControls}

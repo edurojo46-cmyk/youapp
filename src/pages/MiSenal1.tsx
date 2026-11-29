@@ -3424,6 +3424,11 @@ export default function MiSenal1() {
                         );
                         const isApk = Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) || /;\s*wv\)/i.test(navigator.userAgent || '');
                         if (willSub && ytSubUrl && !isApk) {
+                          recordYouTubeSubscribeClick(
+                            activeSignal?.id || 'default-signal',
+                            String(ci?.channelId || authorName),
+                            authorName
+                          );
                           window.open(ytSubUrl, 'youapp_yt_sub', 'width=540,height=660,noopener,noreferrer');
                           setCuratedToast(`Siguiendo a «${authorName}» en YOUAPP y YouTube.`);
                         } else {
@@ -3432,12 +3437,66 @@ export default function MiSenal1() {
                           );
                         }
                       }}
-                      title={isFollowed ? 'Siguiendo canal' : 'Seguir / Suscribirse al canal'}
-                      aria-label={isFollowed ? 'Siguiendo canal' : 'Seguir canal'}
+                      title={isFollowed ? 'Siguiendo creador' : 'Seguir creador en YOUAPP y YouTube'}
+                      aria-label={isFollowed ? 'Siguiendo creador' : 'Seguir creador'}
                       aria-pressed={isFollowed}
                     >
                       {isFollowed ? <UserCheck size={15} strokeWidth={2.2} /> : <UserPlus size={15} strokeWidth={2.1} />}
                     </button>
+
+                    {(() => {
+                      const sigKey = activeSignal?.id || 'default-signal';
+                      const isJoinedSignal = Boolean(socialGraph?.followedSignalIds?.includes(sigKey));
+                      return (
+                        <button
+                          type="button"
+                          className={`ms-mitv-join-signal-btn ${isJoinedSignal ? 'is-joined' : ''}`}
+                          onClick={() => {
+                            const willJoin = !isJoinedSignal;
+                            const firstThumb =
+                              rawSchedule[0]?.contentItem?.thumbnailUrl ||
+                              (rawSchedule[0]?.contentItem?.providerId
+                                ? `https://i.ytimg.com/vi/${rawSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                                : undefined);
+                            const cleanRoute = `${window.location.pathname}${window.location.search}`
+                              .replace(/([?&])follow=1(&|$)/, '$1')
+                              .replace(/[?&]$/, '');
+                            setSocialGraph((prev) =>
+                              toggleFollowSignalWithMeta(prev, {
+                                id: sigKey,
+                                name: activeSignal?.name || 'Mi Señal',
+                                route: cleanRoute || `/misenal1?signal=${encodeURIComponent(sigKey)}`,
+                                thumbnailUrl: firstThumb,
+                                videoCount: rawSchedule.length
+                              }).graph
+                            );
+                            if (willJoin) {
+                              const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
+                              recordBridgeFollow(
+                                sigKey,
+                                incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
+                                incomingFromSignalId,
+                                fromMeta?.title || undefined
+                              );
+                            }
+                            setCuratedToast(
+                              willJoin
+                                ? `¡Ya sos parte de «${activeSignal?.name || 'esta señal'}»! Guardada en tu Inicio.`
+                                : `Dejaste de seguir a «${activeSignal?.name || 'esta señal'}».`
+                            );
+                          }}
+                          title={
+                            isJoinedSignal
+                              ? 'Sos parte de esta señal en YOUAPP (tocá para salir)'
+                              : 'Unirme a esta señal y guardarla en mi Inicio'
+                          }
+                          aria-pressed={isJoinedSignal}
+                        >
+                          {isJoinedSignal ? <Check size={12} /> : <Radio size={12} />}
+                          <span>{isJoinedSignal ? 'Sos parte' : 'Unirme a la señal'}</span>
+                        </button>
+                      );
+                    })()}
                   </div>
 
                   <div className="ms-mitv-actions-right">
@@ -9077,6 +9136,32 @@ export default function MiSenal1() {
         .ms-hero-yt-creator-btn:hover {
           background: rgba(220, 38, 38, 0.15);
           border-color: rgba(220, 38, 38, 0.5);
+        }
+        .ms-mitv-join-signal-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 30px;
+          padding: 0 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          background: rgba(10, 132, 255, 0.22);
+          color: #e0f2fe;
+          font-size: 11.5px;
+          font-weight: 740;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 0.14s ease, border-color 0.14s ease;
+        }
+        .ms-mitv-join-signal-btn:hover {
+          background: rgba(10, 132, 255, 0.36);
+          border-color: rgba(100, 210, 255, 0.8);
+          color: #ffffff;
+        }
+        .ms-mitv-join-signal-btn.is-joined {
+          background: rgba(16, 185, 129, 0.22);
+          border-color: rgba(52, 211, 153, 0.6);
+          color: #a7f3d0;
         }
       `}</style>
     </div>

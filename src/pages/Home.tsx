@@ -185,7 +185,7 @@ export default function Home() {
               <Sparkles size={12} color="#64d2ff" />
               <span>YOUAPP · TV PERSONALIZADA CON ATLAS</span>
             </span>
-            <h1>¿Qué canal querés ver hoy?</h1>
+            <h1>Armá tu señal de TV</h1>
             <p>
               Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
             </p>

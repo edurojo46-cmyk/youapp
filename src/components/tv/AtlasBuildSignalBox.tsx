@@ -149,43 +149,46 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
       </div>
 
       <form
-        className="abx-form"
+        className="abx-composer"
         onSubmit={(e) => {
           e.preventDefault();
           void runBuild();
         }}
       >
-        <input
-          type="text"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          placeholder="¿De qué querés tu señal hoy? Ej: Historia de Roma, Rock Nacional, Asado…"
-          aria-label="Tema para armar tu señal"
-          disabled={isBuilding}
-        />
-        <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
-          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Sparkles size={14} />}
-          <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
-        </button>
-      </form>
-
-      <div className="abx-controls-row">
-        <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
-          {STYLE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={style === opt.id}
-              className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
-              onClick={() => setStyle(opt.id)}
-              disabled={isBuilding}
-            >
-              {opt.label}
-            </button>
-          ))}
+        <div className="abx-input-wrap">
+          <input
+            type="text"
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            placeholder="¿De qué querés tu señal hoy? Ej: U2, Historia de Roma, Fútbol táctico…"
+            aria-label="Tema para armar tu señal"
+            disabled={isBuilding}
+          />
         </div>
-      </div>
+
+        <div className="abx-composer-bar">
+          <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
+            {STYLE_OPTIONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={style === opt.id}
+                className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
+                onClick={() => setStyle(opt.id)}
+                disabled={isBuilding}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
+            {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Sparkles size={14} />}
+            <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
+          </button>
+        </div>
+      </form>
 
       <div className="abx-ideas-carousel" aria-label="Ideas rápidas">
         {INSPIRATION_CHIPS.map((idea) => (
@@ -329,26 +332,28 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
 
       <style>{`
         .abx-box {
-          border-radius: 20px;
-          padding: 15px 16px;
+          border-radius: 22px;
+          padding: 18px 18px 16px;
           background: linear-gradient(
-            145deg,
-            rgba(0, 113, 227, 0.2) 0%,
-            rgba(20, 26, 40, 0.72) 55%,
-            rgba(100, 210, 255, 0.12) 100%
+            180deg,
+            rgba(15, 20, 32, 0.88) 0%,
+            rgba(9, 13, 22, 0.94) 100%
           );
-          border: 1px solid rgba(100, 210, 255, 0.34);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 12px 30px rgba(0, 0, 0, 0.28);
-          backdrop-filter: blur(18px) saturate(150%);
-          -webkit-backdrop-filter: blur(18px) saturate(150%);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.18),
+            0 20px 48px rgba(0, 0, 0, 0.44);
+          backdrop-filter: blur(22px) saturate(140%);
+          -webkit-backdrop-filter: blur(22px) saturate(140%);
           display: flex;
           flex-direction: column;
-          gap: 10px;
-          color: #f5f5f7;
+          gap: 12px;
+          color: #f8fafc;
         }
         .abx-box.is-compact {
-          padding: 12px 13px;
+          padding: 14px 14px 12px;
           border-radius: 18px;
+          gap: 10px;
         }
         .abx-head {
           display: flex;
@@ -365,7 +370,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
-          box-shadow: 0 4px 12px rgba(0, 113, 227, 0.4);
+          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.42);
         }
         .abx-head-text {
           min-width: 0;
@@ -377,104 +382,131 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           display: flex;
           align-items: center;
           flex-wrap: wrap;
-          gap: 6px;
+          gap: 7px;
         }
         .abx-title-row strong {
-          font-size: 14.5px;
-          font-weight: 760;
+          font-size: 15px;
+          font-weight: 780;
+          letter-spacing: -0.01em;
           color: #ffffff;
         }
         .abx-pill {
           font-size: 10px;
-          font-weight: 750;
-          padding: 2px 7px;
+          font-weight: 760;
+          padding: 2px 8px;
           border-radius: 999px;
-          background: rgba(100, 210, 255, 0.2);
-          border: 1px solid rgba(100, 210, 255, 0.45);
-          color: #d8f3ff;
+          background: rgba(56, 189, 248, 0.14);
+          border: 1px solid rgba(56, 189, 248, 0.36);
+          color: #bae6fd;
         }
         .abx-head-text p {
           margin: 0;
           font-size: 12px;
-          color: rgba(245, 245, 247, 0.78);
+          color: rgba(226, 232, 240, 0.68);
           line-height: 1.35;
         }
-        .abx-form {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          padding: 5px 6px 5px 12px;
-          border-radius: 999px;
-          background: rgba(10, 14, 24, 0.65);
-          border: 1px solid rgba(255, 255, 255, 0.22);
+        .abx-composer {
+          border-radius: 16px;
+          background: rgba(5, 8, 15, 0.78);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+          overflow: hidden;
+          transition: border-color 160ms ease-out, box-shadow 160ms ease-out;
         }
-        .abx-form:focus-within {
-          border-color: #64d2ff;
-          box-shadow: 0 0 0 2px rgba(100, 210, 255, 0.22);
+        .abx-composer:focus-within {
+          border-color: rgba(100, 210, 255, 0.78);
+          box-shadow:
+            0 0 0 3px rgba(0, 113, 227, 0.24),
+            inset 0 1px 0 rgba(255, 255, 255, 0.08);
         }
-        .abx-form input {
-          flex: 1;
-          min-width: 0;
+        .abx-input-wrap {
+          padding: 13px 15px 11px;
+        }
+        .abx-input-wrap input {
+          width: 100%;
           border: 0;
           background: transparent;
           color: #ffffff;
-          font-size: 13px;
+          font-size: 15px;
+          font-weight: 500;
           outline: none;
         }
-        .abx-form input::placeholder {
-          color: rgba(245, 245, 247, 0.52);
+        .abx-input-wrap input::placeholder {
+          color: rgba(203, 213, 225, 0.48);
+        }
+        .abx-composer-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding: 8px 10px;
+          background: rgba(255, 255, 255, 0.03);
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
         }
         .abx-submit-btn {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
-          padding: 7px 14px;
+          gap: 6px;
+          padding: 8px 16px;
           border-radius: 999px;
           border: 0;
-          background: linear-gradient(135deg, #0071e3 0%, #0a84ff 100%);
+          background: linear-gradient(135deg, #0071e3 0%, #0ea5e9 100%);
           color: #ffffff;
-          font-size: 12px;
-          font-weight: 720;
+          font-size: 12.5px;
+          font-weight: 760;
           cursor: pointer;
           white-space: nowrap;
           flex-shrink: 0;
+          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.4);
+          transition: filter 150ms ease-out, scale 150ms ease-out;
+        }
+        .abx-submit-btn:hover:not(:disabled) {
+          filter: brightness(1.08);
+        }
+        .abx-submit-btn:active:not(:disabled) {
+          scale: 0.97;
         }
         .abx-submit-btn:disabled {
-          opacity: 0.55;
+          opacity: 0.45;
           cursor: not-allowed;
-        }
-        .abx-controls-row {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 8px;
-          flex-wrap: wrap;
+          box-shadow: none;
         }
         .abx-styles {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
+          gap: 3px;
+          padding: 3px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          flex-wrap: wrap;
         }
         .abx-style-chip {
-          padding: 4px 10px;
+          padding: 5px 11px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          background: rgba(255, 255, 255, 0.08);
-          color: rgba(245, 245, 247, 0.84);
-          font-size: 11px;
-          font-weight: 650;
+          border: 0;
+          background: transparent;
+          color: rgba(226, 232, 240, 0.76);
+          font-size: 11.5px;
+          font-weight: 660;
           cursor: pointer;
+          transition: background 140ms ease-out, color 140ms ease-out;
+        }
+        .abx-style-chip:hover {
+          color: #ffffff;
+          background: rgba(255, 255, 255, 0.08);
         }
         .abx-style-chip.active {
-          background: rgba(255, 255, 255, 0.92);
-          border-color: #ffffff;
-          color: #111827;
+          background: #ffffff;
+          color: #0b1120;
+          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
         }
         .abx-ideas-carousel {
           display: flex;
           flex-wrap: nowrap;
           align-items: center;
-          gap: 5px;
+          gap: 6px;
           overflow-x: auto;
           scrollbar-width: none;
           -webkit-overflow-scrolling: touch;
@@ -486,20 +518,22 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         .abx-idea-chip {
           display: inline-flex;
           align-items: center;
-          gap: 4px;
-          padding: 4px 9px;
+          gap: 5px;
+          padding: 5px 11px;
           border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.26);
-          background: rgba(100, 210, 255, 0.1);
-          color: #d8f3ff;
-          font-size: 11px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(226, 232, 240, 0.84);
+          font-size: 11.5px;
           font-weight: 600;
           white-space: nowrap;
           flex-shrink: 0;
           cursor: pointer;
+          transition: background 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
         }
         .abx-idea-chip:hover {
-          background: rgba(100, 210, 255, 0.22);
+          background: rgba(0, 113, 227, 0.22);
+          border-color: rgba(100, 210, 255, 0.5);
           color: #ffffff;
         }
         .abx-progress {

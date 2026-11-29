@@ -40,9 +40,17 @@ export interface ReferrerSignalStats {
   lastAt: string;
 }
 
+export interface CreatorYtSubClickStats {
+  channelKey: string;
+  channelName: string;
+  clicks: number;
+  lastAt: string;
+}
+
 export interface SignalBridgeRecord {
   bySource: Record<AudienceSourceKey, SourceStats>;
   byReferrerSignal?: Record<string, ReferrerSignalStats>;
+  byCreatorYtSub?: Record<string, CreatorYtSubClickStats>;
   returns: number;
   lastVisitDay?: string;
   updatedAt: string;
@@ -215,6 +223,58 @@ export function readRepeaterAttribution(signalId?: string | null): ReferrerSigna
     }
   }
   return Object.values(merged).sort((a, b) => b.follows - a.follows || b.visits - a.visits);
+}
+
+export function recordYouTubeSubscribeClick(
+  signalId: string,
+  channelKey: string,
+  channelName: string
+): void {
+  if (typeof window === 'undefined' || !signalId) return;
+  const cleanKey = String(channelKey || channelName || '').trim().toLowerCase();
+  if (!cleanKey) return;
+  const all = readAll();
+  const rec = all[signalId] || emptyRecord();
+  const map = rec.byCreatorYtSub || {};
+  const prev = map[cleanKey] || {
+    channelKey: cleanKey,
+    channelName: channelName || cleanKey,
+    clicks: 0,
+    lastAt: new Date().toISOString()
+  };
+  map[cleanKey] = {
+    channelKey: cleanKey,
+    channelName: channelName || prev.channelName,
+    clicks: prev.clicks + 1,
+    lastAt: new Date().toISOString()
+  };
+  rec.byCreatorYtSub = map;
+  rec.updatedAt = new Date().toISOString();
+  all[signalId] = rec;
+  writeAll(all);
+}
+
+export function readYouTubeSubscribeClicks(signalId?: string | null): CreatorYtSubClickStats[] {
+  const all = readAll();
+  const merged: Record<string, CreatorYtSubClickStats> = {};
+  const records = signalId ? (all[signalId] ? [all[signalId]] : []) : Object.values(all);
+  for (const rec of records) {
+    const byCreator = rec?.byCreatorYtSub || {};
+    for (const [k, st] of Object.entries(byCreator)) {
+      const prev = merged[k];
+      if (!prev) {
+        merged[k] = { ...st };
+      } else {
+        merged[k] = {
+          channelKey: k,
+          channelName: st.channelName || prev.channelName,
+          clicks: prev.clicks + st.clicks,
+          lastAt: st.lastAt > prev.lastAt ? st.lastAt : prev.lastAt
+        };
+      }
+    }
+  }
+  return Object.values(merged).sort((a, b) => b.clicks - a.clicks);
 }
 
 export function readBridgeMetrics(signalId: string): {

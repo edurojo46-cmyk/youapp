@@ -78,7 +78,11 @@ import { SignalEventCoverageDrawer } from '../components/tv/SignalEventCoverageD
 import { DigitalAntennaModal } from '../components/tv/DigitalAntennaModal';
 import { SignalInviteFollowersModal } from '../components/tv/SignalInviteFollowersModal';
 import { SignalLiveMapModal } from '../components/tv/SignalLiveMapModal';
-import { recordBridgeFollow, recordBridgeVisit } from '../lib/tv/audienceBridgeStore';
+import {
+  recordBridgeFollow,
+  recordBridgeVisit,
+  recordYouTubeSubscribeClick
+} from '../lib/tv/audienceBridgeStore';
 import { supabase } from '../lib/supabase';
 import {
   buildYouTubeSubscribeUrl,
@@ -2473,11 +2477,14 @@ export default function MiSenal1() {
                   </span>
                 </div>
 
-                {/* Botón de Suscripción Universal debajo del perfil (YOUAPP + YouTube oficial) */}
+                {/* Dos roles claros: Comunidad de la señal (YOUAPP) + Creador original (YouTube) */}
                 {(() => {
                   const sigKey = activeSignal?.id || 'default-signal';
                   const isSub = socialGraph.followedSignalIds.includes(sigKey);
                   const curItem = currentBlock?.contentItem as any;
+                  const creatorName = String(
+                    curItem?.channelTitle || curItem?.channelName || curItem?.author || ''
+                  ).trim();
                   const heroYtSubUrl = curItem
                     ? buildYouTubeSubscribeUrl({
                         channelId: curItem.channelId,
@@ -2510,34 +2517,21 @@ export default function MiSenal1() {
                           );
                           if (willSubscribe) {
                             const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
-                recordBridgeFollow(
-                  sigKey,
-                  incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
-                  incomingFromSignalId,
-                  fromMeta?.title || undefined
-                );
-                          }
-                          if (willSubscribe && heroYtSubUrl) {
-                            window.open(
-                              heroYtSubUrl,
-                              'youapp_yt_sub',
-                              'width=540,height=660,noopener,noreferrer'
-                            );
-                            setCuratedToast(
-                              `¡Ya sos parte de «${activeSignal?.name || 'Mi Señal'}» en YOUAPP! · Confirmá también en YouTube.`
-                            );
-                          } else {
-                            setCuratedToast(
-                              willSubscribe
-                                ? `¡Ya sos parte de «${activeSignal?.name || 'Mi Señal'}»! La guardamos en tu Inicio.`
-                                : `Dejaste de seguir a «${activeSignal?.name || 'Mi Señal'}».`
+                            recordBridgeFollow(
+                              sigKey,
+                              incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
+                              incomingFromSignalId,
+                              fromMeta?.title || undefined
                             );
                           }
+                          setCuratedToast(
+                            willSubscribe
+                              ? `¡Ya sos parte de «${activeSignal?.name || 'Mi Señal'}»! La guardamos en tu Inicio.`
+                              : `Dejaste de seguir a «${activeSignal?.name || 'Mi Señal'}».`
+                          );
                         }}
                         title={
-                          heroYtSubUrl
-                            ? `${isSub ? 'Sos parte de esta señal' : 'Unirme a esta señal'} · YOUAPP + YouTube`
-                            : isSub
+                          isSub
                             ? 'Sos parte de esta señal (tocá para salir)'
                             : 'Unirme a esta señal y guardarla en mi Inicio'
                         }
@@ -2546,6 +2540,34 @@ export default function MiSenal1() {
                         {isSub ? <UserCheck size={13} /> : <UserPlus size={13} />}
                         <span>{isSub ? 'Sos parte' : 'Unirme a esta señal'}</span>
                       </button>
+
+                      {heroYtSubUrl && (
+                        <button
+                          type="button"
+                          className="ms-hero-yt-creator-btn"
+                          onClick={() => {
+                            const chKey = String(curItem?.channelId || creatorName || 'youtube-creator');
+                            recordYouTubeSubscribeClick(sigKey, chKey, creatorName || 'Creador YouTube');
+                            window.open(
+                              heroYtSubUrl,
+                              'youapp_yt_sub',
+                              'width=540,height=660,noopener,noreferrer'
+                            );
+                            setCuratedToast(
+                              `Abriendo canal oficial${creatorName ? ` de ${creatorName}` : ''} en YouTube para confirmar suscripción.`
+                            );
+                          }}
+                          title={`Creador original: ${creatorName || 'Canal de YouTube'} · Suscribirse en YouTube`}
+                          aria-label={`Suscribirse en YouTube a ${creatorName || 'creador original'}`}
+                        >
+                          <ExternalLink size={12} />
+                          <span>
+                            {creatorName
+                              ? `Suscribirse en YouTube · ${creatorName.slice(0, 22)}`
+                              : 'Suscribirse en YouTube'}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   );
                 })()}
@@ -9036,6 +9058,25 @@ export default function MiSenal1() {
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        /* --- Botón dedicado del Creador Original en YouTube --- */
+        .ms-hero-yt-creator-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(220, 38, 38, 0.28);
+          background: rgba(220, 38, 38, 0.08);
+          color: #b91c1c;
+          font-size: 12px;
+          font-weight: 720;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+        }
+        .ms-hero-yt-creator-btn:hover {
+          background: rgba(220, 38, 38, 0.15);
+          border-color: rgba(220, 38, 38, 0.5);
         }
       `}</style>
     </div>

@@ -28,7 +28,10 @@ import {
   type SignalMembershipItem
 } from '../../../src/lib/tv/associationsService';
 import { loadSocialGraph } from '../../../src/lib/tv/youappSocialStore';
-import { readRepeaterAttribution } from '../../../src/lib/tv/audienceBridgeStore';
+import {
+  readRepeaterAttribution,
+  readYouTubeSubscribeClicks
+} from '../../../src/lib/tv/audienceBridgeStore';
 import { findSignal100ById } from '../../../src/lib/tv/signals100Catalog';
 
 export default function YouAppAssociationsPage() {
@@ -399,6 +402,8 @@ export default function YouAppAssociationsPage() {
           ].filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
 
           const attributionList = readRepeaterAttribution();
+          const ytSubList = readYouTubeSubscribeClicks();
+          const totalYtSubClicks = ytSubList.reduce((acc, item) => acc + item.clicks, 0);
 
           return (
             <section className="rep-mired-grid" aria-label="Mi Red de Señales">
@@ -459,16 +464,18 @@ export default function YouAppAssociationsPage() {
               <div className="rep-mired-card">
                 <div className="rep-mired-head">
                   <strong>Impacto real recibido</strong>
-                  <span className="rep-mired-count">{attributionList.length}</span>
+                  <span className="rep-mired-count">{attributionList.length + totalYtSubClicks}</span>
                 </div>
-                <p className="rep-mired-sub">Visitas y seguidores nuevos llegados desde cada repetidora.</p>
-                {attributionList.length === 0 ? (
+                <p className="rep-mired-sub">
+                  Visitas y seguidores desde repetidoras + clics de suscripción enviados a YouTube.
+                </p>
+                {attributionList.length === 0 && ytSubList.length === 0 ? (
                   <div className="rep-mired-empty">
-                    Sin visitas medidas aún. Compartí tu señal con «Red de Señales» activa para medir conversión real.
+                    Sin visitas ni clics medidos aún. Compartí tu señal con «Red de Señales» activa para medir conversión real.
                   </div>
                 ) : (
                   <div className="rep-mired-list">
-                    {attributionList.slice(0, 5).map((st) => {
+                    {attributionList.slice(0, 4).map((st) => {
                       const label =
                         st.fromSignalName ||
                         findSignal100ById(st.fromSignalId)?.title ||
@@ -483,6 +490,14 @@ export default function YouAppAssociationsPage() {
                         </div>
                       );
                     })}
+                    {ytSubList.slice(0, 3).map((yt) => (
+                      <div key={`yt-${yt.channelKey}`} className="rep-mired-metric-row">
+                        <span>YouTube · {yt.channelName}</span>
+                        <strong style={{ color: '#b91c1c' }}>
+                          {yt.clicks} {yt.clicks === 1 ? 'clic suscripción' : 'clics suscripción'}
+                        </strong>
+                      </div>
+                    ))}
                   </div>
                 )}
               </div>

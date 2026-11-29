@@ -16,6 +16,7 @@ import {
   buildShareableSignalUrl,
   convertAtlasDraftToCustomSignal,
   EDITORIAL_ROLE_LABELS,
+  formatShortDuration,
   type AtlasDraftSignal,
   type AtlasSignalStyle
 } from '../../lib/tv/atlasSignalBuilder';
@@ -302,6 +303,12 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
                   <div className="abx-row-meta">
                     <span className="abx-role-tag">{EDITORIAL_ROLE_LABELS[v.role]}</span>
                     <span className="abx-channel-name">{v.channelName}</span>
+                    {v.publishedLabel && (
+                      <span className="abx-meta-fresh">· {v.publishedLabel}</span>
+                    )}
+                    {v.durationSec > 0 && (
+                      <span className="abx-meta-dur">· {formatShortDuration(v.durationSec)}</span>
+                    )}
                   </div>
                   <strong>{v.title}</strong>
                 </div>
@@ -795,6 +802,19 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        .abx-meta-fresh {
+          font-size: 10.5px;
+          font-weight: 720;
+          color: #7dd3fc;
+          white-space: nowrap;
+          flex-shrink: 0;
+        }
+        .abx-meta-dur {
+          font-size: 10.5px;
+          color: rgba(245, 245, 247, 0.58);
+          white-space: nowrap;
+          flex-shrink: 0;
         }
         .abx-row-info strong {
           font-size: 12px;

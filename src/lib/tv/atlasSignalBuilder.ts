@@ -11,6 +11,7 @@
 import { supabase } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { getActiveCountryProfile } from '../geo/userCountry';
+import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 export type AtlasSignalStyle = 'general' | 'noticias' | 'documental' | 'tutorial' | 'musica';
@@ -24,6 +25,7 @@ export interface AtlasDraftVideo {
   viewsCount?: number;
   isVerified?: boolean;
   publishedTs?: number;
+  publishedLabel?: string;
   role: 'opening' | 'context' | 'explainer' | 'deep_dive' | 'close';
 }
 
@@ -126,10 +128,74 @@ function titleCaseTopic(raw: string): string {
 function isCleanCandidate(videoId?: string, title?: string): boolean {
   const vid = String(videoId || '').trim();
   if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return false;
+  if (isVideoMarkedUnplayable(vid)) return false;
   const t = String(title || '').trim();
   if (t.length < 4) return false;
   if (/#shorts?\b|\bshorts\b/i.test(t)) return false;
   return true;
+}
+
+export function formatShortDuration(sec?: number): string {
+  const s = Math.max(0, Math.round(sec || 0));
+  if (!s) return '';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}:${String(r).padStart(2, '0')}`;
+}
+
+function formatRelativePublishedEs(ts?: number): string {
+  if (!ts || ts <= 0) return '';
+  const diffMs = Math.max(0, Date.now() - ts);
+  const hours = Math.floor(diffMs / 3_600_000);
+  if (hours < 1) return 'ahora';
+  if (hours < 24) return `hace ${hours} h`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'ayer';
+  if (days < 7) return `hace ${days} d`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `hace ${weeks} sem`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `hace ${months} mes${months === 1 ? '' : 'es'}`;
+  const years = Math.floor(days / 365);
+  return `hace ${years} año${years === 1 ? '' : 's'}`;
+}
+
+function titleTokenSet(title: string): Set<string> {
+  const norm = normSemantic(title);
+  return new Set(norm.split(' ').filter((w) => w.length >= 3 && !STOPWORDS.has(w)));
+}
+
+/**
+ * Detecta títulos casi idénticos (misma nota o video resubido en otro canal)
+ * para evitar repeticiones visuales en la grilla.
+ */
+function deduplicateNearIdenticalTitles(videos: AtlasDraftVideo[]): AtlasDraftVideo[] {
+  const accepted: AtlasDraftVideo[] = [];
+  const acceptedSets: Set<string>[] = [];
+  for (const v of videos) {
+    const tokens = titleTokenSet(v.title);
+    let isDup = false;
+    if (tokens.size >= 3) {
+      for (const prev of acceptedSets) {
+        let inter = 0;
+        for (const t of tokens) {
+          if (prev.has(t)) inter += 1;
+        }
+        const union = tokens.size + prev.size - inter;
+        if (union > 0 && inter / union >= 0.72) {
+          isDup = true;
+          break;
+        }
+      }
+    }
+    if (!isDup) {
+      accepted.push(v);
+      acceptedSets.push(tokens);
+    }
+  }
+  return accepted;
 }
 
 function parseDurationString(raw?: string | number | null): number {
@@ -320,6 +386,7 @@ async function queryYouAppIndexStrict(
       .filter((r) => r?.embeddable !== false && isCleanCandidate(r?.video_id, r?.title))
       .map((r) => {
         const vid = String(r.video_id).trim();
+        const ts = parsePublishedTimestamp((r as any).published_at);
         return {
           videoId: vid,
           title: String(r.title).trim().slice(0, 115),
@@ -327,7 +394,8 @@ async function queryYouAppIndexStrict(
           thumbnailUrl:
             String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
           durationSec: parseDurationString(r.duration_seconds),
-          publishedTs: parsePublishedTimestamp((r as any).published_at),
+          publishedTs: ts,
+          publishedLabel: formatRelativePublishedEs(ts),
           role: 'explainer' as const
         };
       });
@@ -444,17 +512,21 @@ export async function buildAtlasDraftSignal(opts: {
     }
   };
 
-  const mapWebVideo = (v: any): AtlasDraftVideo => ({
-    videoId: v.videoId,
-    title: String(v.title || 'Video').trim().slice(0, 115),
-    channelName: String(v.channelTitle || v.channelName || 'YouTube').trim().slice(0, 60),
-    thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-    durationSec: parseDurationString(v.durationText || v.duration),
-    viewsCount: parseViewsCount(v.viewsText || v.views),
-    isVerified: Boolean(v.isVerified),
-    publishedTs: parsePublishedTimestamp(v.publishedAt),
-    role: 'explainer' as const
-  });
+  const mapWebVideo = (v: any): AtlasDraftVideo => {
+    const ts = parsePublishedTimestamp(v.publishedAt);
+    return {
+      videoId: v.videoId,
+      title: String(v.title || 'Video').trim().slice(0, 115),
+      channelName: String(v.channelTitle || v.channelName || 'YouTube').trim().slice(0, 60),
+      thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+      durationSec: parseDurationString(v.durationText || v.duration),
+      viewsCount: parseViewsCount(v.viewsText || v.views),
+      isVerified: Boolean(v.isVerified),
+      publishedTs: ts,
+      publishedLabel: formatRelativePublishedEs(ts),
+      role: 'explainer' as const
+    };
+  };
 
   // 1. Consulta semántica estricta en `youapp_index` (US$ 0)
   // Si el usuario eligió "Documental" o "Tutorial", buscar primero combinando con ese formato
@@ -758,12 +830,16 @@ export async function buildAtlasDraftSignal(opts: {
     orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
   }
 
-  // Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
-  const picked = orderedFinal.slice(0, targetCount).map((v, idx) => ({
+  // Quitar títulos casi idénticos (misma noticia/video repetido) preservando el mejor rankeado
+  const dedupedFinal = deduplicateNearIdenticalTitles(orderedFinal);
+  const effectiveFinal = dedupedFinal.length >= Math.min(targetCount, 3) ? dedupedFinal : orderedFinal;
+
+  // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
+  const picked = effectiveFinal.slice(0, targetCount).map((v, idx) => ({
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
-  const reservePool = orderedFinal.slice(targetCount, targetCount + 20);
+  const reservePool = effectiveFinal.slice(targetCount, targetCount + 20);
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =
@@ -937,4 +1013,87 @@ export function hydrateSharedSignalFromParams(
     updated_at: nowIso,
     schedule
   } as unknown as CustomSignal;
+}
+
+/**
+ * Refresca una señal existente con hasta 3 videos nuevos de hoy sin recrearla desde cero.
+ * Mantiene el nombre, ID y la cantidad de bloques del usuario.
+ */
+export async function refreshSignalWithToday(
+  signal: CustomSignal
+): Promise<{ signal: CustomSignal; addedCount: number } | null> {
+  const topic = sanitizeTerm(signal?.name || '');
+  if (topic.length < 2) return null;
+
+  const existingSchedule = Array.isArray(signal.schedule) ? signal.schedule : [];
+  const existingIds = new Set(
+    existingSchedule.map((b) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
+  );
+
+  const detectedStyle: AtlasSignalStyle = /noticia|actualidad|diario/i.test(`${signal.name} ${signal.prompt || ''}`)
+    ? 'noticias'
+    : /m[uú]sica|rock|jazz|tango|concierto|recital/i.test(`${signal.name} ${signal.prompt || ''}`)
+      ? 'musica'
+      : /tutorial|curso|gu[ií]a/i.test(`${signal.name} ${signal.prompt || ''}`)
+        ? 'tutorial'
+        : /documental|historia|biograf/i.test(`${signal.name} ${signal.prompt || ''}`)
+          ? 'documental'
+          : 'general';
+
+  const draft = await buildAtlasDraftSignal({
+    topic,
+    style: detectedStyle,
+    count: Math.max(6, Math.min(12, existingSchedule.length || 9))
+  });
+  if (!draft || draft.videos.length === 0) return null;
+
+  const freshVideos = draft.videos.filter((v) => !existingIds.has(v.videoId)).slice(0, 3);
+  if (freshVideos.length === 0) {
+    return { signal, addedCount: 0 };
+  }
+
+  const nowIso = new Date().toISOString();
+  const targetLen = Math.max(existingSchedule.length, freshVideos.length);
+  const freshBlocks: ScheduleBlock[] = freshVideos.map((v, idx) => ({
+    id: `${signal.id}-fresh-${Date.now().toString(36)}-${idx + 1}`,
+    position: idx,
+    startOffsetSec: 0,
+    durationSec: Math.max(60, v.durationSec || 420),
+    topic: `${signal.name} · Hoy`,
+    role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length],
+    contentItem: {
+      id: v.videoId,
+      providerId: v.videoId,
+      type: 'video',
+      provider: 'youtube',
+      title: v.title,
+      thumbnailUrl: v.thumbnailUrl,
+      thumbnail: v.thumbnailUrl,
+      videoUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
+      channelName: v.channelName,
+      channelTitle: v.channelName,
+      channelId: `yt-${v.videoId}`,
+      durationSec: Math.max(60, v.durationSec || 420),
+      isLive: false,
+      isVerified: Boolean(v.isVerified)
+    } as any
+  }));
+
+  const mergedRaw = [...freshBlocks, ...existingSchedule].slice(0, targetLen);
+  let offset = 0;
+  const mergedSchedule = mergedRaw.map((blk, idx) => {
+    const dur = Math.max(60, blk.durationSec || 420);
+    const nextBlk: ScheduleBlock = { ...blk, position: idx, startOffsetSec: offset, durationSec: dur };
+    offset += dur;
+    return nextBlk;
+  });
+
+  return {
+    addedCount: freshVideos.length,
+    signal: {
+      ...signal,
+      updated_at: nowIso,
+      schedule: mergedSchedule
+    } as CustomSignal
+  };
 }

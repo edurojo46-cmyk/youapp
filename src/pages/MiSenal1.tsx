@@ -160,7 +160,8 @@ import {
 } from '../lib/tv/signals100Catalog';
 import {
   buildShareableSignalUrl,
-  hydrateSharedSignalFromParams
+  hydrateSharedSignalFromParams,
+  refreshSignalWithToday
 } from '../lib/tv/atlasSignalBuilder';
 import {
   listMyOwnSignals,
@@ -735,6 +736,7 @@ export default function MiSenal1() {
 
   const playerRef = useRef<YouAppPlayerHandle>(null);
   const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
+  const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3645,7 +3647,37 @@ export default function MiSenal1() {
           <section className="ms-schedule-panel">
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="ms-continuous-pill"
+                  disabled={isRefreshingToday || !activeSignal}
+                  onClick={async () => {
+                    if (!activeSignal || isRefreshingToday) return;
+                    setIsRefreshingToday(true);
+                    setCuratedToast(`Buscando lo último de hoy para «${activeSignal.name}»…`);
+                    try {
+                      const res = await refreshSignalWithToday(activeSignal as any);
+                      if (res && res.addedCount > 0) {
+                        setSignal(res.signal as any, { saveToOwn: true });
+                        void persistSignal(res.signal as any);
+                        setCuratedToast(
+                          `✓ Señal actualizada con ${res.addedCount} video${res.addedCount === 1 ? '' : 's'} nuevo${res.addedCount === 1 ? '' : 's'} de hoy.`
+                        );
+                      } else {
+                        setCuratedToast('Esta señal ya tiene los videos más recientes disponibles.');
+                      }
+                    } catch {
+                      setCuratedToast('No se pudo actualizar la señal ahora. Intentá en unos segundos.');
+                    } finally {
+                      setIsRefreshingToday(false);
+                    }
+                  }}
+                  title="Refrescar los primeros videos de esta señal con lo más actual de hoy"
+                >
+                  <RotateCcw size={11} />
+                  <span>{isRefreshingToday ? 'Actualizando…' : 'Actualizar hoy'}</span>
+                </button>
                 <button
                   type="button"
                   className="ms-continuous-pill on"

@@ -5170,71 +5170,72 @@ export default function MiSenal1() {
 
       {/* --- SECCIÓN INFERIOR: REPETIDORAS + SEÑALES CURADAS --- */}
       <footer className="ms-bottom-section">
-        {(() => {
-          const suggestedRepeaters = suggestRelatedSignals100(
-            activeSignal?.name || '',
-            activeSignal?.id || activeSignalKey,
-            rawSchedule.map((b) => b.contentItem?.title || ''),
-            3
-          );
-          if (suggestedRepeaters.length === 0) return null;
-          return (
-            <section className="ms-atlas-rep-strip" aria-label="Repetidoras sugeridas por ATLAS">
-              <div className="ms-atlas-rep-head">
-                <div className="ms-atlas-rep-title-wrap">
-                  <Radio size={15} color="#64d2ff" />
-                  <div>
-                    <strong>Repetidoras sugeridas por ATLAS</strong>
-                    <span>Señales afines para descubrir y conectar audiencias</span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="ms-atlas-rep-all"
-                  onClick={() => navigate('/repetidoras')}
-                >
-                  <span>Red de repetidoras</span>
-                  <ChevronRight size={13} />
-                </button>
-              </div>
-              <div className="ms-atlas-rep-grid">
-                {suggestedRepeaters.map((rep) => (
-                  <button
-                    key={rep.id}
-                    type="button"
-                    className="ms-atlas-rep-card"
-                    onClick={() =>
-                      navigate(
-                        `/misenal1?signal=${encodeURIComponent(rep.id)}&src=repetidora&from_signal=${encodeURIComponent(
-                          activeSignalKey
-                        )}`
-                      )
-                    }
-                  >
-                    <div className="ms-atlas-rep-thumb">
-                      <img
-                        src={`https://i.ytimg.com/vi/${rep.coverVideoId}/hqdefault.jpg`}
-                        alt={rep.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                      />
-                      <span className="ms-atlas-rep-badge" style={{ borderColor: rep.accent }}>
-                        Repetidora afín
-                      </span>
-                    </div>
-                    <div className="ms-atlas-rep-meta">
-                      <strong>{rep.title}</strong>
-                      <span>
-                        {rep.subtitle} · {rep.videos.length} videos
-                      </span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </section>
-          );
-        })()}
         <div className={mobileTab === 'network' ? 'mobile-show' : 'mobile-hide'}>
+          {(() => {
+            const suggestedRepeaters = suggestRelatedSignals100(
+              activeSignal?.name || '',
+              activeSignal?.id || activeSignalKey,
+              rawSchedule.map((b) => b.contentItem?.title || ''),
+              3
+            );
+            if (suggestedRepeaters.length === 0) return null;
+            return (
+              <section className="ms-atlas-rep-strip" aria-label="Repetidoras sugeridas por ATLAS">
+                <div className="ms-atlas-rep-head">
+                  <div className="ms-atlas-rep-title-wrap">
+                    <Radio size={15} color="#64d2ff" />
+                    <div>
+                      <strong>Repetidoras sugeridas por ATLAS</strong>
+                      <span>Señales afines para descubrir y conectar audiencias</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="ms-atlas-rep-all"
+                    onClick={() => navigate('/repetidoras')}
+                  >
+                    <span>Red de repetidoras</span>
+                    <ChevronRight size={13} />
+                  </button>
+                </div>
+                <div className="ms-atlas-rep-grid">
+                  {suggestedRepeaters.map((rep) => (
+                    <button
+                      key={rep.id}
+                      type="button"
+                      className="ms-atlas-rep-card"
+                      onClick={() => {
+                        usePlayerStore.getState().setIsMuted(false, true);
+                        navigate(
+                          `/misenal1?signal=${encodeURIComponent(rep.id)}&src=repetidora&from_signal=${encodeURIComponent(
+                            activeSignalKey
+                          )}`
+                        );
+                      }}
+                    >
+                      <div className="ms-atlas-rep-thumb">
+                        <img
+                          src={`https://i.ytimg.com/vi/${rep.coverVideoId}/hqdefault.jpg`}
+                          alt={rep.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="ms-atlas-rep-badge" style={{ borderColor: rep.accent }}>
+                          Repetidora afín
+                        </span>
+                      </div>
+                      <div className="ms-atlas-rep-meta">
+                        <strong>{rep.title}</strong>
+                        <span>
+                          {rep.subtitle} · {rep.videos.length} videos
+                        </span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </section>
+            );
+          })()}
           <SignalAssociatedRepeatersRail
             signalId={activeSignal?.id}
             memberships={signalMemberships}

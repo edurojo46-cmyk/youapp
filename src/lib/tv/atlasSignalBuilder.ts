@@ -292,6 +292,238 @@ function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+/**
+ * Distancia de Levenshtein acotada (O(n*m) con corte temprano) para corrección
+ * difusa controlada en palabras largas (>= 5 letras) sin abrir falsos positivos.
+ */
+function levenshteinWithin(a: string, b: string, maxDist: number): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > maxDist) return false;
+  if (a[0] !== b[0]) return false; // Misma inicial obligatoria para evitar cruces falsos
+  const lenA = a.length;
+  const lenB = b.length;
+  let prev = new Array<number>(lenB + 1);
+  let curr = new Array<number>(lenB + 1);
+  for (let j = 0; j <= lenB; j++) prev[j] = j;
+  for (let i = 1; i <= lenA; i++) {
+    curr[0] = i;
+    let rowMin = i;
+    for (let j = 1; j <= lenB; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      const val = Math.min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost);
+      curr[j] = val;
+      if (val < rowMin) rowMin = val;
+    }
+    if (rowMin > maxDist) return false;
+    const tmp = prev;
+    prev = curr;
+    curr = tmp;
+  }
+  return prev[lenB] <= maxDist;
+}
+
+interface SemanticEntityProfile {
+  /** Frases normalizadas que activan esta entidad */
+  triggers: string[];
+  /** Término canónico óptimo para consultar en YouTube/índice */
+  canonicalQuery: string;
+  /** Variantes válidas para la compuerta semántica (si matchea cualquiera, el video es del tema) */
+  aliases: string[];
+  /** Términos negativos para desambiguar homónimos */
+  negativeRe?: RegExp;
+  /** Si aplica solo en ciertos modos o países */
+  countryOnly?: string;
+  styleOnly?: AtlasSignalStyle[];
+}
+
+const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
+  {
+    triggers: ['los redondos', 'redondos', 'redonditos'],
+    canonicalQuery: 'Patricio Rey y sus Redonditos de Ricota',
+    aliases: ['patricio rey', 'redonditos de ricota', 'los redondos', 'indio solari']
+  },
+  {
+    triggers: ['el indio', 'indio solari'],
+    canonicalQuery: 'Indio Solari',
+    aliases: ['indio solari', 'fundamentalistas del aire acondicionado']
+  },
+  {
+    triggers: ['soda', 'soda stereo'],
+    canonicalQuery: 'Soda Stereo',
+    aliases: ['soda stereo', 'gustavo cerati'],
+    negativeRe: /\b(bicarbonato|receta|baking soda|soda water|limonada)\b/i
+  },
+  {
+    triggers: ['charly', 'charly garcia'],
+    canonicalQuery: 'Charly Garcia',
+    aliases: ['charly garcia', 'seru giran', 'sui generis']
+  },
+  {
+    triggers: ['el flaco', 'spinetta'],
+    canonicalQuery: 'Luis Alberto Spinetta',
+    aliases: ['spinetta', 'pescado rabioso', 'almendra', 'invisible']
+  },
+  {
+    triggers: ['el diego', 'diego maradona', 'maradona'],
+    canonicalQuery: 'Diego Maradona',
+    aliases: ['maradona', 'diego maradona']
+  },
+  {
+    triggers: ['la scaloneta', 'scaloneta'],
+    canonicalQuery: 'Seleccion Argentina futbol',
+    aliases: ['seleccion argentina', 'scaloneta', 'lionel scaloni']
+  },
+  {
+    triggers: ['river', 'river plat', 'river plate'],
+    canonicalQuery: 'River Plate',
+    aliases: ['river plate', 'millonario', 'monumental'],
+    negativeRe: /\b(fishing|kayak|waterfall|creek|amazon river|nile river|river cruise|camping)\b/i,
+    countryOnly: 'AR'
+  },
+  {
+    triggers: ['boca', 'boca juniors'],
+    canonicalQuery: 'Boca Juniors',
+    aliases: ['boca juniors', 'bombonera', 'xeneize'],
+    negativeRe: /\b(dentista|odontologia|llagas|ulcera|mal aliento|salud bucal|mouth)\b/i,
+    countryOnly: 'AR'
+  },
+  {
+    triggers: ['queen'],
+    canonicalQuery: 'Queen Freddie Mercury',
+    aliases: ['queen', 'freddie mercury'],
+    negativeRe: /\b(queen elizabeth|buckingham|coronation|chess queen|reina isabel|royal family)\b/i,
+    styleOnly: ['musica']
+  },
+  {
+    triggers: ['papa francisco', 'papa'],
+    canonicalQuery: 'Papa Francisco',
+    aliases: ['papa francisco', 'vaticano', 'bergoglio'],
+    negativeRe: /\b(papas fritas|pure de papa|receta|cocina|patata|horno|ingredientes)\b/i
+  },
+  {
+    triggers: ['ia', 'inteligencia artificial'],
+    canonicalQuery: 'Inteligencia Artificial',
+    aliases: ['inteligencia artificial', 'artificial intelligence', 'chatgpt', 'gemini', 'openai']
+  },
+  {
+    triggers: ['f1', 'formula 1'],
+    canonicalQuery: 'Formula 1',
+    aliases: ['formula 1', 'f1', 'colapinto', 'verstappen', 'ferrari']
+  }
+];
+
+const INTENT_NOISE_WORDS = new Set([
+  'quiero',
+  'ver',
+  'poneme',
+  'poner',
+  'armame',
+  'armar',
+  'buscar',
+  'dame',
+  'traeme',
+  'mejores',
+  'mejor',
+  'buenos',
+  'buenas',
+  'ultimas',
+  'ultimos',
+  'ultimo',
+  'ultima',
+  'actuales',
+  'actualidad',
+  'nuevos',
+  'nuevas',
+  'hoy',
+  'ahora',
+  'videos',
+  'video',
+  'canal',
+  'senal',
+  'señal'
+]);
+
+interface ParsedSemanticQuery {
+  displayTopic: string;
+  searchTopic: string;
+  coreTopic: string;
+  effectiveStyle: AtlasSignalStyle;
+  aliases: string[];
+  negativeRe?: RegExp;
+}
+
+function parseSemanticQuery(
+  rawTopic: string,
+  requestedStyle: AtlasSignalStyle,
+  countryCode: string
+): ParsedSemanticQuery {
+  const cleaned = sanitizeTerm(rawTopic);
+  const norm = normSemantic(cleaned);
+
+  // 1. Inferir estilo automáticamente si el usuario dejó "general" pero expresó intención explícita
+  let effectiveStyle: AtlasSignalStyle = requestedStyle;
+  if (requestedStyle === 'general') {
+    if (/\b(noticias?|noticiero|ultimo momento|último momento|actualidad)\b/i.test(cleaned)) {
+      effectiveStyle = 'noticias';
+    } else if (/\b(documentales?|documental|biografia|biografía)\b/i.test(cleaned)) {
+      effectiveStyle = 'documental';
+    } else if (/\b(tutoriales?|tutorial|como hacer|cómo hacer|paso a paso|curso de)\b/i.test(cleaned)) {
+      effectiveStyle = 'tutorial';
+    } else if (/\b(recitales?|recital|conciertos?|concierto|en vivo|album completo|álbum completo)\b/i.test(cleaned)) {
+      effectiveStyle = 'musica';
+    }
+  }
+
+  // 2. Separar palabras de intención del núcleo temático (solo si quedan >= 1 palabras reales)
+  const strippedTokens = cleaned
+    .split(/\s+/)
+    .filter((w) => {
+      const wn = normSemantic(w);
+      if (!wn) return false;
+      if (INTENT_NOISE_WORDS.has(wn)) return false;
+      if (
+        effectiveStyle !== requestedStyle &&
+        /^(noticias?|documentales?|tutoriales?|recitales?|conciertos?)$/i.test(wn)
+      ) {
+        return false;
+      }
+      return true;
+    })
+    .filter((w, idx, arr) => {
+      const wn = normSemantic(w);
+      if (idx === 0 && STOPWORDS.has(wn) && arr.length > 1) return false;
+      return true;
+    });
+  const coreTopic = strippedTokens.join(' ').trim() || cleaned;
+  const coreNorm = normSemantic(coreTopic);
+
+  // 3. Resolver entidad canónica + alias + desambiguación de homónimos
+  const matchedEntity = SEMANTIC_ENTITIES.find((ent) => {
+    if (ent.countryOnly && ent.countryOnly !== countryCode) return false;
+    if (ent.styleOnly && !ent.styleOnly.includes(effectiveStyle)) return false;
+    return ent.triggers.some((tr) => coreNorm === tr || norm === tr);
+  });
+
+  if (matchedEntity) {
+    return {
+      displayTopic: coreTopic,
+      searchTopic: matchedEntity.canonicalQuery,
+      coreTopic: matchedEntity.canonicalQuery,
+      effectiveStyle,
+      aliases: Array.from(new Set([coreNorm, normSemantic(matchedEntity.canonicalQuery), ...matchedEntity.aliases])),
+      negativeRe: matchedEntity.negativeRe
+    };
+  }
+
+  return {
+    displayTopic: coreTopic,
+    searchTopic: coreTopic,
+    coreTopic,
+    effectiveStyle,
+    aliases: [coreNorm]
+  };
+}
+
 function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): boolean {
   if (!word) return false;
   if (new RegExp(`(?:^|\\s)${escapeRegExp(word)}(?:\\s|$)`).test(hayNorm)) return true;
@@ -305,6 +537,15 @@ function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): 
         return true;
       }
     }
+    // Corrección difusa controlada (Levenshtein <= 1 en >= 5 letras, <= 2 en >= 8 letras)
+    // para errores de tipeo naturales ("fransisco", "beattles", "maradonna", "millei", "rooling")
+    const maxDist = word.length >= 8 ? 2 : 1;
+    const hayWords = hayNorm.split(' ');
+    for (const hw of hayWords) {
+      if (hw.length >= 4 && levenshteinWithin(word, hw, maxDist)) {
+        return true;
+      }
+    }
   }
   // Tolerancia de 1 letra faltante al final en temas compuestos (ej. "river plat" -> "river plate"),
   // excluyendo palabras ambiguas como "papa".
@@ -314,41 +555,70 @@ function hasWholeWord(hayNorm: string, word: string, allowOneCharTypo = false): 
   return false;
 }
 
+const CLICKBAIT_NOISE_RE =
+  /\b(reacciono a|mi reaccion|mi reacción|reacts to|no vas a creer|te quedaras sin palabras|compilado random|compilation random|top 100 random)\b/i;
+
 /**
- * Compuerta semántica estricta (evita cruces como "papa francisco" -> "papas fritas" o "San Francisco").
- * Exige frase exacta o coincidencia de palabra completa de TODOS los términos núcleo.
+ * Compuerta semántica estricta con expansión de alias, desambiguación de homónimos,
+ * peso por posición en el título (Title-First) y corrección difusa controlada.
  */
-function scoreTopicMatch(title: string, channelName: string, topic: string): number {
+function scoreTopicMatch(
+  title: string,
+  channelName: string,
+  topic: string,
+  aliases: string[] = [],
+  negativeRe?: RegExp
+): number {
+  const titleNorm = normSemantic(title);
   const hay = normSemantic(`${title} ${channelName}`);
   const qNorm = normSemantic(topic);
   if (!hay || !qNorm) return 0;
 
-  let score = 0;
-  if (new RegExp(`(?:^|\\s)${escapeRegExp(qNorm)}(?:\\s|$)`).test(hay)) {
-    score += 120;
+  // Rechazo inmediato de homónimos fuera de dominio (ej. "papas fritas" para Papa, "fishing river" para River Plate)
+  if (negativeRe && negativeRe.test(`${title} ${channelName}`)) {
+    return 0;
   }
 
-  const tokens = extractKeywords(topic);
-  if (tokens.length === 0) return score;
+  const candidatePhrases = Array.from(new Set([qNorm, ...aliases.map((a) => normSemantic(a)).filter(Boolean)]));
+  let bestScore = 0;
 
-  const allowTypo = tokens.length >= 2;
-  let hits = 0;
-  for (const tok of tokens) {
-    if (hasWholeWord(hay, tok, allowTypo)) {
-      hits += 1;
-      score += 40;
-    } else if (tok.length >= 6 && hay.includes(tok)) {
-      hits += 1;
-      score += 30;
+  for (const phrase of candidatePhrases) {
+    let score = 0;
+    const exactPhraseRe = new RegExp(`(?:^|\\s)${escapeRegExp(phrase)}(?:\\s|$)`);
+    if (exactPhraseRe.test(hay)) {
+      score += 120;
+      // Bonus Title-First: si el tema aparece al comienzo del título (primeros 42 caracteres)
+      if (exactPhraseRe.test(titleNorm.slice(0, 42))) {
+        score += 45;
+      }
     }
+
+    const tokens = extractKeywords(phrase);
+    if (tokens.length > 0) {
+      const allowTypo = tokens.length >= 2;
+      let hits = 0;
+      for (const tok of tokens) {
+        if (hasWholeWord(hay, tok, allowTypo)) {
+          hits += 1;
+          score += 40;
+          if (hasWholeWord(titleNorm.slice(0, 42), tok, allowTypo)) {
+            score += 15;
+          }
+        } else if (tok.length >= 6 && hay.includes(tok)) {
+          hits += 1;
+          score += 30;
+        }
+      }
+      const minRatio = tokens.length <= 3 ? 1 : 0.75;
+      if (hits / tokens.length < minRatio) {
+        score = 0;
+      }
+    }
+
+    if (score > bestScore) bestScore = score;
   }
 
-  // Para 1-3 palabras clave (ej. "papa francisco"), exigir 100% de coincidencia;
-  // para frases largas (4+ palabras), exigir al menos 75%.
-  const minRatio = tokens.length <= 3 ? 1 : 0.75;
-  if (hits / tokens.length < minRatio) return 0;
-
-  return score;
+  return bestScore;
 }
 
 async function queryYouAppIndexStrict(
@@ -450,7 +720,8 @@ function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): num
 
 function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: string): number {
   const hay = `${video.title} ${video.channelName}`;
-  const popBonus = scorePopularityAndAuthority(video, topic);
+  const clickbaitPenalty = CLICKBAIT_NOISE_RE.test(hay) ? -75 : 0;
+  const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty;
   if (style === 'noticias') {
     let bonus = popBonus;
     if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 125;
@@ -491,22 +762,27 @@ export async function buildAtlasDraftSignal(opts: {
   count?: number;
   onProgress?: (stepIndex: number, label: string) => void;
 }): Promise<AtlasDraftSignal | null> {
-  const cleanTopic = sanitizeTerm(opts.topic);
-  if (cleanTopic.length < 2) return null;
+  const rawClean = sanitizeTerm(opts.topic);
+  if (rawClean.length < 2) return null;
+
+  const activeCountry = getActiveCountryProfile();
+  const parsed = parseSemanticQuery(rawClean, opts.style, activeCountry.code);
+  const cleanTopic = parsed.searchTopic;
+  const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
   const keywords = extractKeywords(cleanTopic);
 
-  opts.onProgress?.(0, `Buscando videos reales sobre «${cleanTopic}» en ATLAS…`);
+  opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
 
   const scoredPool: Array<{ video: AtlasDraftVideo; score: number; styleScore: number }> = [];
   const seen = new Set<string>();
   const pushSemanticUnique = (items: AtlasDraftVideo[]) => {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
-      const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic);
-      if (rel <= 0) continue; // Compuerta semántica estricta: descarta falsos positivos
-      const styleScore = scoreStyleFit(it, opts.style, cleanTopic);
+      const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic, parsed.aliases, parsed.negativeRe);
+      if (rel <= 0) continue; // Compuerta semántica estricta + alias + desambiguación
+      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic);
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }
@@ -529,11 +805,11 @@ export async function buildAtlasDraftSignal(opts: {
   };
 
   // 1. Consulta semántica estricta en `youapp_index` (US$ 0)
-  // Si el usuario eligió "Documental" o "Tutorial", buscar primero combinando con ese formato
+  // Si el usuario eligió (o expresó en la frase) "Documental" o "Tutorial", buscar combinando ese formato
   const [styleIndexRows, baseIndexRows] = await Promise.all([
-    opts.style === 'documental'
+    effectiveStyle === 'documental'
       ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35)
-      : opts.style === 'tutorial'
+      : effectiveStyle === 'tutorial'
         ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35)
         : Promise.resolve([]),
     queryYouAppIndexStrict(cleanTopic, keywords, 45)
@@ -543,60 +819,59 @@ export async function buildAtlasDraftSignal(opts: {
 
   // Contar cuántos candidatos realmente encajan con el estilo (en Documental/Tutorial/Música, priorizar calidad)
   const strongStyleCount = scoredPool.filter((x) =>
-    opts.style === 'documental' || opts.style === 'tutorial' || opts.style === 'musica'
+    effectiveStyle === 'documental' || effectiveStyle === 'tutorial' || effectiveStyle === 'musica'
       ? x.styleScore >= 40
       : true
   ).length;
 
-  const activeCountry = getActiveCountryProfile();
-  const isArgentinaNews = opts.style === 'noticias' && activeCountry.code === 'AR';
+  const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
   const arLocalIds = new Set<string>();
   const intlNewsIds = new Set<string>();
 
   // 2. Búsqueda pública YouTube (0 cuota): SIEMPRE traer actualidad ("hoy") para garantizar
   // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
   const styleQuerySuffix =
-    opts.style === 'noticias'
+    effectiveStyle === 'noticias'
       ? isArgentinaNews
         ? 'noticias argentina hoy'
         : 'noticias hoy'
-      : opts.style === 'documental'
+      : effectiveStyle === 'documental'
         ? 'documental'
-        : opts.style === 'tutorial'
+        : effectiveStyle === 'tutorial'
           ? 'tutorial paso a paso'
-          : opts.style === 'musica'
+          : effectiveStyle === 'musica'
             ? 'official music video'
             : '';
   opts.onProgress?.(
     1,
     isArgentinaNews
       ? 'Buscando 8 noticias de Argentina de hoy + 2 internacionales…'
-      : opts.style === 'noticias'
+      : effectiveStyle === 'noticias'
         ? 'Buscando noticias de hoy y últimas novedades verificadas…'
-        : opts.style === 'documental'
+        : effectiveStyle === 'documental'
           ? 'Buscando lo más actual y documentales verificados…'
-          : opts.style === 'tutorial'
+          : effectiveStyle === 'tutorial'
             ? 'Buscando tutoriales recientes y guías paso a paso…'
-            : opts.style === 'musica'
+            : effectiveStyle === 'musica'
               ? 'Buscando lo último y los videos oficiales más populares…'
               : 'Buscando lo más actual y relevante para tu señal…'
   );
   try {
     const recentQuery =
-      opts.style === 'musica'
+      effectiveStyle === 'musica'
         ? `${cleanTopic} 2026`
         : isArgentinaNews
           ? `${cleanTopic} argentina ultimo momento`
-          : opts.style === 'noticias'
+          : effectiveStyle === 'noticias'
             ? `${cleanTopic} ultimo momento`
             : `${cleanTopic} hoy`;
     const recentPromise = searchYouTubeVideos(recentQuery, 20);
     const shouldFetchMain =
-      strongStyleCount < targetCount + 4 || opts.style === 'musica' || opts.style === 'noticias';
+      strongStyleCount < targetCount + 4 || effectiveStyle === 'musica' || effectiveStyle === 'noticias';
     const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
     const primaryPromise = shouldFetchMain ? searchYouTubeVideos(ytQuery, 30) : Promise.resolve([]);
     const secondaryPromise =
-      opts.style === 'musica'
+      effectiveStyle === 'musica'
         ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
         : isArgentinaNews
           ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16)
@@ -661,11 +936,11 @@ export async function buildAtlasDraftSignal(opts: {
     // Si aún faltan para completar exactamente 10 videos reales, hacer búsquedas complementarias sin cuota
     if (scoredPool.length < targetCount) {
       const extraQueries =
-        opts.style === 'musica'
+        effectiveStyle === 'musica'
           ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`]
-          : opts.style === 'documental'
+          : effectiveStyle === 'documental'
             ? [`${cleanTopic} historia`, `${cleanTopic} especial`]
-            : opts.style === 'tutorial'
+            : effectiveStyle === 'tutorial'
               ? [`${cleanTopic} guia`, `${cleanTopic} curso`]
               : [`${cleanTopic} completo`, `${cleanTopic} especial`];
       for (const extraQ of extraQueries) {
@@ -691,15 +966,15 @@ export async function buildAtlasDraftSignal(opts: {
       const totalA = a.score + a.styleScore;
       const totalB = b.score + b.styleScore;
       if (totalB !== totalA) return totalB - totalA;
-      if (opts.style === 'tutorial') return a.video.durationSec - b.video.durationSec;
-      if (opts.style === 'documental') return b.video.durationSec - a.video.durationSec;
+      if (effectiveStyle === 'tutorial') return a.video.durationSec - b.video.durationSec;
+      if (effectiveStyle === 'documental') return b.video.durationSec - a.video.durationSec;
       return 0;
     });
 
   // 3. En modo Documental: priorizar siempre los sin ruido de noticiero, pero si son menos de 10,
   // completar los huecos hasta llegar a 10 con los mejores restantes de scoredPool (nunca cortar en 6-8 si hay 10).
   let sortedScored: typeof scoredPool;
-  if (opts.style === 'documental') {
+  if (effectiveStyle === 'documental') {
     const cleanDocs = sortScored(
       scoredPool.filter((e) => !NEWS_NOTE_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`))
     );
@@ -810,7 +1085,7 @@ export async function buildAtlasDraftSignal(opts: {
       .filter((v) => !pickedIds.has(v.videoId));
     orderedFinal = [...pickedAr, ...pickedIntl, ...restReserve];
   } else {
-    const recentCount = opts.style === 'noticias' ? targetCount : Math.min(3, targetCount);
+    const recentCount = effectiveStyle === 'noticias' ? targetCount : Math.min(3, targetCount);
     // En General/Documental/Tutorial/Música: para los 3 primeros más actuales, preferir canales
     // reconocidos (medios líderes, canales verificados o >= 5.000 vistas) para no subir canales
     // desconocidos por encima de fuentes serias.
@@ -844,16 +1119,16 @@ export async function buildAtlasDraftSignal(opts: {
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =
     isArgentinaNews
-      ? `8 noticias de Argentina de hoy + 2 internacionales sobre ${formattedTopic}, curada por ATLAS.`
-      : opts.style === 'noticias'
+      ? `Noticias de Argentina de hoy + internacionales sobre ${formattedTopic}, curada por ATLAS.`
+      : effectiveStyle === 'noticias'
         ? `Noticias, actualidad y últimas novedades sobre ${formattedTopic}, curada por ATLAS.`
-        : opts.style === 'general'
-        ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
-        : opts.style === 'musica'
-          ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
-          : opts.style === 'tutorial'
-            ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
-            : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
+        : effectiveStyle === 'general'
+          ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
+          : effectiveStyle === 'musica'
+            ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
+            : effectiveStyle === 'tutorial'
+              ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
+              : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
 
   const slug = cleanTopic
     .normalize('NFD')
@@ -868,7 +1143,7 @@ export async function buildAtlasDraftSignal(opts: {
     title: formattedTopic,
     subtitle: styleSubtitle,
     topic: cleanTopic,
-    style: opts.style,
+    style: effectiveStyle,
     coverVideoId: picked[0].videoId,
     videos: picked,
     reservePool

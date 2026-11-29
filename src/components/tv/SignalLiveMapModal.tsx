@@ -1,22 +1,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Compass, Globe2, MapPin, Radio, Sparkles, Trash2, X } from 'lucide-react';
+import { Compass, Globe2, MapPin, X } from 'lucide-react';
 import {
   QUICK_LIVE_CITIES,
   type LiveParticipant
 } from '../../lib/tv/signalLivePresence';
-import {
-  GEO_SCOPE_OPTIONS,
-  GEO_THEME_OPTIONS,
-  QUICK_GEO_ZONES,
-  addGeoTargetZone,
-  findLocalRepeaterMatches,
-  loadGeoTargets,
-  removeGeoTargetZone,
-  resolveGeoHierarchy,
-  type GeoScope,
-  type GeoTargetZone
-} from '../../lib/tv/atlasGeoStore';
+import { AtlasGeoPanel } from './AtlasGeoPanel';
 
 interface SignalLiveMapModalProps {
   isOpen: boolean;
@@ -121,17 +109,8 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
   onJoinApproxZone,
   onGreetCity
 }) => {
-  const navigate = useNavigate();
   const effectiveSignalId = signalId || signalName || 'default-signal';
   const [activeTab, setActiveTab] = useState<'live' | 'geo'>('live');
-  const [geoScope, setGeoScope] = useState<GeoScope>('barrio');
-  const [geoZoneInput, setGeoZoneInput] = useState<string>('Caballito, CABA');
-  const [geoTheme, setGeoTheme] = useState<string>('all');
-  const [geoMode, setGeoMode] = useState<'distribute' | 'discover'>('distribute');
-  const [savedTargets, setSavedTargets] = useState<GeoTargetZone[]>(() =>
-    loadGeoTargets(effectiveSignalId)
-  );
-  const [geoNotice, setGeoNotice] = useState<string | null>(null);
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street');
   const [mapReady, setMapReady] = useState(false);
@@ -350,189 +329,20 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
             role="tab"
             aria-selected={activeTab === 'geo'}
             className={`slm-tab-btn ${activeTab === 'geo' ? 'active' : ''}`}
-            onClick={() => {
-              setSavedTargets(loadGeoTargets(effectiveSignalId));
-              setActiveTab('geo');
-            }}
+            onClick={() => setActiveTab('geo')}
           >
             <Compass size={14} />
             <span>ATLAS GEO · Repetidoras Locales</span>
           </button>
         </div>
 
-        {activeTab === 'geo' ? (() => {
-          const cleanZone = geoZoneInput.trim() || 'Argentina';
-          const hierarchy = resolveGeoHierarchy(geoScope, cleanZone);
-          const matches = findLocalRepeaterMatches({
-            zoneLabel: cleanZone,
-            scope: geoScope,
-            themePreference: geoTheme,
-            limit: 6
-          });
-          return (
-            <div className="slm-geo-panel">
-              <div className="slm-geo-scopes" role="group" aria-label="Alcance geográfico">
-                {GEO_SCOPE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    className={`slm-geo-scope-btn ${geoScope === opt.id ? 'active' : ''}`}
-                    onClick={() => setGeoScope(opt.id)}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="slm-geo-inputs">
-                <input
-                  type="text"
-                  value={geoZoneInput}
-                  onChange={(e) => setGeoZoneInput(e.target.value)}
-                  placeholder="Ej: Caballito, CABA · Rosario · Córdoba · Argentina"
-                  className="slm-geo-input"
-                  aria-label="Zona elegida"
-                />
-                <select
-                  value={geoTheme}
-                  onChange={(e) => setGeoTheme(e.target.value)}
-                  className="slm-geo-select"
-                  aria-label="Preferencia temática"
-                >
-                  {GEO_THEME_OPTIONS.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="slm-city-chips">
-                {QUICK_GEO_ZONES.map((z) => (
-                  <button
-                    key={z.label}
-                    type="button"
-                    className={`slm-city-chip ${geoZoneInput.toLowerCase() === z.label.toLowerCase() ? 'active' : ''}`}
-                    onClick={() => {
-                      setGeoScope(z.scope);
-                      setGeoZoneInput(z.label);
-                    }}
-                  >
-                    {z.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="slm-geo-hierarchy">
-                <span>Jerarquía multinivel:</span>
-                <strong>{hierarchy.join(' → ')}</strong>
-              </div>
-
-              <div className="slm-geo-actions">
-                <button
-                  type="button"
-                  className={`slm-geo-cta ${geoMode === 'distribute' ? 'primary' : ''}`}
-                  onClick={() => {
-                    setGeoMode('distribute');
-                    const updated = addGeoTargetZone({
-                      signalId: effectiveSignalId,
-                      scope: geoScope,
-                      zoneLabel: cleanZone,
-                      themePreference: geoTheme
-                    });
-                    setSavedTargets(updated);
-                    setGeoNotice(`Zona «${cleanZone}» guardada como objetivo de repetidoras para tu señal.`);
-                  }}
-                >
-                  <Radio size={13} />
-                  <span>Quiero repetidoras en {cleanZone}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`slm-geo-cta ${geoMode === 'discover' ? 'primary' : ''}`}
-                  onClick={() => {
-                    setGeoMode('discover');
-                    setGeoNotice(`Mostrando señales compatibles para descubrir en ${cleanZone}.`);
-                  }}
-                >
-                  <Sparkles size={13} />
-                  <span>Descubrir señales de {cleanZone}</span>
-                </button>
-              </div>
-
-              {geoNotice && <div className="slm-geo-notice">{geoNotice}</div>}
-
-              {savedTargets.length > 0 && (
-                <div className="slm-geo-targets">
-                  <span className="slm-geo-sec-lbl">Tus zonas objetivo activas ({savedTargets.length}):</span>
-                  <div className="slm-geo-target-chips">
-                    {savedTargets.map((t) => (
-                      <span key={t.id} className="slm-geo-target-chip">
-                        <MapPin size={11} />
-                        <span>{t.zoneLabel}</span>
-                        <button
-                          type="button"
-                          onClick={() => setSavedTargets(removeGeoTargetZone(t.id, effectiveSignalId))}
-                          aria-label={`Quitar ${t.zoneLabel}`}
-                        >
-                          <Trash2 size={11} />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="slm-geo-results">
-                <div className="slm-geo-res-head">
-                  <span className="slm-geo-sec-lbl">
-                    {geoMode === 'distribute'
-                      ? `Repetidoras compatibles (${matches.length})`
-                      : `Señales para descubrir en ${cleanZone}`}
-                  </span>
-                  <button
-                    type="button"
-                    className="slm-geo-build-link"
-                    onClick={() => {
-                      onClose();
-                      navigate(`/senales?q=${encodeURIComponent(cleanZone)}`);
-                    }}
-                  >
-                    Armar señal viva de {cleanZone} →
-                  </button>
-                </div>
-                <div className="slm-geo-grid">
-                  {matches.map((m) => (
-                    <button
-                      key={m.signal.id}
-                      type="button"
-                      className="slm-geo-card"
-                      onClick={() => {
-                        onClose();
-                        navigate(
-                          `/misenal1?signal=${encodeURIComponent(m.signal.id)}&src=repetidora&from_signal=${encodeURIComponent(
-                            effectiveSignalId
-                          )}`
-                        );
-                      }}
-                    >
-                      <img
-                        src={`https://i.ytimg.com/vi/${m.signal.coverVideoId}/hqdefault.jpg`}
-                        alt={m.signal.title}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                      />
-                      <div className="slm-geo-card-meta">
-                        <small>{m.matchBadge}</small>
-                        <strong>{m.signal.title}</strong>
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          );
-        })() : (
+        {activeTab === 'geo' ? (
+          <AtlasGeoPanel
+            signalId={effectiveSignalId}
+            variant="dark"
+            onNavigateAway={onClose}
+          />
+        ) : (
           <>
         {/* MAPA REAL INTERACTIVO (OpenStreetMap / CARTO Dark Matter · zoom y arrastre real) */}
         <div className="slm-map-wrap">

@@ -15,6 +15,7 @@ import { TvUserSessionMenu } from '../../../src/components/tv/TvUserSessionMenu'
 import { YouAppOfficialLogo } from '../../../src/components/ui/YouAppOfficialLogo';
 import { AtlasRedVivaPanel } from '../../../src/components/tv/AtlasRedVivaPanel';
 import { LiveRepeatersMap } from '../../../src/components/tv/LiveRepeatersMap';
+import { AtlasGeoPanel } from '../../../src/components/tv/AtlasGeoPanel';
 import { useAtlasAuthStore } from '../../../src/store/atlas/atlasAuthStore';
 import {
   loadAssociationsWorkspace,
@@ -34,12 +35,6 @@ import {
   readYouTubeSubscribeClicks
 } from '../../../src/lib/tv/audienceBridgeStore';
 import { findSignal100ById } from '../../../src/lib/tv/signals100Catalog';
-import {
-  ATLAS_GEO_CHANGED_EVENT,
-  loadGeoTargets,
-  removeGeoTargetZone,
-  type GeoTargetZone
-} from '../../../src/lib/tv/atlasGeoStore';
 
 export default function YouAppAssociationsPage() {
   const navigate = useNavigate();
@@ -57,13 +52,6 @@ export default function YouAppAssociationsPage() {
   const [agreements, setAgreements] = useState<AssociationAgreementItem[]>([]);
   const [selectedSignalId, setSelectedSignalId] = useState<string>('');
   const [signalMemberships, setSignalMemberships] = useState<SignalMembershipItem[]>([]);
-  const [geoTargets, setGeoTargets] = useState<GeoTargetZone[]>(() => loadGeoTargets());
-
-  useEffect(() => {
-    const syncGeo = () => setGeoTargets(loadGeoTargets());
-    window.addEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
-    return () => window.removeEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
-  }, []);
 
   const reloadAll = useCallback(async (preferredSignalId?: string) => {
     setLoading(true);
@@ -541,29 +529,8 @@ export default function YouAppAssociationsPage() {
           );
         })()}
 
-        {/* ZONAS OBJETIVO ATLAS GEO (REPETIDORAS LOCALES) */}
-        {geoTargets.length > 0 && (
-          <section className="rep-geo-strip" aria-label="Zonas objetivo ATLAS GEO">
-            <div className="rep-geo-strip-head">
-              <strong>Zonas objetivo ATLAS GEO ({geoTargets.length})</strong>
-              <span>Barrios, ciudades o provincias donde buscás repetidoras locales</span>
-            </div>
-            <div className="rep-geo-chips">
-              {geoTargets.map((z) => (
-                <span key={z.id} className="rep-geo-chip">
-                  <span>{z.hierarchy.join(' → ')}</span>
-                  <button
-                    type="button"
-                    onClick={() => setGeoTargets(removeGeoTargetZone(z.id))}
-                    aria-label={`Quitar zona ${z.zoneLabel}`}
-                  >
-                    <X size={11} />
-                  </button>
-                </span>
-              ))}
-            </div>
-          </section>
-        )}
+        {/* ATLAS GEO — REPETIDORAS LOCALES (VISIBLE DIRECTO EN /REPETIDORAS) */}
+        <AtlasGeoPanel signalId={selectedSignal?.id || undefined} variant="light" />
 
         {/* MAPA VIVO DE REPETIDORAS (Red directa + circulación + oportunidades) */}
         {activeTab === 'mapa' && (

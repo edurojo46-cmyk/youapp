@@ -439,12 +439,32 @@ export async function buildAtlasDraftSignal(opts: {
       );
       // Si con sufijo de estilo todavía faltan videos para 10 + reserva, ampliar con el tema limpio
       if (scoredPool.length < targetCount + 2 && styleQuerySuffix) {
-        const plainItems = await searchYouTubeVideos(cleanTopic, 26);
+        const plainItems = await searchYouTubeVideos(cleanTopic, 30);
         pushSemanticUnique(
           plainItems
             .filter((v) => isCleanCandidate(v.videoId, v.title))
             .map(mapWebVideo)
         );
+      }
+      // Si aún faltan para completar exactamente 10 videos reales, hacer búsquedas complementarias sin cuota
+      if (scoredPool.length < targetCount) {
+        const extraQueries =
+          opts.style === 'musica'
+            ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`]
+            : opts.style === 'documental'
+              ? [`${cleanTopic} historia`, `${cleanTopic} especial`]
+              : opts.style === 'tutorial'
+                ? [`${cleanTopic} guia`, `${cleanTopic} curso`]
+                : [`${cleanTopic} completo`, `${cleanTopic} especial`];
+        for (const extraQ of extraQueries) {
+          if (scoredPool.length >= targetCount + 2) break;
+          const extraItems = await searchYouTubeVideos(extraQ, 26);
+          pushSemanticUnique(
+            extraItems
+              .filter((v) => isCleanCandidate(v.videoId, v.title))
+              .map(mapWebVideo)
+          );
+        }
       }
     } catch {
       // silent fallback
@@ -455,24 +475,34 @@ export async function buildAtlasDraftSignal(opts: {
 
   opts.onProgress?.(2, 'Ordenando grilla editorial (Apertura → Desarrollo → Cierre)…');
 
-  // En modo Documental: si tenemos suficientes candidatos sin ruido de noticiero, descartar notas cortas
-  const nonNoiseDocPool =
-    opts.style === 'documental'
-      ? scoredPool.filter((e) => !NEWS_NOTE_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`))
-      : scoredPool;
-  const effectivePool = nonNoiseDocPool.length >= Math.min(targetCount, 6) ? nonNoiseDocPool : scoredPool;
-
-  // 3. Ordenar por (relevancia semántica + ajuste de estilo documental/tutorial/música)
-  const sorted = [...effectivePool]
-    .sort((a, b) => {
+  const sortScored = (list: typeof scoredPool) =>
+    [...list].sort((a, b) => {
       const totalA = a.score + a.styleScore;
       const totalB = b.score + b.styleScore;
       if (totalB !== totalA) return totalB - totalA;
       if (opts.style === 'tutorial') return a.video.durationSec - b.video.durationSec;
       if (opts.style === 'documental') return b.video.durationSec - a.video.durationSec;
       return 0;
-    })
-    .map((entry) => entry.video);
+    });
+
+  // 3. En modo Documental: priorizar siempre los sin ruido de noticiero, pero si son menos de 10,
+  // completar los huecos hasta llegar a 10 con los mejores restantes de scoredPool (nunca cortar en 6-8 si hay 10).
+  let sortedScored: typeof scoredPool;
+  if (opts.style === 'documental') {
+    const cleanDocs = sortScored(
+      scoredPool.filter((e) => !NEWS_NOTE_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`))
+    );
+    if (cleanDocs.length >= targetCount) {
+      sortedScored = cleanDocs;
+    } else {
+      const cleanIds = new Set(cleanDocs.map((e) => e.video.videoId));
+      const fallbackRest = sortScored(scoredPool.filter((e) => !cleanIds.has(e.video.videoId)));
+      sortedScored = [...cleanDocs, ...fallbackRest];
+    }
+  } else {
+    sortedScored = sortScored(scoredPool);
+  }
+  const sorted = sortedScored.map((entry) => entry.video);
 
   // 4. Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
   const picked = sorted.slice(0, targetCount).map((v, idx) => ({

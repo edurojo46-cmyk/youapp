@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Tv,
   Radio,
   Film,
+  ChevronLeft,
   ChevronRight,
   Music,
   BookOpen,
@@ -49,6 +50,20 @@ export default function Home() {
   const recentCheckpoints = getLatestForUser(user?.id, 6);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
+  const signalsTrackRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollSignalsTrack = (dir: -1 | 1) => {
+    const track = signalsTrackRef.current;
+    if (!track) return;
+    const step = Math.max(240, Math.round(track.clientWidth * 0.78));
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    track.scrollBy({
+      left: dir * step,
+      behavior: reduceMotion ? 'auto' : 'smooth'
+    });
+  };
 
   useEffect(() => {
     const syncFavs = () => setFavoriteIds(loadFavoriteSignalIds());
@@ -235,7 +250,11 @@ export default function Home() {
         )}
 
         {/* ── 3. SEÑALES LISTAS PARA SINTONIZAR AHORA ── */}
-        <section className="home-section" aria-label="Señales listas para sintonizar">
+        <section
+          className="home-section"
+          aria-roledescription="carousel"
+          aria-label="Señales listas para sintonizar"
+        >
           <div className="home-sec-head">
             <div>
               <div className="home-sec-title">
@@ -246,28 +265,59 @@ export default function Home() {
                 Cultura & Saber · Música & Escena · Deportes & Mundo
               </span>
             </div>
-            <button
-              type="button"
-              className="home-sig-all-btn"
-              onClick={() => navigate('/senales')}
-            >
-              <span>Ver las 100 señales</span>
-              <ChevronRight size={14} />
-            </button>
+            <div className="home-sec-controls">
+              <div className="home-carousel-nav">
+                <button
+                  type="button"
+                  className="home-carousel-btn"
+                  onClick={() => scrollSignalsTrack(-1)}
+                  aria-label="Ver señales anteriores"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="home-carousel-btn"
+                  onClick={() => scrollSignalsTrack(1)}
+                  aria-label="Ver señales siguientes"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="home-sig-all-btn"
+                onClick={() => navigate('/senales')}
+              >
+                <span>Ver las 100 señales</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
 
-          <div className="home-hscroll">
-            {featuredSignals.map((sig) => (
+          <div
+            ref={signalsTrackRef}
+            className="home-hscroll"
+            role="group"
+            aria-label="Lista de señales destacadas"
+          >
+            {featuredSignals.map((sig, idx) => (
               <button
                 key={sig.id}
                 type="button"
                 className="home-sig-card"
+                aria-label={`${sig.title} (${idx + 1} de ${featuredSignals.length})`}
                 onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
               >
                 <img
                   src={`https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`}
                   alt={sig.title}
-                  loading="lazy"
+                  width={480}
+                  height={270}
+                  loading={idx >= 4 ? 'lazy' : undefined}
+                  {...({
+                    fetchPriority: idx < 2 ? 'high' : idx >= 4 ? 'low' : undefined
+                  } as any)}
                   referrerPolicy="no-referrer"
                 />
                 <div className="home-sig-scrim" />
@@ -555,6 +605,37 @@ export default function Home() {
         .home-sec-link:hover {
           color: #ffffff;
         }
+        .home-sec-controls {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .home-carousel-nav {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .home-carousel-btn {
+          width: 32px;
+          height: 32px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          touch-action: manipulation;
+          transition: background 150ms ease-out, border-color 150ms ease-out, scale 150ms ease-out;
+        }
+        .home-carousel-btn:hover {
+          background: rgba(255, 255, 255, 0.18);
+          border-color: rgba(100, 210, 255, 0.55);
+        }
+        .home-carousel-btn:active {
+          scale: 0.94;
+        }
         .home-sig-all-btn {
           display: inline-flex;
           align-items: center;
@@ -568,24 +649,49 @@ export default function Home() {
           font-weight: 700;
           cursor: pointer;
           white-space: nowrap;
+          touch-action: manipulation;
+          transition: background 150ms ease-out, scale 150ms ease-out;
         }
         .home-sig-all-btn:hover {
           background: #0071e3;
           color: #ffffff;
         }
+        .home-sig-all-btn:active {
+          scale: 0.97;
+        }
 
-        /* ── CARRUSELES HORIZONTALES ── */
+        /* ── CARRUSELES HORIZONTALES (Scroll Snap + Overscroll-X Contain) ── */
         .home-hscroll {
           display: flex;
           flex-wrap: nowrap;
           gap: 12px;
           overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          overscroll-behavior-x: contain;
+          touch-action: manipulation;
           scrollbar-width: none;
           -webkit-overflow-scrolling: touch;
           padding-bottom: 4px;
         }
+        @media (prefers-reduced-motion: no-preference) {
+          .home-hscroll {
+            scroll-behavior: smooth;
+          }
+        }
         .home-hscroll::-webkit-scrollbar {
           display: none;
+        }
+        .home-hscroll > * {
+          scroll-snap-align: start;
+        }
+        .home-layout :where(button, a, [tabindex]):focus-visible {
+          outline: 2px solid #64d2ff;
+          outline-offset: 3px;
+        }
+        .home-cw-card:active,
+        .home-sig-card:active,
+        .home-eco-card:active {
+          scale: 0.98;
         }
 
         /* ── 2. TARJETAS SEGUIR VIENDO ── */

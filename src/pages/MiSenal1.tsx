@@ -2899,21 +2899,6 @@ export default function MiSenal1() {
             onTouchStart={revealStageControls}
             onClick={revealStageControls}
           >
-            {isStageExpanded && (
-              <button
-                type="button"
-                className="ms-fs-exit-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsStageExpanded(false);
-                }}
-                title="Salir de pantalla ampliada (Esc)"
-                aria-label="Salir de pantalla ampliada"
-              >
-                <Minimize2 size={15} />
-                <span>Salir</span>
-              </button>
-            )}
             {currentBlock ? (
               viewMode === 'you4' ? (() => {
                 // Construye 4 pantallas reales con los videos de las señales (priorizando la señal activa + resto de señales)
@@ -3581,6 +3566,21 @@ export default function MiSenal1() {
             />
           </div>
           </PlayerControlsDrawer>
+          {isStageExpanded && (
+            <button
+              type="button"
+              className="ms-fs-exit-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsStageExpanded(false);
+              }}
+              title="Salir de pantalla ampliada (Esc)"
+              aria-label="Salir de pantalla ampliada"
+            >
+              <Minimize2 size={15} />
+              <span>Salir (Esc)</span>
+            </button>
+          )}
           </section>
 
           {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
@@ -7353,25 +7353,30 @@ export default function MiSenal1() {
           box-shadow: none;
         }
         .ms-player-card.is-expanded {
-          position: fixed;
-          inset: 0;
-          z-index: 9999;
-          border-radius: 0;
-          border: none;
-          background: #06080c;
-          backdrop-filter: none;
-          -webkit-backdrop-filter: none;
-          box-shadow: none;
+          position: fixed !important;
+          inset: 0 !important;
+          width: 100vw !important;
+          height: 100vh !important;
+          z-index: 99999 !important;
+          border-radius: 0 !important;
+          border: none !important;
+          background: #06080c !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+          box-shadow: none !important;
         }
         .ms-player-card.is-expanded .ms-stage-box {
           flex: 1;
+          width: 100%;
+          height: 100%;
           min-height: 0;
           aspect-ratio: auto;
           border-radius: 0;
         }
+        .ms-player-card.is-expanded .yapp-pcd-root,
         .ms-player-card.is-expanded .ms-mitv-info-bar,
         .ms-player-card.is-expanded .ms-smartbar-slot {
-          display: none;
+          display: none !important;
         }
         .ms-player-card .ms-smartbar-slot {
           padding: 0 14px 14px;
@@ -7578,25 +7583,25 @@ export default function MiSenal1() {
           }
         }
         .ms-fs-exit-btn {
-          position: absolute;
-          top: 16px;
-          right: 16px;
-          z-index: 2147483647;
-          pointer-events: auto;
-          display: inline-flex;
+          position: fixed !important;
+          top: 18px !important;
+          right: 18px !important;
+          z-index: 2147483647 !important;
+          pointer-events: auto !important;
+          display: inline-flex !important;
           align-items: center;
           gap: 6px;
-          padding: 8px 14px;
+          padding: 9px 16px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.34);
-          background: rgba(18, 20, 26, 0.78);
+          border: 1.5px solid rgba(255, 255, 255, 0.55);
+          background: rgba(12, 16, 24, 0.9);
           backdrop-filter: blur(18px);
           -webkit-backdrop-filter: blur(18px);
           color: #ffffff;
-          font-size: 12.5px;
-          font-weight: 650;
+          font-size: 13px;
+          font-weight: 700;
           cursor: pointer;
-          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.72);
         }
         .ms-fs-exit-btn:hover {
           background: rgba(10, 132, 255, 0.88);

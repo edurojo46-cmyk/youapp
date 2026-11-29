@@ -510,6 +510,9 @@ export default function YouAppAssociationsPage() {
                           <strong>
                             {st.visits} {st.visits === 1 ? 'visita' : 'visitas'} · {st.follows}{' '}
                             {st.follows === 1 ? 'seguidor' : 'seguidores'}
+                            {st.returns && st.returns > 0
+                              ? ` · ${st.returns} ${st.returns === 1 ? 'regreso' : 'regresos'}`
+                              : ''}
                           </strong>
                         </div>
                       );

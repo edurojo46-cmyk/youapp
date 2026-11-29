@@ -8,6 +8,8 @@
 import { SIGNALS_100_CATALOG, type Signal100Definition } from './signals100Catalog';
 
 export type GeoScope = 'barrio' | 'ciudad' | 'provincia' | 'pais';
+export type GeoRelationType = 'origin' | 'editorial';
+export type GeoBasisType = 'origin' | 'editorial' | 'verified_audience' | 'national_fallback';
 
 export interface GeoTargetZone {
   id: string;
@@ -19,13 +21,28 @@ export interface GeoTargetZone {
   createdAt: string;
 }
 
+export interface GeoOfferZone {
+  id: string;
+  signalId: string;
+  scope: GeoScope;
+  zoneLabel: string;
+  hierarchy: string[];
+  relationType: GeoRelationType;
+  acceptTrial7d: boolean;
+  themePreference: string;
+  createdAt: string;
+}
+
 export interface GeoRepeaterMatch {
   signal: Signal100Definition;
   matchLevel: 'exact' | 'parent' | 'theme';
+  geoBasis: GeoBasisType;
+  geoBasisLabel: string;
   matchBadge: string;
 }
 
 const STORAGE_KEY = 'youapp_atlas_geo_targets_v1';
+const OFFERS_STORAGE_KEY = 'youapp_atlas_geo_offers_v1';
 export const ATLAS_GEO_CHANGED_EVENT = 'youapp:atlas-geo-changed';
 
 export const GEO_SCOPE_OPTIONS: { id: GeoScope; label: string }[] = [
@@ -176,9 +193,80 @@ export function removeGeoTargetZone(targetId: string, signalId?: string | null):
   return signalId ? next.filter((z) => z.signalId === signalId) : next;
 }
 
+function readAllOffers(): GeoOfferZone[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(OFFERS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeAllOffers(list: GeoOfferZone[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(OFFERS_STORAGE_KEY, JSON.stringify(list.slice(0, 60)));
+    window.dispatchEvent(new Event(ATLAS_GEO_CHANGED_EVENT));
+  } catch {
+    // ignore quota
+  }
+}
+
+export function loadGeoOffers(signalId?: string | null): GeoOfferZone[] {
+  const all = readAllOffers();
+  if (!signalId) return all;
+  return all.filter((z) => z.signalId === signalId);
+}
+
+export function addGeoOfferZone(params: {
+  signalId: string;
+  scope: GeoScope;
+  zoneLabel: string;
+  relationType: GeoRelationType;
+  themePreference?: string;
+}): GeoOfferZone[] {
+  const cleanZone = String(params.zoneLabel || '').trim();
+  if (!cleanZone) return loadGeoOffers(params.signalId);
+
+  const all = readAllOffers();
+  const keyNorm = normText(cleanZone);
+  const exists = all.find(
+    (z) =>
+      z.signalId === params.signalId &&
+      z.scope === params.scope &&
+      normText(z.zoneLabel) === keyNorm
+  );
+  if (exists) return loadGeoOffers(params.signalId);
+
+  const item: GeoOfferZone = {
+    id: `geo_offer_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    signalId: params.signalId,
+    scope: params.scope,
+    zoneLabel: cleanZone,
+    hierarchy: resolveGeoHierarchy(params.scope, cleanZone),
+    relationType: params.relationType,
+    acceptTrial7d: true,
+    themePreference: params.themePreference || 'all',
+    createdAt: new Date().toISOString()
+  };
+
+  const next = [item, ...all];
+  writeAllOffers(next);
+  return next.filter((z) => z.signalId === params.signalId);
+}
+
+export function removeGeoOfferZone(offerId: string, signalId?: string | null): GeoOfferZone[] {
+  const next = readAllOffers().filter((z) => z.id !== offerId);
+  writeAllOffers(next);
+  return signalId ? next.filter((z) => z.signalId === signalId) : next;
+}
+
 /**
  * Busca repetidoras compatibles respetando jerarquía multinivel (Barrio -> Ciudad -> País)
- * y sin inventar estadísticas de audiencia local.
+ * y distinguiendo las 3 geografías (Origen declarado, Cobertura editorial, Audiencia comprobada).
  */
 export function findLocalRepeaterMatches(params: {
   zoneLabel: string;
@@ -214,7 +302,9 @@ export function findLocalRepeaterMatches(params: {
       exact.push({
         signal: sig,
         matchLevel: 'exact',
-        matchBadge: `Zona · ${zoneLabel}`
+        geoBasis: 'editorial',
+        geoBasisLabel: 'Cobertura editorial',
+        matchBadge: `Cobertura editorial · ${zoneLabel}`
       });
       continue;
     }
@@ -223,13 +313,17 @@ export function findLocalRepeaterMatches(params: {
       parent.push({
         signal: sig,
         matchLevel: 'parent',
-        matchBadge: `Nivel ${hierarchy[1] || 'Argentina'}`
+        geoBasis: 'editorial',
+        geoBasisLabel: 'Cobertura editorial',
+        matchBadge: `Cobertura · ${hierarchy[1] || 'Argentina'}`
       });
       continue;
     }
     themed.push({
       signal: sig,
       matchLevel: 'theme',
+      geoBasis: 'national_fallback',
+      geoBasisLabel: 'Compatible nacional',
       matchBadge: 'Compatible · Red Nacional'
     });
   }

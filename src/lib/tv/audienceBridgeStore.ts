@@ -37,6 +37,8 @@ export interface ReferrerSignalStats {
   fromSignalName?: string;
   visits: number;
   follows: number;
+  returns?: number;
+  lastVisitDay?: string;
   lastAt: string;
 }
 
@@ -137,6 +139,7 @@ export function recordBridgeVisit(
   const rec = all[signalId] || emptyRecord();
   const prev = rec.bySource[src] || { visits: 0, follows: 0 };
   rec.bySource[src] = { ...prev, visits: prev.visits + 1 };
+  const today = new Date().toISOString().slice(0, 10);
   if (refId && refId !== signalId) {
     const byRef = rec.byReferrerSignal || {};
     const prevRef = byRef[refId] || {
@@ -144,17 +147,20 @@ export function recordBridgeVisit(
       fromSignalName: fromSignalName || undefined,
       visits: 0,
       follows: 0,
+      returns: 0,
       lastAt: new Date().toISOString()
     };
+    const isReturnVisit = Boolean(prevRef.lastVisitDay && prevRef.lastVisitDay !== today);
     byRef[refId] = {
       ...prevRef,
       fromSignalName: fromSignalName || prevRef.fromSignalName,
       visits: prevRef.visits + 1,
+      returns: (prevRef.returns || 0) + (isReturnVisit ? 1 : 0),
+      lastVisitDay: today,
       lastAt: new Date().toISOString()
     };
     rec.byReferrerSignal = byRef;
   }
-  const today = new Date().toISOString().slice(0, 10);
   if (rec.lastVisitDay && rec.lastVisitDay !== today) {
     rec.returns = (rec.returns || 0) + 1;
   }
@@ -226,6 +232,8 @@ export function readRepeaterAttribution(signalId?: string | null): ReferrerSigna
           fromSignalName: st.fromSignalName || prev.fromSignalName,
           visits: prev.visits + st.visits,
           follows: prev.follows + st.follows,
+          returns: (prev.returns || 0) + (st.returns || 0),
+          lastVisitDay: st.lastVisitDay || prev.lastVisitDay,
           lastAt: st.lastAt > prev.lastAt ? st.lastAt : prev.lastAt
         };
       }

@@ -1,16 +1,21 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Compass, MapPin, Radio, Sparkles, Trash2 } from 'lucide-react';
+import { Compass, Handshake, MapPin, Radio, Sparkles, Trash2 } from 'lucide-react';
 import {
   ATLAS_GEO_CHANGED_EVENT,
   GEO_SCOPE_OPTIONS,
   GEO_THEME_OPTIONS,
   QUICK_GEO_ZONES,
+  addGeoOfferZone,
   addGeoTargetZone,
   findLocalRepeaterMatches,
+  loadGeoOffers,
   loadGeoTargets,
+  removeGeoOfferZone,
   removeGeoTargetZone,
   resolveGeoHierarchy,
+  type GeoOfferZone,
+  type GeoRelationType,
   type GeoScope,
   type GeoTargetZone
 } from '../../lib/tv/atlasGeoStore';
@@ -31,15 +36,23 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
   const [geoScope, setGeoScope] = useState<GeoScope>('barrio');
   const [geoZoneInput, setGeoZoneInput] = useState<string>('Caballito, CABA');
   const [geoTheme, setGeoTheme] = useState<string>('all');
-  const [geoMode, setGeoMode] = useState<'distribute' | 'discover'>('distribute');
+  const [geoRelation, setGeoRelation] = useState<GeoRelationType>('editorial');
+  const [geoMode, setGeoMode] = useState<'distribute' | 'offer' | 'discover'>('distribute');
   const [savedTargets, setSavedTargets] = useState<GeoTargetZone[]>(() =>
     loadGeoTargets(signalId)
+  );
+  const [savedOffers, setSavedOffers] = useState<GeoOfferZone[]>(() =>
+    loadGeoOffers(signalId)
   );
   const [geoNotice, setGeoNotice] = useState<string | null>(null);
 
   useEffect(() => {
     setSavedTargets(loadGeoTargets(signalId));
-    const syncGeo = () => setSavedTargets(loadGeoTargets(signalId));
+    setSavedOffers(loadGeoOffers(signalId));
+    const syncGeo = () => {
+      setSavedTargets(loadGeoTargets(signalId));
+      setSavedOffers(loadGeoOffers(signalId));
+    };
     window.addEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
     return () => window.removeEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
   }, [signalId]);
@@ -134,9 +147,25 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
       <div className="agp-hierarchy">
         <span>Jerarquía multinivel:</span>
         <strong>{hierarchy.join(' → ')}</strong>
+        <span className="agp-rel-switch" role="group" aria-label="Tipo de vínculo geográfico">
+          <button
+            type="button"
+            className={geoRelation === 'origin' ? 'active' : ''}
+            onClick={() => setGeoRelation('origin')}
+          >
+            Origen declarado
+          </button>
+          <button
+            type="button"
+            className={geoRelation === 'editorial' ? 'active' : ''}
+            onClick={() => setGeoRelation('editorial')}
+          >
+            Cobertura editorial
+          </button>
+        </span>
       </div>
 
-      <div className="agp-actions">
+      <div className="agp-actions is-three">
         <button
           type="button"
           className={`agp-cta ${geoMode === 'distribute' ? 'primary' : ''}`}
@@ -149,11 +178,34 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
               themePreference: geoTheme
             });
             setSavedTargets(loadGeoTargets(signalId));
-            setGeoNotice(`Zona «${cleanZone}» guardada como objetivo de repetidoras locales.`);
+            setGeoNotice(`Demanda guardada: buscás repetidoras locales en «${cleanZone}».`);
           }}
         >
           <Radio size={13} />
           <span>Quiero repetidoras en {cleanZone}</span>
+        </button>
+        <button
+          type="button"
+          className={`agp-cta ${geoMode === 'offer' ? 'primary' : ''}`}
+          onClick={() => {
+            setGeoMode('offer');
+            addGeoOfferZone({
+              signalId: effectiveSignalId,
+              scope: geoScope,
+              zoneLabel: cleanZone,
+              relationType: geoRelation,
+              themePreference: geoTheme
+            });
+            setSavedOffers(loadGeoOffers(signalId));
+            setGeoNotice(
+              `Pasaporte geográfico activo: ofrecés repetición (7d) en «${cleanZone}» como ${
+                geoRelation === 'origin' ? 'Origen declarado' : 'Cobertura editorial'
+              }.`
+            );
+          }}
+        >
+          <Handshake size={13} />
+          <span>Ofrezco repetición en {cleanZone}</span>
         </button>
         <button
           type="button"
@@ -172,7 +224,7 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
 
       {savedTargets.length > 0 && (
         <div className="agp-targets">
-          <span className="agp-sec-lbl">Tus zonas objetivo activas ({savedTargets.length}):</span>
+          <span className="agp-sec-lbl">Busco repetidoras en · Demanda ({savedTargets.length}):</span>
           <div className="agp-target-chips">
             {savedTargets.map((t) => (
               <span key={t.id} className="agp-target-chip">
@@ -185,6 +237,32 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
                     setSavedTargets(loadGeoTargets(signalId));
                   }}
                   aria-label={`Quitar ${t.zoneLabel}`}
+                >
+                  <Trash2 size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {savedOffers.length > 0 && (
+        <div className="agp-targets">
+          <span className="agp-sec-lbl">Ofrezco repetición · Pasaporte geográfico 7d ({savedOffers.length}):</span>
+          <div className="agp-target-chips">
+            {savedOffers.map((o) => (
+              <span key={o.id} className="agp-target-chip is-offer">
+                <Handshake size={11} />
+                <span>
+                  {o.zoneLabel} · {o.relationType === 'origin' ? 'Origen declarado' : 'Cobertura editorial'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    removeGeoOfferZone(o.id, signalId);
+                    setSavedOffers(loadGeoOffers(signalId));
+                  }}
+                  aria-label={`Quitar oferta ${o.zoneLabel}`}
                 >
                   <Trash2 size={11} />
                 </button>
@@ -386,6 +464,40 @@ export const AtlasGeoPanel: React.FC<AtlasGeoPanelProps> = ({
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 8px;
+        }
+        .agp-actions.is-three {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+        .agp-rel-switch {
+          margin-left: auto;
+          display: inline-flex;
+          gap: 4px;
+        }
+        .agp-rel-switch button {
+          padding: 3px 9px;
+          border-radius: 999px;
+          border: 1px solid rgba(15, 23, 42, 0.14);
+          background: transparent;
+          color: inherit;
+          font-size: 10.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .agp-root.is-dark .agp-rel-switch button {
+          border-color: rgba(255, 255, 255, 0.2);
+        }
+        .agp-rel-switch button.active {
+          background: #0071e3;
+          border-color: #0071e3;
+          color: #ffffff;
+        }
+        .agp-target-chip.is-offer {
+          background: rgba(16, 185, 129, 0.14) !important;
+          border-color: rgba(16, 185, 129, 0.38) !important;
+          color: #047857 !important;
+        }
+        .agp-root.is-dark .agp-target-chip.is-offer {
+          color: #a7f3d0 !important;
         }
         .agp-cta {
           display: inline-flex;

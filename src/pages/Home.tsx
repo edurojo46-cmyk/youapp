@@ -1,100 +1,80 @@
-import React, { useState, useRef } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Search,
   Tv,
   Radio,
   Film,
-  Maximize,
   ChevronRight,
-  ChevronLeft,
-  MonitorPlay,
-  Video,
   Music,
   BookOpen,
-  Compass,
-  Bookmark
+  Bookmark,
+  Clock,
+  Play,
+  Sparkles,
+  Star,
+  User
 } from 'lucide-react';
-import { YOUTUBE_VIDEO_POOLS } from '../lib/youtube';
-import { UNIVERSAL_CATALOG } from '../lib/universalChannels';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
-import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
-import { AtlasForYouPlanner } from '../components/tv/AtlasForYouPlanner';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
-import { SIGNALS_100_CATALOG } from '../lib/tv/signals100Catalog';
+import {
+  FAVORITE_SIGNALS_CHANGED_EVENT,
+  SIGNALS_100_CATALOG,
+  findSignal100ById,
+  loadFavoriteSignalIds
+} from '../lib/tv/signals100Catalog';
+import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
+import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 
-const HOME_FEATURED_SIGNALS = [
+const BASE_FEATURED_SIGNALS = [
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'cultura').slice(0, 4),
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'musica').slice(0, 4),
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'mundo').slice(0, 4)
 ];
 
-const HUD_ITEMS = [
-  { id: 'buscar', icon: Search, label: 'BUSCAR', route: '/search', angleDeg: -90 },
-  { id: 'mitv', icon: Tv, label: 'MITV', route: '/mitv', angleDeg: -45 },
-  { id: 'music', icon: Music, label: 'YOU MUSIC', route: '/youmusic', angleDeg: 0 },
-  { id: 'reels', icon: Film, label: 'REELS', route: '/reels', angleDeg: 45 },
-  { id: 'lecturas', icon: BookOpen, label: 'LECTURAS', route: '/lecturas', angleDeg: 90 },
-  { id: 'listas', icon: Bookmark, label: 'MIS LISTAS', route: '/my-lists', angleDeg: 135 },
-  { id: 'misenal', icon: Radio, label: 'MI SEÑAL', route: '/misenal1', angleDeg: 180 },
-  { id: 'agrandar', icon: Maximize, label: 'AGRANDAR', route: '/mitv', angleDeg: 225 },
-];
-
-function describeAnnularSector(
-  cx: number,
-  cy: number,
-  rInner: number,
-  rOuter: number,
-  startDeg: number,
-  endDeg: number
-): string {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const x1 = cx + rOuter * Math.cos(toRad(startDeg));
-  const y1 = cy + rOuter * Math.sin(toRad(startDeg));
-  const x2 = cx + rOuter * Math.cos(toRad(endDeg));
-  const y2 = cy + rOuter * Math.sin(toRad(endDeg));
-  const x3 = cx + rInner * Math.cos(toRad(endDeg));
-  const y3 = cy + rInner * Math.sin(toRad(endDeg));
-  const x4 = cx + rInner * Math.cos(toRad(startDeg));
-  const y4 = cy + rInner * Math.sin(toRad(startDeg));
-  const largeArc = endDeg - startDeg > 180 ? 1 : 0;
-  return [
-    `M ${x1.toFixed(2)} ${y1.toFixed(2)}`,
-    `A ${rOuter} ${rOuter} 0 ${largeArc} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`,
-    `L ${x3.toFixed(2)} ${y3.toFixed(2)}`,
-    `A ${rInner} ${rInner} 0 ${largeArc} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}`,
-    'Z'
-  ].join(' ');
+function formatTime(sec: number): string {
+  const s = Math.max(0, Math.floor(sec || 0));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${m}:${String(r).padStart(2, '0')}`;
 }
 
 export default function Home() {
   const navigate = useNavigate();
+  const { user } = useAtlasAuthStore();
+  const entriesByScope = useWatchContinuityStore((s) => s.entriesByScope);
+  const getLatestForUser = useWatchContinuityStore((s) => s.getLatestForUser);
+  void entriesByScope;
+  const recentCheckpoints = getLatestForUser(user?.id, 6);
 
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
-  const [progress, setProgress] = useState(0);
-  const mediaRef = useRef<HTMLAudioElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
 
-  const scroll = (direction: 'left' | 'right') => {
-    if (scrollRef.current) {
-      const { scrollLeft, clientWidth } = scrollRef.current;
-      const scrollAmount = clientWidth * 0.8;
-      scrollRef.current.scrollTo({
-        left: direction === 'left' ? scrollLeft - scrollAmount : scrollLeft + scrollAmount,
-        behavior: 'smooth'
-      });
+  useEffect(() => {
+    const syncFavs = () => setFavoriteIds(loadFavoriteSignalIds());
+    window.addEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
+    return () => window.removeEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
+  }, []);
+
+  // Favoritas primero, luego selección destacada de las 100 Señales sin duplicar
+  const featuredSignals = useMemo(() => {
+    const out: Array<(typeof SIGNALS_100_CATALOG)[number] & { isFav?: boolean }> = [];
+    const seen = new Set<string>();
+    for (const fid of favoriteIds) {
+      const found = findSignal100ById(fid);
+      if (found && !seen.has(found.id)) {
+        seen.add(found.id);
+        out.push({ ...found, isFav: true });
+      }
     }
-  };
-
-  const audioSource = ""; // Eliminado para evitar 403 y conflictos de AbortError cruzado
-
-  const handleTimeUpdate = () => {
-    if (mediaRef.current) {
-      const p = (mediaRef.current.currentTime / mediaRef.current.duration) * 100;
-      setProgress(isNaN(p) ? 0 : p);
+    for (const sig of BASE_FEATURED_SIGNALS) {
+      if (!seen.has(sig.id)) {
+        seen.add(sig.id);
+        out.push({ ...sig, isFav: false });
+      }
     }
-  };
+    return out.slice(0, 12);
+  }, [favoriteIds]);
 
   const orbAmbientThumb = '/home-keynote-stage-bg.jpg';
 
@@ -107,30 +87,72 @@ export default function Home() {
       />
       <div className="home-ambient-veil" aria-hidden="true" />
 
-      {/* ── TOP NAV ── */}
+      {/* ── TOP NAV (Desktop) ── */}
       <nav className="home-navbar">
         <YouAppOfficialLogo theme="dark" />
-        
+
         <div className="nav-links">
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/senales')} title="SEÑALES" aria-label="SEÑALES">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/senales')}
+            title="SEÑALES"
+            aria-label="SEÑALES"
+          >
             <Radio size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/mitv')} title="MITV" aria-label="MITV">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/mitv')}
+            title="MITV"
+            aria-label="MITV"
+          >
             <Tv size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/youmusic')} title="YOU MUSIC" aria-label="YOU MUSIC">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/youmusic')}
+            title="YOU MUSIC"
+            aria-label="YOU MUSIC"
+          >
             <Music size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/reels')} title="REELS" aria-label="REELS">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/reels')}
+            title="REELS"
+            aria-label="REELS"
+          >
             <Film size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/lecturas')} title="LECTURAS" aria-label="LECTURAS">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/lecturas')}
+            title="LECTURAS"
+            aria-label="LECTURAS"
+          >
             <BookOpen size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/my-lists')} title="MIS LISTAS" aria-label="MIS LISTAS">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/my-lists')}
+            title="MIS LISTAS"
+            aria-label="MIS LISTAS"
+          >
             <Bookmark size={17} />
           </button>
-          <button type="button" className="nav-link nav-icon-only" onClick={() => navigate('/search')} title="BUSCAR" aria-label="BUSCAR">
+          <button
+            type="button"
+            className="nav-link nav-icon-only"
+            onClick={() => navigate('/search')}
+            title="BUSCAR"
+            aria-label="BUSCAR"
+          >
             <Search size={17} />
           </button>
         </div>
@@ -140,298 +162,404 @@ export default function Home() {
         </div>
       </nav>
 
-      {/* ── MAIN MIDDLE SECTION ── */}
-      <div className="home-middle-section">
-        {/* ── DIAL (ARO) ── */}
-        <div className="center-dial">
-          <div className="dial-wrapper">
-            
-            {/* El Aro Físico de Cristal Limpio */}
-            <div className="dial-physical-ring" />
+      <main className="home-main">
+        {/* ── 1. HERO PROTAGONISTA: TU CANAL EN 5 SEGUNDOS ── */}
+        <section className="home-hero" aria-label="Armá tu propio canal de TV">
+          <div className="home-hero-copy">
+            <span className="home-hero-eyebrow">
+              <Sparkles size={12} color="#64d2ff" />
+              <span>YOUAPP · TV PERSONALIZADA CON ATLAS</span>
+            </span>
+            <h1>¿Qué canal querés ver hoy?</h1>
+            <p>
+              Escribí cualquier tema y ATLAS te arma tu propia señal de 10 videos lista para ver y compartir.
+            </p>
+          </div>
 
-            {/* 8 Sectores Interactivos con Líneas Divisorias y Hover en Todo el Espacio */}
-            <svg className="dial-sectors-svg" viewBox="0 0 740 740" aria-hidden="true">
-              {HUD_ITEMS.map((item) => {
-                const d = describeAnnularSector(370, 370, 280, 369, item.angleDeg - 22.5, item.angleDeg + 22.5);
-                const isActive = hoveredItem === item.id;
+          <div className="home-hero-builder">
+            <AtlasBuildSignalBox />
+          </div>
+        </section>
+
+        {/* ── 2. SEGUIR VIENDO (solo si el usuario tiene historial real) ── */}
+        {recentCheckpoints.length > 0 && (
+          <section className="home-section" aria-label="Seguir viendo">
+            <div className="home-sec-head">
+              <div className="home-sec-title">
+                <Clock size={15} color="#64d2ff" />
+                <h2>Seguir viendo</h2>
+              </div>
+              <button
+                type="button"
+                className="home-sec-link"
+                onClick={() => navigate('/perfil')}
+              >
+                <span>Ver historial</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+
+            <div className="home-hscroll">
+              {recentCheckpoints.map((cp) => {
+                const pct =
+                  cp.durationSec > 0
+                    ? Math.min(100, Math.max(4, Math.round((cp.positionSec / cp.durationSec) * 100)))
+                    : 15;
                 return (
-                  <path
-                    key={`sector-${item.id}`}
-                    d={d}
-                    className={`dial-sector-path ${isActive ? 'active' : ''}`}
-                    onMouseEnter={() => setHoveredItem(item.id)}
-                    onMouseLeave={() => setHoveredItem(null)}
-                    onClick={() => navigate(item.route)}
-                  />
-                );
-              })}
-            </svg>
-
-            {/* Anillo de Íconos (solo Buscar y Agrandar) */}
-            <div className="dial-ring">
-              {HUD_ITEMS.map((item) => {
-                const angleRad = (item.angleDeg * Math.PI) / 180;
-                const ringRadius = 325;
-                const x = Math.cos(angleRad) * ringRadius;
-                const y = Math.sin(angleRad) * ringRadius;
-
-                return (
-                  <div 
-                    key={item.id}
-                    className="dial-segment-icon"
-                    style={{ left: `calc(50% + ${x}px)`, top: `calc(50% + ${y}px)` }}
+                  <button
+                    key={`${cp.signalId}-${cp.blockId}`}
+                    type="button"
+                    className="home-cw-card"
+                    onClick={() => navigate(cp.route || '/misenal1')}
                   >
-                    <button 
-                      className={`dial-icon-btn ${hoveredItem === item.id ? 'active' : ''}`}
-                      onMouseEnter={() => setHoveredItem(item.id)}
-                      onMouseLeave={() => setHoveredItem(null)}
-                      onClick={() => navigate(item.route)}
-                      title={item.label}
-                    >
-                      <item.icon size={24} strokeWidth={1.7} className="ring-icon" />
-                      <span className="ring-label">{item.label}</span>
-                    </button>
-                  </div>
+                    <div className="home-cw-thumb">
+                      {cp.thumbnailUrl ? (
+                        <img src={cp.thumbnailUrl} alt={cp.blockTitle} loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <div className="home-cw-fallback">
+                          <Play size={18} color="#7dd3fc" />
+                        </div>
+                      )}
+                      <span className="home-cw-time">{formatTime(cp.positionSec)}</span>
+                      <div className="home-cw-bar">
+                        <span style={{ width: `${pct}%` }} />
+                      </div>
+                    </div>
+                    <strong className="home-cw-title">{cp.blockTitle}</strong>
+                    <span className="home-cw-sub">{cp.signalName}</span>
+                  </button>
                 );
               })}
             </div>
+          </section>
+        )}
 
-            {/* Center Orb (Video Player) */}
-            <div className="dial-center-orb">
-              <svg className="circular-progress-svg" viewBox="0 0 100 100">
-                <circle cx="50" cy="50" r="49" className="progress-bg" />
-                <circle 
-                  cx="50" cy="50" r="49" 
-                  className="progress-value" 
-                  style={{ strokeDashoffset: 307.8 - (307.8 * progress) / 100 }} 
-                />
-              </svg>
-              
-              <div className="orb-bg">
-                <iframe 
-                  className="orb-bg-video"
-                  src="https://www.youtube.com/embed/BHACKCNDMW8?autoplay=1&mute=1&controls=0&showinfo=0&rel=0&loop=1&playlist=BHACKCNDMW8&modestbranding=1"
-                  allow="autoplay; encrypted-media"
-                  style={{ width: '195%', height: '195%', position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%, -50%)', pointerEvents: 'none', border: 'none' }}
-                />
-                {audioSource && (
-                  <audio 
-                    ref={mediaRef}
-                    src={audioSource}
-                    onTimeUpdate={handleTimeUpdate}
-                  />
-                )}
+        {/* ── 3. SEÑALES LISTAS PARA SINTONIZAR AHORA ── */}
+        <section className="home-section" aria-label="Señales listas para sintonizar">
+          <div className="home-sec-head">
+            <div>
+              <div className="home-sec-title">
+                <Radio size={15} color="#64d2ff" />
+                <h2>Señales listas para sintonizar ahora</h2>
               </div>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
-      {/* ── MI SEÑAL VIVA: 3 SEÑALES CURADAS POR PERSONAS ── */}
-      <AtlasForYouPlanner />
-      {/* ── VITRINA PROTAGONISTA: ARMÁ TU SEÑAL CON ATLAS + 100 SEÑALES TEMÁTICAS ── */}
-      <section className="home-signals-showcase" aria-label="Armá tu señal y explorá 100 señales">
-        <AtlasBuildSignalBox compact />
-
-        <div className="home-sig-strip-head">
-          <div>
-            <h3>100 Señales Temáticas listas para ver</h3>
-            <span>Cultura & Saber · Música & Escena · Deportes & Mundo</span>
-          </div>
-          <button
-            type="button"
-            className="home-sig-all-btn"
-            onClick={() => navigate('/senales')}
-          >
-            <span>Ver las 100 señales</span>
-            <ChevronRight size={14} />
-          </button>
-        </div>
-
-        <div className="home-sig-carousel">
-          {HOME_FEATURED_SIGNALS.map((sig) => (
-            <button
-              key={sig.id}
-              type="button"
-              className="home-sig-card"
-              onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
-            >
-              <img
-                src={`https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`}
-                alt={sig.title}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-              />
-              <div className="home-sig-scrim" />
-              <span className="home-sig-pill" style={{ borderColor: sig.accent }}>
-                <Radio size={10} color="#64d2ff" />
-                <span>{sig.videos.length} videos</span>
+              <span className="home-sec-sub">
+                Cultura & Saber · Música & Escena · Deportes & Mundo
               </span>
-              <div className="home-sig-info">
-                <strong>{sig.title}</strong>
-                <span>{sig.subtitle}</span>
-              </div>
+            </div>
+            <button
+              type="button"
+              className="home-sig-all-btn"
+              onClick={() => navigate('/senales')}
+            >
+              <span>Ver las 100 señales</span>
+              <ChevronRight size={14} />
             </button>
-          ))}
-        </div>
-      </section>
-
-      <CuratedSignalsDiscoverSection />
-
-      {/* ── BOTTOM GRID SECTION ── */}
-      <div className="home-bottom-grid">
-        {/* Col 1 */}
-        <div className="grid-col col-segui-viendo">
-          <div className="section-header">
-            <h3>Seguí viendo</h3>
-            <ChevronRight size={16} className="text-gray" />
           </div>
-          {(() => {
-            const vid = {
-              id: '0cjWa3Eizqw',
-              title: '¿Qué es la Rerum Novarum? · Historia social',
-              author: 'Justicia Social TV',
-              duration: '10:00',
-              time: 'En tu señal'
-            };
-            return (
-              <div 
-                className="video-card-unified" 
-                onClick={() => navigate(`/ai-summary/${vid.id}`, { state: vid })}
-              >
-                <div className="img-wrapper">
-                  <img src={`https://i.ytimg.com/vi/${vid.id}/hqdefault.jpg`} alt={vid.title} />
-                  <span className="time-badge">{vid.duration}</span>
-                </div>
-                <div className="card-info">
-                  <h4>{vid.title}</h4>
-                  <p>{vid.author} · {vid.time}</p>
-                </div>
-              </div>
-            );
-          })()}
-        </div>
 
-        {/* Col 2 */}
-        <div className="grid-col col-tu-programacion">
-          <div className="section-header">
-            <h3>Tu programación</h3>
-            <ChevronRight size={16} className="text-gray" />
-          </div>
-          <div className="program-list-card">
-            {UNIVERSAL_CATALOG.slice(0, 3).map((ch, idx) => (
-              <div 
-                key={ch.id} 
-                className={`program-item ${idx === 0 ? 'active' : ''}`}
-                onClick={() => navigate(`/ai-summary/yt-${ch.videoId || ch.id}`)}
-                style={{ cursor: 'pointer' }}
+          <div className="home-hscroll">
+            {featuredSignals.map((sig) => (
+              <button
+                key={sig.id}
+                type="button"
+                className="home-sig-card"
+                onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
               >
-                 {idx === 0 && <div className="active-indicator"></div>}
-                 <span className="prog-time">{idx === 0 ? 'AHORA' : `${21 + idx}:00`}</span>
-                 <div className="prog-info">
-                   <h4 style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '150px' }}>{ch.currentVideoTitle || ch.name}</h4>
-                   <p>{ch.name}</p>
-                 </div>
-              </div>
+                <img
+                  src={`https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`}
+                  alt={sig.title}
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                />
+                <div className="home-sig-scrim" />
+                <span className="home-sig-pill" style={{ borderColor: sig.accent }}>
+                  {sig.isFav ? (
+                    <Star size={10} fill="#fbbf24" color="#fbbf24" />
+                  ) : (
+                    <Radio size={10} color="#64d2ff" />
+                  )}
+                  <span>{sig.isFav ? 'Favorita' : `${sig.videos.length} videos`}</span>
+                </span>
+                <div className="home-sig-info">
+                  <strong>{sig.title}</strong>
+                  <span>{sig.subtitle}</span>
+                </div>
+              </button>
             ))}
           </div>
-        </div>
+        </section>
 
-        {/* Col 3 */}
-        <div className="grid-col col-explorar">
-          <div className="section-header">
-            <h3>Explorar</h3>
-            <ChevronRight size={16} className="text-gray" />
-          </div>
-          <div className="explore-list">
-             <button className="explore-btn" onClick={() => navigate('/search')}><Film size={18} className="text-gray"/> <span>Películas</span> <ChevronRight size={16} className="arrow"/></button>
-             <button className="explore-btn" onClick={() => navigate('/search')}><MonitorPlay size={18} className="text-gray"/> <span>Series</span> <ChevronRight size={16} className="arrow"/></button>
-             <button className="explore-btn" onClick={() => navigate('/search')}><Video size={18} className="text-gray"/> <span>Documentales</span> <ChevronRight size={16} className="arrow"/></button>
-             <button className="explore-btn" onClick={() => navigate('/search')}><Music size={18} className="text-gray"/> <span>Música</span> <ChevronRight size={16} className="arrow"/></button>
-          </div>
-        </div>
-
-        {/* Col 4 */}
-        <div className="grid-col col-recomendado">
-          <div className="section-header">
-            <h3>Recomendado para vos</h3>
-            <div className="carousel-controls" style={{ display: 'flex', gap: '8px' }}>
-              <button 
-                onClick={() => scroll('left')} 
-                className="home-carousel-btn"
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button 
-                onClick={() => scroll('right')}
-                className="home-carousel-btn"
-              >
-                <ChevronRight size={16} />
-              </button>
+        {/* ── 4. TU ECOSISTEMA: 4 ACCESOS CLAROS EN UNA SOLA FILA ── */}
+        <section className="home-section" aria-label="Tu ecosistema YOUAPP">
+          <div className="home-sec-head">
+            <div className="home-sec-title">
+              <h2>Tu ecosistema</h2>
             </div>
           </div>
-          <div className="horizontal-scroll" ref={scrollRef} style={{ scrollBehavior: 'smooth' }}>
-            {[
-              { id: '0cjWa3Eizqw', title: '¿Qué es la Rerum Novarum? · Justicia Social', author: 'Justicia Social TV', duration: '10:00' },
-              { id: 'RPYfIrlMYos', title: 'Papa León XIV · Discursos Completos en Argentina', author: 'Justicia Social TV', duration: '08:00' },
-              ...Object.values(YOUTUBE_VIDEO_POOLS).flat().slice(0, 13)
-            ].map((vid, i) => (
-              <div 
-                key={`${vid.id}-${i}`} 
-                className="video-card-unified"
-                onClick={() => navigate(`/ai-summary/${vid.id}`, { state: vid })}
-                style={{ minWidth: '180px' }}
-              >
-                 <div className="img-wrapper">
-                   <img src={`https://i.ytimg.com/vi/${vid.id}/hqdefault.jpg`} alt={vid.title} />
-                   <span className="time-badge">{vid.duration}</span>
-                 </div>
-                 <div className="card-info">
-                    <h4>{vid.title}</h4>
-                    <p>{vid.author}</p>
-                 </div>
+
+          <div className="home-eco-grid">
+            <button type="button" className="home-eco-card" onClick={() => navigate('/mitv')}>
+              <span className="home-eco-ico is-tv">
+                <Tv size={18} />
+              </span>
+              <div className="home-eco-text">
+                <strong>MiTV</strong>
+                <span>Tu programación diaria + TV en vivo</span>
               </div>
-            ))}
+              <ChevronRight size={15} className="home-eco-arrow" />
+            </button>
+
+            <button type="button" className="home-eco-card" onClick={() => navigate('/youmusic')}>
+              <span className="home-eco-ico is-music">
+                <Music size={18} />
+              </span>
+              <div className="home-eco-text">
+                <strong>YouMusic</strong>
+                <span>Tus listas + 40.000 radios online</span>
+              </div>
+              <ChevronRight size={15} className="home-eco-arrow" />
+            </button>
+
+            <div className="home-eco-card is-split">
+              <button
+                type="button"
+                className="home-eco-main-hit"
+                onClick={() => navigate('/lecturas')}
+              >
+                <span className="home-eco-ico is-read">
+                  <BookOpen size={18} />
+                </span>
+                <div className="home-eco-text">
+                  <strong>Lecturas y Reels</strong>
+                  <span>Noticias y videos cortos</span>
+                </div>
+              </button>
+              <button
+                type="button"
+                className="home-eco-mini-pill"
+                onClick={() => navigate('/reels')}
+                title="Abrir Reels"
+              >
+                <Film size={12} />
+                <span>Reels</span>
+              </button>
+            </div>
+
+            <button type="button" className="home-eco-card" onClick={() => navigate('/perfil')}>
+              <span className="home-eco-ico is-profile">
+                <User size={18} />
+              </span>
+              <div className="home-eco-text">
+                <strong>Mi Perfil</strong>
+                <span>Tus señales, portada y publicaciones</span>
+              </div>
+              <ChevronRight size={15} className="home-eco-arrow" />
+            </button>
           </div>
-        </div>
-      </div>
+        </section>
+      </main>
 
       <style>{`
-        .home-signals-showcase {
+        .home-layout {
           position: relative;
-          z-index: 4;
+          isolation: isolate;
+          min-height: 100dvh;
+          background-color: #10141c;
+          color: #f5f5f7;
+          display: flex;
+          flex-direction: column;
+          font-family: var(--you-font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif);
+          -webkit-font-smoothing: antialiased;
+          overflow-x: hidden;
+          padding-bottom: 56px;
+        }
+        .home-ambient-bg {
+          position: fixed;
+          inset: -14px;
+          z-index: 0;
+          background-color: #16293a;
+          background-size: cover;
+          background-position: center;
+          opacity: 1;
+          filter: brightness(0.68) contrast(1.08);
+          transform: scale(1.02) translateZ(0);
+          contain: strict;
+          pointer-events: none;
+          overflow: hidden;
+        }
+        .home-ambient-veil {
+          position: fixed;
+          inset: 0;
+          z-index: 1;
+          background: linear-gradient(
+            180deg,
+            rgba(10, 14, 24, 0.42) 0%,
+            rgba(14, 18, 28, 0.34) 48%,
+            rgba(8, 12, 20, 0.72) 100%
+          );
+          pointer-events: none;
+        }
+        .home-layout > *:not(.home-ambient-bg):not(.home-ambient-veil) {
+          position: relative;
+          z-index: 2;
+        }
+
+        /* ── TOP NAVBAR ── */
+        .home-navbar {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 16px;
+          padding: 12px 28px;
+          background: rgba(12, 16, 26, 0.42);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+          position: sticky;
+          top: 0;
+          z-index: 60;
+        }
+        .nav-links {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .nav-link.nav-icon-only {
+          width: 36px;
+          height: 36px;
+          padding: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.07);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          color: rgba(245, 245, 247, 0.86);
+          cursor: pointer;
+          transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+        }
+        .nav-link.nav-icon-only:hover {
+          color: #ffffff;
+          background: rgba(255, 255, 255, 0.18);
+          border-color: rgba(100, 210, 255, 0.55);
+        }
+        .user-area {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+
+        /* ── MAIN CONTAINER ── */
+        .home-main {
           width: 100%;
-          max-width: 1120px;
-          margin: 10px auto 18px;
-          padding: 0 18px;
+          max-width: 1080px;
+          margin: 0 auto;
+          padding: 28px 20px 0;
           box-sizing: border-box;
           display: flex;
           flex-direction: column;
-          gap: 14px;
+          gap: 30px;
         }
-        .home-sig-strip-head {
+
+        /* ── 1. HERO PROTAGONISTA ── */
+        .home-hero {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 18px;
+          padding: 12px 0 4px;
+        }
+        .home-hero-copy {
+          text-align: center;
+          max-width: 680px;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 8px;
+        }
+        .home-hero-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px 12px;
+          border-radius: 999px;
+          background: rgba(100, 210, 255, 0.14);
+          border: 1px solid rgba(100, 210, 255, 0.36);
+          color: #bae6fd;
+          font-size: 11px;
+          font-weight: 780;
+          letter-spacing: 0.06em;
+        }
+        .home-hero-copy h1 {
+          margin: 0;
+          font-size: clamp(26px, 4.4vw, 42px);
+          font-weight: 820;
+          letter-spacing: -0.025em;
+          line-height: 1.12;
+          color: #ffffff;
+          text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+        }
+        .home-hero-copy p {
+          margin: 0;
+          font-size: 14.5px;
+          line-height: 1.45;
+          color: rgba(245, 245, 247, 0.8);
+        }
+        .home-hero-builder {
+          width: 100%;
+          max-width: 860px;
+        }
+
+        /* ── SECCIONES ── */
+        .home-section {
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .home-sec-head {
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 10px;
           flex-wrap: wrap;
         }
-        .home-sig-strip-head h3 {
+        .home-sec-title {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+        }
+        .home-sec-title h2 {
           margin: 0;
-          font-size: 15.5px;
-          font-weight: 760;
+          font-size: 16px;
+          font-weight: 780;
           color: #ffffff;
         }
-        .home-sig-strip-head span {
+        .home-sec-sub {
+          display: block;
+          margin-top: 2px;
           font-size: 12px;
-          color: rgba(245, 245, 247, 0.72);
+          color: rgba(245, 245, 247, 0.68);
+        }
+        .home-sec-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          border: 0;
+          background: transparent;
+          color: #7dd3fc;
+          font-size: 12.5px;
+          font-weight: 700;
+          cursor: pointer;
+          padding: 4px 6px;
+        }
+        .home-sec-link:hover {
+          color: #ffffff;
         }
         .home-sig-all-btn {
           display: inline-flex;
           align-items: center;
           gap: 4px;
-          padding: 7px 13px;
+          padding: 7px 14px;
           border-radius: 999px;
           border: 1px solid rgba(100, 210, 255, 0.45);
           background: rgba(0, 113, 227, 0.28);
@@ -445,26 +573,112 @@ export default function Home() {
           background: #0071e3;
           color: #ffffff;
         }
-        .home-sig-carousel {
+
+        /* ── CARRUSELES HORIZONTALES ── */
+        .home-hscroll {
           display: flex;
           flex-wrap: nowrap;
-          gap: 10px;
+          gap: 12px;
           overflow-x: auto;
           scrollbar-width: none;
           -webkit-overflow-scrolling: touch;
           padding-bottom: 4px;
         }
-        .home-sig-carousel::-webkit-scrollbar {
+        .home-hscroll::-webkit-scrollbar {
           display: none;
         }
+
+        /* ── 2. TARJETAS SEGUIR VIENDO ── */
+        .home-cw-card {
+          width: 214px;
+          flex-shrink: 0;
+          padding: 8px;
+          border-radius: 15px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(16, 20, 30, 0.64);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          color: #ffffff;
+          text-align: left;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          cursor: pointer;
+          transition: transform 0.16s ease, border-color 0.16s ease;
+        }
+        .home-cw-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(100, 210, 255, 0.55);
+        }
+        .home-cw-thumb {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          border-radius: 10px;
+          overflow: hidden;
+          background: #000000;
+        }
+        .home-cw-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .home-cw-fallback {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: linear-gradient(135deg, #111827, #1d4ed8);
+        }
+        .home-cw-time {
+          position: absolute;
+          right: 6px;
+          bottom: 8px;
+          padding: 2px 6px;
+          border-radius: 6px;
+          background: rgba(0, 0, 0, 0.8);
+          font-size: 10px;
+          font-weight: 700;
+        }
+        .home-cw-bar {
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: 0;
+          height: 3px;
+          background: rgba(255, 255, 255, 0.22);
+        }
+        .home-cw-bar span {
+          display: block;
+          height: 100%;
+          background: #0a84ff;
+        }
+        .home-cw-title {
+          font-size: 12.5px;
+          font-weight: 720;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .home-cw-sub {
+          font-size: 11px;
+          color: rgba(245, 245, 247, 0.68);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+
+        /* ── 3. TARJETAS DE SEÑALES 16:9 ── */
         .home-sig-card {
           position: relative;
-          width: 224px;
+          width: 236px;
           aspect-ratio: 16 / 9;
           flex-shrink: 0;
           padding: 0;
-          border-radius: 15px;
-          border: 1px solid rgba(255, 255, 255, 0.18);
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
           overflow: hidden;
           background: #0b101b;
           cursor: pointer;
@@ -473,7 +687,7 @@ export default function Home() {
         }
         .home-sig-card:hover {
           transform: translateY(-2px);
-          border-color: rgba(100, 210, 255, 0.55);
+          border-color: rgba(100, 210, 255, 0.58);
         }
         .home-sig-card img {
           width: 100%;
@@ -484,18 +698,18 @@ export default function Home() {
         .home-sig-scrim {
           position: absolute;
           inset: 0;
-          background: linear-gradient(180deg, rgba(0,0,0,0.4) 0%, rgba(0,0,0,0.08) 42%, rgba(0,0,0,0.85) 100%);
+          background: linear-gradient(180deg, rgba(0, 0, 0, 0.36) 0%, rgba(0, 0, 0, 0.08) 42%, rgba(0, 0, 0, 0.88) 100%);
         }
         .home-sig-pill {
           position: absolute;
-          top: 7px;
-          left: 7px;
+          top: 8px;
+          left: 8px;
           display: inline-flex;
           align-items: center;
           gap: 4px;
-          padding: 2px 7px;
+          padding: 2px 8px;
           border-radius: 999px;
-          background: rgba(10, 14, 22, 0.78);
+          background: rgba(10, 14, 22, 0.8);
           border: 1px solid rgba(100, 210, 255, 0.48);
           color: #ffffff;
           font-size: 10px;
@@ -503,16 +717,16 @@ export default function Home() {
         }
         .home-sig-info {
           position: absolute;
-          left: 9px;
-          right: 9px;
-          bottom: 8px;
+          left: 10px;
+          right: 10px;
+          bottom: 9px;
           display: flex;
           flex-direction: column;
           gap: 1px;
         }
         .home-sig-info strong {
-          font-size: 12.5px;
-          font-weight: 750;
+          font-size: 13px;
+          font-weight: 760;
           color: #ffffff;
           white-space: nowrap;
           overflow: hidden;
@@ -520,746 +734,149 @@ export default function Home() {
         }
         .home-sig-info span {
           font-size: 10.5px;
-          color: rgba(245, 245, 247, 0.76);
+          color: rgba(245, 245, 247, 0.78);
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        @media (max-width: 640px) {
-          .home-signals-showcase {
-            padding: 0 12px;
-          }
-          .home-sig-card {
-            width: 196px;
-          }
-        }
-        /* APPLE GLASS DARK FROSTED SKIN (Unificado con Mi Señal / MiTV / YOU MUSIC / Reels / Lecturas) */
-        .home-layout {
-          position: relative;
-          isolation: isolate;
-          min-height: 100dvh;
-          background-color: #14161a;
-          color: #f5f5f7;
-          display: flex;
-          flex-direction: column;
-          font-family: var(--you-font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif);
-          -webkit-font-smoothing: antialiased;
-          overflow-x: hidden;
-          padding-bottom: 48px;
-        }
-        .home-ambient-bg {
-          position: fixed;
-          inset: -14px;
-          z-index: 0;
-          background-color: #16293a;
-          background-size: cover;
-          background-position: center;
-          opacity: 1;
-          filter: brightness(0.74) contrast(1.08);
-          transform: scale(1.02) translateZ(0);
-          contain: strict;
-          pointer-events: none;
-          overflow: hidden;
-          transition: background-image 0.45s ease;
-        }
-        .home-ambient-veil {
-          position: fixed;
-          inset: 0;
-          z-index: 1;
-          background: linear-gradient(
-            180deg,
-            rgba(18, 22, 30, 0.24) 0%,
-            rgba(22, 26, 34, 0.16) 48%,
-            rgba(14, 18, 26, 0.36) 100%
-          );
-          pointer-events: none;
-        }
-        .home-layout > *:not(.home-ambient-bg):not(.home-ambient-veil) {
-          position: relative;
-          z-index: 2;
-        }
 
-        /* ── NAVBAR (Cristal puro nítido sin desenfoque) ── */
-        .home-navbar {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          gap: 16px;
-          padding: 12px 32px;
-          background: transparent;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.22);
-          box-shadow: none;
-          position: sticky;
-          top: 0;
-          z-index: 60;
-        }
-
-        .nav-links {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 8px;
-        }
-        .nav-link {
-          background: transparent;
-          border: 1px solid transparent;
-          color: rgba(245, 245, 247, 0.82);
-          font-size: 12.5px;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          cursor: pointer;
-          padding: 6px 12px;
-          border-radius: 999px;
-          transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
-        }
-        .nav-link.nav-icon-only {
-          width: 36px;
-          height: 36px;
-          padding: 0;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.06);
-          border: 1px solid rgba(255, 255, 255, 0.16);
-        }
-        .nav-link:hover,
-        .nav-link.active {
-          color: #ffffff;
-          background: rgba(255, 255, 255, 0.16);
-          border-color: rgba(100, 210, 255, 0.55);
-        }
-
-        .user-area {
-          display: flex;
-          align-items: center;
+        /* ── 4. TU ECOSISTEMA (4 TARJETAS LIMPIAS) ── */
+        .home-eco-grid {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 12px;
         }
-        .icon-btn {
-          background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          color: rgba(245, 245, 247, 0.85);
-          width: 34px;
-          height: 34px;
-          border-radius: 999px;
-          cursor: pointer;
-          display: inline-flex;
+        .home-eco-card {
+          display: flex;
           align-items: center;
-          justify-content: center;
-          transition: background 0.16s ease, color 0.16s ease;
-        }
-        .icon-btn:hover {
-          background: rgba(255, 255, 255, 0.16);
+          gap: 11px;
+          padding: 13px 14px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(18, 22, 32, 0.66);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
           color: #ffffff;
+          text-align: left;
+          cursor: pointer;
+          transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
         }
-
-        /* ── SEARCH BAR ── */
-        .home-search-container {
-          display: flex;
-          justify-content: center;
-          margin-top: 22px;
-          margin-bottom: 18px;
-          padding: 0 20px;
+        .home-eco-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(100, 210, 255, 0.52);
+          background: rgba(24, 30, 44, 0.8);
         }
-        .search-input-wrapper {
+        .home-eco-card.is-split {
+          cursor: default;
+          padding-right: 10px;
+        }
+        .home-eco-main-hit {
           display: flex;
           align-items: center;
-          background: linear-gradient(
-            135deg,
-            rgba(255, 255, 255, 0.07) 0%,
-            rgba(255, 255, 255, 0.015) 50%,
-            rgba(255, 255, 255, 0.05) 100%
-          );
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
-          border-radius: 999px;
-          padding: 6px 6px 6px 20px;
-          width: 100%;
-          max-width: 600px;
-          border-top: 1.5px solid rgba(255, 255, 255, 0.72);
-          border-left: 1.5px solid rgba(255, 255, 255, 0.50);
-          border-right: 1.5px solid rgba(255, 255, 255, 0.36);
-          border-bottom: 1.5px solid rgba(255, 255, 255, 0.48);
-          box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.72),
-            0 12px 30px rgba(0, 0, 0, 0.18);
-        }
-        .search-icon { color: rgba(245, 245, 247, 0.55); }
-        .search-input {
+          gap: 11px;
           flex: 1;
+          min-width: 0;
+          border: 0;
           background: transparent;
-          border: none;
-          padding: 0 14px;
-          font-size: 0.96rem;
-          color: #f5f5f7;
-          outline: none;
-        }
-        .search-input::placeholder { color: rgba(245, 245, 247, 0.52); }
-        
-        .btn-ai-search {
-          display: inline-flex;
-          align-items: center;
-          gap: 7px;
-          background: #0071e3;
-          color: #ffffff;
-          border: 1px solid rgba(100, 210, 255, 0.55);
-          border-radius: 999px;
-          padding: 9px 18px;
-          font-weight: 700;
-          font-size: 0.85rem;
+          color: inherit;
+          text-align: left;
+          padding: 0;
           cursor: pointer;
-          box-shadow: 0 4px 14px rgba(0, 113, 227, 0.35);
-          transition: background 0.16s ease;
         }
-        .btn-ai-search:hover {
-          background: #0a84ff;
-        }
-
-        /* ── MIDDLE SECTION ── */
-        .home-middle-section {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          padding: 0 32px;
-          margin-top: 12px;
-          position: relative;
-        }
-        .text-blue { color: #64d2ff; }
-
-        /* ── CENTER DIAL (APPLE GLASS FROSTED RING) ── */
-        .center-dial {
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          position: relative;
-        }
-
-        .dial-wrapper {
-          position: relative;
-          width: 740px;
-          height: 740px;
-          display: flex;
+        .home-eco-ico {
+          width: 38px;
+          height: 38px;
+          border-radius: 12px;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
           flex-shrink: 0;
         }
-
-        /* The Frosted Crystal Glass Outer Ring (cristal puro nítido sin desenfoque) */
-        .dial-physical-ring {
-          position: absolute;
-          box-sizing: border-box;
-          width: 100%;
-          height: 100%;
-          border-radius: 50%;
-          background: rgba(255, 255, 255, 0.04);
-          -webkit-mask-image: radial-gradient(circle, transparent 278px, #000 280px);
-          mask-image: radial-gradient(circle, transparent 278px, #000 280px);
-          border: 1.5px solid rgba(255, 255, 255, 0.68);
-          box-shadow:
-            inset 0 1px 8px rgba(255, 255, 255, 0.24),
-            0 12px 32px rgba(0, 0, 0, 0.16);
-          z-index: 1;
-        }
-
-        /* Sectores SVG interactivos con líneas divisorias y hover en toda la porción */
-        .dial-sectors-svg {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          z-index: 3;
-          pointer-events: none;
-        }
-        .dial-sector-path {
-          fill: transparent;
-          stroke: rgba(255, 255, 255, 0.34);
-          stroke-width: 1.25;
-          pointer-events: all;
-          cursor: pointer;
-          transition: fill 0.18s ease, stroke 0.18s ease;
-        }
-        .dial-sector-path:hover,
-        .dial-sector-path.active {
-          fill: rgba(255, 255, 255, 0.22);
-          stroke: rgba(100, 210, 255, 0.85);
-        }
-
-        /* The icons placed on the ring */
-        .dial-ring {
-          position: absolute;
-          width: 100%;
-          height: 100%;
-          z-index: 5;
-          pointer-events: none;
-        }
-
-        .dial-segment-icon {
-          position: absolute;
-          transform: translate(-50%, -50%);
-          pointer-events: auto;
-        }
-
-        .dial-icon-btn {
-          background: transparent;
-          border: none;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 4px;
-          cursor: pointer;
-          color: rgba(245, 245, 247, 0.8);
-          transition: all 0.2s;
-        }
-        .dial-icon-btn .ring-icon {
-          color: rgba(245, 245, 247, 0.85);
-          transition: color 0.2s;
-        }
-        .dial-icon-btn .ring-label {
-          font-size: 0.72rem;
-          font-weight: 600;
-          color: rgba(245, 245, 247, 0.72);
-          white-space: nowrap;
-        }
-        
-        .dial-icon-btn.active .ring-icon,
-        .dial-icon-btn:hover .ring-icon {
+        .home-eco-ico.is-tv {
+          background: rgba(10, 132, 255, 0.22);
           color: #64d2ff;
         }
-        .dial-icon-btn.active .ring-label,
-        .dial-icon-btn:hover .ring-label {
-          color: #64d2ff;
+        .home-eco-ico.is-music {
+          background: rgba(236, 72, 153, 0.22);
+          color: #f9a8d4;
         }
-        .dial-icon-btn.active {
-          position: relative;
+        .home-eco-ico.is-read {
+          background: rgba(245, 158, 11, 0.22);
+          color: #fcd34d;
         }
-        .dial-icon-btn.active::before {
-          content: '';
-          position: absolute;
-          top: -15px;
-          width: 20px;
-          height: 3px;
-          background: #64d2ff;
-          border-radius: 4px;
+        .home-eco-ico.is-profile {
+          background: rgba(52, 211, 153, 0.22);
+          color: #6ee7b7;
         }
-
-        /* Center Video Player (Orb) */
-        .dial-center-orb {
-          width: 560px;
-          height: 560px;
-          border-radius: 50%;
-          position: absolute;
-          z-index: 10;
-          background: #0f172a;
-          box-shadow: 
-            0 10px 30px rgba(0,0,0,0.3),
-            inset 0 2px 5px rgba(255,255,255,0.2);
-          overflow: hidden;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-        }
-
-        .orb-bg {
-          position: relative;
-          width: 100%;
-          height: 100%;
-          border-radius: 50%;
-          overflow: hidden;
-        }
-        .orb-bg-video {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-        
-        /* Dark gradient overlay at bottom for text readability */
-        .orb-overlay {
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(to bottom, rgba(0,0,0,0) 50%, rgba(0,0,0,0.15) 100%);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          color: white;
-          transition: background 0.3s;
-          border-radius: 50%; /* Keep overlay constrained to circle */
-        }
-        .orb-overlay.playing {
-          background: linear-gradient(to bottom, rgba(0,0,0,0) 80%, rgba(0,0,0,0.8) 100%);
-        }
-
-        .orb-play-btn {
-          width: 80px;
-          height: 80px;
-          border-radius: 50%;
-          background: rgba(255,255,255,0.15);
-          backdrop-filter: blur(8px);
-          border: 1px solid rgba(255,255,255,0.3);
-          color: white;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: all 0.2s;
-          margin-bottom: 20px;
-        }
-        .orb-play-btn:hover {
-          background: rgba(255,255,255,0.25);
-          transform: scale(1.05);
-        }
-        .orb-play-btn.hidden {
-          opacity: 0;
-        }
-        .orb-play-btn.hidden:hover {
-          opacity: 1;
-        }
-
-        .orb-info-bottom {
-          position: absolute;
-          bottom: 40px;
-          width: 70%;
-          text-align: center;
-        }
-        .orb-info-bottom h3 {
-          font-size: 1.3rem;
-          font-weight: 700;
-          margin: 0;
-        }
-        .orb-info-bottom p {
-          font-size: 0.85rem;
-          color: #cbd5e1;
-          margin: 4px 0 16px 0;
-        }
-
-        .progress-times {
-          display: flex;
-          justify-content: center;
-          gap: 12px;
-          font-size: 0.75rem;
-          color: #94a3b8;
-          font-variant-numeric: tabular-nums;
-        }
-
-        /* Circular Progress SVG */
-        .circular-progress-svg {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          transform: rotate(-90deg);
-          z-index: 15;
-          pointer-events: none;
-        }
-        .progress-bg {
-          fill: none;
-          stroke: transparent;
-        }
-        .progress-value {
-          fill: none;
-          stroke: #3b82f6;
-          vector-effect: non-scaling-stroke;
-          stroke-width: 3px;
-          stroke-linecap: round;
-          stroke-dasharray: 308;
-          transition: stroke-dashoffset 0.1s linear;
-        }
-
-
-        .home-carousel-btn {
-          background: rgba(255, 255, 255, 0.08);
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          color: #f5f5f7;
-          border-radius: 50%;
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          transition: background 0.16s ease;
-        }
-        .home-carousel-btn:hover {
-          background: rgba(255, 255, 255, 0.16);
-        }
-
-        /* ── BOTTOM GRID ── */
-        .home-bottom-grid {
-          display: grid;
-          grid-template-columns: repeat(4, 1fr);
-          gap: 24px;
-          padding: 32px 48px;
-          margin-top: 28px;
-          width: 100%;
-        }
-        .grid-col {
+        .home-eco-text {
           min-width: 0;
+          flex: 1;
           display: flex;
           flex-direction: column;
+          gap: 2px;
         }
-        
-        .section-header {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          margin-bottom: 16px;
-        }
-        .section-header h3 {
-          font-size: 1.05rem;
-          font-weight: 700;
-          color: #f5f5f7;
-          margin: 0;
-        }
-        .text-gray { color: rgba(245, 245, 247, 0.58); }
-
-        /* Unified Video Card (Cristal biselado Glassmorphism con canto luminoso doble) */
-        .video-card-unified {
-          background: linear-gradient(
-            135deg,
-            rgba(255, 255, 255, 0.08) 0%,
-            rgba(255, 255, 255, 0.02) 50%,
-            rgba(255, 255, 255, 0.06) 100%
-          );
-          border-radius: 22px;
-          overflow: hidden;
-          border-top: 1.5px solid rgba(255, 255, 255, 0.78);
-          border-left: 1.5px solid rgba(255, 255, 255, 0.56);
-          border-right: 1.5px solid rgba(255, 255, 255, 0.42);
-          border-bottom: 1.5px solid rgba(255, 255, 255, 0.54);
-          box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.85),
-            inset 0 -1px 2px rgba(255, 255, 255, 0.45),
-            inset 0 0 18px rgba(255, 255, 255, 0.12),
-            0 16px 40px rgba(0, 0, 0, 0.26);
-          cursor: pointer;
-          transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
-          display: flex;
-          flex-direction: column;
-        }
-        .video-card-unified:hover {
-          transform: translateY(-3px);
-          box-shadow:
-            inset 0 1px 2px rgba(255, 255, 255, 0.95),
-            inset 0 -1px 3px rgba(255, 255, 255, 0.55),
-            inset 0 0 22px rgba(255, 255, 255, 0.18),
-            0 20px 46px rgba(0, 0, 0, 0.32);
-        }
-        .video-card-unified .img-wrapper {
-          position: relative;
-          width: 100%;
-          aspect-ratio: 16 / 9;
-        }
-        .video-card-unified .img-wrapper img {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-        }
-        .video-card-unified .time-badge {
-          position: absolute;
-          bottom: 8px; right: 8px;
-          background: rgba(0, 0, 0, 0.78);
+        .home-eco-text strong {
+          font-size: 13.5px;
+          font-weight: 760;
           color: #ffffff;
-          padding: 3px 6px;
-          border-radius: 6px;
-          font-size: 0.7rem;
-          font-weight: 600;
         }
-        .video-card-unified .card-info {
-          padding: 12px;
-          display: flex;
-          flex-direction: column;
+        .home-eco-text span {
+          font-size: 11.5px;
+          color: rgba(245, 245, 247, 0.72);
+          line-height: 1.25;
         }
-        .video-card-unified .card-info h4 {
-          margin: 0 0 4px 0;
-          font-size: 0.92rem;
-          color: #f5f5f7;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
+        .home-eco-arrow {
+          color: rgba(245, 245, 247, 0.5);
+          flex-shrink: 0;
         }
-        .video-card-unified .card-info p {
-          margin: 0;
-          font-size: 0.78rem;
-          color: rgba(245, 245, 247, 0.62);
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-
-        /* Tu Programación (Cristal biselado Glassmorphism) */
-        .program-list-card {
-          background: linear-gradient(
-            135deg,
-            rgba(255, 255, 255, 0.08) 0%,
-            rgba(255, 255, 255, 0.02) 50%,
-            rgba(255, 255, 255, 0.06) 100%
-          );
-          border-radius: 22px;
-          padding: 14px;
-          border-top: 1.5px solid rgba(255, 255, 255, 0.78);
-          border-left: 1.5px solid rgba(255, 255, 255, 0.56);
-          border-right: 1.5px solid rgba(255, 255, 255, 0.42);
-          border-bottom: 1.5px solid rgba(255, 255, 255, 0.54);
-          box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.85),
-            inset 0 -1px 2px rgba(255, 255, 255, 0.45),
-            inset 0 0 18px rgba(255, 255, 255, 0.12),
-            0 16px 40px rgba(0, 0, 0, 0.26);
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .program-item {
-          display: flex;
+        .home-eco-mini-pill {
+          display: inline-flex;
           align-items: center;
-          gap: 12px;
-          padding: 8px;
-          border-radius: 12px;
-          transition: background 0.2s;
-          position: relative;
-        }
-        .program-item:hover {
-          background: rgba(255, 255, 255, 0.08);
-        }
-        .program-item.active {
-          background: rgba(0, 113, 227, 0.22);
-        }
-        .active-indicator {
-          position: absolute;
-          left: -4px;
-          top: 50%;
-          transform: translateY(-50%);
-          width: 4px;
-          height: 24px;
-          background: #64d2ff;
-          border-radius: 4px;
-        }
-        .prog-time {
-          font-weight: 700;
-          color: #64d2ff;
-          font-size: 0.85rem;
-          min-width: 46px;
-        }
-        .prog-info h4 {
-          margin: 0 0 2px 0;
-          font-size: 0.88rem;
-          color: #f5f5f7;
-        }
-        .prog-info p {
-          margin: 0;
-          font-size: 0.74rem;
-          color: rgba(245, 245, 247, 0.62);
-        }
-
-        /* Explorar */
-        .explore-list {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-        .explore-btn {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          background: linear-gradient(
-            135deg,
-            rgba(255, 255, 255, 0.08) 0%,
-            rgba(255, 255, 255, 0.02) 50%,
-            rgba(255, 255, 255, 0.06) 100%
-          );
-          border-top: 1.5px solid rgba(255, 255, 255, 0.78);
-          border-left: 1.5px solid rgba(255, 255, 255, 0.56);
-          border-right: 1.5px solid rgba(255, 255, 255, 0.42);
-          border-bottom: 1.5px solid rgba(255, 255, 255, 0.54);
-          padding: 14px 18px;
-          border-radius: 20px;
-          font-size: 0.92rem;
-          font-weight: 600;
+          gap: 4px;
+          padding: 5px 9px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.1);
           color: #ffffff;
-          text-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+          font-size: 11px;
+          font-weight: 700;
           cursor: pointer;
-          box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.85),
-            inset 0 -1px 2px rgba(255, 255, 255, 0.45),
-            inset 0 0 16px rgba(255, 255, 255, 0.12),
-            0 12px 32px rgba(0, 0, 0, 0.22);
-          transition: transform 0.18s ease, box-shadow 0.18s ease;
+          flex-shrink: 0;
         }
-        .explore-btn:hover {
-          transform: translateY(-2px);
-          box-shadow:
-            inset 0 1px 2px rgba(255, 255, 255, 0.95),
-            inset 0 -1px 3px rgba(255, 255, 255, 0.55),
-            inset 0 0 22px rgba(255, 255, 255, 0.20),
-            0 16px 38px rgba(0, 0, 0, 0.28);
-        }
-        .explore-btn .arrow {
-          margin-left: auto;
-          color: rgba(245, 245, 247, 0.55);
+        .home-eco-mini-pill:hover {
+          background: rgba(100, 210, 255, 0.24);
+          border-color: rgba(100, 210, 255, 0.55);
         }
 
-        /* Recomendado para vos (Horizontal scroll) */
-        .horizontal-scroll {
-          display: flex;
-          gap: 16px;
-          overflow-x: auto;
-          padding-bottom: 20px;
-          scrollbar-width: none;
-        }
-        .horizontal-scroll::-webkit-scrollbar {
-          display: none;
-        }
-
-        /* ── MOBILE RESPONSIVENESS ── */
-        @media (max-width: 768px) {
+        @media (max-width: 960px) {
           .home-navbar {
-            padding: 16px 20px;
+            display: none;
           }
-          .nav-links {
-            display: none; /* Ocultar links en mobile */
+          .home-eco-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
-          .home-search-container {
-            padding: 0 20px;
+        }
+        @media (max-width: 640px) {
+          .home-main {
+            padding: 14px 12px 0;
+            gap: 22px;
           }
-          .search-input-wrapper {
-            width: 100%;
+          .home-hero {
+            padding: 4px 0 0;
+            gap: 12px;
           }
-          .home-middle-section {
-            flex-direction: column;
-            padding: 0 20px;
-            gap: 40px;
+          .home-hero-copy p {
+            font-size: 13px;
           }
-          .left-welcome {
-            max-width: 100%;
-            text-align: center;
+          .home-sig-card {
+            width: 204px;
           }
-          .left-welcome .btn-outline-ai {
-            margin: 0 auto;
+          .home-cw-card {
+            width: 186px;
           }
-          
-          /* Escalar el aro central dinámicamente según el ancho de la pantalla */
-          .center-dial {
-            width: 100%;
-            overflow: visible;
-          }
-          .dial-wrapper {
-            transform: scale(0.45);
-            margin-top: -195px;
-            margin-bottom: -195px;
-          }
-
-          .right-card-area {
-            max-width: 100%;
-            justify-content: center;
-          }
-          
-          .home-bottom-grid {
+          .home-eco-grid {
             grid-template-columns: 1fr;
-            padding: 20px;
-            gap: 40px;
-            width: 100%;
-            overflow-x: hidden;
+            gap: 9px;
           }
         }
       `}</style>

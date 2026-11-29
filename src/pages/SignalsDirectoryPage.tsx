@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Radio, Search, Share2, Star, Tv } from 'lucide-react';
+import { Compass, Play, Radio, Search, Share2, Star, Trash2, Tv } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
@@ -37,6 +37,8 @@ export default function SignalsDirectoryPage() {
   const navigate = useNavigate();
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
+  const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
+  const [hoveredThumb, setHoveredThumb] = useState<string>('');
 
   const [cloudUserSignals, setCloudUserSignals] = useState<UserSignalSummary[]>([]);
   const userSignals = useMemo<UserSignalSummary[]>(() => {
@@ -157,9 +159,29 @@ export default function SignalsDirectoryPage() {
     });
   }, [themeFilter, searchQuery, favoriteIds]);
 
+  const activeAmbientThumb = useMemo(() => {
+    if (hoveredThumb) return hoveredThumb;
+    const activeFirst = activeSignal?.schedule?.[0]?.contentItem as
+      | { thumbnailUrl?: string; providerId?: string; id?: string }
+      | undefined;
+    if (activeFirst?.thumbnailUrl) return activeFirst.thumbnailUrl;
+    const ytId = activeFirst?.providerId || activeFirst?.id || '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(ytId)) {
+      return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
+    }
+    const firstCat = SIGNALS_100_CATALOG[0];
+    return firstCat?.coverVideoId
+      ? `https://i.ytimg.com/vi/${firstCat.coverVideoId}/hqdefault.jpg`
+      : '';
+  }, [hoveredThumb, activeSignal]);
+
   return (
     <div className="sd-page">
-      <div className="sd-bg" aria-hidden="true" />
+      <div
+        className="sd-bg"
+        aria-hidden="true"
+        style={activeAmbientThumb ? { backgroundImage: `url(${activeAmbientThumb})` } : undefined}
+      />
       <div className="sd-veil" aria-hidden="true" />
 
       <header className="sd-topbar">
@@ -237,6 +259,14 @@ export default function SignalsDirectoryPage() {
               <button
                 type="button"
                 className="sd-my-secondary-btn"
+                onClick={() => navigate('/repetidoras')}
+              >
+                <Compass size={13} />
+                <span>Repetidoras</span>
+              </button>
+              <button
+                type="button"
+                className="sd-my-secondary-btn"
                 onClick={() => navigate('/create-signal')}
               >
                 <span>+ Nueva señal</span>
@@ -246,14 +276,19 @@ export default function SignalsDirectoryPage() {
 
           <div className="sd-my-grid">
             {userSignals.length > 0 ? (
-              userSignals.map((sig) => {
+              userSignals.map((sig, sigIdx) => {
                 const coverSrc = getOwnSignalThumb(sig);
+                const dialCode = `CH ${String(sigIdx + 1).padStart(2, '0')}`;
+                const isLocalSaved = Boolean(savedSignalsById?.[sig.id]);
                 return (
                   <div
                     key={sig.id}
                     role="button"
                     tabIndex={0}
                     className="sd-my-card"
+                    onMouseEnter={() => {
+                      if (coverSrc) setHoveredThumb(coverSrc);
+                    }}
                     onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -272,29 +307,45 @@ export default function SignalsDirectoryPage() {
                       )}
                       <div className="sd-card-scrim" />
                       <span className="sd-badge-left">
-                        <Radio size={11} color="#64d2ff" />
-                        <span>MI SEÑAL · AL AIRE</span>
+                        <span className="sd-live-dot" aria-hidden="true" />
+                        <span>{dialCode} · AL AIRE</span>
                       </span>
-                      <button
-                        type="button"
-                        className="sd-fav-btn"
-                        aria-label={`Compartir ${sig.name}`}
-                        title="Compartir esta señal"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
-                          void shareContentUniversal({
-                            title: `${sig.name} · Mi señal en YOUAPP`,
-                            text: sig.mainTopic || 'Mirá mi señal en YOUAPP TV',
-                            url,
-                            thumbnailUrl: coverSrc,
-                            subtitle: 'YOUAPP TV',
-                            badge: 'MI SEÑAL EN YOUAPP'
-                          });
-                        }}
-                      >
-                        <Share2 size={12} color="#ffffff" />
-                      </button>
+                      <div className="sd-top-actions">
+                        <button
+                          type="button"
+                          className="sd-fav-btn"
+                          aria-label={`Compartir ${sig.name}`}
+                          title="Compartir esta señal"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                            void shareContentUniversal({
+                              title: `${sig.name} · Mi señal en YOUAPP`,
+                              text: sig.mainTopic || 'Mirá mi señal en YOUAPP TV',
+                              url,
+                              thumbnailUrl: coverSrc,
+                              subtitle: 'YOUAPP TV',
+                              badge: 'MI SEÑAL EN YOUAPP'
+                            });
+                          }}
+                        >
+                          <Share2 size={12} color="#ffffff" />
+                        </button>
+                        {isLocalSaved && (
+                          <button
+                            type="button"
+                            className="sd-fav-btn"
+                            aria-label={`Quitar ${sig.name} de guardadas`}
+                            title="Quitar de mis señales guardadas"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              removeSavedSignal(sig.id);
+                            }}
+                          >
+                            <Trash2 size={12} color="#fca5a5" />
+                          </button>
+                        )}
+                      </div>
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
                           <strong style={{ fontSize: 15 }}>{sig.name}</strong>
@@ -478,10 +529,11 @@ export default function SignalsDirectoryPage() {
           </div>
 
           <div className="sd-grid">
-            {filteredSignals.map((sig) => {
+            {filteredSignals.map((sig, idx) => {
               const coverSrc = sig.coverVideoId
                 ? `https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`
                 : '';
+              const dialNum = String(idx + 1).padStart(2, '0');
               const themeLabel =
                 sig.theme === 'cultura'
                   ? 'Cultura & Saber'
@@ -495,6 +547,9 @@ export default function SignalsDirectoryPage() {
                   role="button"
                   tabIndex={0}
                   className="sd-card has-cover"
+                  onMouseEnter={() => {
+                    if (coverSrc) setHoveredThumb(coverSrc);
+                  }}
                   onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -510,7 +565,7 @@ export default function SignalsDirectoryPage() {
                     )}
                     <div className="sd-card-scrim" />
                     <span className="sd-badge-left" style={{ borderColor: sig.accent }}>
-                      <Radio size={11} color="#64d2ff" />
+                      <span className="sd-dial-num">CH {dialNum}</span>
                       <span>{themeLabel}</span>
                     </span>
                     <div className="sd-top-actions">
@@ -578,17 +633,35 @@ export default function SignalsDirectoryPage() {
           position: fixed;
           inset: 0;
           z-index: 0;
-          background: radial-gradient(circle at 18% 12%, rgba(0, 113, 227, 0.28), transparent 45%),
-            radial-gradient(circle at 82% 24%, rgba(16, 185, 129, 0.16), transparent 42%),
-            #0b0f18;
+          background-color: #090d16;
+          background-size: cover;
+          background-position: center;
+          filter: blur(44px) saturate(1.55) brightness(0.56);
+          transform: scale(1.14) translateZ(0);
+          transition: background-image 0.55s ease;
           pointer-events: none;
         }
         .sd-veil {
           position: fixed;
           inset: 0;
           z-index: 1;
-          background: linear-gradient(180deg, rgba(10, 14, 24, 0.25) 0%, rgba(10, 14, 24, 0.72) 100%);
+          background:
+            radial-gradient(circle at 20% 10%, rgba(10, 132, 255, 0.2), transparent 46%),
+            linear-gradient(180deg, rgba(10, 14, 24, 0.34) 0%, rgba(8, 12, 22, 0.78) 100%);
           pointer-events: none;
+        }
+        .sd-live-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 50%;
+          background: #ff453a;
+          box-shadow: 0 0 8px rgba(255, 69, 58, 0.9);
+          display: inline-block;
+        }
+        .sd-dial-num {
+          font-weight: 850;
+          color: #7dd3fc;
+          letter-spacing: 0.04em;
         }
         .sd-topbar,
         .sd-main {

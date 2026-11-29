@@ -1237,6 +1237,7 @@ export default function MiSenal1() {
   }, [isSharedSignalView, requestedSignalParam, setSignal]);
 
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
+  const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const savedSignalsCount = useSignalStore((s) => Object.keys(s.savedSignalsById || {}).length);
 
   useEffect(() => {
@@ -3888,40 +3889,49 @@ export default function MiSenal1() {
                   <span>Compartir</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="ms-continuous-pill"
-                  onClick={() => {
-                    if (!activeSignal) return;
-                    const toSave = {
-                      ...activeSignal,
-                      updated_at: new Date().toISOString()
-                    };
-                    setSignal(toSave as any, { saveToOwn: true });
-                    void persistSignal(toSave as any);
-                    const firstThumb =
-                      effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
-                      (effectiveSchedule[0]?.contentItem?.providerId
-                        ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
-                        : undefined);
-                    setSocialGraph((prev) =>
-                      prev.followedSignalIds.includes(toSave.id)
-                        ? prev
-                        : toggleFollowSignalWithMeta(prev, {
-                            id: toSave.id,
-                            name: toSave.name || 'Mi Señal',
-                            route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
-                            thumbnailUrl: firstThumb,
-                            videoCount: effectiveSchedule.length
-                          }).graph
-                    );
-                    setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
-                  }}
-                  title="Guardar esta señal en Señales y Mis Listas"
-                >
-                  <BookmarkPlus size={11} />
-                  <span>Guardar</span>
-                </button>
+                {(() => {
+                  const isAlreadySaved = Boolean(activeSignal?.id && savedSignalsById?.[activeSignal.id]);
+                  return (
+                    <button
+                      type="button"
+                      className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
+                      onClick={() => {
+                        if (!activeSignal) return;
+                        const toSave = {
+                          ...activeSignal,
+                          updated_at: new Date().toISOString()
+                        };
+                        setSignal(toSave as any, { saveToOwn: true });
+                        void persistSignal(toSave as any);
+                        const firstThumb =
+                          effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
+                          (effectiveSchedule[0]?.contentItem?.providerId
+                            ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                            : undefined);
+                        setSocialGraph((prev) =>
+                          prev.followedSignalIds.includes(toSave.id)
+                            ? prev
+                            : toggleFollowSignalWithMeta(prev, {
+                                id: toSave.id,
+                                name: toSave.name || 'Mi Señal',
+                                route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
+                                thumbnailUrl: firstThumb,
+                                videoCount: effectiveSchedule.length
+                              }).graph
+                        );
+                        setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
+                      }}
+                      title={
+                        isAlreadySaved
+                          ? 'Esta señal ya está guardada en Señales y Mis Listas'
+                          : 'Guardar esta señal en Señales y Mis Listas'
+                      }
+                    >
+                      {isAlreadySaved ? <Check size={11} /> : <BookmarkPlus size={11} />}
+                      <span>{isAlreadySaved ? 'Guardada' : 'Guardar'}</span>
+                    </button>
+                  );
+                })()}
 
                 <div className="ms-opt-dropdown-wrap">
                   <button

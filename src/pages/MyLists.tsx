@@ -113,7 +113,7 @@ export default function MyLists() {
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [savedChannels, setSavedChannels] = useState<UniversalChannel[]>([]);
-  const [userSignals, setUserSignals] = useState<UserSignalSummary[]>([]);
+  const [cloudUserSignals, setCloudUserSignals] = useState<UserSignalSummary[]>([]);
   const [signalBranding, setSignalBranding] = useState<Record<string, SignalBrandingEntry>>(() =>
     readLocalSignalBranding()
   );
@@ -121,6 +121,41 @@ export default function MyLists() {
   const { savedContent, unsaveContent } = useStore();
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
+  const userSignals = useMemo<UserSignalSummary[]>(() => {
+    const out: UserSignalSummary[] = [];
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+    const pushIfNew = (sig: UserSignalSummary) => {
+      const idKey = String(sig.id || '').trim().toLowerCase();
+      const clientKey = String(sig.clientSignalId || '').trim().toLowerCase();
+      const nameKey = String(sig.name || '').trim().toLowerCase();
+      if ((idKey && seenIds.has(idKey)) || (clientKey && seenIds.has(clientKey))) return;
+      if (nameKey && seenNames.has(nameKey)) return;
+      if (idKey) seenIds.add(idKey);
+      if (clientKey) seenIds.add(clientKey);
+      if (nameKey) seenNames.add(nameKey);
+      out.push(sig);
+    };
+    const localSaved = Object.values(savedSignalsById || {})
+      .filter((s) => s && s.id && Array.isArray(s.schedule) && s.schedule.length > 0)
+      .sort((a, b) => String((b as any).updated_at || '').localeCompare(String((a as any).updated_at || '')));
+    for (const s of localSaved) {
+      pushIfNew({
+        id: s.id,
+        clientSignalId: s.id,
+        name: s.name || 'Mi Señal',
+        prompt: (s as any).prompt || `${s.schedule.length} videos`,
+        mainTopic: (s as any).prompt || 'Mi Señal',
+        isOwner: true,
+        isPublic: true,
+        updatedAt: (s as any).updated_at || new Date().toISOString()
+      } as UserSignalSummary);
+    }
+    for (const c of cloudUserSignals) {
+      pushIfNew(c);
+    }
+    return out;
+  }, [cloudUserSignals, savedSignalsById]);
   const [autoSignalThumbs, setAutoSignalThumbs] = useState<Record<string, string>>({});
 
   const [reelsWorkspace, setReelsWorkspace] = useState<YouReelsWorkspace>(() => loadYouReelsWorkspace());
@@ -205,7 +240,7 @@ export default function MyLists() {
     let active = true;
     void listSwitchableSignals()
       .then((list) => {
-        if (active && Array.isArray(list)) setUserSignals(list);
+        if (active && Array.isArray(list)) setCloudUserSignals(list);
       })
       .catch(() => {});
 

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Sparkles,
   Radio,
   Play,
   RefreshCw,
@@ -26,16 +25,7 @@ interface Props {
   onSignalLaunched?: (signalId: string) => void;
 }
 
-const INSPIRATION_CHIPS = [
-  'Historia de Roma',
-  'Rock Nacional en vivo',
-  'Fútbol táctico',
-  'Asado argentino',
-  'Cosmos y astronomía',
-  'Inteligencia Artificial',
-  'Jazz de medianoche',
-  'Viajes por la Patagonia'
-];
+const VIDEO_COUNT_OPTIONS = [3, 6, 9, 12, 18] as const;
 
 const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
   { id: 'general', label: 'General' },
@@ -51,6 +41,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
 
   const [topic, setTopic] = useState('');
   const [style, setStyle] = useState<AtlasSignalStyle>('general');
+  const [videoCount, setVideoCount] = useState<number>(9);
   const [isBuilding, setIsBuilding] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -59,22 +50,24 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
   const [customTitle, setCustomTitle] = useState('');
   const [isLaunching, setIsLaunching] = useState(false);
 
-  const runBuild = async (seedTopic?: string, seedStyle?: AtlasSignalStyle) => {
+  const runBuild = async (seedTopic?: string, seedStyle?: AtlasSignalStyle, seedCount?: number) => {
     const targetTopic = (seedTopic ?? topic).trim();
     const targetStyle = seedStyle ?? style;
+    const targetCount = seedCount ?? videoCount;
     if (targetTopic.length < 2 || isBuilding) return;
 
     setTopic(targetTopic);
     setStyle(targetStyle);
+    setVideoCount(targetCount);
     setErrorMsg(null);
     setIsBuilding(true);
-    setProgressText(`ATLAS está buscando videos reales sobre «${targetTopic}»…`);
+    setProgressText(`ATLAS está buscando ${targetCount} videos reales sobre «${targetTopic}»…`);
 
     try {
       const built = await buildAtlasDraftSignal({
         topic: targetTopic,
         style: targetStyle,
-        count: 10,
+        count: targetCount,
         onProgress: (_idx, label) => setProgressText(label)
       });
       if (!built || built.videos.length === 0) {
@@ -176,19 +169,23 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         </div>
       </div>
 
-      <div className="abx-ideas-carousel" aria-label="Ideas rápidas">
-        {INSPIRATION_CHIPS.map((idea) => (
-          <button
-            key={idea}
-            type="button"
-            className="abx-idea-chip"
-            disabled={isBuilding}
-            onClick={() => void runBuild(idea, style)}
-          >
-            <Sparkles size={10} />
-            <span>{idea}</span>
-          </button>
-        ))}
+      <div className="abx-count-row" role="radiogroup" aria-label="Cantidad de videos por señal">
+        <span className="abx-count-label">Videos por señal:</span>
+        <div className="abx-count-pills">
+          {VIDEO_COUNT_OPTIONS.map((num) => (
+            <button
+              key={num}
+              type="button"
+              role="radio"
+              aria-checked={videoCount === num}
+              className={`abx-count-pill ${videoCount === num ? 'active' : ''}`}
+              disabled={isBuilding}
+              onClick={() => setVideoCount(num)}
+            >
+              {num}
+            </button>
+          ))}
+        </div>
       </div>
 
       {isBuilding && progressText && (
@@ -452,41 +449,51 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           color: #ffffff;
           box-shadow: 0 3px 12px rgba(0, 113, 227, 0.5);
         }
-        .abx-ideas-carousel {
+        .abx-count-row {
           display: flex;
-          flex-wrap: nowrap;
           align-items: center;
-          gap: 6px;
-          overflow-x: auto;
-          scrollbar-width: none;
-          -webkit-overflow-scrolling: touch;
-          padding-bottom: 1px;
+          justify-content: center;
+          gap: 8px;
+          flex-wrap: wrap;
         }
-        .abx-ideas-carousel::-webkit-scrollbar {
-          display: none;
+        .abx-count-label {
+          font-size: 11.5px;
+          font-weight: 680;
+          color: rgba(255, 255, 255, 0.78);
+          letter-spacing: 0.01em;
         }
-        .abx-idea-chip {
+        .abx-count-pills {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
-          padding: 5px 12px;
+          gap: 3px;
+          padding: 3px;
           border-radius: 999px;
+          background: rgba(12, 16, 26, 0.54);
           border: 1px solid rgba(255, 255, 255, 0.24);
-          background: rgba(12, 16, 26, 0.48);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          color: rgba(255, 255, 255, 0.92);
-          font-size: 11.5px;
-          font-weight: 600;
-          white-space: nowrap;
-          flex-shrink: 0;
-          cursor: pointer;
-          transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
         }
-        .abx-idea-chip:hover {
-          background: rgba(255, 255, 255, 0.22);
-          border-color: rgba(255, 255, 255, 0.48);
+        .abx-count-pill {
+          min-width: 34px;
+          height: 28px;
+          padding: 0 10px;
+          border-radius: 999px;
+          border: 0;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.86);
+          font-size: 12px;
+          font-weight: 740;
+          cursor: pointer;
+          transition: background 140ms ease-out, color 140ms ease-out, box-shadow 140ms ease-out;
+        }
+        .abx-count-pill:hover {
+          background: rgba(255, 255, 255, 0.16);
           color: #ffffff;
+        }
+        .abx-count-pill.active {
+          background: #ffffff;
+          color: #0b1120;
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.32);
         }
         @media (max-width: 640px) {
           .abx-cinema-bar {

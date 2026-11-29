@@ -656,7 +656,9 @@ export async function buildAtlasDraftSignal(opts: {
     });
 
   let orderedFinal: AtlasDraftVideo[];
-  if (isArgentinaNews && targetCount >= 10) {
+  if (isArgentinaNews && targetCount >= 3) {
+    const intlTarget = targetCount >= 18 ? 3 : targetCount >= 9 ? 2 : 1;
+    const arTarget = Math.max(1, targetCount - intlTarget);
     const newestAll = sortByNewest(sortedScored);
     const arPool = newestAll.filter(
       (e) =>
@@ -670,7 +672,7 @@ export async function buildAtlasDraftSignal(opts: {
           !AR_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`))
     );
 
-    // Priorizar medios argentinos líderes (TN, C5N, Infobae, Clarín, LN+, A24, Telefe, Crónica, Mitre, etc.)
+    // Priorizar medios argentinos líderes (TN, C5N, Infobae, Clarín, El Destape, LN+, A24, Telefe, Crónica, Mitre)
     // diversificando (máximo 2 por mismo medio en primera pasada) para tener variedad real.
     const arSorted = [...arPool].sort((a, b) => {
       const topA = TOP_AR_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
@@ -684,30 +686,31 @@ export async function buildAtlasDraftSignal(opts: {
     const pickedAr: AtlasDraftVideo[] = [];
     const pickedIds = new Set<string>();
     const channelCounts = new Map<string, number>();
+    const maxPerOutlet = arTarget >= 12 ? 3 : 2;
     for (const e of arSorted) {
-      if (pickedAr.length >= 8) break;
+      if (pickedAr.length >= arTarget) break;
       const chKey = normSemantic(e.video.channelName) || e.video.videoId;
-      if ((channelCounts.get(chKey) || 0) >= 2) continue;
+      if ((channelCounts.get(chKey) || 0) >= maxPerOutlet) continue;
       pickedAr.push(e.video);
       pickedIds.add(e.video.videoId);
       channelCounts.set(chKey, (channelCounts.get(chKey) || 0) + 1);
     }
     for (const e of arSorted) {
-      if (pickedAr.length >= 8) break;
+      if (pickedAr.length >= arTarget) break;
       if (pickedIds.has(e.video.videoId)) continue;
       pickedAr.push(e.video);
       pickedIds.add(e.video.videoId);
     }
 
-    // Completar hasta 8 locales si faltara alguno
+    // Completar hasta arTarget locales si faltara alguno
     for (const e of newestAll) {
-      if (pickedAr.length >= 8) break;
+      if (pickedAr.length >= arTarget) break;
       if (pickedIds.has(e.video.videoId) || intlNewsIds.has(e.video.videoId)) continue;
       pickedAr.push(e.video);
       pickedIds.add(e.video.videoId);
     }
 
-    // 2 noticias internacionales finales (priorizando medios internacionales líderes: DW, BBC, CNN, France 24, RTVE, etc.)
+    // Noticias internacionales finales (priorizando medios internacionales líderes: DW, BBC, CNN, France 24, RTVE, etc.)
     const intlSorted = [...intlPool].sort((a, b) => {
       const topA = TOP_INTL_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
       const topB = TOP_INTL_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
@@ -718,13 +721,13 @@ export async function buildAtlasDraftSignal(opts: {
     });
     const pickedIntl: AtlasDraftVideo[] = [];
     for (const e of intlSorted) {
-      if (pickedIntl.length >= 2) break;
+      if (pickedIntl.length >= intlTarget) break;
       if (pickedIds.has(e.video.videoId)) continue;
       pickedIntl.push(e.video);
       pickedIds.add(e.video.videoId);
     }
     for (const e of newestAll) {
-      if (pickedIntl.length >= 2) break;
+      if (pickedIntl.length >= intlTarget) break;
       if (pickedIds.has(e.video.videoId)) continue;
       pickedIntl.push(e.video);
       pickedIds.add(e.video.videoId);

@@ -187,7 +187,7 @@ export default function Home() {
             </span>
             <h1>¿Qué canal querés ver hoy?</h1>
             <p>
-              Escribí cualquier tema y ATLAS te arma tu propia señal de 10 videos lista para ver y compartir.
+              Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
             </p>
           </div>
 

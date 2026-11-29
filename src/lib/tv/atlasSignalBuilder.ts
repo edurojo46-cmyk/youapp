@@ -22,6 +22,7 @@ export interface AtlasDraftVideo {
   durationSec: number;
   viewsCount?: number;
   isVerified?: boolean;
+  publishedTs?: number;
   role: 'opening' | 'context' | 'explainer' | 'deep_dive' | 'close';
 }
 
@@ -170,6 +171,46 @@ function parseViewsCount(raw?: string | number | null): number {
   return Math.round(base);
 }
 
+/**
+ * Convierte fechas ISO o textos relativos de YouTube ("2 days ago", "hace 3 horas", "1 month ago")
+ * a un timestamp en ms para poder priorizar los videos más actuales.
+ */
+function parsePublishedTimestamp(raw?: string | null): number {
+  const s = String(raw || '').trim();
+  if (!s) return 0;
+
+  // 1. Intentar fecha ISO o estándar directa
+  const direct = Date.parse(s);
+  if (Number.isFinite(direct) && direct > 946684800000) {
+    return direct;
+  }
+
+  // 2. Parsear textos relativos en español o inglés
+  const norm = s
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+  const m = norm.match(
+    /(\d+)\s*(second|sec|segundo|minute|min|minuto|hour|hr|hora|day|dia|week|semana|month|mes|year|ano)s?/i
+  );
+  if (!m) {
+    if (/\b(ahora|just now|today|hoy|live|en vivo)\b/i.test(norm)) return Date.now();
+    if (/\b(yesterday|ayer)\b/i.test(norm)) return Date.now() - 86_400_000;
+    return 0;
+  }
+  const n = Math.max(1, Number(m[1]));
+  const unit = m[2].toLowerCase();
+  const now = Date.now();
+  if (unit.startsWith('sec') || unit.startsWith('seg')) return now - n * 1_000;
+  if (unit.startsWith('min')) return now - n * 60_000;
+  if (unit.startsWith('hour') || unit.startsWith('hr') || unit.startsWith('hora')) return now - n * 3_600_000;
+  if (unit.startsWith('day') || unit.startsWith('dia')) return now - n * 86_400_000;
+  if (unit.startsWith('week') || unit.startsWith('semana')) return now - n * 7 * 86_400_000;
+  if (unit.startsWith('month') || unit.startsWith('mes')) return now - n * 30 * 86_400_000;
+  if (unit.startsWith('year') || unit.startsWith('ano')) return now - n * 365 * 86_400_000;
+  return 0;
+}
+
 function normSemantic(raw: string): string {
   return String(raw || '')
     .normalize('NFD')
@@ -248,7 +289,7 @@ async function queryYouAppIndexStrict(
     // 1. Primero buscar frase exacta en título o creador
     let req = supabase
       .from('youapp_index')
-      .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable')
+      .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
       .eq('provider', 'youtube');
 
     if (tokens.length >= 2) {
@@ -277,6 +318,7 @@ async function queryYouAppIndexStrict(
           thumbnailUrl:
             String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
           durationSec: parseDurationString(r.duration_seconds),
+          publishedTs: parsePublishedTimestamp((r as any).published_at),
           role: 'explainer' as const
         };
       });
@@ -381,6 +423,7 @@ export async function buildAtlasDraftSignal(opts: {
     durationSec: parseDurationString(v.durationText || v.duration),
     viewsCount: parseViewsCount(v.viewsText || v.views),
     isVerified: Boolean(v.isVerified),
+    publishedTs: parsePublishedTimestamp(v.publishedAt),
     role: 'explainer' as const
   });
 
@@ -504,12 +547,22 @@ export async function buildAtlasDraftSignal(opts: {
   }
   const sorted = sortedScored.map((entry) => entry.video);
 
-  // 4. Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
-  const picked = sorted.slice(0, targetCount).map((v, idx) => ({
+  // 4. Regla editorial: los 3 primeros videos son los más actuales dentro de los mejores candidatos
+  // relevantes/populares, y los 7 siguientes completan por popularidad y relevancia sin duplicar.
+  const recentCandidatePool = sorted.slice(0, Math.max(targetCount + 8, 18));
+  const top3Recent = [...recentCandidatePool]
+    .filter((v) => (v.publishedTs || 0) > 0)
+    .sort((a, b) => (b.publishedTs || 0) - (a.publishedTs || 0))
+    .slice(0, Math.min(3, targetCount));
+  const top3Ids = new Set(top3Recent.map((v) => v.videoId));
+  const orderedFinal = [...top3Recent, ...sorted.filter((v) => !top3Ids.has(v.videoId))];
+
+  // Armar los 10 bloques con roles editoriales y guardar reserva para el botón "Cambiar"
+  const picked = orderedFinal.slice(0, targetCount).map((v, idx) => ({
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
-  const reservePool = sorted.slice(targetCount, targetCount + 20);
+  const reservePool = orderedFinal.slice(targetCount, targetCount + 20);
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =

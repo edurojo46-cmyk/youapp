@@ -1,6 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Compass, Play, Radio, Search, Share2, Star, Trash2, Tv } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Compass,
+  Play,
+  Radio,
+  Search,
+  Share2,
+  Shuffle,
+  Star,
+  Trash2,
+  Tv
+} from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
@@ -36,10 +48,27 @@ function readLocalSignalBranding(): Record<string, SignalBrandingEntry> {
 
 export default function SignalsDirectoryPage() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const railRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
   const [hoveredThumb, setHoveredThumb] = useState<string>('');
+
+  const handleRandomZapping = () => {
+    if (SIGNALS_100_CATALOG.length === 0) return;
+    const pick = SIGNALS_100_CATALOG[Math.floor(Math.random() * SIGNALS_100_CATALOG.length)];
+    if (!pick) return;
+    usePlayerStore.getState().setMuted(false, true);
+    navigate(`/misenal1?signal=${encodeURIComponent(pick.id)}`);
+  };
+
+  const scrollThemeRail = (themeId: string, dir: -1 | 1) => {
+    const el = railRefs.current[themeId];
+    if (!el) return;
+    const step = Math.max(260, Math.round(el.clientWidth * 0.78));
+    el.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
 
   const [cloudUserSignals, setCloudUserSignals] = useState<UserSignalSummary[]>([]);
   const userSignals = useMemo<UserSignalSummary[]>(() => {
@@ -81,8 +110,15 @@ export default function SignalsDirectoryPage() {
     readLocalSignalBranding()
   );
   const [themeFilter, setThemeFilter] = useState<'all' | 'favorites' | Signal100ThemeId>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(() => searchParams.get('q') || '');
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
+
+  useEffect(() => {
+    const qParam = searchParams.get('q');
+    if (qParam !== null) {
+      setSearchQuery(qParam);
+    }
+  }, [searchParams]);
 
   useEffect(() => {
     const syncFavs = () => setFavoriteIds(loadFavoriteSignalIds());
@@ -260,6 +296,15 @@ export default function SignalsDirectoryPage() {
               <button
                 type="button"
                 className="sd-my-secondary-btn"
+                onClick={handleRandomZapping}
+                title="Sintonizar una señal al azar directo en autoplay"
+              >
+                <Shuffle size={13} />
+                <span>Zapping</span>
+              </button>
+              <button
+                type="button"
+                className="sd-my-secondary-btn"
                 onClick={() => navigate('/repetidoras')}
               >
                 <Compass size={13} />
@@ -408,8 +453,8 @@ export default function SignalsDirectoryPage() {
           </div>
         </section>
 
-        {/* 2. ARMÁ TU SEÑAL CON ATLAS */}
-        <AtlasBuildSignalBox />
+        {/* 2. ARMÁ TU SEÑAL CON ATLAS (COMPACTO GLASEADO) */}
+        <AtlasBuildSignalBox compact />
 
         {/* 1B. SEÑALES FAVORITAS FIJADAS */}
         {favoriteSignals.length > 0 && (
@@ -535,6 +580,139 @@ export default function SignalsDirectoryPage() {
             />
           </div>
 
+          {themeFilter === 'all' && !searchQuery.trim() ? (
+            <div className="sd-rails-stack">
+              {SIGNALS_100_THEMES.map((theme) => {
+                const themeSignals = SIGNALS_100_CATALOG.filter((s) => s.theme === theme.id);
+                return (
+                  <div key={theme.id} className="sd-theme-rail-block">
+                    <div className="sd-theme-rail-head">
+                      <div>
+                        <h3>{theme.label}</h3>
+                        <span>{themeSignals.length} señales listas para sintonizar</span>
+                      </div>
+                      <div className="sd-theme-rail-ctrls">
+                        <button
+                          type="button"
+                          className="sd-rail-arrow"
+                          onClick={() => scrollThemeRail(theme.id, -1)}
+                          aria-label={`Anterior en ${theme.shortLabel}`}
+                        >
+                          <ChevronLeft size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="sd-rail-arrow"
+                          onClick={() => scrollThemeRail(theme.id, 1)}
+                          aria-label={`Siguiente en ${theme.shortLabel}`}
+                        >
+                          <ChevronRight size={15} />
+                        </button>
+                        <button
+                          type="button"
+                          className="sd-rail-all-btn"
+                          onClick={() => setThemeFilter(theme.id)}
+                        >
+                          Ver todas
+                        </button>
+                      </div>
+                    </div>
+                    <div
+                      ref={(el) => {
+                        railRefs.current[theme.id] = el;
+                      }}
+                      className="sd-hrail"
+                    >
+                      {themeSignals.map((sig, idx) => {
+                        const coverSrc = sig.coverVideoId
+                          ? `https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg`
+                          : '';
+                        const dialNum = String(idx + 1).padStart(2, '0');
+                        const isFav = favoriteIds.includes(sig.id);
+                        return (
+                          <div
+                            key={sig.id}
+                            role="button"
+                            tabIndex={0}
+                            className="sd-card has-cover sd-rail-card"
+                            onMouseEnter={() => {
+                              if (coverSrc) setHoveredThumb(coverSrc);
+                            }}
+                            onClick={() => {
+                              usePlayerStore.getState().setMuted(false, true);
+                              navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                usePlayerStore.getState().setMuted(false, true);
+                                navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                              }
+                            }}
+                            title={`${sig.title} · ${sig.subtitle}`}
+                          >
+                            <div className="sd-card-cover">
+                              {coverSrc && (
+                                <img src={coverSrc} alt={sig.title} loading="lazy" referrerPolicy="no-referrer" />
+                              )}
+                              <div className="sd-card-scrim" />
+                              <span className="sd-badge-left" style={{ borderColor: sig.accent }}>
+                                <span className="sd-dial-num">CH {dialNum}</span>
+                                <span>{theme.shortLabel}</span>
+                              </span>
+                              <div className="sd-top-actions">
+                                <button
+                                  type="button"
+                                  className="sd-fav-btn"
+                                  aria-label={`Compartir señal ${sig.title}`}
+                                  title="Compartir esta señal"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                                    void shareContentUniversal({
+                                      title: `${sig.title} · Señal en YOUAPP`,
+                                      text: sig.subtitle,
+                                      url,
+                                      thumbnailUrl: coverSrc,
+                                      subtitle: `${sig.videos.length} videos · YOUAPP TV`,
+                                      badge: 'MI SEÑAL EN YOUAPP'
+                                    });
+                                  }}
+                                >
+                                  <Share2 size={12} color="#ffffff" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`sd-fav-btn ${isFav ? 'is-fav' : ''}`}
+                                  aria-label={isFav ? `Quitar ${sig.title} de favoritas` : `Fijar ${sig.title} en favoritas`}
+                                  title={isFav ? 'Quitar de favoritas' : 'Fijar en favoritas'}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
+                                  }}
+                                >
+                                  <Star size={12} fill={isFav ? '#fbbf24' : 'none'} color={isFav ? '#fbbf24' : '#ffffff'} />
+                                </button>
+                              </div>
+                              <div className="sd-card-footer">
+                                <div className="sd-card-info">
+                                  <strong>{sig.title}</strong>
+                                  <span>{sig.subtitle}</span>
+                                </div>
+                                <span className="sd-play-circle">
+                                  <Play size={13} fill="#fff" color="#fff" />
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
           <div className="sd-grid">
             {filteredSignals.map((sig, idx) => {
               const coverSrc = sig.coverVideoId
@@ -626,6 +804,7 @@ export default function SignalsDirectoryPage() {
               );
             })}
           </div>
+          )}
         </section>
       </main>
 
@@ -1130,6 +1309,91 @@ export default function SignalsDirectoryPage() {
           .sd-grid {
             grid-template-columns: 1fr;
           }
+          .sd-rail-card {
+            width: 224px;
+          }
+        }
+        /* --- 3 Carriles Horizontales por Banda (Apple TV Dial) --- */
+        .sd-rails-stack {
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+        }
+        .sd-theme-rail-block {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .sd-theme-rail-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .sd-theme-rail-head h3 {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 800;
+          color: #ffffff;
+        }
+        .sd-theme-rail-head span {
+          font-size: 11.5px;
+          color: rgba(226, 232, 240, 0.7);
+        }
+        .sd-theme-rail-ctrls {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .sd-rail-arrow {
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+        .sd-rail-arrow:hover {
+          background: rgba(255, 255, 255, 0.18);
+          border-color: rgba(100, 210, 255, 0.55);
+        }
+        .sd-rail-all-btn {
+          padding: 5px 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.42);
+          background: rgba(10, 132, 255, 0.2);
+          color: #e0f2fe;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .sd-rail-all-btn:hover {
+          background: #0071e3;
+          color: #ffffff;
+        }
+        .sd-hrail {
+          display: flex;
+          flex-wrap: nowrap;
+          gap: 12px;
+          overflow-x: auto;
+          scroll-snap-type: x mandatory;
+          overscroll-behavior-x: contain;
+          scrollbar-width: none;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: 4px;
+        }
+        .sd-hrail::-webkit-scrollbar {
+          display: none;
+        }
+        .sd-rail-card {
+          width: 268px;
+          flex-shrink: 0;
+          scroll-snap-align: start;
         }
       `}</style>
     </div>

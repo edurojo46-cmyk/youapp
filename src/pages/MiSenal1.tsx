@@ -81,6 +81,8 @@ import { SignalLiveMapModal } from '../components/tv/SignalLiveMapModal';
 import {
   recordBridgeFollow,
   recordBridgeVisit,
+  recordCreatorPlayStart,
+  recordCreatorWatchTime,
   recordYouTubeSubscribeClick
 } from '../lib/tv/audienceBridgeStore';
 import { supabase } from '../lib/supabase';
@@ -1337,6 +1339,24 @@ export default function MiSenal1() {
   const [moments, setMoments] = useState<VideoMoment[]>([]);
   const [signalMemberships, setSignalMemberships] = useState<SignalMembershipItem[]>([]);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  // Audiencia aportada al creador: mide reproducciones iniciadas y segundos reales de reproducción activa
+  useEffect(() => {
+    if (!isPlaying || !currentBlock) return;
+    const sigId = activeSignal?.id || 'default-signal';
+    const ci = currentBlock.contentItem as any;
+    const vid = String(ci?.providerId || ci?.id || currentBlock.id || '').trim();
+    const chName = String(ci?.channelTitle || ci?.channelName || ci?.author || '').trim();
+    if (!vid || !chName) return;
+    const chKey = String(ci?.channelId || chName).trim();
+
+    recordCreatorPlayStart(sigId, chKey, chName, vid);
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      recordCreatorWatchTime(sigId, chKey, chName, 15);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [isPlaying, currentBlock, activeSignal?.id]);
 
   // Si ya estás visible en Señal viva, al cambiar de video (ej. Tango, Rock) actualiza automáticamente qué estás viendo en el mapa
   useEffect(() => {

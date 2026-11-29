@@ -47,10 +47,19 @@ export interface CreatorYtSubClickStats {
   lastAt: string;
 }
 
+export interface CreatorPlaybackContributionStats {
+  channelKey: string;
+  channelName: string;
+  plays: number;
+  watchedSec: number;
+  lastAt: string;
+}
+
 export interface SignalBridgeRecord {
   bySource: Record<AudienceSourceKey, SourceStats>;
   byReferrerSignal?: Record<string, ReferrerSignalStats>;
   byCreatorYtSub?: Record<string, CreatorYtSubClickStats>;
+  byCreatorPlayback?: Record<string, CreatorPlaybackContributionStats>;
   returns: number;
   lastVisitDay?: string;
   updatedAt: string;
@@ -275,6 +284,111 @@ export function readYouTubeSubscribeClicks(signalId?: string | null): CreatorYtS
     }
   }
   return Object.values(merged).sort((a, b) => b.clicks - a.clicks);
+}
+
+/**
+ * Registra 1 reproducción iniciada real para un creador (deduplicada por sesión y video).
+ */
+export function recordCreatorPlayStart(
+  signalId: string,
+  channelKey: string,
+  channelName: string,
+  videoId: string
+): void {
+  if (typeof window === 'undefined' || !signalId || !videoId) return;
+  const cleanKey = String(channelKey || channelName || '').trim().toLowerCase();
+  if (!cleanKey) return;
+  const sessKey = `youapp_creator_play_${signalId}_${videoId}`;
+  try {
+    if (sessionStorage.getItem(sessKey)) return;
+    sessionStorage.setItem(sessKey, '1');
+  } catch {
+    // ignore
+  }
+  const all = readAll();
+  const rec = all[signalId] || emptyRecord();
+  const map = rec.byCreatorPlayback || {};
+  const prev = map[cleanKey] || {
+    channelKey: cleanKey,
+    channelName: channelName || cleanKey,
+    plays: 0,
+    watchedSec: 0,
+    lastAt: new Date().toISOString()
+  };
+  map[cleanKey] = {
+    channelKey: cleanKey,
+    channelName: channelName || prev.channelName,
+    plays: prev.plays + 1,
+    watchedSec: prev.watchedSec,
+    lastAt: new Date().toISOString()
+  };
+  rec.byCreatorPlayback = map;
+  rec.updatedAt = new Date().toISOString();
+  all[signalId] = rec;
+  writeAll(all);
+}
+
+/**
+ * Suma segundos reales de reproducción activa aportados a un creador (1..60s por pulso).
+ */
+export function recordCreatorWatchTime(
+  signalId: string,
+  channelKey: string,
+  channelName: string,
+  deltaSec: number
+): void {
+  if (typeof window === 'undefined' || !signalId) return;
+  const sec = Math.round(Number(deltaSec) || 0);
+  if (sec <= 0 || sec > 60) return;
+  const cleanKey = String(channelKey || channelName || '').trim().toLowerCase();
+  if (!cleanKey) return;
+  const all = readAll();
+  const rec = all[signalId] || emptyRecord();
+  const map = rec.byCreatorPlayback || {};
+  const prev = map[cleanKey] || {
+    channelKey: cleanKey,
+    channelName: channelName || cleanKey,
+    plays: 1,
+    watchedSec: 0,
+    lastAt: new Date().toISOString()
+  };
+  map[cleanKey] = {
+    channelKey: cleanKey,
+    channelName: channelName || prev.channelName,
+    plays: Math.max(1, prev.plays),
+    watchedSec: prev.watchedSec + sec,
+    lastAt: new Date().toISOString()
+  };
+  rec.byCreatorPlayback = map;
+  rec.updatedAt = new Date().toISOString();
+  all[signalId] = rec;
+  writeAll(all);
+}
+
+export function readCreatorPlaybackContribution(
+  signalId?: string | null
+): CreatorPlaybackContributionStats[] {
+  const all = readAll();
+  const merged: Record<string, CreatorPlaybackContributionStats> = {};
+  const records = signalId ? (all[signalId] ? [all[signalId]] : []) : Object.values(all);
+  for (const rec of records) {
+    const byCreator = rec?.byCreatorPlayback || {};
+    for (const [k, st] of Object.entries(byCreator)) {
+      const prev = merged[k];
+      if (!prev) {
+        merged[k] = { ...st };
+      } else {
+        merged[k] = {
+          channelKey: k,
+          channelName: st.channelName || prev.channelName,
+          plays: prev.plays + st.plays,
+          watchedSec: prev.watchedSec + st.watchedSec,
+          lastAt: st.lastAt > prev.lastAt ? st.lastAt : prev.lastAt
+        };
+      }
+    }
+  }
+  return Object.values(merged).sort((a, b) => b.watchedSec - a.watchedSec || b.plays - a.plays);
 }
 
 export function readBridgeMetrics(signalId: string): {

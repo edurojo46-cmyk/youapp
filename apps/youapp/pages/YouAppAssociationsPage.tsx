@@ -29,6 +29,7 @@ import {
 } from '../../../src/lib/tv/associationsService';
 import { loadSocialGraph } from '../../../src/lib/tv/youappSocialStore';
 import {
+  readCreatorPlaybackContribution,
   readRepeaterAttribution,
   readYouTubeSubscribeClicks
 } from '../../../src/lib/tv/audienceBridgeStore';
@@ -403,7 +404,11 @@ export default function YouAppAssociationsPage() {
 
           const attributionList = readRepeaterAttribution();
           const ytSubList = readYouTubeSubscribeClicks();
+          const playbackList = readCreatorPlaybackContribution();
           const totalYtSubClicks = ytSubList.reduce((acc, item) => acc + item.clicks, 0);
+          const totalContributedMin = Math.round(
+            playbackList.reduce((acc, item) => acc + item.watchedSec, 0) / 60
+          );
 
           return (
             <section className="rep-mired-grid" aria-label="Mi Red de Señales">
@@ -463,26 +468,44 @@ export default function YouAppAssociationsPage() {
 
               <div className="rep-mired-card">
                 <div className="rep-mired-head">
-                  <strong>Impacto real recibido</strong>
-                  <span className="rep-mired-count">{attributionList.length + totalYtSubClicks}</span>
+                  <strong>Audiencia aportada e impacto real</strong>
+                  <span className="rep-mired-count">
+                    {totalContributedMin > 0
+                      ? `${totalContributedMin} min`
+                      : attributionList.length + totalYtSubClicks}
+                  </span>
                 </div>
                 <p className="rep-mired-sub">
-                  Visitas y seguidores desde repetidoras + clics de suscripción enviados a YouTube.
+                  Reproducciones y tiempo real aportado a creadores + visitas desde repetidoras y clics a YouTube.
                 </p>
-                {attributionList.length === 0 && ytSubList.length === 0 ? (
+                {playbackList.length === 0 && attributionList.length === 0 && ytSubList.length === 0 ? (
                   <div className="rep-mired-empty">
-                    Sin visitas ni clics medidos aún. Compartí tu señal con «Red de Señales» activa para medir conversión real.
+                    Sin reproducciones ni visitas medidas aún. Al ver videos o compartir tu señal con «Red de Señales» se registra el aporte real.
                   </div>
                 ) : (
                   <div className="rep-mired-list">
-                    {attributionList.slice(0, 4).map((st) => {
+                    {playbackList.slice(0, 4).map((pb) => {
+                      const timeLabel =
+                        pb.watchedSec >= 60
+                          ? `${Math.round(pb.watchedSec / 60)} min`
+                          : `${pb.watchedSec} s`;
+                      return (
+                        <div key={`pb-${pb.channelKey}`} className="rep-mired-metric-row">
+                          <span>▶ {pb.channelName}</span>
+                          <strong style={{ color: '#0369a1' }}>
+                            {pb.plays} {pb.plays === 1 ? 'repr.' : 'repr.'} · {timeLabel}
+                          </strong>
+                        </div>
+                      );
+                    })}
+                    {attributionList.slice(0, 3).map((st) => {
                       const label =
                         st.fromSignalName ||
                         findSignal100ById(st.fromSignalId)?.title ||
                         st.fromSignalId;
                       return (
                         <div key={st.fromSignalId} className="rep-mired-metric-row">
-                          <span>{label}</span>
+                          <span>⇄ {label}</span>
                           <strong>
                             {st.visits} {st.visits === 1 ? 'visita' : 'visitas'} · {st.follows}{' '}
                             {st.follows === 1 ? 'seguidor' : 'seguidores'}
@@ -490,7 +513,7 @@ export default function YouAppAssociationsPage() {
                         </div>
                       );
                     })}
-                    {ytSubList.slice(0, 3).map((yt) => (
+                    {ytSubList.slice(0, 2).map((yt) => (
                       <div key={`yt-${yt.channelKey}`} className="rep-mired-metric-row">
                         <span>YouTube · {yt.channelName}</span>
                         <strong style={{ color: '#b91c1c' }}>

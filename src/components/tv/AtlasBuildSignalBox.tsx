@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ChevronDown,
+  ChevronUp,
   Radio,
   RadioTower,
   Play,
@@ -153,18 +155,18 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         </button>
       </form>
 
-      {/* LÍNEA PLATEADA SUTIL CONTINUA + TRIANGULITO DESPLEGABLE */}
+      {/* TIRADOR IDÉNTICO AL DESPLEGABLE DE BARRA INTELIGENTE DE MITV / REPRODUCTORES */}
       <div className="abx-handle-wrap">
         <button
           type="button"
-          className={`abx-handle-btn ${showOptions ? 'is-open' : ''}`}
+          className={`abx-pcd-white-btn ${showOptions ? 'is-open' : ''}`}
           onClick={() => setShowOptions((v) => !v)}
           aria-expanded={showOptions}
-          aria-label={showOptions ? 'Ocultar opciones de señal' : 'Mostrar opciones de señal'}
+          aria-label={showOptions ? 'Ocultar opciones de señal' : 'Desplegar opciones de señal'}
           title={showOptions ? 'Ocultar opciones' : 'Desplegar opciones'}
         >
-          <span className="abx-handle-line" aria-hidden="true" />
-          <span className="abx-handle-caret" aria-hidden="true" />
+          <span className="abx-pcd-grip" aria-hidden="true" />
+          {showOptions ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
         </button>
       </div>
 
@@ -421,59 +423,45 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         .abx-handle-wrap {
           display: flex;
           justify-content: center;
-          margin-top: -2px;
+          margin-top: -1px;
         }
-        .abx-handle-btn {
-          border: 0;
-          background: transparent;
-          padding: 6px 26px 4px;
-          cursor: pointer;
+        .abx-pcd-white-btn {
           display: inline-flex;
-          flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 3px;
+          gap: 6px;
+          height: 24px;
+          min-width: 82px;
+          padding: 0 14px;
           border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.36);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
+          backdrop-filter: blur(16px) saturate(180%);
+          -webkit-backdrop-filter: blur(16px) saturate(180%);
+          color: rgba(255, 255, 255, 0.95);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.48),
+            0 4px 14px rgba(0, 0, 0, 0.26);
+          cursor: pointer;
           touch-action: manipulation;
+          transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
         }
-        .abx-handle-line {
-          display: block;
-          width: 116px;
-          height: 2.5px;
+        .abx-pcd-white-btn:hover {
+          transform: translateY(-1px);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.2) 100%);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.58),
+            0 6px 18px rgba(0, 0, 0, 0.3);
+        }
+        .abx-pcd-white-btn:active {
+          transform: scale(0.96);
+        }
+        .abx-pcd-grip {
+          width: 24px;
+          height: 3.5px;
           border-radius: 999px;
-          background: linear-gradient(
-            90deg,
-            rgba(203, 213, 225, 0.12) 0%,
-            rgba(226, 232, 240, 0.88) 22%,
-            #f8fafc 50%,
-            rgba(226, 232, 240, 0.88) 78%,
-            rgba(203, 213, 225, 0.12) 100%
-          );
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
-          transition: width 180ms ease-out, opacity 180ms ease-out;
-          opacity: 0.95;
-        }
-        .abx-handle-caret {
-          display: inline-block;
-          width: 0;
-          height: 0;
-          border-left: 5.5px solid transparent;
-          border-right: 5.5px solid transparent;
-          border-top: 6px solid #e2e8f0;
-          filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
-          transition: transform 180ms ease-out, border-top-color 160ms ease-out;
-        }
-        .abx-handle-btn:hover .abx-handle-line,
-        .abx-handle-btn.is-open .abx-handle-line {
-          width: 136px;
-          opacity: 1;
-        }
-        .abx-handle-btn:hover .abx-handle-caret {
-          border-top-color: #f1f5f9;
-        }
-        .abx-handle-btn.is-open .abx-handle-caret {
-          transform: rotate(180deg);
-          border-top-color: #f1f5f9;
+          background: rgba(255, 255, 255, 0.88);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
         }
         .abx-options-drawer {
           display: flex;

@@ -26,7 +26,6 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
-  ChevronUp,
   Check,
   Play,
   BookmarkPlus,
@@ -3111,6 +3110,17 @@ export default function ChannelSearch() {
         </nav>
 
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            className={`ys-topbar-tv-btn ${tvTrayItems.length > 0 ? 'has-items' : ''} ${tvTrayOpen ? 'is-open' : ''}`}
+            onClick={() => setTvTrayOpen((v) => !v)}
+            aria-expanded={tvTrayOpen}
+            aria-label={`Tu señal en armado (${tvTrayItems.length} videos)`}
+            title="Tu señal en armado (tocá para ver, emitir o guardar en Mis Listas)"
+          >
+            <Tv size={17} />
+            {tvTrayItems.length > 0 && <em className="ys-tv-tray-count">{tvTrayItems.length}</em>}
+          </button>
           <CountrySelectorPill
             onChange={() => {
               SEARCH_RAM_CACHE.clear();
@@ -3190,6 +3200,17 @@ export default function ChannelSearch() {
                 disabled={status === 'loading'}
               >
                 Buscar
+              </button>
+              <button
+                type="button"
+                className={`ys-topbar-tv-btn ys-mobile-only-tv ${tvTrayItems.length > 0 ? 'has-items' : ''} ${tvTrayOpen ? 'is-open' : ''}`}
+                onClick={() => setTvTrayOpen((v) => !v)}
+                aria-expanded={tvTrayOpen}
+                aria-label={`Tu señal en armado (${tvTrayItems.length} videos)`}
+                title="Tu señal en armado"
+              >
+                <Tv size={16} />
+                {tvTrayItems.length > 0 && <em className="ys-tv-tray-count">{tvTrayItems.length}</em>}
               </button>
             </div>
 
@@ -4149,17 +4170,17 @@ export default function ChannelSearch() {
                                   onClick={() => handlePasteToMiSenal(item)}
                                   title={
                                     tvTrayItems.some((v) => v.videoId === item.videoId)
-                                      ? 'Quitar de tu bandeja de TV'
-                                      : 'Sumar video a tu bandeja de TV'
+                                      ? 'Quitar de tu señal en armado'
+                                      : 'Sumar video a tu señal'
                                   }
                                 >
                                   {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
                                     <>
-                                      <Check size={11} /> En TV
+                                      <Check size={11} /> Sumado
                                     </>
                                   ) : (
                                     <>
-                                      <Tv size={11} /> + TV
+                                      <Plus size={11} /> Señal
                                     </>
                                   )}
                                 </button>
@@ -4261,15 +4282,15 @@ export default function ChannelSearch() {
                                   onClick={() => handlePasteToMiSenal(item)}
                                   title={
                                     tvTrayItems.some((v) => v.videoId === item.videoId)
-                                      ? 'En tu bandeja de TV (tocá para quitar)'
-                                      : 'Sumar a tu bandeja de TV'
+                                      ? 'En tu señal (tocá para quitar)'
+                                      : 'Sumar a tu señal'
                                   }
-                                  aria-label="Sumar a tu bandeja de TV"
+                                  aria-label="Sumar a tu señal"
                                 >
                                   {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
                                     <Check size={13} color="#4ade80" />
                                   ) : (
-                                    <Tv size={13} />
+                                    <Radio size={13} />
                                   )}
                                 </button>
                                 <button
@@ -4374,112 +4395,104 @@ export default function ChannelSearch() {
         </div>
       )}
 
-      {/* BANDEJA FLOTANTE DE TV (ÍCONO TV + CONTADOR 1, 2, 3, 4, 5...) */}
-      {tvTrayItems.length > 0 && (
-        <aside className={`ys-tv-tray ${tvTrayOpen ? 'is-open' : ''}`} aria-label="Tu señal en armado">
-          {tvTrayOpen && (
-            <div className="ys-tv-tray-drawer">
-              <div className="ys-tv-tray-head">
-                <div className="ys-tv-tray-head-title">
-                  <Tv size={15} color="#64d2ff" />
-                  <strong>Tu señal personalizada ({tvTrayItems.length})</strong>
-                </div>
-                <button
-                  type="button"
-                  className="ys-tv-tray-clear"
-                  onClick={() => {
-                    setTvTrayItems([]);
-                    setTvTrayOpen(false);
-                  }}
-                  title="Vaciar bandeja"
-                >
-                  <Trash2 size={12} />
-                  <span>Vaciar</span>
-                </button>
+      {/* DESPLEGABLE DE TU SEÑAL DESDE EL ÍCONO TV DE LA BARRA SUPERIOR */}
+      {tvTrayOpen && (
+        <aside className="ys-tv-tray-top-popover" aria-label="Tu señal en armado">
+          <div className="ys-tv-tray-drawer">
+            <div className="ys-tv-tray-head">
+              <div className="ys-tv-tray-head-title">
+                <Tv size={15} color="#64d2ff" />
+                <strong>Tu señal en armado ({tvTrayItems.length})</strong>
               </div>
-
-              <input
-                type="text"
-                className="ys-tv-tray-name"
-                value={tvTrayTitle}
-                onChange={(e) => setTvTrayTitle(e.target.value)}
-                placeholder={`Nombre de tu señal (ej. Mi Mix · ${tvTrayItems.length} videos)`}
-                aria-label="Nombre de tu señal"
-              />
-
-              <div className="ys-tv-tray-list">
-                {tvTrayItems.map((it, idx) => (
-                  <div key={it.videoId} className="ys-tv-tray-row">
-                    <span className="ys-tv-tray-idx">{idx + 1}</span>
-                    <img
-                      src={it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="ys-tv-tray-row-txt">
-                      <strong>{it.title}</strong>
-                      <span>{it.channelName || 'YouTube'}</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="ys-tv-tray-rm"
-                      onClick={() =>
-                        setTvTrayItems((prev) => prev.filter((v) => v.videoId !== it.videoId))
-                      }
-                      aria-label={`Quitar ${it.title}`}
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-
-              <div className="ys-tv-tray-actions">
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                {tvTrayItems.length > 0 && (
+                  <button
+                    type="button"
+                    className="ys-tv-tray-clear"
+                    onClick={() => {
+                      setTvTrayItems([]);
+                      setTvTrayOpen(false);
+                    }}
+                    title="Vaciar bandeja"
+                  >
+                    <Trash2 size={12} />
+                    <span>Vaciar</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="ys-tv-tray-btn save"
-                  onClick={handleSaveTrayToMyLists}
+                  className="ys-tv-tray-rm"
+                  onClick={() => setTvTrayOpen(false)}
+                  aria-label="Cerrar"
                 >
-                  <BookmarkPlus size={14} />
-                  <span>Guardar en Mis Listas</span>
-                </button>
-                <button
-                  type="button"
-                  className="ys-tv-tray-btn play"
-                  onClick={handleLaunchTrayNow}
-                >
-                  <Play size={13} fill="#ffffff" />
-                  <span>Emitir ahora</span>
+                  <X size={14} />
                 </button>
               </div>
             </div>
-          )}
 
-          <button
-            type="button"
-            className="ys-tv-tray-pill"
-            onClick={() => setTvTrayOpen((v) => !v)}
-            aria-expanded={tvTrayOpen}
-          >
-            <span className="ys-tv-tray-ico-wrap">
-              <Tv size={18} color="#ffffff" />
-              <em className="ys-tv-tray-count">{tvTrayItems.length}</em>
-            </span>
-            <div className="ys-tv-tray-thumbs" aria-hidden="true">
-              {tvTrayItems.slice(-3).map((it) => (
-                <img
-                  key={it.videoId}
-                  src={it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`}
-                  alt=""
-                  referrerPolicy="no-referrer"
+            {tvTrayItems.length === 0 ? (
+              <div className="ys-tv-tray-empty">
+                Tocá <strong>+ Señal</strong> en los videos que te gusten de cualquier búsqueda y se van sumando acá (1, 2, 3, 4, 5…) para guardarlos en Mis Listas o emitirlos juntos.
+              </div>
+            ) : (
+              <>
+                <input
+                  type="text"
+                  className="ys-tv-tray-name"
+                  value={tvTrayTitle}
+                  onChange={(e) => setTvTrayTitle(e.target.value)}
+                  placeholder={`Nombre de tu señal (ej. Mi Mix · ${tvTrayItems.length} videos)`}
+                  aria-label="Nombre de tu señal"
                 />
-              ))}
-            </div>
-            <span className="ys-tv-tray-label">
-              {tvTrayItems.length === 1 ? '1 video en tu TV' : `${tvTrayItems.length} videos en tu TV`}
-            </span>
-            {tvTrayOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
-          </button>
+
+                <div className="ys-tv-tray-list">
+                  {tvTrayItems.map((it, idx) => (
+                    <div key={it.videoId} className="ys-tv-tray-row">
+                      <span className="ys-tv-tray-idx">{idx + 1}</span>
+                      <img
+                        src={it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="ys-tv-tray-row-txt">
+                        <strong>{it.title}</strong>
+                        <span>{it.channelName || 'YouTube'}</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="ys-tv-tray-rm"
+                        onClick={() =>
+                          setTvTrayItems((prev) => prev.filter((v) => v.videoId !== it.videoId))
+                        }
+                        aria-label={`Quitar ${it.title}`}
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="ys-tv-tray-actions">
+                  <button
+                    type="button"
+                    className="ys-tv-tray-btn save"
+                    onClick={handleSaveTrayToMyLists}
+                  >
+                    <BookmarkPlus size={14} />
+                    <span>Guardar en Mis Listas</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="ys-tv-tray-btn play"
+                    onClick={handleLaunchTrayNow}
+                  >
+                    <Play size={13} fill="#ffffff" />
+                    <span>Emitir ahora</span>
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
         </aside>
       )}
 
@@ -6297,86 +6310,80 @@ export default function ChannelSearch() {
           font-weight: 800;
           cursor: pointer;
         }
-        .ys-tv-tray {
-          position: fixed;
-          right: 18px;
-          bottom: 18px;
-          z-index: 135;
-          display: flex;
-          flex-direction: column;
-          align-items: flex-end;
-          gap: 10px;
-          max-width: calc(100vw - 24px);
-        }
-        .ys-tv-tray-pill {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          padding: 8px 14px 8px 10px;
-          border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.55);
-          background: linear-gradient(145deg, rgba(16, 26, 46, 0.92), rgba(10, 14, 24, 0.96));
-          color: #ffffff;
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.25),
-            0 16px 38px rgba(0, 0, 0, 0.58);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-          cursor: pointer;
-          transition: transform 0.14s ease, border-color 0.14s ease;
-        }
-        .ys-tv-tray-pill:hover {
-          transform: translateY(-2px);
-          border-color: #64d2ff;
-        }
-        .ys-tv-tray-ico-wrap {
+        /* --- Ícono TV en barra superior de Buscar (estilo supermercado) --- */
+        .ys-topbar-tv-btn {
           position: relative;
-          width: 34px;
-          height: 34px;
+          width: 36px;
+          height: 36px;
           border-radius: 999px;
-          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: rgba(245, 245, 247, 0.9);
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          cursor: pointer;
           flex-shrink: 0;
+          transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+        .ys-topbar-tv-btn:hover,
+        .ys-topbar-tv-btn.is-open {
+          background: rgba(10, 132, 255, 0.28);
+          border-color: rgba(100, 210, 255, 0.65);
+          color: #ffffff;
+        }
+        .ys-topbar-tv-btn.has-items {
+          background: rgba(10, 132, 255, 0.24);
+          border-color: rgba(100, 210, 255, 0.58);
+          color: #ffffff;
+        }
+        .ys-mobile-only-tv {
+          display: none;
+        }
+        @media (max-width: 768px) {
+          .ys-mobile-only-tv {
+            display: inline-flex;
+          }
+        }
+        .ys-tv-tray-top-popover {
+          position: fixed;
+          top: 62px;
+          right: 18px;
+          z-index: 160;
+          max-width: calc(100vw - 24px);
+        }
+        @media (max-width: 768px) {
+          .ys-tv-tray-top-popover {
+            top: 112px;
+            right: 12px;
+          }
+        }
+        .ys-tv-tray-empty {
+          font-size: 12px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.78);
+          background: rgba(255, 255, 255, 0.05);
+          border: 1px dashed rgba(255, 255, 255, 0.18);
+          border-radius: 12px;
+          padding: 12px;
         }
         .ys-tv-tray-count {
           position: absolute;
           top: -4px;
           right: -5px;
-          min-width: 19px;
-          height: 19px;
+          min-width: 18px;
+          height: 18px;
           padding: 0 5px;
           border-radius: 999px;
           background: #22c55e;
           color: #052e16;
           font-style: normal;
-          font-size: 11px;
+          font-size: 10.5px;
           font-weight: 900;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           border: 2px solid #0b101c;
-        }
-        .ys-tv-tray-thumbs {
-          display: inline-flex;
-          align-items: center;
-        }
-        .ys-tv-tray-thumbs img {
-          width: 30px;
-          height: 18px;
-          border-radius: 5px;
-          object-fit: cover;
-          border: 1px solid rgba(255, 255, 255, 0.3);
-          margin-left: -6px;
-        }
-        .ys-tv-tray-thumbs img:first-child {
-          margin-left: 0;
-        }
-        .ys-tv-tray-label {
-          font-size: 12.5px;
-          font-weight: 760;
-          white-space: nowrap;
         }
         .ys-tv-tray-drawer {
           width: 350px;

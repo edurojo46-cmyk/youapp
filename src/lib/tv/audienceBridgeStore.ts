@@ -32,8 +32,17 @@ export interface SourceStats {
   follows: number;
 }
 
+export interface ReferrerSignalStats {
+  fromSignalId: string;
+  fromSignalName?: string;
+  visits: number;
+  follows: number;
+  lastAt: string;
+}
+
 export interface SignalBridgeRecord {
   bySource: Record<AudienceSourceKey, SourceStats>;
+  byReferrerSignal?: Record<string, ReferrerSignalStats>;
   returns: number;
   lastVisitDay?: string;
   updatedAt: string;
@@ -91,10 +100,16 @@ function writeAll(map: Record<string, SignalBridgeRecord>): void {
   }
 }
 
-export function recordBridgeVisit(signalId: string, rawSource?: string | null): void {
+export function recordBridgeVisit(
+  signalId: string,
+  rawSource?: string | null,
+  fromSignalId?: string | null,
+  fromSignalName?: string | null
+): void {
   if (typeof window === 'undefined' || !signalId) return;
   const src = normalizeAudienceSource(rawSource);
-  const sessKey = `youapp_bridge_visit_${signalId}_${src}`;
+  const refId = String(fromSignalId || '').trim();
+  const sessKey = `youapp_bridge_visit_${signalId}_${src}_${refId || 'none'}`;
   try {
     if (sessionStorage.getItem(sessKey)) return;
     sessionStorage.setItem(sessKey, '1');
@@ -105,6 +120,23 @@ export function recordBridgeVisit(signalId: string, rawSource?: string | null): 
   const rec = all[signalId] || emptyRecord();
   const prev = rec.bySource[src] || { visits: 0, follows: 0 };
   rec.bySource[src] = { ...prev, visits: prev.visits + 1 };
+  if (refId && refId !== signalId) {
+    const byRef = rec.byReferrerSignal || {};
+    const prevRef = byRef[refId] || {
+      fromSignalId: refId,
+      fromSignalName: fromSignalName || undefined,
+      visits: 0,
+      follows: 0,
+      lastAt: new Date().toISOString()
+    };
+    byRef[refId] = {
+      ...prevRef,
+      fromSignalName: fromSignalName || prevRef.fromSignalName,
+      visits: prevRef.visits + 1,
+      lastAt: new Date().toISOString()
+    };
+    rec.byReferrerSignal = byRef;
+  }
   const today = new Date().toISOString().slice(0, 10);
   if (rec.lastVisitDay && rec.lastVisitDay !== today) {
     rec.returns = (rec.returns || 0) + 1;
@@ -115,10 +147,16 @@ export function recordBridgeVisit(signalId: string, rawSource?: string | null): 
   writeAll(all);
 }
 
-export function recordBridgeFollow(signalId: string, rawSource?: string | null): void {
+export function recordBridgeFollow(
+  signalId: string,
+  rawSource?: string | null,
+  fromSignalId?: string | null,
+  fromSignalName?: string | null
+): void {
   if (typeof window === 'undefined' || !signalId) return;
   const src = normalizeAudienceSource(rawSource);
-  const sessKey = `youapp_bridge_follow_${signalId}_${src}`;
+  const refId = String(fromSignalId || '').trim();
+  const sessKey = `youapp_bridge_follow_${signalId}_${src}_${refId || 'none'}`;
   try {
     if (sessionStorage.getItem(sessKey)) return;
     sessionStorage.setItem(sessKey, '1');
@@ -132,9 +170,51 @@ export function recordBridgeFollow(signalId: string, rawSource?: string | null):
     visits: Math.max(prev.visits, prev.follows + 1),
     follows: prev.follows + 1
   };
+  if (refId && refId !== signalId) {
+    const byRef = rec.byReferrerSignal || {};
+    const prevRef = byRef[refId] || {
+      fromSignalId: refId,
+      fromSignalName: fromSignalName || undefined,
+      visits: 0,
+      follows: 0,
+      lastAt: new Date().toISOString()
+    };
+    byRef[refId] = {
+      ...prevRef,
+      fromSignalName: fromSignalName || prevRef.fromSignalName,
+      visits: Math.max(prevRef.visits, prevRef.follows + 1),
+      follows: prevRef.follows + 1,
+      lastAt: new Date().toISOString()
+    };
+    rec.byReferrerSignal = byRef;
+  }
   rec.updatedAt = new Date().toISOString();
   all[signalId] = rec;
   writeAll(all);
+}
+
+export function readRepeaterAttribution(signalId?: string | null): ReferrerSignalStats[] {
+  const all = readAll();
+  const merged: Record<string, ReferrerSignalStats> = {};
+  const records = signalId ? (all[signalId] ? [all[signalId]] : []) : Object.values(all);
+  for (const rec of records) {
+    const byRef = rec?.byReferrerSignal || {};
+    for (const [refId, st] of Object.entries(byRef)) {
+      const prev = merged[refId];
+      if (!prev) {
+        merged[refId] = { ...st };
+      } else {
+        merged[refId] = {
+          fromSignalId: refId,
+          fromSignalName: st.fromSignalName || prev.fromSignalName,
+          visits: prev.visits + st.visits,
+          follows: prev.follows + st.follows,
+          lastAt: st.lastAt > prev.lastAt ? st.lastAt : prev.lastAt
+        };
+      }
+    }
+  }
+  return Object.values(merged).sort((a, b) => b.follows - a.follows || b.visits - a.visits);
 }
 
 export function readBridgeMetrics(signalId: string): {

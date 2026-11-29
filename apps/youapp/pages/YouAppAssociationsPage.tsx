@@ -27,6 +27,9 @@ import {
   type AssociationAgreementItem,
   type SignalMembershipItem
 } from '../../../src/lib/tv/associationsService';
+import { loadSocialGraph } from '../../../src/lib/tv/youappSocialStore';
+import { readRepeaterAttribution } from '../../../src/lib/tv/audienceBridgeStore';
+import { findSignal100ById } from '../../../src/lib/tv/signals100Catalog';
 
 export default function YouAppAssociationsPage() {
   const navigate = useNavigate();
@@ -355,6 +358,137 @@ export default function YouAppAssociationsPage() {
             </div>
           </section>
         )}
+
+        {/* MI RED: REPETIDORES (YO REPITO) · REPETIDORAS (ME REPITEN) · IMPACTO REAL */}
+        {(() => {
+          const social = loadSocialGraph();
+          const outgoingRepeaters = [
+            ...(social.followedSignalsMeta || []).map((m) => ({
+              id: m.id,
+              name: m.name,
+              route: m.route || `/misenal1?signal=${encodeURIComponent(m.id)}`,
+              tag: 'Yo repito'
+            })),
+            ...agreements
+              .filter((a) => a.hostUserId === userId && a.status === 'ACTIVE')
+              .map((a) => ({
+                id: a.partnerChannelId || a.id,
+                name: a.partnerChannelName || 'Señal aliada',
+                route: `/misenal1?signal=${encodeURIComponent(a.partnerChannelId || a.id)}`,
+                tag: 'Acuerdo activo'
+              }))
+          ].filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
+
+          const incomingRepeaters = [
+            ...agreements
+              .filter((a) => a.partnerUserId === userId && a.status === 'ACTIVE')
+              .map((a) => ({
+                id: a.hostSignalId || a.id,
+                name: a.hostSignalName || a.hostChannelName || 'Repetidora aliada',
+                route: `/misenal1?signal=${encodeURIComponent(a.hostSignalId || a.id)}`,
+                tag: 'Me repite'
+              })),
+            ...signalMemberships
+              .filter((m) => m.membershipRole === 'repeater' || m.membershipRole === 'reciprocal_repeater')
+              .map((m) => ({
+                id: m.channelId || m.id,
+                name: m.channelName || 'Repetidora',
+                route: `/misenal1?signal=${encodeURIComponent(m.channelId || m.id)}`,
+                tag: m.membershipRole === 'reciprocal_repeater' ? 'Recíproca' : 'Me repite'
+              }))
+          ].filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx);
+
+          const attributionList = readRepeaterAttribution();
+
+          return (
+            <section className="rep-mired-grid" aria-label="Mi Red de Señales">
+              <div className="rep-mired-card">
+                <div className="rep-mired-head">
+                  <strong>Repetidores · Yo repito →</strong>
+                  <span className="rep-mired-count">{outgoingRepeaters.length}</span>
+                </div>
+                <p className="rep-mired-sub">Señales que elegís amplificar y llevar en tu tarjeta compartida.</p>
+                {outgoingRepeaters.length === 0 ? (
+                  <div className="rep-mired-empty">
+                    Unite a cualquier señal en YOUAPP para sumarla como tu Repetidor.
+                  </div>
+                ) : (
+                  <div className="rep-mired-list">
+                    {outgoingRepeaters.slice(0, 5).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="rep-mired-pill"
+                        onClick={() => navigate(item.route)}
+                      >
+                        <span>{item.name}</span>
+                        <em>{item.tag}</em>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rep-mired-card">
+                <div className="rep-mired-head">
+                  <strong>Repetidoras · Me repiten ←</strong>
+                  <span className="rep-mired-count">{incomingRepeaters.length}</span>
+                </div>
+                <p className="rep-mired-sub">Señales que difunden tu canal ante sus propias comunidades.</p>
+                {incomingRepeaters.length === 0 ? (
+                  <div className="rep-mired-empty">
+                    Todavía sin repetidoras activas. Invitá señales afines desde el mapa de abajo.
+                  </div>
+                ) : (
+                  <div className="rep-mired-list">
+                    {incomingRepeaters.slice(0, 5).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="rep-mired-pill"
+                        onClick={() => navigate(item.route)}
+                      >
+                        <span>{item.name}</span>
+                        <em>{item.tag}</em>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rep-mired-card">
+                <div className="rep-mired-head">
+                  <strong>Impacto real recibido</strong>
+                  <span className="rep-mired-count">{attributionList.length}</span>
+                </div>
+                <p className="rep-mired-sub">Visitas y seguidores nuevos llegados desde cada repetidora.</p>
+                {attributionList.length === 0 ? (
+                  <div className="rep-mired-empty">
+                    Sin visitas medidas aún. Compartí tu señal con «Red de Señales» activa para medir conversión real.
+                  </div>
+                ) : (
+                  <div className="rep-mired-list">
+                    {attributionList.slice(0, 5).map((st) => {
+                      const label =
+                        st.fromSignalName ||
+                        findSignal100ById(st.fromSignalId)?.title ||
+                        st.fromSignalId;
+                      return (
+                        <div key={st.fromSignalId} className="rep-mired-metric-row">
+                          <span>{label}</span>
+                          <strong>
+                            {st.visits} {st.visits === 1 ? 'visita' : 'visitas'} · {st.follows}{' '}
+                            {st.follows === 1 ? 'seguidor' : 'seguidores'}
+                          </strong>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* MAPA VIVO DE REPETIDORAS (Red directa + circulación + oportunidades) */}
         {activeTab === 'mapa' && (
@@ -1015,6 +1149,114 @@ export default function YouAppAssociationsPage() {
         @media (max-width: 760px) {
           .rep-nav-links { display: none; }
           .rep-topnav { padding: 10px 14px; }
+        }
+        /* --- Mi Red: Repetidores (Yo repito) · Repetidoras (Me repiten) · Impacto real --- */
+        .rep-mired-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 14px;
+          margin-bottom: 18px;
+        }
+        .rep-mired-card {
+          background: rgba(255, 255, 255, 0.92);
+          border: 1px solid rgba(15, 23, 42, 0.09);
+          border-radius: 18px;
+          padding: 15px 16px;
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          box-shadow: 0 6px 20px rgba(15, 23, 42, 0.05);
+        }
+        .rep-mired-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .rep-mired-head strong {
+          font-size: 13.5px;
+          font-weight: 800;
+          color: #1d1d1f;
+        }
+        .rep-mired-count {
+          min-width: 24px;
+          height: 22px;
+          padding: 0 7px;
+          border-radius: 999px;
+          background: rgba(0, 113, 227, 0.12);
+          color: #0071e3;
+          font-size: 11.5px;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .rep-mired-sub {
+          margin: 0;
+          font-size: 11.5px;
+          line-height: 1.35;
+          color: #6e6e73;
+        }
+        .rep-mired-empty {
+          font-size: 11.5px;
+          line-height: 1.4;
+          color: #64748b;
+          background: #f8fafc;
+          border: 1px dashed rgba(15, 23, 42, 0.14);
+          border-radius: 12px;
+          padding: 10px 12px;
+        }
+        .rep-mired-list {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .rep-mired-pill,
+        .rep-mired-metric-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 7px 10px;
+          border-radius: 10px;
+          border: 1px solid rgba(15, 23, 42, 0.08);
+          background: #f8fafc;
+          font-size: 12px;
+          color: #1d1d1f;
+          text-align: left;
+        }
+        .rep-mired-pill {
+          cursor: pointer;
+          transition: border-color 0.14s ease, background 0.14s ease;
+        }
+        .rep-mired-pill:hover {
+          border-color: rgba(0, 113, 227, 0.45);
+          background: #eff6ff;
+        }
+        .rep-mired-pill span,
+        .rep-mired-metric-row span {
+          font-weight: 680;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .rep-mired-pill em {
+          font-style: normal;
+          font-size: 10px;
+          font-weight: 700;
+          color: #0071e3;
+          flex-shrink: 0;
+        }
+        .rep-mired-metric-row strong {
+          font-size: 11px;
+          font-weight: 760;
+          color: #047857;
+          flex-shrink: 0;
+        }
+        @media (max-width: 900px) {
+          .rep-mired-grid {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
     </div>

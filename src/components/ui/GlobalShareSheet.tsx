@@ -15,6 +15,10 @@ import {
 } from 'lucide-react';
 import { YouAppOfficialLogo } from './YouAppOfficialLogo';
 import { encodeAnimatedGif } from '../../lib/share/gifEncoder';
+import {
+  selectAtlasRedNodesForShare,
+  type AtlasRedSelection
+} from '../../lib/tv/atlasRedEngine';
 
 export interface ShareSheetPayload {
   title: string;
@@ -22,6 +26,7 @@ export interface ShareSheetPayload {
   url: string;
   thumbnailUrl?: string;
   railThumbnails?: string[];
+  networkNodes?: AtlasRedSelection;
   subtitle?: string;
   badge?: string;
 }
@@ -77,7 +82,12 @@ function extractYtIdFromThumbOrUrl(thumb?: string, url?: string): string | null 
   return null;
 }
 
-function withSignalAttribution(rawUrl: string, src: string, isSignal: boolean): string {
+function withSignalAttribution(
+  rawUrl: string,
+  src: string,
+  isSignal: boolean,
+  netIds?: { repOutId?: string; repInId?: string }
+): string {
   if (!isSignal) return rawUrl;
   try {
     const parsed = new URL(
@@ -89,6 +99,12 @@ function withSignalAttribution(rawUrl: string, src: string, isSignal: boolean): 
     }
     if (src) {
       parsed.searchParams.set('src', src);
+    }
+    if (netIds?.repOutId) {
+      parsed.searchParams.set('rep_out', netIds.repOutId);
+    }
+    if (netIds?.repInId) {
+      parsed.searchParams.set('rep_in', netIds.repInId);
     }
     return parsed.toString();
   } catch {
@@ -524,6 +540,7 @@ export const GlobalShareSheet: React.FC = () => {
   const [payload, setPayload] = useState<ShareSheetPayload | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [includeNetwork, setIncludeNetwork] = useState(true);
   const [savingCard, setSavingCard] = useState(false);
   const [savingGif, setSavingGif] = useState(false);
   const [readyGifFile, setReadyGifFile] = useState<File | null>(null);
@@ -534,6 +551,7 @@ export const GlobalShareSheet: React.FC = () => {
       setPayload(pendingPayload);
       setCopied(false);
       setShowQr(false);
+      setIncludeNetwork(true);
       setReadyGifFile(null);
       setCardNotice(null);
     };
@@ -545,22 +563,45 @@ export const GlobalShareSheet: React.FC = () => {
 
   const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
   const signalShare = isSignalSharePayload(payload);
-  const railThumbs = signalShare ? extractSignalRailThumbnails(payload) : [];
+  const baseRailThumbs = signalShare ? extractSignalRailThumbnails(payload) : [];
+  const activeNetNodes: AtlasRedSelection = signalShare
+    ? payload.networkNodes ||
+      selectAtlasRedNodesForShare({
+        signalId: cleanTitle || 'signal',
+        signalName: cleanTitle || payload.title
+      })
+    : { repetidor: null, repetidora: null };
+  const hasNetworkNodes = Boolean(activeNetNodes.repetidor || activeNetNodes.repetidora);
+  const useNetwork = signalShare && hasNetworkNodes && includeNetwork;
+  const railThumbs = useNetwork
+    ? [
+        baseRailThumbs[0] || payload.thumbnailUrl || '',
+        baseRailThumbs[1] || baseRailThumbs[0] || payload.thumbnailUrl || '',
+        activeNetNodes.repetidor?.thumbnailUrl || baseRailThumbs[2] || baseRailThumbs[0] || '',
+        activeNetNodes.repetidora?.thumbnailUrl || baseRailThumbs[3] || baseRailThumbs[0] || ''
+      ]
+    : baseRailThumbs;
+  const netUrlIds = useNetwork
+    ? {
+        repOutId: activeNetNodes.repetidor?.id,
+        repInId: activeNetNodes.repetidora?.id
+      }
+    : undefined;
   const isAndroidWebView =
     typeof window !== 'undefined' &&
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
   const richShareUrl = buildDynamicPreviewShareUrl(payload, {
     preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'direct', signalShare)
+    targetUrl: withSignalAttribution(payload.url, 'direct', signalShare, netUrlIds)
   });
   const waShareUrl = buildDynamicPreviewShareUrl(payload, {
     preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'whatsapp', signalShare)
+    targetUrl: withSignalAttribution(payload.url, 'whatsapp', signalShare, netUrlIds)
   });
   const xShareUrl = buildDynamicPreviewShareUrl(payload, {
     preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'x', signalShare)
+    targetUrl: withSignalAttribution(payload.url, 'x', signalShare, netUrlIds)
   });
   const cleanLabel = payload.text?.trim() || 'YOUAPP TV';
   const waMessage = `${cleanLabel}\n${waShareUrl}`;
@@ -568,7 +609,7 @@ export const GlobalShareSheet: React.FC = () => {
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(payload.text)}`;
   const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(payload.text)}&url=${encodeURIComponent(xShareUrl)}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
-    withSignalAttribution(payload.url, 'direct', signalShare)
+    withSignalAttribution(payload.url, 'direct', signalShare, netUrlIds)
   )}`;
 
   const handleCopy = async () => {
@@ -614,7 +655,9 @@ export const GlobalShareSheet: React.FC = () => {
     setSavingCard(true);
     setCardNotice(null);
     try {
-      const blob = await generateStoryCardBlob(payload);
+      const blob = await generateStoryCardBlob(
+        signalShare ? { ...payload, railThumbnails: railThumbs } : payload
+      );
       if (!blob) throw new Error('canvas');
       const file = new File([blob], 'youapp-senal.png', { type: 'image/png' });
 
@@ -771,6 +814,12 @@ export const GlobalShareSheet: React.FC = () => {
             {[0, 1, 2].map((slotIdx) => {
               const slotThumb = railThumbs[slotIdx + 1] || railThumbs[0];
               const topPct = slotIdx === 0 ? '15.1%' : slotIdx === 1 ? '38.6%' : '62.1%';
+              const slotBadge =
+                useNetwork && slotIdx === 1 && activeNetNodes.repetidor
+                  ? 'Repetidor'
+                  : useNetwork && slotIdx === 2 && activeNetNodes.repetidora
+                  ? 'Repetidora'
+                  : null;
               return (
                 <div
                   key={slotIdx}
@@ -780,6 +829,7 @@ export const GlobalShareSheet: React.FC = () => {
                   {slotThumb && (
                     <img src={slotThumb} alt="" referrerPolicy="no-referrer" />
                   )}
+                  {slotBadge && <span className="ya-share-rail-slot-tag">{slotBadge}</span>}
                 </div>
               );
             })}
@@ -824,6 +874,28 @@ export const GlobalShareSheet: React.FC = () => {
               )}
             </div>
           </div>
+        )}
+
+        {/* INTERRUPTOR DE RED DE SEÑALES (REPETIDOR + REPETIDORA) */}
+        {signalShare && hasNetworkNodes && !showQr && (
+          <button
+            type="button"
+            className={`ya-share-net-toggle ${includeNetwork ? 'is-on' : ''}`}
+            onClick={() => setIncludeNetwork((v) => !v)}
+            aria-pressed={includeNetwork}
+          >
+            <span className="ya-share-net-dot" aria-hidden="true">
+              {includeNetwork ? <Check size={11} /> : null}
+            </span>
+            <span className="ya-share-net-copy">
+              <strong>Red de Señales ({includeNetwork ? 'activa' : 'solo mi señal'})</strong>
+              <em>
+                {activeNetNodes.repetidor ? `Yo repito: ${activeNetNodes.repetidor.name}` : ''}
+                {activeNetNodes.repetidor && activeNetNodes.repetidora ? ' · ' : ''}
+                {activeNetNodes.repetidora ? `Me repite: ${activeNetNodes.repetidora.name}` : ''}
+              </em>
+            </span>
+          </button>
         )}
 
         {/* CÁPSULA DE ENLACE + COPIAR */}
@@ -1379,6 +1451,74 @@ export const GlobalShareSheet: React.FC = () => {
           text-align: center;
           font-size: 11.5px;
           color: #86efac;
+        }
+        .ya-share-rail-slot-tag {
+          position: absolute;
+          left: 4px;
+          bottom: 4px;
+          padding: 1px 5px;
+          border-radius: 5px;
+          background: rgba(10, 14, 24, 0.82);
+          border: 1px solid rgba(100, 210, 255, 0.55);
+          color: #e0f2fe;
+          font-size: 8px;
+          font-weight: 800;
+          letter-spacing: 0.02em;
+          pointer-events: none;
+        }
+        .ya-share-net-toggle {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 12px;
+          border-radius: 13px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.06);
+          color: #ffffff;
+          text-align: left;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .ya-share-net-toggle.is-on {
+          border-color: rgba(100, 210, 255, 0.52);
+          background: rgba(10, 132, 255, 0.16);
+        }
+        .ya-share-net-dot {
+          width: 18px;
+          height: 18px;
+          border-radius: 6px;
+          border: 1px solid rgba(255, 255, 255, 0.35);
+          background: rgba(255, 255, 255, 0.08);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          color: #ffffff;
+        }
+        .ya-share-net-toggle.is-on .ya-share-net-dot {
+          background: #0a84ff;
+          border-color: #64d2ff;
+        }
+        .ya-share-net-copy {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .ya-share-net-copy strong {
+          font-size: 12px;
+          font-weight: 760;
+          color: #ffffff;
+        }
+        .ya-share-net-copy em {
+          font-style: normal;
+          font-size: 10.5px;
+          color: rgba(226, 232, 240, 0.78);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
       `}</style>
     </div>

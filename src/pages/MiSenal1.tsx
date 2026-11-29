@@ -160,6 +160,10 @@ import {
   suggestRelatedSignals100
 } from '../lib/tv/signals100Catalog';
 import {
+  resolveNetworkNodeById,
+  selectAtlasRedNodesForShare
+} from '../lib/tv/atlasRedEngine';
+import {
   buildShareableSignalUrl,
   hydrateSharedSignalFromParams,
   refreshSignalWithToday
@@ -904,16 +908,34 @@ export default function MiSenal1() {
   });
   const isFollowInvitePrompt = searchParams.get('follow') === '1';
   const incomingBridgeSource = searchParams.get('src');
+  const incomingFromSignalId = searchParams.get('from_signal');
+  const incomingRepOutId = searchParams.get('rep_out');
+  const incomingRepInId = searchParams.get('rep_in');
   const handledDeepVideoRef = useRef<string | null>(null);
 
-  // Registra visita real de procedencia cuando alguien llega desde un enlace etiquetado de redes
+  // Registra visita real de procedencia cuando alguien llega desde un enlace etiquetado de redes o repetidoras
   useEffect(() => {
-    const sigParam = searchParams.get('signal')?.trim();
+    const sigParam =
+      searchParams.get('signal')?.trim() ||
+      searchParams.get('shareName')?.trim() ||
+      activeSignal?.id ||
+      '';
     if (!sigParam) return;
-    if (searchParams.get('sharedSignal') === '1' || searchParams.get('follow') === '1' || incomingBridgeSource) {
-      recordBridgeVisit(sigParam, incomingBridgeSource);
+    if (
+      searchParams.get('sharedSignal') === '1' ||
+      searchParams.get('follow') === '1' ||
+      incomingBridgeSource ||
+      incomingFromSignalId
+    ) {
+      const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
+      recordBridgeVisit(
+        sigParam,
+        incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
+        incomingFromSignalId,
+        fromMeta?.title || undefined
+      );
     }
-  }, [searchParams, incomingBridgeSource]);
+  }, [searchParams, incomingBridgeSource, incomingFromSignalId, activeSignal?.id]);
 
   // Si el enlace de invitación trae ?v=<videoId>, abre directamente ese video dentro de Mi Señal
   useEffect(() => {
@@ -2187,7 +2209,13 @@ export default function MiSenal1() {
                         videoCount: rawSchedule.length
                       }).graph
                 );
-                recordBridgeFollow(sigKey, incomingBridgeSource);
+                const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
+                recordBridgeFollow(
+                  sigKey,
+                  incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
+                  incomingFromSignalId,
+                  fromMeta?.title || undefined
+                );
                 const nextParams = new URLSearchParams(searchParams);
                 nextParams.delete('follow');
                 setSearchParams(nextParams, { replace: true });
@@ -2199,6 +2227,39 @@ export default function MiSenal1() {
             </button>
           </div>
         )}
+        {(incomingRepOutId || incomingRepInId) && (() => {
+          const repOutNode = resolveNetworkNodeById(incomingRepOutId, 'repetidor', activeSignalKey);
+          const repInNode = resolveNetworkNodeById(incomingRepInId, 'repetidora', activeSignalKey);
+          const doors = [repOutNode, repInNode].filter((n): n is NonNullable<typeof n> => Boolean(n));
+          if (doors.length === 0) return null;
+          return (
+            <div className="ms-shared-net-bar" role="region" aria-label="Red de señales conectadas">
+              <div className="ms-shared-net-label">
+                <Radio size={13} color="#0071e3" />
+                <span>Red de esta señal · 3 puertas de descubrimiento</span>
+              </div>
+              <div className="ms-shared-net-doors">
+                {doors.map((door) => (
+                  <button
+                    key={`${door.role}-${door.id}`}
+                    type="button"
+                    className="ms-shared-net-door"
+                    onClick={() => navigate(door.route)}
+                  >
+                    {door.thumbnailUrl && (
+                      <img src={door.thumbnailUrl} alt={door.name} referrerPolicy="no-referrer" />
+                    )}
+                    <div className="ms-shared-net-door-txt">
+                      <small>{door.roleLabel} · {door.directionHint}</small>
+                      <strong>{door.name}</strong>
+                    </div>
+                    <ChevronRight size={13} />
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
         <div className="ms-hero-card">
           <div
             className="ms-hero-cover"
@@ -2448,7 +2509,13 @@ export default function MiSenal1() {
                             }).graph
                           );
                           if (willSubscribe) {
-                            recordBridgeFollow(sigKey, incomingBridgeSource);
+                            const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
+                recordBridgeFollow(
+                  sigKey,
+                  incomingBridgeSource || (incomingFromSignalId ? 'repetidora' : null),
+                  incomingFromSignalId,
+                  fromMeta?.title || undefined
+                );
                           }
                           if (willSubscribe && heroYtSubUrl) {
                             window.open(
@@ -3727,11 +3794,18 @@ export default function MiSenal1() {
                       currentBlock?.contentItem?.thumbnailUrl ||
                       effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
                       '';
+                    const networkNodes = selectAtlasRedNodesForShare({
+                      signalId: sigObj.id,
+                      signalName: sigObj.name,
+                      blockTitles: effectiveSchedule.map((b) => b.contentItem?.title || ''),
+                      memberships: signalMemberships
+                    });
                     void shareContentUniversal({
                       title: `${sigObj.name} · Mi señal en YOUAPP`,
                       text: `Mirá mi señal «${sigObj.name}» (${effectiveSchedule.length} videos) en YOUAPP`,
                       url: shareUrl,
                       thumbnailUrl: coverThumb,
+                      networkNodes,
                       subtitle: `${effectiveSchedule.length} videos · YOUAPP TV`,
                       badge: 'MI SEÑAL EN YOUAPP'
                     });
@@ -8888,6 +8962,80 @@ export default function MiSenal1() {
           .ms-atlas-rep-grid {
             grid-template-columns: 1fr;
           }
+          .ms-shared-net-doors {
+            grid-template-columns: 1fr;
+          }
+        }
+        /* --- Barra de Red conectada al abrir señal compartida (3 puertas) --- */
+        .ms-shared-net-bar {
+          margin: 0 0 12px;
+          padding: 12px 14px;
+          border-radius: 16px;
+          background: rgba(255, 255, 255, 0.92);
+          border: 1px solid rgba(0, 113, 227, 0.2);
+          box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .ms-shared-net-label {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 12px;
+          font-weight: 760;
+          color: #1d1d1f;
+        }
+        .ms-shared-net-doors {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 10px;
+        }
+        .ms-shared-net-door {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 7px 10px 7px 7px;
+          border-radius: 12px;
+          border: 1px solid rgba(15, 23, 42, 0.09);
+          background: #f8fafc;
+          color: #1d1d1f;
+          text-align: left;
+          cursor: pointer;
+          transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .ms-shared-net-door:hover {
+          border-color: rgba(0, 113, 227, 0.5);
+          background: #eff6ff;
+        }
+        .ms-shared-net-door img {
+          width: 64px;
+          height: 36px;
+          border-radius: 7px;
+          object-fit: cover;
+          flex-shrink: 0;
+        }
+        .ms-shared-net-door-txt {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .ms-shared-net-door-txt small {
+          font-size: 10px;
+          font-weight: 700;
+          color: #0071e3;
+          text-transform: uppercase;
+          letter-spacing: 0.02em;
+        }
+        .ms-shared-net-door-txt strong {
+          font-size: 12.5px;
+          font-weight: 760;
+          color: #1d1d1f;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
       `}</style>
     </div>

@@ -984,24 +984,49 @@ export async function buildAtlasDraftSignal(opts: {
           .map(mapWebVideo)
       );
     }
-    // Si aún faltan para completar exactamente 10 videos reales, hacer búsquedas complementarias sin cuota
+    // Si aún faltan para completar exactamente la cantidad elegida (3, 6, 9, 12, 18), hacer búsquedas complementarias sin cuota
     if (scoredPool.length < targetCount) {
+      const coreShort = keywords.slice(0, 2).join(' ');
       const extraQueries =
         effectiveStyle === 'musica'
-          ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`]
+          ? [`${cleanTopic} greatest hits`, `${cleanTopic} songs`, ...(coreShort && coreShort !== normSemantic(cleanTopic) ? [coreShort] : [])]
           : effectiveStyle === 'documental'
-            ? [`${cleanTopic} historia`, `${cleanTopic} especial`]
+            ? [`${cleanTopic} historia`, `${cleanTopic} especial`, ...(coreShort && coreShort !== normSemantic(cleanTopic) ? [coreShort] : [])]
             : effectiveStyle === 'tutorial'
-              ? [`${cleanTopic} guia`, `${cleanTopic} curso`]
-              : [`${cleanTopic} completo`, `${cleanTopic} especial`];
+              ? [`${cleanTopic} guia`, `${cleanTopic} curso`, ...(coreShort && coreShort !== normSemantic(cleanTopic) ? [coreShort] : [])]
+              : [`${cleanTopic} completo`, `${cleanTopic} especial`, ...(coreShort && coreShort !== normSemantic(cleanTopic) ? [coreShort] : [])];
       for (const extraQ of extraQueries) {
         if (scoredPool.length >= targetCount + 2) break;
-        const extraItems = await searchYouTubeVideos(extraQ, 26);
+        const extraItems = await searchYouTubeVideos(extraQ, 28);
         pushSemanticUnique(
           extraItems
             .filter((v) => isCleanCandidate(v.videoId, v.title))
             .map(mapWebVideo)
         );
+      }
+      // Último respaldo semántico si el tema era muy específico (ej. 4 palabras) y aún faltan 1-2 videos para completar targetCount:
+      // aceptar candidatos que coincidan con al menos 2 palabras clave núcleo del tema (sin falsos positivos de homónimos).
+      if (scoredPool.length < targetCount && keywords.length >= 3) {
+        const relaxedItems = await searchYouTubeVideos(keywords.slice(0, 3).join(' '), 28);
+        for (const raw of relaxedItems) {
+          if (scoredPool.length >= targetCount) break;
+          if (!isCleanCandidate(raw.videoId, raw.title) || seen.has(raw.videoId)) continue;
+          const mapped = mapWebVideo(raw);
+          if (parsed.negativeRe && parsed.negativeRe.test(`${mapped.title} ${mapped.channelName}`)) continue;
+          const hay = normSemantic(`${mapped.title} ${mapped.channelName}`);
+          let hits = 0;
+          for (const kw of keywords) {
+            if (hasWholeWord(hay, kw, true)) hits += 1;
+          }
+          if (hits >= 2) {
+            seen.add(mapped.videoId);
+            scoredPool.push({
+              video: mapped,
+              score: hits * 25,
+              styleScore: scoreStyleFit(mapped, effectiveStyle, cleanTopic)
+            });
+          }
+        }
       }
     }
   } catch {
@@ -1156,9 +1181,15 @@ export async function buildAtlasDraftSignal(opts: {
     orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
   }
 
-  // Quitar títulos casi idénticos (misma noticia/video repetido) preservando el mejor rankeado
+  // Quitar títulos casi idénticos preservando el mejor rankeado, pero NUNCA reducir por debajo de targetCount
+  // si había suficientes videos distintos por videoId en orderedFinal.
   const dedupedFinal = deduplicateNearIdenticalTitles(orderedFinal);
-  const effectiveFinal = dedupedFinal.length >= Math.min(targetCount, 3) ? dedupedFinal : orderedFinal;
+  let effectiveFinal = dedupedFinal;
+  if (dedupedFinal.length < targetCount && orderedFinal.length > dedupedFinal.length) {
+    const dedupIds = new Set(dedupedFinal.map((v) => v.videoId));
+    const topUp = orderedFinal.filter((v) => !dedupIds.has(v.videoId));
+    effectiveFinal = [...dedupedFinal, ...topUp];
+  }
 
   // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
   const picked = effectiveFinal.slice(0, targetCount).map((v, idx) => ({

@@ -26,6 +26,11 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  ChevronUp,
+  Check,
+  Play,
+  BookmarkPlus,
+  Trash2,
   Cast,
   Volume2,
   VolumeX,
@@ -50,6 +55,8 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { getActiveCountryProfile } from '../lib/geo/userCountry';
+import { useSignalStore } from '../lib/tv/signalStore';
+import { persistSignal } from '../lib/tv/signalPersistence';
 import {
   SOCIAL_GRAPH_CHANGED_EVENT,
   buildYouTubeSubscribeUrl,
@@ -2612,8 +2619,107 @@ export default function ChannelSearch() {
     recognition.start();
   };
 
+  // Bandeja flotante de TV: acumula videos de distintas búsquedas (1, 2, 3, 4, 5...) para armar tu señal
+  const [tvTrayItems, setTvTrayItems] = useState<SearchVideoItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = sessionStorage.getItem('youapp_search_tv_tray_v1');
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
+  const [tvTrayOpen, setTvTrayOpen] = useState(false);
+  const [tvTrayTitle, setTvTrayTitle] = useState('');
+  const [tvTrayNotice, setTvTrayNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem('youapp_search_tv_tray_v1', JSON.stringify(tvTrayItems));
+    } catch {
+      // ignore quota
+    }
+  }, [tvTrayItems]);
+
+  const buildCustomSignalFromTray = () => {
+    const cleanTitle =
+      tvTrayTitle.trim() ||
+      `Mi Señal (${tvTrayItems.length} ${tvTrayItems.length === 1 ? 'video' : 'videos'})`;
+    const nowIso = new Date().toISOString();
+    const id = `custom-tv-${Date.now().toString(36)}`;
+    let offset = 0;
+    const schedule = tvTrayItems.map((it, idx) => {
+      const dur = Math.max(60, it.durationSeconds || parseDurationToSeconds(it.duration) || 300);
+      const thumb = it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`;
+      const blk = {
+        id: `${id}-blk-${idx + 1}`,
+        position: idx,
+        startOffsetSec: offset,
+        durationSec: dur,
+        topic: `${cleanTitle} · #${idx + 1}`,
+        role: idx === 0 ? 'opening' : idx === tvTrayItems.length - 1 ? 'close' : 'explainer',
+        contentItem: {
+          id: it.videoId,
+          providerId: it.videoId,
+          type: 'video',
+          provider: 'youtube',
+          title: it.title,
+          thumbnailUrl: thumb,
+          thumbnail: thumb,
+          videoUrl: it.watchUrl || `https://www.youtube.com/watch?v=${it.videoId}`,
+          channelName: it.channelName || 'YouTube',
+          channelTitle: it.channelName || 'YouTube',
+          channelId: `yt-${it.videoId}`,
+          durationSec: dur,
+          isLive: false,
+          isVerified: true
+        } as any
+      };
+      offset += dur;
+      return blk;
+    });
+    return {
+      id,
+      name: cleanTitle,
+      seedVersion: 5,
+      prompt: `Armada desde Buscar (${tvTrayItems.length} videos)`,
+      visibility: 'public',
+      created_at: nowIso,
+      updated_at: nowIso,
+      schedule
+    } as any;
+  };
+
+  const handleSaveTrayToMyLists = () => {
+    if (tvTrayItems.length === 0) return;
+    const sig = buildCustomSignalFromTray();
+    useSignalStore.getState().setSignal(sig, { saveToOwn: true });
+    void persistSignal(sig);
+    setTvTrayItems([]);
+    setTvTrayTitle('');
+    setTvTrayOpen(false);
+    setTvTrayNotice(`✓ «${sig.name}» guardada en Mis Listas y Señales.`);
+    window.setTimeout(() => setTvTrayNotice(null), 5000);
+  };
+
+  const handleLaunchTrayNow = () => {
+    if (tvTrayItems.length === 0) return;
+    const sig = buildCustomSignalFromTray();
+    usePlayerStore.getState().setIsMuted(false, true);
+    useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+    setTvTrayOpen(false);
+    navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+  };
+
   const handlePasteToMiSenal = (item: SearchVideoItem) => {
-    navigate(`/misenal1?add=${encodeURIComponent(item.watchUrl)}&t=${encodeURIComponent(item.title)}`);
+    setTvTrayItems((prev) => {
+      const exists = prev.some((v) => v.videoId === item.videoId);
+      if (exists) {
+        return prev.filter((v) => v.videoId !== item.videoId);
+      }
+      return [...prev, item].slice(0, 30);
+    });
   };
 
   const handlePasteToYouMusic = (item: SearchVideoItem) => {
@@ -4037,11 +4143,25 @@ export default function ChannelSearch() {
                               <div className="ys-capsule-mini-actions">
                                 <button
                                   type="button"
-                                  className="ys-dock-btn primary"
+                                  className={`ys-dock-btn primary ${
+                                    tvTrayItems.some((v) => v.videoId === item.videoId) ? 'in-tv' : ''
+                                  }`}
                                   onClick={() => handlePasteToMiSenal(item)}
-                                  title="Sumar a Mi Señal"
+                                  title={
+                                    tvTrayItems.some((v) => v.videoId === item.videoId)
+                                      ? 'Quitar de tu bandeja de TV'
+                                      : 'Sumar video a tu bandeja de TV'
+                                  }
                                 >
-                                  <Plus size={11} /> Señal
+                                  {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
+                                    <>
+                                      <Check size={11} /> En TV
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Tv size={11} /> + TV
+                                    </>
+                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -4135,12 +4255,22 @@ export default function ChannelSearch() {
                               <div className="ys-dock-icons">
                                 <button
                                   type="button"
-                                  className="ys-dock-icon-btn"
+                                  className={`ys-dock-icon-btn ${
+                                    tvTrayItems.some((v) => v.videoId === item.videoId) ? 'in-tv' : ''
+                                  }`}
                                   onClick={() => handlePasteToMiSenal(item)}
-                                  title="Sumar a Mi Señal"
-                                  aria-label="Sumar a Mi Señal"
+                                  title={
+                                    tvTrayItems.some((v) => v.videoId === item.videoId)
+                                      ? 'En tu bandeja de TV (tocá para quitar)'
+                                      : 'Sumar a tu bandeja de TV'
+                                  }
+                                  aria-label="Sumar a tu bandeja de TV"
                                 >
-                                  <Radio size={13} />
+                                  {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
+                                    <Check size={13} color="#4ade80" />
+                                  ) : (
+                                    <Tv size={13} />
+                                  )}
                                 </button>
                                 <button
                                   type="button"
@@ -4233,6 +4363,125 @@ export default function ChannelSearch() {
           </section>
         )}
       </main>
+
+      {/* AVISO AL GUARDAR EN MIS LISTAS */}
+      {tvTrayNotice && (
+        <div className="ys-tv-toast" role="status">
+          <span>{tvTrayNotice}</span>
+          <button type="button" onClick={() => navigate('/my-lists')}>
+            Ver Mis Listas →
+          </button>
+        </div>
+      )}
+
+      {/* BANDEJA FLOTANTE DE TV (ÍCONO TV + CONTADOR 1, 2, 3, 4, 5...) */}
+      {tvTrayItems.length > 0 && (
+        <aside className={`ys-tv-tray ${tvTrayOpen ? 'is-open' : ''}`} aria-label="Tu señal en armado">
+          {tvTrayOpen && (
+            <div className="ys-tv-tray-drawer">
+              <div className="ys-tv-tray-head">
+                <div className="ys-tv-tray-head-title">
+                  <Tv size={15} color="#64d2ff" />
+                  <strong>Tu señal personalizada ({tvTrayItems.length})</strong>
+                </div>
+                <button
+                  type="button"
+                  className="ys-tv-tray-clear"
+                  onClick={() => {
+                    setTvTrayItems([]);
+                    setTvTrayOpen(false);
+                  }}
+                  title="Vaciar bandeja"
+                >
+                  <Trash2 size={12} />
+                  <span>Vaciar</span>
+                </button>
+              </div>
+
+              <input
+                type="text"
+                className="ys-tv-tray-name"
+                value={tvTrayTitle}
+                onChange={(e) => setTvTrayTitle(e.target.value)}
+                placeholder={`Nombre de tu señal (ej. Mi Mix · ${tvTrayItems.length} videos)`}
+                aria-label="Nombre de tu señal"
+              />
+
+              <div className="ys-tv-tray-list">
+                {tvTrayItems.map((it, idx) => (
+                  <div key={it.videoId} className="ys-tv-tray-row">
+                    <span className="ys-tv-tray-idx">{idx + 1}</span>
+                    <img
+                      src={it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                    />
+                    <div className="ys-tv-tray-row-txt">
+                      <strong>{it.title}</strong>
+                      <span>{it.channelName || 'YouTube'}</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ys-tv-tray-rm"
+                      onClick={() =>
+                        setTvTrayItems((prev) => prev.filter((v) => v.videoId !== it.videoId))
+                      }
+                      aria-label={`Quitar ${it.title}`}
+                    >
+                      <X size={12} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="ys-tv-tray-actions">
+                <button
+                  type="button"
+                  className="ys-tv-tray-btn save"
+                  onClick={handleSaveTrayToMyLists}
+                >
+                  <BookmarkPlus size={14} />
+                  <span>Guardar en Mis Listas</span>
+                </button>
+                <button
+                  type="button"
+                  className="ys-tv-tray-btn play"
+                  onClick={handleLaunchTrayNow}
+                >
+                  <Play size={13} fill="#ffffff" />
+                  <span>Emitir ahora</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            className="ys-tv-tray-pill"
+            onClick={() => setTvTrayOpen((v) => !v)}
+            aria-expanded={tvTrayOpen}
+          >
+            <span className="ys-tv-tray-ico-wrap">
+              <Tv size={18} color="#ffffff" />
+              <em className="ys-tv-tray-count">{tvTrayItems.length}</em>
+            </span>
+            <div className="ys-tv-tray-thumbs" aria-hidden="true">
+              {tvTrayItems.slice(-3).map((it) => (
+                <img
+                  key={it.videoId}
+                  src={it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                />
+              ))}
+            </div>
+            <span className="ys-tv-tray-label">
+              {tvTrayItems.length === 1 ? '1 video en tu TV' : `${tvTrayItems.length} videos en tu TV`}
+            </span>
+            {tvTrayOpen ? <ChevronDown size={15} /> : <ChevronUp size={15} />}
+          </button>
+        </aside>
+      )}
 
       <style>{`
         .ys-page {
@@ -6011,6 +6260,270 @@ export default function ChannelSearch() {
           .ys-main {
             padding: 18px 14px 0;
           }
+        }
+        .ys-dock-btn.primary.in-tv,
+        .ys-dock-icon-btn.in-tv {
+          background: rgba(16, 185, 129, 0.24) !important;
+          border-color: rgba(52, 211, 153, 0.65) !important;
+          color: #a7f3d0 !important;
+        }
+        /* --- Bandeja flotante de TV (ícono TV + contador 1, 2, 3...) --- */
+        .ys-tv-toast {
+          position: fixed;
+          bottom: 24px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 140;
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          padding: 10px 14px;
+          border-radius: 999px;
+          background: rgba(14, 24, 38, 0.94);
+          border: 1px solid rgba(52, 211, 153, 0.55);
+          color: #ecfdf5;
+          font-size: 12.5px;
+          font-weight: 700;
+          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.55);
+          backdrop-filter: blur(18px);
+        }
+        .ys-tv-toast button {
+          border: 0;
+          background: rgba(10, 132, 255, 0.3);
+          color: #7dd3fc;
+          padding: 4px 10px;
+          border-radius: 999px;
+          font-size: 11.5px;
+          font-weight: 800;
+          cursor: pointer;
+        }
+        .ys-tv-tray {
+          position: fixed;
+          right: 18px;
+          bottom: 18px;
+          z-index: 135;
+          display: flex;
+          flex-direction: column;
+          align-items: flex-end;
+          gap: 10px;
+          max-width: calc(100vw - 24px);
+        }
+        .ys-tv-tray-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px 14px 8px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.55);
+          background: linear-gradient(145deg, rgba(16, 26, 46, 0.92), rgba(10, 14, 24, 0.96));
+          color: #ffffff;
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.25),
+            0 16px 38px rgba(0, 0, 0, 0.58);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          cursor: pointer;
+          transition: transform 0.14s ease, border-color 0.14s ease;
+        }
+        .ys-tv-tray-pill:hover {
+          transform: translateY(-2px);
+          border-color: #64d2ff;
+        }
+        .ys-tv-tray-ico-wrap {
+          position: relative;
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ys-tv-tray-count {
+          position: absolute;
+          top: -4px;
+          right: -5px;
+          min-width: 19px;
+          height: 19px;
+          padding: 0 5px;
+          border-radius: 999px;
+          background: #22c55e;
+          color: #052e16;
+          font-style: normal;
+          font-size: 11px;
+          font-weight: 900;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 2px solid #0b101c;
+        }
+        .ys-tv-tray-thumbs {
+          display: inline-flex;
+          align-items: center;
+        }
+        .ys-tv-tray-thumbs img {
+          width: 30px;
+          height: 18px;
+          border-radius: 5px;
+          object-fit: cover;
+          border: 1px solid rgba(255, 255, 255, 0.3);
+          margin-left: -6px;
+        }
+        .ys-tv-tray-thumbs img:first-child {
+          margin-left: 0;
+        }
+        .ys-tv-tray-label {
+          font-size: 12.5px;
+          font-weight: 760;
+          white-space: nowrap;
+        }
+        .ys-tv-tray-drawer {
+          width: 350px;
+          max-width: calc(100vw - 24px);
+          padding: 14px;
+          border-radius: 20px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: linear-gradient(155deg, rgba(22, 28, 44, 0.95), rgba(10, 14, 24, 0.98));
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.22),
+            0 24px 54px rgba(0, 0, 0, 0.65);
+          backdrop-filter: blur(26px);
+          -webkit-backdrop-filter: blur(26px);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .ys-tv-tray-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .ys-tv-tray-head-title {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 13px;
+          color: #ffffff;
+        }
+        .ys-tv-tray-clear {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          border: 0;
+          background: transparent;
+          color: #fca5a5;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .ys-tv-tray-name {
+          height: 36px;
+          padding: 0 11px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .ys-tv-tray-name:focus {
+          border-color: #64d2ff;
+        }
+        .ys-tv-tray-list {
+          max-height: 220px;
+          overflow-y: auto;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .ys-tv-tray-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px;
+          border-radius: 10px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .ys-tv-tray-idx {
+          font-size: 11px;
+          font-weight: 800;
+          color: #7dd3fc;
+          width: 14px;
+          text-align: center;
+          flex-shrink: 0;
+        }
+        .ys-tv-tray-row img {
+          width: 48px;
+          height: 27px;
+          border-radius: 6px;
+          object-fit: cover;
+          flex-shrink: 0;
+        }
+        .ys-tv-tray-row-txt {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .ys-tv-tray-row-txt strong {
+          font-size: 11.5px;
+          font-weight: 700;
+          color: #ffffff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ys-tv-tray-row-txt span {
+          font-size: 10px;
+          color: rgba(226, 232, 240, 0.7);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ys-tv-tray-rm {
+          border: 0;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.65);
+          cursor: pointer;
+          padding: 4px;
+          display: inline-flex;
+        }
+        .ys-tv-tray-rm:hover {
+          color: #ff453a;
+        }
+        .ys-tv-tray-actions {
+          display: grid;
+          grid-template-columns: 1.25fr 1fr;
+          gap: 8px;
+        }
+        .ys-tv-tray-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 9px 10px;
+          border-radius: 11px;
+          font-size: 12px;
+          font-weight: 760;
+          cursor: pointer;
+        }
+        .ys-tv-tray-btn.save {
+          background: rgba(16, 185, 129, 0.22);
+          border: 1px solid rgba(52, 211, 153, 0.55);
+          color: #a7f3d0;
+        }
+        .ys-tv-tray-btn.save:hover {
+          background: rgba(16, 185, 129, 0.34);
+          color: #ffffff;
+        }
+        .ys-tv-tray-btn.play {
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border: 1px solid #64d2ff;
+          color: #ffffff;
         }
       `}</style>
     </div>

@@ -185,11 +185,9 @@ export default function Home() {
               <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
               <span>Armá tu señal de TV</span>
             </h1>
-            <div className="home-hero-sub-card">
-              <p>
-                Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
-              </p>
-            </div>
+            <p className="home-hero-subtitle">
+              Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
+            </p>
           </div>
 
           <div className="home-hero-builder">
@@ -545,28 +543,13 @@ export default function Home() {
           flex-shrink: 0;
           filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.5));
         }
-        .home-hero-sub-card {
-          max-width: 520px;
-          padding: 9px 18px;
-          border-radius: 16px;
-          background: linear-gradient(
-            155deg,
-            rgba(255, 255, 255, 0.14) 0%,
-            rgba(14, 18, 28, 0.52) 55%,
-            rgba(10, 14, 24, 0.68) 100%
-          );
-          border: 1px solid rgba(255, 255, 255, 0.24);
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.28),
-            0 12px 30px rgba(0, 0, 0, 0.36);
-          backdrop-filter: blur(20px) saturate(165%);
-          -webkit-backdrop-filter: blur(20px) saturate(165%);
-        }
-        .home-hero-sub-card p {
+        .home-hero-subtitle {
           margin: 0;
-          font-size: 12.5px;
-          line-height: 1.42;
-          color: rgba(245, 245, 247, 0.88);
+          max-width: 520px;
+          font-size: 13px;
+          line-height: 1.45;
+          color: #cbd5e1;
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
         }
         .home-hero-builder {
           width: 100%;
@@ -984,11 +967,8 @@ export default function Home() {
             padding: 4px 0 0;
             gap: 12px;
           }
-          .home-hero-sub-card {
-            padding: 8px 14px;
-          }
-          .home-hero-sub-card p {
-            font-size: 12px;
+          .home-hero-subtitle {
+            font-size: 12.5px;
           }
           .home-sig-card {
             width: 204px;

@@ -20,6 +20,8 @@ export interface AtlasDraftVideo {
   channelName: string;
   thumbnailUrl: string;
   durationSec: number;
+  viewsCount?: number;
+  isVerified?: boolean;
   role: 'opening' | 'context' | 'explainer' | 'deep_dive' | 'close';
 }
 
@@ -102,7 +104,7 @@ function extractKeywords(topic: string): string[] {
     .toLowerCase();
   const words = clean
     .split(/\s+/)
-    .filter((w) => w.length >= 3 && !STOPWORDS.has(w));
+    .filter((w) => w.length >= 2 && !STOPWORDS.has(w));
   return Array.from(new Set(words)).slice(0, 4);
 }
 
@@ -140,6 +142,32 @@ function parseDurationString(raw?: string | number | null): number {
     }
   }
   return 480;
+}
+
+function parseViewsCount(raw?: string | number | null): number {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return Math.round(raw);
+  const s = String(raw || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return 0;
+  // Formatos: "450M views", "1.2B views", "1,5 M de vistas", "320K views", "120.450 visualizaciones"
+  const m = s.match(/(\d+(?:[.,]\d+)?)\s*(b|m|k|mil|millones|millon)?/i);
+  if (!m) return 0;
+  const suffix = (m[2] || '').toLowerCase();
+  let numStr = m[1];
+  if (suffix) {
+    numStr = numStr.replace(',', '.');
+  } else {
+    // Sin sufijo: puntos/comas suelen ser separadores de miles ("120.450" o "120,450")
+    numStr = numStr.replace(/[.,]/g, '');
+  }
+  const base = Number(numStr);
+  if (!Number.isFinite(base) || base <= 0) return 0;
+  if (suffix === 'b') return Math.round(base * 1_000_000_000);
+  if (suffix === 'm' || suffix === 'millon' || suffix === 'millones') return Math.round(base * 1_000_000);
+  if (suffix === 'k' || suffix === 'mil') return Math.round(base * 1_000);
+  return Math.round(base);
 }
 
 function normSemantic(raw: string): string {
@@ -264,15 +292,36 @@ const NEWS_NOTE_NOISE_RE =
   /\b(nota|entrevista|noticiero|ultimo momento|último momento|urgente|movil|móvil|en vivo|live|debate|panel|opinion|opinión|reaccion|reacción|resumen del dia|resumen del día|telenoche|telefe noticias|tn en vivo|c5n|a24|ln\+|canal 26|cronica tv|crónica tv|america tv|américa tv|diario|editorial|columnista|hablo|habló|dijo|respondio|respondió|cruzo|cruzó|polemica|polémica)\b/i;
 
 const MUSIC_POSITIVE_RE =
-  /\b(official video|official audio|musica|música|concierto|recital|unplugged|acoustic|acustico|acústico|live session|album|álbum|full album|song|cancion|canción|symphony|sinfonia|sinfonía)\b/i;
+  /\b(official music video|official video|official audio|remastered|vevo|musica|música|concierto|recital|unplugged|acoustic|acustico|acústico|live session|live at|live from|album|álbum|full album|greatest hits|song|cancion|canción|symphony|sinfonia|sinfonía)\b/i;
+
+const MUSIC_AMATEUR_NOISE_RE =
+  /\b(cover|karaoke|reaction|reaccion|reacción|guitar lesson|drum cover|piano cover|bass cover|vocal coach|reacts to|lyrics only|instrumental version)\b/i;
 
 const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
 
-function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle): number {
+function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): number {
+  let bonus = 0;
+  const views = video.viewsCount || 0;
+  if (views >= 1000) {
+    // Escala logarítmica: 10K -> +40, 100K -> +55, 1M -> +70, 10M -> +85, 100M -> +100
+    bonus += Math.min(115, Math.round((Math.log10(views) - 2) * 16));
+  }
+  const chNorm = normSemantic(video.channelName);
+  const qNorm = normSemantic(topic);
+  if (video.isVerified) bonus += 28;
+  if (/\b(vevo|official|oficial)\b| - topic$/i.test(video.channelName)) bonus += 35;
+  if (qNorm && chNorm && (chNorm === qNorm || chNorm === `${qNorm}vevo` || chNorm === `${qNorm} official` || chNorm === `${qNorm} topic`)) {
+    bonus += 75;
+  }
+  return bonus;
+}
+
+function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: string): number {
   const hay = `${video.title} ${video.channelName}`;
+  const popBonus = scorePopularityAndAuthority(video, topic);
   if (style === 'documental') {
-    let bonus = 0;
+    let bonus = popBonus;
     if (DOCUMENTARY_POSITIVE_RE.test(hay)) bonus += 95;
     if (video.durationSec >= 1200) bonus += 55; // >= 20 min: formato documental real
     else if (video.durationSec >= 720) bonus += 30; // >= 12 min
@@ -281,19 +330,20 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle): number 
     return bonus;
   }
   if (style === 'tutorial') {
-    let bonus = 0;
+    let bonus = popBonus;
     if (TUTORIAL_POSITIVE_RE.test(hay)) bonus += 90;
     if (video.durationSec >= 240 && video.durationSec <= 1800) bonus += 25;
     if (NEWS_NOTE_NOISE_RE.test(hay)) bonus -= 80;
     return bonus;
   }
   if (style === 'musica') {
-    let bonus = 0;
-    if (MUSIC_POSITIVE_RE.test(hay)) bonus += 75;
-    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus -= 70;
+    let bonus = popBonus;
+    if (MUSIC_POSITIVE_RE.test(hay)) bonus += 85;
+    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus -= 90;
+    if (MUSIC_AMATEUR_NOISE_RE.test(hay)) bonus -= 100;
     return bonus;
   }
-  return 0;
+  return popBonus;
 }
 
 export async function buildAtlasDraftSignal(opts: {
@@ -317,11 +367,22 @@ export async function buildAtlasDraftSignal(opts: {
       if (seen.has(it.videoId)) continue;
       const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic);
       if (rel <= 0) continue; // Compuerta semántica estricta: descarta falsos positivos
-      const styleScore = scoreStyleFit(it, opts.style);
+      const styleScore = scoreStyleFit(it, opts.style, cleanTopic);
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }
   };
+
+  const mapWebVideo = (v: any): AtlasDraftVideo => ({
+    videoId: v.videoId,
+    title: String(v.title || 'Video').trim().slice(0, 115),
+    channelName: String(v.channelTitle || v.channelName || 'YouTube').trim().slice(0, 60),
+    thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+    durationSec: parseDurationString(v.durationText || v.duration),
+    viewsCount: parseViewsCount(v.viewsText || v.views),
+    isVerified: Boolean(v.isVerified),
+    role: 'explainer' as const
+  });
 
   // 1. Consulta semántica estricta en `youapp_index` (US$ 0)
   // Si el usuario eligió "Documental" o "Tutorial", buscar primero combinando con ese formato
@@ -336,58 +397,53 @@ export async function buildAtlasDraftSignal(opts: {
   pushSemanticUnique(styleIndexRows);
   pushSemanticUnique(baseIndexRows);
 
-  // Contar cuántos candidatos realmente encajan con el estilo (en Documental/Tutorial, excluir notas periodísticas)
+  // Contar cuántos candidatos realmente encajan con el estilo (en Documental/Tutorial/Música, priorizar calidad)
   const strongStyleCount = scoredPool.filter((x) =>
-    opts.style === 'documental' || opts.style === 'tutorial' ? x.styleScore >= 0 : true
+    opts.style === 'documental' || opts.style === 'tutorial' || opts.style === 'musica'
+      ? x.styleScore >= 40
+      : true
   ).length;
 
-  // 2. Si faltan videos del estilo elegido para llegar a 10 + reserva, completar con búsqueda pública YouTube (0 cuota)
+  // 2. Completar con búsqueda pública YouTube (0 cuota) priorizando populares y canales oficiales
   const styleQuerySuffix =
     opts.style === 'documental'
       ? 'documental'
       : opts.style === 'tutorial'
         ? 'tutorial paso a paso'
         : opts.style === 'musica'
-          ? 'musica oficial'
+          ? 'official music video'
           : '';
-  if (strongStyleCount < targetCount + 2) {
+  if (strongStyleCount < targetCount + 4 || opts.style === 'musica') {
     opts.onProgress?.(
       1,
       opts.style === 'documental'
         ? 'Buscando documentales verificados (filtrando notas cortas)…'
         : opts.style === 'tutorial'
           ? 'Buscando tutoriales y guías paso a paso verificadas…'
-          : 'Ampliando fuentes verificadas para completar tu programación…'
+          : opts.style === 'musica'
+            ? 'Buscando los videos oficiales y conciertos más populares…'
+            : 'Ampliando fuentes verificadas para completar tu programación…'
     );
     try {
       const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
-      const webItems = await searchYouTubeVideos(ytQuery, 26);
+      const primaryPromise = searchYouTubeVideos(ytQuery, 30);
+      const secondaryPromise =
+        opts.style === 'musica'
+          ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
+          : Promise.resolve([]);
+      const [webItems, secondaryItems] = await Promise.all([primaryPromise, secondaryPromise]);
       pushSemanticUnique(
-        webItems
+        [...webItems, ...secondaryItems]
           .filter((v) => isCleanCandidate(v.videoId, v.title))
-          .map((v) => ({
-            videoId: v.videoId,
-            title: String(v.title || 'Video').trim().slice(0, 115),
-            channelName: String(v.channelName || 'YouTube').trim().slice(0, 60),
-            thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-            durationSec: parseDurationString(v.duration),
-            role: 'explainer' as const
-          }))
+          .map(mapWebVideo)
       );
-      // Si con sufijo de estilo todavía faltan videos, ampliar con el tema limpio
-      if (scoredPool.length < targetCount && styleQuerySuffix) {
-        const plainItems = await searchYouTubeVideos(cleanTopic, 22);
+      // Si con sufijo de estilo todavía faltan videos para 10 + reserva, ampliar con el tema limpio
+      if (scoredPool.length < targetCount + 2 && styleQuerySuffix) {
+        const plainItems = await searchYouTubeVideos(cleanTopic, 26);
         pushSemanticUnique(
           plainItems
             .filter((v) => isCleanCandidate(v.videoId, v.title))
-            .map((v) => ({
-              videoId: v.videoId,
-              title: String(v.title || 'Video').trim().slice(0, 115),
-              channelName: String(v.channelName || 'YouTube').trim().slice(0, 60),
-              thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-              durationSec: parseDurationString(v.duration),
-              role: 'explainer' as const
-            }))
+            .map(mapWebVideo)
         );
       }
     } catch {

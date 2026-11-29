@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Radio,
+  RadioTower,
   Play,
   RefreshCw,
   X,
@@ -146,7 +147,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           disabled={isBuilding}
         />
         <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
-          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Radio size={14} />}
+          {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <RadioTower size={15} />}
           <span className="abx-submit-label-full">{isBuilding ? 'Armando…' : 'Armar señal'}</span>
           <span className="abx-submit-label-short">{isBuilding ? '…' : 'Armar'}</span>
         </button>

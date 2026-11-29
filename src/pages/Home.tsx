@@ -4,6 +4,7 @@ import {
   Search,
   Tv,
   Radio,
+  RadioTower,
   Film,
   ChevronLeft,
   ChevronRight,
@@ -185,7 +186,10 @@ export default function Home() {
               <Sparkles size={12} color="#64d2ff" />
               <span>YOUAPP · TV PERSONALIZADA CON ATLAS</span>
             </span>
-            <h1>Armá tu señal de TV</h1>
+            <h1 className="home-hero-title">
+              <RadioTower className="home-hero-tower-ico" size={34} color="#64d2ff" />
+              <span>Armá tu señal de TV</span>
+            </h1>
             <p>
               Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
             </p>
@@ -542,12 +546,20 @@ export default function Home() {
         }
         .home-hero-copy h1 {
           margin: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
           font-size: clamp(26px, 4.4vw, 42px);
           font-weight: 820;
           letter-spacing: -0.025em;
           line-height: 1.12;
           color: #ffffff;
           text-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+        }
+        .home-hero-tower-ico {
+          flex-shrink: 0;
+          filter: drop-shadow(0 4px 14px rgba(100, 210, 255, 0.45));
         }
         .home-hero-copy p {
           margin: 0;

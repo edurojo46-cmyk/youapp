@@ -13,7 +13,6 @@ import {
   Bookmark,
   Clock,
   Play,
-  Sparkles,
   Star,
   User
 } from 'lucide-react';
@@ -182,10 +181,6 @@ export default function Home() {
         {/* ── 1. HERO PROTAGONISTA: TU CANAL EN 5 SEGUNDOS ── */}
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
           <div className="home-hero-copy">
-            <span className="home-hero-eyebrow">
-              <Sparkles size={12} color="#64d2ff" />
-              <span>YOUAPP · TV PERSONALIZADA CON ATLAS</span>
-            </span>
             <h1 className="home-hero-title">
               <RadioTower className="home-hero-tower-ico" size={34} color="#ffffff" />
               <span>Armá tu señal de TV</span>

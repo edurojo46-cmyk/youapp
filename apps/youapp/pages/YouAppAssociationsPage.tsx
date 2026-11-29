@@ -34,6 +34,12 @@ import {
   readYouTubeSubscribeClicks
 } from '../../../src/lib/tv/audienceBridgeStore';
 import { findSignal100ById } from '../../../src/lib/tv/signals100Catalog';
+import {
+  ATLAS_GEO_CHANGED_EVENT,
+  loadGeoTargets,
+  removeGeoTargetZone,
+  type GeoTargetZone
+} from '../../../src/lib/tv/atlasGeoStore';
 
 export default function YouAppAssociationsPage() {
   const navigate = useNavigate();
@@ -51,6 +57,13 @@ export default function YouAppAssociationsPage() {
   const [agreements, setAgreements] = useState<AssociationAgreementItem[]>([]);
   const [selectedSignalId, setSelectedSignalId] = useState<string>('');
   const [signalMemberships, setSignalMemberships] = useState<SignalMembershipItem[]>([]);
+  const [geoTargets, setGeoTargets] = useState<GeoTargetZone[]>(() => loadGeoTargets());
+
+  useEffect(() => {
+    const syncGeo = () => setGeoTargets(loadGeoTargets());
+    window.addEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
+    return () => window.removeEventListener(ATLAS_GEO_CHANGED_EVENT, syncGeo);
+  }, []);
 
   const reloadAll = useCallback(async (preferredSignalId?: string) => {
     setLoading(true);
@@ -527,6 +540,30 @@ export default function YouAppAssociationsPage() {
             </section>
           );
         })()}
+
+        {/* ZONAS OBJETIVO ATLAS GEO (REPETIDORAS LOCALES) */}
+        {geoTargets.length > 0 && (
+          <section className="rep-geo-strip" aria-label="Zonas objetivo ATLAS GEO">
+            <div className="rep-geo-strip-head">
+              <strong>Zonas objetivo ATLAS GEO ({geoTargets.length})</strong>
+              <span>Barrios, ciudades o provincias donde buscás repetidoras locales</span>
+            </div>
+            <div className="rep-geo-chips">
+              {geoTargets.map((z) => (
+                <span key={z.id} className="rep-geo-chip">
+                  <span>{z.hierarchy.join(' → ')}</span>
+                  <button
+                    type="button"
+                    onClick={() => setGeoTargets(removeGeoTargetZone(z.id))}
+                    aria-label={`Quitar zona ${z.zoneLabel}`}
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* MAPA VIVO DE REPETIDORAS (Red directa + circulación + oportunidades) */}
         {activeTab === 'mapa' && (
@@ -1295,6 +1332,57 @@ export default function YouAppAssociationsPage() {
           .rep-mired-grid {
             grid-template-columns: 1fr;
           }
+        }
+        .rep-geo-strip {
+          margin-bottom: 18px;
+          padding: 13px 16px;
+          border-radius: 16px;
+          background: rgba(255, 255, 255, 0.92);
+          border: 1px solid rgba(0, 113, 227, 0.22);
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+        }
+        .rep-geo-strip-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .rep-geo-strip-head strong {
+          font-size: 13px;
+          font-weight: 800;
+          color: #1d1d1f;
+        }
+        .rep-geo-strip-head span {
+          font-size: 11.5px;
+          color: #6e6e73;
+        }
+        .rep-geo-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
+        }
+        .rep-geo-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 5px 10px;
+          border-radius: 999px;
+          background: rgba(0, 113, 227, 0.1);
+          border: 1px solid rgba(0, 113, 227, 0.3);
+          color: #0051a3;
+          font-size: 11.5px;
+          font-weight: 700;
+        }
+        .rep-geo-chip button {
+          border: 0;
+          background: transparent;
+          color: #0051a3;
+          cursor: pointer;
+          padding: 0;
+          display: inline-flex;
         }
       `}</style>
     </div>

@@ -5145,6 +5145,7 @@ export default function MiSenal1() {
       <SignalLiveMapModal
         isOpen={liveMapOpen}
         onClose={() => setLiveMapOpen(false)}
+        signalId={activeSignalKey}
         signalName={activeSignal?.name || 'Mi Señal'}
         currentVideoTitle={currentBlock?.contentItem?.title}
         participants={liveParticipants}

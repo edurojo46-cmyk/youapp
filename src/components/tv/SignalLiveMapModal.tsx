@@ -1,13 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Globe2, MapPin, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { Compass, Globe2, MapPin, Radio, Sparkles, Trash2, X } from 'lucide-react';
 import {
   QUICK_LIVE_CITIES,
   type LiveParticipant
 } from '../../lib/tv/signalLivePresence';
+import {
+  GEO_SCOPE_OPTIONS,
+  GEO_THEME_OPTIONS,
+  QUICK_GEO_ZONES,
+  addGeoTargetZone,
+  findLocalRepeaterMatches,
+  loadGeoTargets,
+  removeGeoTargetZone,
+  resolveGeoHierarchy,
+  type GeoScope,
+  type GeoTargetZone
+} from '../../lib/tv/atlasGeoStore';
 
 interface SignalLiveMapModalProps {
   isOpen: boolean;
   onClose: () => void;
+  signalId?: string;
   signalName: string;
   currentVideoTitle?: string;
   participants: LiveParticipant[];
@@ -97,6 +111,7 @@ function ensureLeafletLoaded(): Promise<any> {
 export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
   isOpen,
   onClose,
+  signalId,
   signalName,
   currentVideoTitle,
   participants,
@@ -106,6 +121,17 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
   onJoinApproxZone,
   onGreetCity
 }) => {
+  const navigate = useNavigate();
+  const effectiveSignalId = signalId || signalName || 'default-signal';
+  const [activeTab, setActiveTab] = useState<'live' | 'geo'>('live');
+  const [geoScope, setGeoScope] = useState<GeoScope>('barrio');
+  const [geoZoneInput, setGeoZoneInput] = useState<string>('Caballito, CABA');
+  const [geoTheme, setGeoTheme] = useState<string>('all');
+  const [geoMode, setGeoMode] = useState<'distribute' | 'discover'>('distribute');
+  const [savedTargets, setSavedTargets] = useState<GeoTargetZone[]>(() =>
+    loadGeoTargets(effectiveSignalId)
+  );
+  const [geoNotice, setGeoNotice] = useState<string | null>(null);
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street');
   const [mapReady, setMapReady] = useState(false);
@@ -145,7 +171,7 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
 
   // Inicializa el mapa real Leaflet + CARTO Dark Matter (OpenStreetMap) solo cuando el modal está abierto
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || activeTab !== 'live') return;
     let cancelled = false;
     setMapError(null);
 
@@ -193,7 +219,7 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
         markersLayerRef.current = null;
       }
     };
-  }, [isOpen]);
+  }, [isOpen, activeTab]);
 
   // Cambia entre estilo Mapa (parecido a Google Maps) y Satélite real sin recargar el modal
   useEffect(() => {
@@ -307,6 +333,207 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
           </div>
         </div>
 
+        {/* SELECTOR DE MODO: MAPA EN VIVO vs ATLAS GEO (REPETIDORAS LOCALES) */}
+        <div className="slm-tab-bar" role="tablist" aria-label="Modos de YouMapa">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'live'}
+            className={`slm-tab-btn ${activeTab === 'live' ? 'active' : ''}`}
+            onClick={() => setActiveTab('live')}
+          >
+            <Globe2 size={14} />
+            <span>Mapa en vivo</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'geo'}
+            className={`slm-tab-btn ${activeTab === 'geo' ? 'active' : ''}`}
+            onClick={() => {
+              setSavedTargets(loadGeoTargets(effectiveSignalId));
+              setActiveTab('geo');
+            }}
+          >
+            <Compass size={14} />
+            <span>ATLAS GEO · Repetidoras Locales</span>
+          </button>
+        </div>
+
+        {activeTab === 'geo' ? (() => {
+          const cleanZone = geoZoneInput.trim() || 'Argentina';
+          const hierarchy = resolveGeoHierarchy(geoScope, cleanZone);
+          const matches = findLocalRepeaterMatches({
+            zoneLabel: cleanZone,
+            scope: geoScope,
+            themePreference: geoTheme,
+            limit: 6
+          });
+          return (
+            <div className="slm-geo-panel">
+              <div className="slm-geo-scopes" role="group" aria-label="Alcance geográfico">
+                {GEO_SCOPE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`slm-geo-scope-btn ${geoScope === opt.id ? 'active' : ''}`}
+                    onClick={() => setGeoScope(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="slm-geo-inputs">
+                <input
+                  type="text"
+                  value={geoZoneInput}
+                  onChange={(e) => setGeoZoneInput(e.target.value)}
+                  placeholder="Ej: Caballito, CABA · Rosario · Córdoba · Argentina"
+                  className="slm-geo-input"
+                  aria-label="Zona elegida"
+                />
+                <select
+                  value={geoTheme}
+                  onChange={(e) => setGeoTheme(e.target.value)}
+                  className="slm-geo-select"
+                  aria-label="Preferencia temática"
+                >
+                  {GEO_THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="slm-city-chips">
+                {QUICK_GEO_ZONES.map((z) => (
+                  <button
+                    key={z.label}
+                    type="button"
+                    className={`slm-city-chip ${geoZoneInput.toLowerCase() === z.label.toLowerCase() ? 'active' : ''}`}
+                    onClick={() => {
+                      setGeoScope(z.scope);
+                      setGeoZoneInput(z.label);
+                    }}
+                  >
+                    {z.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="slm-geo-hierarchy">
+                <span>Jerarquía multinivel:</span>
+                <strong>{hierarchy.join(' → ')}</strong>
+              </div>
+
+              <div className="slm-geo-actions">
+                <button
+                  type="button"
+                  className={`slm-geo-cta ${geoMode === 'distribute' ? 'primary' : ''}`}
+                  onClick={() => {
+                    setGeoMode('distribute');
+                    const updated = addGeoTargetZone({
+                      signalId: effectiveSignalId,
+                      scope: geoScope,
+                      zoneLabel: cleanZone,
+                      themePreference: geoTheme
+                    });
+                    setSavedTargets(updated);
+                    setGeoNotice(`Zona «${cleanZone}» guardada como objetivo de repetidoras para tu señal.`);
+                  }}
+                >
+                  <Radio size={13} />
+                  <span>Quiero repetidoras en {cleanZone}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`slm-geo-cta ${geoMode === 'discover' ? 'primary' : ''}`}
+                  onClick={() => {
+                    setGeoMode('discover');
+                    setGeoNotice(`Mostrando señales compatibles para descubrir en ${cleanZone}.`);
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>Descubrir señales de {cleanZone}</span>
+                </button>
+              </div>
+
+              {geoNotice && <div className="slm-geo-notice">{geoNotice}</div>}
+
+              {savedTargets.length > 0 && (
+                <div className="slm-geo-targets">
+                  <span className="slm-geo-sec-lbl">Tus zonas objetivo activas ({savedTargets.length}):</span>
+                  <div className="slm-geo-target-chips">
+                    {savedTargets.map((t) => (
+                      <span key={t.id} className="slm-geo-target-chip">
+                        <MapPin size={11} />
+                        <span>{t.zoneLabel}</span>
+                        <button
+                          type="button"
+                          onClick={() => setSavedTargets(removeGeoTargetZone(t.id, effectiveSignalId))}
+                          aria-label={`Quitar ${t.zoneLabel}`}
+                        >
+                          <Trash2 size={11} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="slm-geo-results">
+                <div className="slm-geo-res-head">
+                  <span className="slm-geo-sec-lbl">
+                    {geoMode === 'distribute'
+                      ? `Repetidoras compatibles (${matches.length})`
+                      : `Señales para descubrir en ${cleanZone}`}
+                  </span>
+                  <button
+                    type="button"
+                    className="slm-geo-build-link"
+                    onClick={() => {
+                      onClose();
+                      navigate(`/senales?q=${encodeURIComponent(cleanZone)}`);
+                    }}
+                  >
+                    Armar señal viva de {cleanZone} →
+                  </button>
+                </div>
+                <div className="slm-geo-grid">
+                  {matches.map((m) => (
+                    <button
+                      key={m.signal.id}
+                      type="button"
+                      className="slm-geo-card"
+                      onClick={() => {
+                        onClose();
+                        navigate(
+                          `/misenal1?signal=${encodeURIComponent(m.signal.id)}&src=repetidora&from_signal=${encodeURIComponent(
+                            effectiveSignalId
+                          )}`
+                        );
+                      }}
+                    >
+                      <img
+                        src={`https://i.ytimg.com/vi/${m.signal.coverVideoId}/hqdefault.jpg`}
+                        alt={m.signal.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      <div className="slm-geo-card-meta">
+                        <small>{m.matchBadge}</small>
+                        <strong>{m.signal.title}</strong>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })() : (
+          <>
         {/* MAPA REAL INTERACTIVO (OpenStreetMap / CARTO Dark Matter · zoom y arrastre real) */}
         <div className="slm-map-wrap">
           {mapError ? (
@@ -378,8 +605,10 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
         )}
 
         <p className="slm-privacy-note">
-          Privacidad: mapa geográfico real (OpenStreetMap / CARTO) que solo muestra ciudades aproximadas elegidas manualmente. Nunca GPS ni domicilio.
+          Privacidad: mapa geográfico real (OpenStreetMap / CARTO) que solo muestra ciudades aproximadas o zonas declaradas. Nunca GPS exacto ni audiencias inventadas.
         </p>
+          </>
+        )}
       </div>
 
       <style>{`
@@ -608,6 +837,226 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
           font-size: 10.5px;
           color: rgba(245, 245, 247, 0.55);
           line-height: 1.4;
+        }
+        /* --- Pestañas Mapa en vivo / ATLAS GEO --- */
+        .slm-tab-bar {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 4px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          align-self: flex-start;
+        }
+        .slm-tab-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 9px;
+          border: 0;
+          background: transparent;
+          color: rgba(245, 245, 247, 0.72);
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.14s ease, color 0.14s ease;
+        }
+        .slm-tab-btn.active {
+          background: #0a84ff;
+          color: #ffffff;
+        }
+        .slm-geo-panel {
+          display: flex;
+          flex-direction: column;
+          gap: 11px;
+        }
+        .slm-geo-scopes {
+          display: inline-flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .slm-geo-scope-btn {
+          padding: 5px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(245, 245, 247, 0.85);
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .slm-geo-scope-btn.active {
+          background: rgba(10, 132, 255, 0.28);
+          border-color: #64d2ff;
+          color: #ffffff;
+        }
+        .slm-geo-inputs {
+          display: grid;
+          grid-template-columns: 1.3fr 1fr;
+          gap: 8px;
+        }
+        .slm-geo-input,
+        .slm-geo-select {
+          height: 36px;
+          padding: 0 12px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .slm-geo-select option {
+          background: #0f172a;
+          color: #ffffff;
+        }
+        .slm-geo-hierarchy {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+          font-size: 11.5px;
+          color: rgba(226, 232, 240, 0.72);
+        }
+        .slm-geo-hierarchy strong {
+          color: #7dd3fc;
+          font-weight: 700;
+        }
+        .slm-geo-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .slm-geo-cta {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 9px 12px;
+          border-radius: 11px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 740;
+          cursor: pointer;
+        }
+        .slm-geo-cta.primary {
+          background: linear-gradient(135deg, #0a84ff, #2563eb);
+          border-color: #64d2ff;
+        }
+        .slm-geo-notice {
+          padding: 8px 11px;
+          border-radius: 10px;
+          background: rgba(16, 185, 129, 0.16);
+          border: 1px solid rgba(52, 211, 153, 0.45);
+          color: #a7f3d0;
+          font-size: 11.5px;
+        }
+        .slm-geo-targets,
+        .slm-geo-results {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+        .slm-geo-sec-lbl {
+          font-size: 11.5px;
+          font-weight: 740;
+          color: rgba(245, 245, 247, 0.82);
+        }
+        .slm-geo-target-chips {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .slm-geo-target-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 9px;
+          border-radius: 999px;
+          background: rgba(10, 132, 255, 0.2);
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 700;
+        }
+        .slm-geo-target-chip button {
+          border: 0;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.72);
+          cursor: pointer;
+          padding: 0;
+          display: inline-flex;
+        }
+        .slm-geo-res-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .slm-geo-build-link {
+          border: 0;
+          background: transparent;
+          color: #64d2ff;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+          padding: 0;
+        }
+        .slm-geo-grid {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .slm-geo-card {
+          display: flex;
+          flex-direction: column;
+          padding: 0;
+          border-radius: 11px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #ffffff;
+          text-align: left;
+          cursor: pointer;
+        }
+        .slm-geo-card:hover {
+          border-color: #64d2ff;
+        }
+        .slm-geo-card img {
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          object-fit: cover;
+          display: block;
+        }
+        .slm-geo-card-meta {
+          padding: 6px 8px 8px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .slm-geo-card-meta small {
+          font-size: 9.5px;
+          font-weight: 700;
+          color: #7dd3fc;
+        }
+        .slm-geo-card-meta strong {
+          font-size: 11.5px;
+          font-weight: 740;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        @media (max-width: 640px) {
+          .slm-geo-inputs,
+          .slm-geo-actions,
+          .slm-geo-grid {
+            grid-template-columns: 1fr;
+          }
         }
       `}</style>
     </div>

@@ -152,7 +152,8 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         />
         <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
           {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <Radio size={14} />}
-          <span>{isBuilding ? 'Armando…' : 'Armar señal'}</span>
+          <span className="abx-submit-label-full">{isBuilding ? 'Armando…' : 'Armar señal'}</span>
+          <span className="abx-submit-label-short">{isBuilding ? '…' : 'Armar'}</span>
         </button>
       </form>
 
@@ -315,81 +316,19 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
       )}
 
       <style>{`
-        /* OPCIÓN A — CINEMA STAGE (Apple TV+ Liquid Glass) */
+        /* OPCIÓN A — CINEMA STAGE (Cápsula flotante limpia + botones afuera sobre el fondo) */
         .abx-box {
-          border-radius: 26px;
-          padding: 18px 20px 16px;
-          background: linear-gradient(
-            155deg,
-            rgba(255, 255, 255, 0.14) 0%,
-            rgba(18, 22, 32, 0.48) 52%,
-            rgba(10, 14, 24, 0.58) 100%
-          );
-          border: 1px solid rgba(255, 255, 255, 0.26);
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.34),
-            0 24px 56px rgba(0, 0, 0, 0.46);
-          backdrop-filter: blur(28px) saturate(185%);
-          -webkit-backdrop-filter: blur(28px) saturate(185%);
+          padding: 0;
+          background: transparent;
+          border: 0;
+          box-shadow: none;
           display: flex;
           flex-direction: column;
-          gap: 13px;
+          gap: 11px;
           color: #ffffff;
         }
         .abx-box.is-compact {
-          padding: 14px 15px 13px;
-          border-radius: 20px;
-          gap: 10px;
-        }
-        .abx-head {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-        .abx-head-ico {
-          width: 34px;
-          height: 34px;
-          border-radius: 11px;
-          background: linear-gradient(135deg, #0071e3 0%, #38bdf8 100%);
-          color: #ffffff;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.45);
-        }
-        .abx-head-text {
-          min-width: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-        }
-        .abx-title-row {
-          display: flex;
-          align-items: center;
-          flex-wrap: wrap;
-          gap: 7px;
-        }
-        .abx-title-row strong {
-          font-size: 15px;
-          font-weight: 780;
-          letter-spacing: -0.01em;
-          color: #ffffff;
-        }
-        .abx-pill {
-          font-size: 10px;
-          font-weight: 760;
-          padding: 2px 8px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.14);
-          border: 1px solid rgba(255, 255, 255, 0.3);
-          color: #f8fafc;
-        }
-        .abx-head-text p {
-          margin: 0;
-          font-size: 12px;
-          color: rgba(245, 245, 247, 0.8);
-          line-height: 1.35;
+          gap: 9px;
         }
         .abx-cinema-bar {
           display: flex;
@@ -397,21 +336,25 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           gap: 8px;
           padding: 6px 6px 6px 18px;
           border-radius: 999px;
-          background: rgba(12, 16, 26, 0.56);
-          border: 1px solid rgba(255, 255, 255, 0.3);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.16) 0%,
+            rgba(14, 18, 28, 0.62) 100%
+          );
+          border: 1px solid rgba(255, 255, 255, 0.34);
           box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.2),
-            0 10px 28px rgba(0, 0, 0, 0.32);
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
+            inset 0 1px 0 rgba(255, 255, 255, 0.28),
+            0 16px 38px rgba(0, 0, 0, 0.44);
+          backdrop-filter: blur(26px) saturate(180%);
+          -webkit-backdrop-filter: blur(26px) saturate(180%);
           transition: border-color 160ms ease-out, box-shadow 160ms ease-out, background 160ms ease-out;
         }
         .abx-cinema-bar:focus-within {
-          background: rgba(12, 16, 26, 0.72);
-          border-color: rgba(100, 210, 255, 0.9);
+          background: rgba(12, 16, 26, 0.78);
+          border-color: rgba(100, 210, 255, 0.92);
           box-shadow:
-            0 0 0 3px rgba(0, 113, 227, 0.32),
-            0 12px 32px rgba(0, 0, 0, 0.4);
+            0 0 0 3px rgba(0, 113, 227, 0.34),
+            0 18px 42px rgba(0, 0, 0, 0.5);
         }
         .abx-cinema-bar input {
           flex: 1;
@@ -424,15 +367,15 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           outline: none;
         }
         .abx-cinema-bar input::placeholder {
-          color: rgba(245, 245, 247, 0.62);
+          color: rgba(245, 245, 247, 0.68);
         }
         .abx-submit-btn {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 10px 20px;
+          padding: 9px 18px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.24);
+          border: 1px solid rgba(255, 255, 255, 0.26);
           background: linear-gradient(135deg, #0071e3 0%, #0a84ff 100%);
           color: #ffffff;
           font-size: 13px;
@@ -442,6 +385,9 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           flex-shrink: 0;
           box-shadow: 0 6px 20px rgba(0, 113, 227, 0.5);
           transition: filter 150ms ease-out, scale 150ms ease-out;
+        }
+        .abx-submit-label-short {
+          display: none;
         }
         .abx-submit-btn:hover:not(:disabled) {
           filter: brightness(1.09);
@@ -469,25 +415,25 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         .abx-style-chip {
           padding: 6px 14px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.24);
-          background: rgba(255, 255, 255, 0.1);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          color: rgba(255, 255, 255, 0.88);
+          border: 1px solid rgba(255, 255, 255, 0.28);
+          background: rgba(12, 16, 26, 0.52);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          color: rgba(255, 255, 255, 0.92);
           font-size: 12px;
           font-weight: 680;
           cursor: pointer;
           transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out, scale 140ms ease-out;
         }
         .abx-style-chip:hover {
-          background: rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.22);
           color: #ffffff;
         }
         .abx-style-chip.active {
-          background: rgba(0, 113, 227, 0.9);
-          border-color: rgba(147, 215, 255, 0.85);
+          background: rgba(0, 113, 227, 0.94);
+          border-color: rgba(147, 215, 255, 0.9);
           color: #ffffff;
-          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.48);
+          box-shadow: 0 4px 16px rgba(0, 113, 227, 0.5);
         }
         .abx-style-chip:active {
           scale: 0.96;
@@ -511,11 +457,11 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           gap: 5px;
           padding: 5px 12px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          background: rgba(12, 16, 26, 0.42);
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
-          color: rgba(255, 255, 255, 0.9);
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: rgba(12, 16, 26, 0.48);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: rgba(255, 255, 255, 0.92);
           font-size: 11.5px;
           font-weight: 600;
           white-space: nowrap;
@@ -524,9 +470,35 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           transition: background 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out;
         }
         .abx-idea-chip:hover {
-          background: rgba(255, 255, 255, 0.2);
-          border-color: rgba(255, 255, 255, 0.45);
+          background: rgba(255, 255, 255, 0.22);
+          border-color: rgba(255, 255, 255, 0.48);
           color: #ffffff;
+        }
+        @media (max-width: 640px) {
+          .abx-cinema-bar {
+            padding: 4px 4px 4px 13px;
+            gap: 6px;
+          }
+          .abx-cinema-bar input {
+            font-size: 13.5px;
+          }
+          .abx-submit-btn {
+            padding: 7px 12px;
+            font-size: 11.5px;
+            gap: 4px;
+          }
+          .abx-style-chip {
+            padding: 5px 11px;
+            font-size: 11px;
+          }
+        }
+        @media (max-width: 480px) {
+          .abx-submit-label-full {
+            display: none;
+          }
+          .abx-submit-label-short {
+            display: inline;
+          }
         }
         .abx-progress {
           display: flex;
@@ -560,8 +532,12 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           display: flex;
           flex-direction: column;
           gap: 10px;
-          padding-top: 8px;
-          border-top: 1px solid rgba(255, 255, 255, 0.14);
+          padding: 14px;
+          border-radius: 20px;
+          background: rgba(12, 16, 26, 0.78);
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
         }
         .abx-preview-hero {
           display: grid;

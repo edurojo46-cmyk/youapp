@@ -437,32 +437,34 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         }
         .abx-handle-line {
           display: block;
-          width: 92px;
-          height: 1.5px;
+          width: 116px;
+          height: 2.5px;
           border-radius: 999px;
           background: linear-gradient(
             90deg,
-            rgba(203, 213, 225, 0) 0%,
-            rgba(203, 213, 225, 0.7) 25%,
-            rgba(241, 245, 249, 0.92) 50%,
-            rgba(203, 213, 225, 0.7) 75%,
-            rgba(203, 213, 225, 0) 100%
+            rgba(203, 213, 225, 0.12) 0%,
+            rgba(226, 232, 240, 0.88) 22%,
+            #f8fafc 50%,
+            rgba(226, 232, 240, 0.88) 78%,
+            rgba(203, 213, 225, 0.12) 100%
           );
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
           transition: width 180ms ease-out, opacity 180ms ease-out;
-          opacity: 0.85;
+          opacity: 0.95;
         }
         .abx-handle-caret {
           display: inline-block;
           width: 0;
           height: 0;
-          border-left: 4px solid transparent;
-          border-right: 4px solid transparent;
-          border-top: 4.5px solid rgba(226, 232, 240, 0.78);
+          border-left: 5.5px solid transparent;
+          border-right: 5.5px solid transparent;
+          border-top: 6px solid #e2e8f0;
+          filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.6));
           transition: transform 180ms ease-out, border-top-color 160ms ease-out;
         }
         .abx-handle-btn:hover .abx-handle-line,
         .abx-handle-btn.is-open .abx-handle-line {
-          width: 112px;
+          width: 136px;
           opacity: 1;
         }
         .abx-handle-btn:hover .abx-handle-caret {

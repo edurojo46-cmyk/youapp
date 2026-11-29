@@ -7170,6 +7170,9 @@ export default function MiSenal1() {
           position: relative;
           z-index: 1;
         }
+        .ms-main {
+          z-index: 20;
+        }
         .ms-hero-shell {
           z-index: 40;
         }
@@ -7977,6 +7980,7 @@ export default function MiSenal1() {
             border-radius: 0 !important;
           }
           .ms-main {
+            z-index: 50 !important;
             padding-top: calc(56.25vw + 52px) !important;
             transition: padding-top 0.18s ease;
           }

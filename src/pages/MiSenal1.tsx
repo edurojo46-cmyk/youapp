@@ -3580,33 +3580,6 @@ export default function MiSenal1() {
           </PlayerControlsDrawer>
           </section>
 
-          {/* BARRA COMPACTA DE SEÑAL ACTIVA (portada completa vive en /perfil) */}
-          <div className="ms-compact-bar" aria-label="Señal en pantalla">
-            <div className="ms-compact-left">
-              <span className="ms-live-air-dot" />
-              <strong>{activeSignal?.name || 'Mi Señal'}</strong>
-            </div>
-            <div className="ms-compact-actions">
-              <button
-                type="button"
-                className="ms-compact-btn"
-                onClick={() => navigate('/senales')}
-                title="Explorar las 100 señales o armar una nueva con ATLAS"
-              >
-                <Sparkles size={11} />
-                <span>+ Señales</span>
-              </button>
-              <button
-                type="button"
-                className="ms-compact-btn ghost"
-                onClick={() => navigate('/perfil')}
-                title="Ir a Mi Perfil y mis señales"
-              >
-                <span>Mi Perfil</span>
-              </button>
-            </div>
-          </div>
-
           {/* SELECTOR TÁCTIL SOLO EN CELULAR / TABLET (< 1024px) */}
           <div className="ms-mobile-tabs" role="tablist" aria-label="Secciones de Mi Señal">
             <button

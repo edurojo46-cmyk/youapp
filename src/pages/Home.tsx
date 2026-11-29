@@ -178,22 +178,22 @@ export default function Home() {
       </nav>
 
       <main className="home-main">
-        {/* ── 1. HERO PROTAGONISTA EN CONTENEDOR ESTILIZADO COMPACTO ── */}
+        {/* ── 1. HERO PROTAGONISTA ── */}
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
-          <div className="home-hero-frame">
-            <div className="home-hero-copy">
-              <h1 className="home-hero-title">
-                <RadioTower className="home-hero-tower-ico" size={26} color="#ffffff" />
-                <span>Armá tu señal de TV</span>
-              </h1>
+          <div className="home-hero-copy">
+            <h1 className="home-hero-title">
+              <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
+              <span>Armá tu señal de TV</span>
+            </h1>
+            <div className="home-hero-sub-card">
               <p>
                 Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
               </p>
             </div>
+          </div>
 
-            <div className="home-hero-builder">
-              <AtlasBuildSignalBox compact />
-            </div>
+          <div className="home-hero-builder">
+            <AtlasBuildSignalBox compact />
           </div>
         </section>
 
@@ -512,70 +512,65 @@ export default function Home() {
           gap: 30px;
         }
 
-        /* ── 1. HERO PROTAGONISTA EN CONTENEDOR COMPACTO LIQUID GLASS ── */
+        /* ── 1. HERO PROTAGONISTA ── */
         .home-hero {
           display: flex;
           flex-direction: column;
           align-items: center;
-          padding: 4px 0 2px;
-        }
-        .home-hero-frame {
-          width: 100%;
-          max-width: 680px;
-          padding: 22px 24px 16px;
-          border-radius: 26px;
-          background: linear-gradient(
-            155deg,
-            rgba(255, 255, 255, 0.14) 0%,
-            rgba(14, 18, 28, 0.56) 48%,
-            rgba(10, 14, 24, 0.72) 100%
-          );
-          border: 1px solid rgba(255, 255, 255, 0.28);
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.34),
-            0 22px 54px rgba(0, 0, 0, 0.5);
-          backdrop-filter: blur(26px) saturate(175%);
-          -webkit-backdrop-filter: blur(26px) saturate(175%);
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 14px;
-          box-sizing: border-box;
+          gap: 16px;
+          padding: 8px 0 4px;
         }
         .home-hero-copy {
           text-align: center;
-          max-width: 560px;
+          max-width: 600px;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 6px;
+          gap: 10px;
         }
         .home-hero-copy h1 {
           margin: 0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 9px;
-          font-size: clamp(22px, 3.2vw, 31px);
+          gap: 10px;
+          font-size: clamp(24px, 3.6vw, 35px);
           font-weight: 820;
           letter-spacing: -0.025em;
-          line-height: 1.14;
+          line-height: 1.12;
           color: #ffffff;
-          text-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+          text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
         }
         .home-hero-tower-ico {
           flex-shrink: 0;
-          filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.45));
+          filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.5));
         }
-        .home-hero-copy p {
+        .home-hero-sub-card {
+          max-width: 520px;
+          padding: 9px 18px;
+          border-radius: 16px;
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.14) 0%,
+            rgba(14, 18, 28, 0.52) 55%,
+            rgba(10, 14, 24, 0.68) 100%
+          );
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.28),
+            0 12px 30px rgba(0, 0, 0, 0.36);
+          backdrop-filter: blur(20px) saturate(165%);
+          -webkit-backdrop-filter: blur(20px) saturate(165%);
+        }
+        .home-hero-sub-card p {
           margin: 0;
-          font-size: 13px;
+          font-size: 12.5px;
           line-height: 1.42;
-          color: rgba(245, 245, 247, 0.8);
+          color: rgba(245, 245, 247, 0.88);
         }
         .home-hero-builder {
           width: 100%;
-          max-width: 620px;
+          max-width: 640px;
         }
 
         /* ── SECCIONES ── */
@@ -989,8 +984,11 @@ export default function Home() {
             padding: 4px 0 0;
             gap: 12px;
           }
-          .home-hero-copy p {
-            font-size: 13px;
+          .home-hero-sub-card {
+            padding: 8px 14px;
+          }
+          .home-hero-sub-card p {
+            font-size: 12px;
           }
           .home-sig-card {
             width: 204px;

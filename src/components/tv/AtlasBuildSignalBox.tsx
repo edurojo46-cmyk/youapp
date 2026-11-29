@@ -42,6 +42,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
   const [topic, setTopic] = useState('');
   const [style, setStyle] = useState<AtlasSignalStyle>('general');
   const [videoCount, setVideoCount] = useState<number>(9);
+  const [showOptions, setShowOptions] = useState(false);
   const [isBuilding, setIsBuilding] = useState(false);
   const [progressText, setProgressText] = useState('');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -151,42 +152,59 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
         </button>
       </form>
 
-      <div className="abx-cinema-modes">
-        <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
-          {STYLE_OPTIONS.map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              role="tab"
-              aria-selected={style === opt.id}
-              className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
-              onClick={() => setStyle(opt.id)}
-              disabled={isBuilding}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+      {/* LÍNEA BLANCA MINIMALISTA DESPLEGABLE (sin palabras, abre/cierra ambas barras) */}
+      <div className="abx-handle-wrap">
+        <button
+          type="button"
+          className={`abx-handle-btn ${showOptions ? 'is-open' : ''}`}
+          onClick={() => setShowOptions((v) => !v)}
+          aria-expanded={showOptions}
+          aria-label={showOptions ? 'Ocultar opciones de señal' : 'Mostrar opciones de señal'}
+          title={showOptions ? 'Ocultar opciones' : 'Opciones de señal'}
+        >
+          <span className="abx-handle-line" aria-hidden="true" />
+        </button>
       </div>
 
-      <div className="abx-count-row" role="radiogroup" aria-label="Cantidad de videos por señal">
-        <span className="abx-count-label">Videos por señal:</span>
-        <div className="abx-count-pills">
-          {VIDEO_COUNT_OPTIONS.map((num) => (
-            <button
-              key={num}
-              type="button"
-              role="radio"
-              aria-checked={videoCount === num}
-              className={`abx-count-pill ${videoCount === num ? 'active' : ''}`}
-              disabled={isBuilding}
-              onClick={() => setVideoCount(num)}
-            >
-              {num}
-            </button>
-          ))}
+      {showOptions && (
+        <div className="abx-options-drawer">
+          <div className="abx-cinema-modes">
+            <div className="abx-styles" role="tablist" aria-label="Estilo de señal">
+              {STYLE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={style === opt.id}
+                  className={`abx-style-chip ${style === opt.id ? 'active' : ''}`}
+                  onClick={() => setStyle(opt.id)}
+                  disabled={isBuilding}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="abx-count-row" role="radiogroup" aria-label="Cantidad de videos por señal">
+            <div className="abx-count-pills">
+              {VIDEO_COUNT_OPTIONS.map((num) => (
+                <button
+                  key={num}
+                  type="button"
+                  role="radio"
+                  aria-checked={videoCount === num}
+                  className={`abx-count-pill ${videoCount === num ? 'active' : ''}`}
+                  disabled={isBuilding}
+                  onClick={() => setVideoCount(num)}
+                >
+                  {num}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
-      </div>
+      )}
 
       {isBuilding && progressText && (
         <div className="abx-progress" role="status">
@@ -397,6 +415,42 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
           opacity: 0.48;
           cursor: not-allowed;
           box-shadow: none;
+        }
+        .abx-handle-wrap {
+          display: flex;
+          justify-content: center;
+          margin-top: -2px;
+        }
+        .abx-handle-btn {
+          border: 0;
+          background: transparent;
+          padding: 8px 24px;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border-radius: 999px;
+          touch-action: manipulation;
+        }
+        .abx-handle-line {
+          display: block;
+          width: 52px;
+          height: 4px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.78);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+          transition: width 160ms ease-out, background 160ms ease-out;
+        }
+        .abx-handle-btn:hover .abx-handle-line,
+        .abx-handle-btn.is-open .abx-handle-line {
+          width: 68px;
+          background: #ffffff;
+        }
+        .abx-options-drawer {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 9px;
         }
         .abx-cinema-modes {
           display: flex;

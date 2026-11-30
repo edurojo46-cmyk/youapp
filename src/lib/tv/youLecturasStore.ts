@@ -1208,20 +1208,31 @@ export async function fetchTopicLatestNews(
     }
   }
 
-  const feedDefs = TOPIC_RSS_FEEDS[key] || [
-    {
-      rssUrl: `https://news.google.com/rss/search?q=${encodeURIComponent(cleanTopic)}&hl=es-419&gl=AR&ceid=AR:es-419`
-    }
-  ];
+  const isCustomTopic = !TOPIC_RSS_FEEDS[key];
+  const feedDefs: Array<{ rssUrl: string; sourceHint?: string; filterByTopic?: boolean }> =
+    TOPIC_RSS_FEEDS[key] || [
+      {
+        rssUrl: `https://news.google.com/rss/search?q=${encodeURIComponent(cleanTopic)}&hl=es-419&gl=AR&ceid=AR:es-419`
+      },
+      // Feeds directos con fotos HD reales filtrados por el tema del usuario
+      { rssUrl: 'https://www.infobae.com/arc/outboundfeeds/rss/', sourceHint: 'Infobae', filterByTopic: true },
+      { rssUrl: 'https://www.clarin.com/rss/lo-ultimo/', sourceHint: 'Clarín', filterByTopic: true },
+      { rssUrl: 'https://www.lanacion.com.ar/arc/outboundfeeds/rss/', sourceHint: 'La Nación', filterByTopic: true }
+    ];
+
+  const customWords = key
+    .split(/[^a-z0-9ñ]+/)
+    .filter((w) => w.length >= 3 && !TOPIC_QUERY_STOPWORDS.has(w));
+  const filterWords = customWords.length > 0 ? customWords : [key];
 
   const fetchedBatches = await Promise.all(
     feedDefs.map(async (fdef): Promise<LecturaItem[]> => {
       try {
-        const rawItems = await fetchRssItemsDirect(fdef.rssUrl, limit);
+        const rawItems = await fetchRssItemsDirect(fdef.rssUrl, fdef.filterByTopic ? 24 : limit);
         if (rawItems.length === 0) return [];
 
         const nowIso = new Date().toISOString();
-        return rawItems.map((it, idx): LecturaItem => {
+        const mappedList = rawItems.map((it, idx): LecturaItem => {
           const rawTitle = stripHtmlText(it?.title || cleanTopic);
           const dashIdx = rawTitle.lastIndexOf(' - ');
           const hasGNewsSuffix = !fdef.sourceHint && dashIdx > 20 && rawTitle.slice(dashIdx + 3).trim().length <= 40;
@@ -1230,7 +1241,14 @@ export async function fetchTopicLatestNews(
             fdef.sourceHint ||
             (hasGNewsSuffix ? rawTitle.slice(dashIdx + 3).trim() : 'Noticias');
           const url = String(it?.link || '');
-          let domain = fdef.sourceHint === 'Clarín' ? 'clarin.com' : 'news.google.com';
+          let domain =
+            fdef.sourceHint === 'Clarín'
+              ? 'clarin.com'
+              : fdef.sourceHint === 'Infobae'
+              ? 'infobae.com'
+              : fdef.sourceHint === 'La Nación'
+              ? 'lanacion.com.ar'
+              : 'news.google.com';
           try {
             domain = new URL(url).hostname.replace(/^www\./i, '');
           } catch {
@@ -1243,7 +1261,7 @@ export async function fetchTopicLatestNews(
               it.enclosure.link) ||
             '';
           return {
-            id: `topic-${key}-${idx}-${url.slice(-10)}`,
+            id: `topic-${key}-${fdef.sourceHint || 'gn'}-${idx}-${url.slice(-10)}`,
             url,
             title: title.slice(0, 160),
             description: stripHtmlText(it?.description || '').slice(0, 220),
@@ -1259,6 +1277,13 @@ export async function fetchTopicLatestNews(
             addedAt: nowIso
           };
         });
+        if (isCustomTopic && fdef.filterByTopic) {
+          return mappedList.filter((item) => {
+            const hay = normalizeTopicKey(`${item.title} ${item.description}`);
+            return filterWords.some((w) => hasWholeWord(hay, w));
+          });
+        }
+        return mappedList;
       } catch {
         return [];
       }
@@ -1276,6 +1301,9 @@ export async function fetchTopicLatestNews(
   }
   const mapped = combined
     .sort((a, b) => {
+      const ha = a.thumbnailUrl ? 1 : 0;
+      const hb = b.thumbnailUrl ? 1 : 0;
+      if (ha !== hb) return hb - ha;
       const ta = a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0;
       const tb = b.publishedAt ? Date.parse(b.publishedAt) || 0 : 0;
       return tb - ta;

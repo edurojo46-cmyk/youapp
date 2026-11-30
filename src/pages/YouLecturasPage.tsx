@@ -3960,6 +3960,52 @@ export default function YouLecturasPage() {
           opacity: 0.48;
           cursor: not-allowed;
         }
+        .yl-portal-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          margin-bottom: 10px;
+        }
+        .yl-portal-head-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          min-width: 0;
+        }
+        .yl-portal-head-left h2 {
+          margin: 0;
+          font-size: 16px;
+          font-weight: 760;
+          letter-spacing: -0.015em;
+          color: #f8fafc;
+        }
+        .yl-portal-ext {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 30px;
+          padding: 0 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #f1f5f9;
+          font-size: 11.5px;
+          font-weight: 680;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 0.14s ease, border-color 0.14s ease;
+        }
+        .yl-portal-ext:hover:not(:disabled) {
+          background: rgba(10, 132, 255, 0.24);
+          border-color: rgba(100, 210, 255, 0.55);
+          color: #ffffff;
+        }
+        .yl-portal-ext:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
         .yl-signal-head {
           flex-wrap: wrap;
           gap: 10px;
@@ -4066,6 +4112,7 @@ export default function YouLecturasPage() {
         .yl-ebook-cover,
         .yl-read-original-btn {
           text-decoration: none !important;
+          white-space: nowrap;
         }
         .yl-ebook-cover img {
           width: 100%;

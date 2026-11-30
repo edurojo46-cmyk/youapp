@@ -104,7 +104,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: 'https://www.gutenberg.org/cache/epub/14765/pg14765.cover.medium.jpg',
+    coverUrl: '',
     readUrl: 'https://www.gutenberg.org/ebooks/14765',
     epubUrl: 'https://www.gutenberg.org/ebooks/14765.epub3.images'
   },
@@ -116,7 +116,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: 'https://www.gutenberg.org/cache/epub/2000/pg2000.cover.medium.jpg',
+    coverUrl: '',
     readUrl: 'https://www.gutenberg.org/ebooks/2000',
     epubUrl: 'https://www.gutenberg.org/ebooks/2000.epub3.images'
   },
@@ -138,7 +138,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: 'https://www.gutenberg.org/cache/epub/1619/pg1619.cover.medium.jpg',
+    coverUrl: '',
     readUrl: 'https://www.gutenberg.org/ebooks/1619',
     epubUrl: 'https://www.gutenberg.org/ebooks/1619.epub3.images'
   },
@@ -159,7 +159,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Filosofía',
     sourceName: 'Elejandría',
     accessType: 'Lectura gratuita · Origen',
-    coverUrl: 'https://www.gutenberg.org/cache/epub/132/pg132.cover.medium.jpg',
+    coverUrl: '',
     readUrl: 'https://www.elejandria.com/libro/el-arte-de-la-guerra/sun-tzu/35'
   },
   {
@@ -169,12 +169,12 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Poesía',
     sourceName: 'Elejandría',
     accessType: 'Lectura gratuita · Origen',
-    coverUrl: 'https://www.gutenberg.org/cache/epub/8800/pg8800.cover.medium.jpg',
+    coverUrl: '',
     readUrl: 'https://www.elejandria.com/libro/la-divina-comedia/dante-alighieri/58'
   }
 ];
 
-const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v2';
+const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v3';
 const MY_LIBRARY_KEY = 'youapp_youbooks_my_library_v1';
 const EBOOKS_CACHE_TTL_MS = 30 * 60 * 1000;
 
@@ -194,9 +194,6 @@ function mapGutendexBook(raw: any): FreeEbookItem | null {
   const formats = raw?.formats && typeof raw.formats === 'object' ? raw.formats : {};
   const epubUrl =
     formats['application/epub+zip'] || `https://www.gutenberg.org/ebooks/${gid}.epub3.images`;
-  const coverUrl =
-    formats['image/jpeg'] ||
-    `https://www.gutenberg.org/cache/epub/${gid}/pg${gid}.cover.medium.jpg`;
   const rawAuthor =
     Array.isArray(raw?.authors) && raw.authors[0]?.name ? String(raw.authors[0].name) : 'Autor clásico';
   const authorParts = rawAuthor
@@ -213,7 +210,7 @@ function mapGutendexBook(raw: any): FreeEbookItem | null {
     category: inferBookCategory(raw?.subjects),
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl,
+    coverUrl: '',
     readUrl: `https://www.gutenberg.org/ebooks/${gid}`,
     epubUrl,
     downloadCount: Number(raw?.download_count || 0)

@@ -3826,7 +3826,7 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* PUNTO BLANCO MAESTRO: despliega todo desde Armá tu señal hasta Opciones */}
+          {/* ÍCONO DE SEÑAL BLANCO MAESTRO: despliega todo desde Armá tu señal hasta Opciones */}
           <div className="ms-white-dot-bar">
             <button
               type="button"
@@ -3841,10 +3841,10 @@ export default function MiSenal1() {
               title={
                 signalToolsHubOpen
                   ? 'Ocultar controles de señal'
-                  : 'Tocá el punto blanco para desplegar controles de señal'
+                  : 'Tocá el ícono de señal para desplegar controles'
               }
             >
-              <span className="ms-white-dot-core" aria-hidden="true" />
+              <Radio size={19} strokeWidth={2.2} className="ms-white-signal-ico" aria-hidden="true" />
             </button>
           </div>
 
@@ -9624,7 +9624,7 @@ export default function MiSenal1() {
             margin: 0 8px 6px;
           }
         }
-        /* --- Punto blanco maestro desplegable --- */
+        /* --- Ícono de señal blanco maestro desplegable --- */
         .ms-white-dot-bar {
           display: flex;
           align-items: center;
@@ -9636,28 +9636,26 @@ export default function MiSenal1() {
           align-items: center;
           justify-content: center;
           min-width: 48px;
-          min-height: 28px;
+          min-height: 30px;
           padding: 4px;
           border: 0;
           background: transparent;
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
         }
-        .ms-white-dot-core {
-          width: 13px;
-          height: 13px;
-          border-radius: 999px;
-          background: #ffffff;
-          box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
-          transition: transform 0.18s ease, box-shadow 0.18s ease;
+        .ms-white-signal-ico {
+          color: #ffffff;
+          filter: drop-shadow(0 0 8px rgba(255, 255, 255, 0.65));
+          transition: transform 0.18s ease, color 0.18s ease, filter 0.18s ease;
         }
-        .ms-white-dot-btn:hover .ms-white-dot-core {
-          transform: scale(1.18);
-          box-shadow: 0 0 14px rgba(255, 255, 255, 0.9);
+        .ms-white-dot-btn:hover .ms-white-signal-ico {
+          transform: scale(1.16);
+          filter: drop-shadow(0 0 12px rgba(255, 255, 255, 0.92));
         }
-        .ms-white-dot-btn.is-open .ms-white-dot-core {
+        .ms-white-dot-btn.is-open .ms-white-signal-ico {
+          color: #64d2ff;
           transform: scale(1.12);
-          box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.38), 0 0 14px #ffffff;
+          filter: drop-shadow(0 0 12px rgba(100, 210, 255, 0.9));
         }
       `}</style>
     </div>

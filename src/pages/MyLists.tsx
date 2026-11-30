@@ -1776,23 +1776,11 @@ export default function MyLists() {
                         onClick={() => toggleManualVaultEntry(entry)}
                       >
                         {videoOrderIdx >= 0 ? (
-                          <span style={{ fontSize: 11.5, fontWeight: 800 }}>{videoOrderIdx + 1}</span>
+                          <span style={{ fontSize: 15, fontWeight: 850 }}>{videoOrderIdx + 1}</span>
                         ) : readingPicked ? (
-                          <Check size={14} />
+                          <Check size={20} strokeWidth={2.6} />
                         ) : (
-                          <Plus size={15} />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="ml-icon-action play"
-                        title="Abrir"
-                        onClick={entry.onOpen}
-                      >
-                        {entry.kind === 'lectura' ? (
-                          <BookOpen size={14} />
-                        ) : (
-                          <Play size={14} fill="currentColor" />
+                          <Plus size={22} strokeWidth={2.6} />
                         )}
                       </button>
                       <button
@@ -2789,16 +2777,26 @@ export default function MyLists() {
           border-color: #ffffff;
           box-shadow: 0 2px 8px rgba(10, 132, 255, 0.6);
         }
-        .ml-add-signal-btn {
-          border-color: rgba(100, 210, 255, 0.45);
-          background: rgba(10, 132, 255, 0.18);
-          color: #7dd3fc;
+        .ml-icon-action.ml-add-signal-btn {
+          width: 44px;
+          height: 44px;
+          border-width: 1.5px;
+          border-color: rgba(100, 210, 255, 0.65);
+          background: rgba(10, 132, 255, 0.24);
+          color: #ffffff;
+          box-shadow: 0 2px 10px rgba(0, 113, 227, 0.28);
         }
-        .ml-add-signal-btn.is-picked {
+        .ml-icon-action.ml-add-signal-btn.is-picked {
           background: #0a84ff;
           border-color: #ffffff;
           color: #ffffff;
-          box-shadow: 0 2px 10px rgba(10, 132, 255, 0.55);
+          box-shadow: 0 3px 14px rgba(10, 132, 255, 0.65);
+        }
+        @media (max-width: 640px) {
+          .ml-icon-action.ml-add-signal-btn {
+            width: 42px;
+            height: 42px;
+          }
         }
         .ml-manual-dock {
           position: fixed;

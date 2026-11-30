@@ -89,6 +89,30 @@ export const ATLAS_COMPARA_RSS_FEEDS: RssFeedDef[] = [
     rssUrl: 'https://tn.com.ar/arc/outboundfeeds/rss/'
   },
   {
+    id: 'c5n',
+    name: 'C5N',
+    domain: 'c5n.com',
+    rssUrl: 'https://news.google.com/rss/search?q=site:c5n.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'eldestape',
+    name: 'El Destape',
+    domain: 'eldestapeweb.com',
+    rssUrl: 'https://news.google.com/rss/search?q=site:eldestapeweb.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'cronista',
+    name: 'El Cronista',
+    domain: 'cronista.com',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cronista.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'ole',
+    name: 'Olé',
+    domain: 'ole.com.ar',
+    rssUrl: 'https://news.google.com/rss/search?q=site:ole.com.ar&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
     id: 'bbc',
     name: 'BBC Mundo',
     domain: 'bbc.com',
@@ -105,6 +129,12 @@ export const ATLAS_COMPARA_RSS_FEEDS: RssFeedDef[] = [
     name: 'El País',
     domain: 'elpais.com',
     rssUrl: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'
+  },
+  {
+    id: 'cnn',
+    name: 'CNN en Español',
+    domain: 'cnnespanol.cnn.com',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cnnespanol.cnn.com&hl=es-419&gl=AR&ceid=AR:es-419'
   }
 ];
 
@@ -378,21 +408,46 @@ export interface PortalLatestSection {
   items: RssNewsItem[];
 }
 
-const DEFAULT_PORTAL_IDS = ['infobae', 'clarin', 'lanacion', 'tn', 'bbc', 'elpais'];
+const DEFAULT_PORTAL_IDS = [
+  'infobae',
+  'clarin',
+  'lanacion',
+  'tn',
+  'c5n',
+  'eldestape',
+  'pagina12',
+  'ambito',
+  'cronista',
+  'perfil',
+  'ole',
+  'bbc',
+  'elpais',
+  'dw',
+  'cnn'
+];
 const PORTAL_HOME_URLS: Record<string, string> = {
   infobae: 'https://www.infobae.com/',
   clarin: 'https://www.clarin.com/',
   lanacion: 'https://www.lanacion.com.ar/',
   tn: 'https://tn.com.ar/',
+  c5n: 'https://www.c5n.com/',
+  eldestape: 'https://www.eldestapeweb.com/',
+  pagina12: 'https://www.pagina12.com.ar/',
+  ambito: 'https://www.ambito.com/',
+  cronista: 'https://www.cronista.com/',
+  perfil: 'https://www.perfil.com/',
+  ole: 'https://www.ole.com.ar/',
   bbc: 'https://www.bbc.com/mundo',
-  elpais: 'https://elpais.com/'
+  elpais: 'https://elpais.com/',
+  dw: 'https://www.dw.com/es/',
+  cnn: 'https://cnnespanol.cnn.com/'
 };
 
 export async function getLatestFromPortals(
-  perPortal = 3,
+  perPortal = 5,
   portalIds: string[] = DEFAULT_PORTAL_IDS
 ): Promise<{ ok: true; perPortal: number; sections: PortalLatestSection[]; updatedAt: string }> {
-  const limit = Math.max(1, Math.min(8, Math.round(perPortal || 3)));
+  const limit = Math.max(1, Math.min(10, Math.round(perPortal || 5)));
   const wanted = portalIds
     .map((id) => ATLAS_COMPARA_RSS_FEEDS.find((f) => f.id === id))
     .filter((f): f is RssFeedDef => Boolean(f));
@@ -408,12 +463,17 @@ export async function getLatestFromPortals(
         };
         list = await fetchSingleFeed(fallbackFeed);
       }
+      const sortedLatest = [...list].sort((a, b) => {
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) || 0 : 0;
+        return tb - ta;
+      });
       return {
         portalId: feed.id,
         portalName: feed.name,
         domain: feed.domain,
         homeUrl: PORTAL_HOME_URLS[feed.id] || `https://${feed.domain}/`,
-        items: list.slice(0, limit).map((it) => ({
+        items: sortedLatest.slice(0, limit).map((it) => ({
           ...it,
           outletId: feed.id,
           outletName: feed.name,

@@ -457,6 +457,58 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
     fallbackRssUrl: 'https://tn.com.ar/arc/outboundfeeds/rss/'
   },
   {
+    id: 'c5n',
+    name: 'C5N',
+    domain: 'c5n.com',
+    homeUrl: 'https://www.c5n.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:c5n.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'eldestape',
+    name: 'El Destape',
+    domain: 'eldestapeweb.com',
+    homeUrl: 'https://www.eldestapeweb.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:eldestapeweb.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'pagina12',
+    name: 'Página/12',
+    domain: 'pagina12.com.ar',
+    homeUrl: 'https://www.pagina12.com.ar/',
+    rssUrl: 'https://www.pagina12.com.ar/rss/portada',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:pagina12.com.ar&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'ambito',
+    name: 'Ámbito',
+    domain: 'ambito.com',
+    homeUrl: 'https://www.ambito.com/',
+    rssUrl: 'https://www.ambito.com/rss/pages/home.xml',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:ambito.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'cronista',
+    name: 'El Cronista',
+    domain: 'cronista.com',
+    homeUrl: 'https://www.cronista.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cronista.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'perfil',
+    name: 'Perfil',
+    domain: 'perfil.com',
+    homeUrl: 'https://www.perfil.com/',
+    rssUrl: 'https://www.perfil.com/feed',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:perfil.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
+    id: 'ole',
+    name: 'Olé',
+    domain: 'ole.com.ar',
+    homeUrl: 'https://www.ole.com.ar/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:ole.com.ar&hl=es-419&gl=AR&ceid=AR:es-419'
+  },
+  {
     id: 'bbc',
     name: 'BBC Mundo',
     domain: 'bbc.com',
@@ -469,70 +521,6 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
     domain: 'elpais.com',
     homeUrl: 'https://elpais.com/',
     rssUrl: 'https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/portada'
-  }
-];
-
-const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v1';
-const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
-const PORTALS_CACHE_TTL_MS = 12 * 60 * 1000;
-
-export const SUGGESTED_EXTRA_PORTALS: PortalFeedDef[] = [
-  {
-    id: 'eldestape',
-    name: 'El Destape',
-    domain: 'eldestapeweb.com',
-    homeUrl: 'https://www.eldestapeweb.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:eldestapeweb.com&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'pagina12',
-    name: 'Página/12',
-    domain: 'pagina12.com.ar',
-    homeUrl: 'https://www.pagina12.com.ar/',
-    rssUrl: 'https://www.pagina12.com.ar/rss/portada',
-    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:pagina12.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'ambito',
-    name: 'Ámbito',
-    domain: 'ambito.com',
-    homeUrl: 'https://www.ambito.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:ambito.com&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'cronista',
-    name: 'El Cronista',
-    domain: 'cronista.com',
-    homeUrl: 'https://www.cronista.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:cronista.com&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'perfil',
-    name: 'Perfil',
-    domain: 'perfil.com',
-    homeUrl: 'https://www.perfil.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:perfil.com&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'c5n',
-    name: 'C5N',
-    domain: 'c5n.com',
-    homeUrl: 'https://www.c5n.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:c5n.com&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
-  },
-  {
-    id: 'ole',
-    name: 'Olé',
-    domain: 'ole.com.ar',
-    homeUrl: 'https://www.ole.com.ar/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:ole.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
   },
   {
     id: 'dw',
@@ -540,15 +528,92 @@ export const SUGGESTED_EXTRA_PORTALS: PortalFeedDef[] = [
     domain: 'dw.com',
     homeUrl: 'https://www.dw.com/es/',
     rssUrl: 'https://rss.dw.com/xml/rss-sp-all',
-    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:dw.com/es&hl=es-419&gl=AR&ceid=AR:es-419',
-    isCustom: true
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:dw.com/es&hl=es-419&gl=AR&ceid=AR:es-419'
   },
   {
     id: 'cnn',
     name: 'CNN en Español',
     domain: 'cnnespanol.cnn.com',
     homeUrl: 'https://cnnespanol.cnn.com/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:cnnespanol.cnn.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cnnespanol.cnn.com&hl=es-419&gl=AR&ceid=AR:es-419'
+  }
+];
+
+const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v2';
+const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
+const PORTALS_CACHE_TTL_MS = 10 * 60 * 1000;
+
+export const SUGGESTED_EXTRA_PORTALS: PortalFeedDef[] = [
+  {
+    id: 'lavoz',
+    name: 'La Voz (Córdoba)',
+    domain: 'lavoz.com.ar',
+    homeUrl: 'https://www.lavoz.com.ar/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:lavoz.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'rosario3',
+    name: 'Rosario3',
+    domain: 'rosario3.com',
+    homeUrl: 'https://www.rosario3.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:rosario3.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'losandes',
+    name: 'Los Andes (Mendoza)',
+    domain: 'losandes.com.ar',
+    homeUrl: 'https://www.losandes.com.ar/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:losandes.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'lagaceta',
+    name: 'La Gaceta (Tucumán)',
+    domain: 'lagaceta.com.ar',
+    homeUrl: 'https://www.lagaceta.com.ar/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:lagaceta.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'eldiarioar',
+    name: 'elDiarioAR',
+    domain: 'eldiarioar.com',
+    homeUrl: 'https://www.eldiarioar.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:eldiarioar.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'tycsports',
+    name: 'TyC Sports',
+    domain: 'tycsports.com',
+    homeUrl: 'https://www.tycsports.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:tycsports.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'chequeado',
+    name: 'Chequeado',
+    domain: 'chequeado.com',
+    homeUrl: 'https://chequeado.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:chequeado.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'radiomitre',
+    name: 'Radio Mitre',
+    domain: 'radiomitre.cienradios.com',
+    homeUrl: 'https://radiomitre.cienradios.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:radiomitre.cienradios.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'france24',
+    name: 'France 24 Español',
+    domain: 'france24.com',
+    homeUrl: 'https://www.france24.com/es/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:france24.com/es&hl=es-419&gl=AR&ceid=AR:es-419',
     isCustom: true
   }
 ];
@@ -560,7 +625,16 @@ export function loadCustomPortals(): PortalFeedDef[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.filter((p) => p && typeof p.id === 'string' && typeof p.domain === 'string');
+    const baseIds = new Set(PORTAL_FEED_DEFS.map((p) => p.id));
+    const baseDomains = new Set(PORTAL_FEED_DEFS.map((p) => p.domain.toLowerCase()));
+    return parsed.filter(
+      (p) =>
+        p &&
+        typeof p.id === 'string' &&
+        typeof p.domain === 'string' &&
+        !baseIds.has(p.id) &&
+        !baseDomains.has(p.domain.toLowerCase())
+    );
   } catch {
     return [];
   }
@@ -654,7 +728,7 @@ export function removeCustomPortal(portalId: string): PortalFeedDef[] {
 
 export async function fetchSinglePortalLatest(
   def: PortalFeedDef,
-  perPortal = 3
+  perPortal = 5
 ): Promise<PortalLatestGroup> {
   const items = await fetchPortalViaRss2Json(def, perPortal);
   return {
@@ -727,7 +801,12 @@ async function fetchPortalViaRss2Json(
       const data = await res.json();
       if (data?.status !== 'ok' || !Array.isArray(data?.items) || data.items.length === 0) continue;
       const nowIso = new Date().toISOString();
-      return data.items.slice(0, perPortal).map((it: any, idx: number): LecturaItem => {
+      const sortedRaw = [...data.items].sort((a: any, b: any) => {
+        const ta = typeof a?.pubDate === 'string' ? Date.parse(a.pubDate) || 0 : 0;
+        const tb = typeof b?.pubDate === 'string' ? Date.parse(b.pubDate) || 0 : 0;
+        return tb - ta;
+      });
+      return sortedRaw.slice(0, perPortal).map((it: any, idx: number): LecturaItem => {
         const thumb =
           (typeof it?.thumbnail === 'string' && /^https?:\/\//i.test(it.thumbnail) && it.thumbnail) ||
           (typeof it?.enclosure?.link === 'string' &&
@@ -758,8 +837,8 @@ async function fetchPortalViaRss2Json(
   return [];
 }
 
-/** Obtiene las 3 últimas notas en vivo de cada portal (caché 12 min · local Vite API o fallback CORS público) */
-export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): Promise<PortalLatestGroup[]> {
+/** Obtiene las últimas notas en vivo de cada portal (caché 10 min · local Vite API o fallback CORS público) */
+export async function fetchPortalsLatest(perPortal = 5, forceRefresh = false): Promise<PortalLatestGroup[]> {
   if (!forceRefresh) {
     const cached = loadCachedPortalsLatest();
     if (cached && cached.some((g) => g.items.length > 0)) {
@@ -767,7 +846,11 @@ export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): P
     }
   }
 
-  const customDefs = loadCustomPortals();
+  const baseIds = new Set(PORTAL_FEED_DEFS.map((p) => p.id));
+  const baseDomains = new Set(PORTAL_FEED_DEFS.map((p) => p.domain.toLowerCase()));
+  const customDefs = loadCustomPortals().filter(
+    (c) => !baseIds.has(c.id) && !baseDomains.has(c.domain.toLowerCase())
+  );
   const fetchCustomGroups = async (): Promise<PortalLatestGroup[]> => {
     if (customDefs.length === 0) return [];
     const customOut: PortalLatestGroup[] = [];

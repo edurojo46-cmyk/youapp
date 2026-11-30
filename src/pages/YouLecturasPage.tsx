@@ -52,6 +52,13 @@ function formatShortDate(iso: string | null): string | null {
   if (!iso) return null;
   const ts = Date.parse(iso);
   if (!Number.isFinite(ts)) return null;
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin >= 0 && diffMin < 60) {
+    return diffMin <= 1 ? 'Recién' : `Hace ${diffMin} min`;
+  }
+  if (diffMin >= 60 && diffMin < 24 * 60) {
+    return `Hace ${Math.floor(diffMin / 60)} h`;
+  }
   try {
     return new Intl.DateTimeFormat('es-AR', {
       day: '2-digit',
@@ -247,7 +254,7 @@ export default function YouLecturasPage() {
       return;
     }
     setPortalsLoading(true);
-    fetchPortalsLatest(3)
+    fetchPortalsLatest(5)
       .then((groups) => {
         if (!cancelled) setPortalGroups(groups);
       })
@@ -263,9 +270,9 @@ export default function YouLecturasPage() {
   const handleRefreshPortals = async () => {
     setPortalsLoading(true);
     try {
-      const fresh = await fetchPortalsLatest(3, true);
+      const fresh = await fetchPortalsLatest(5, true);
       setPortalGroups(fresh);
-      setToast('Últimas 3 notas por portal actualizadas.');
+      setToast('Últimas 5 noticias por portal actualizadas.');
     } finally {
       setPortalsLoading(false);
     }
@@ -286,7 +293,7 @@ export default function YouLecturasPage() {
     setAddingPortal(true);
     setToast(`Agregando «${added.name}» y buscando sus últimas notas…`);
     try {
-      const freshGroup = await fetchSinglePortalLatest(added, 3);
+      const freshGroup = await fetchSinglePortalLatest(added, 5);
       setPortalGroups((prev) => [
         freshGroup,
         ...prev.filter((g) => g.portalId !== added.id)
@@ -816,7 +823,7 @@ export default function YouLecturasPage() {
               className="yl-portal-chip yl-portal-refresh"
               onClick={() => void handleRefreshPortals()}
               disabled={portalsLoading}
-              title="Actualizar las 3 últimas notas de cada portal"
+              title="Actualizar las últimas 5 noticias de cada portal"
               aria-label="Actualizar portales"
             >
               <RefreshCw size={12} className={portalsLoading ? 'yl-spin' : ''} />
@@ -933,13 +940,16 @@ export default function YouLecturasPage() {
           </div>
         </section>
 
-        {/* 3. VISTA POR DEFECTO: 3 ÚLTIMAS NOTAS DE CADA PORTAL | O BIBLIOTECA GUARDADA */}
+        {/* 3. VISTA POR DEFECTO: ÚLTIMAS 5 NOTICIAS DE CADA PORTAL | O BIBLIOTECA GUARDADA */}
         {selectedTopic === 'Portales' ? (
           portalsLoading && visiblePortalGroups.length === 0 ? (
             <section className="yl-card yl-empty">
               <RefreshCw size={28} color="#64d2ff" className="yl-spin" />
-              <strong>Cargando las 3 últimas notas de cada portal…</strong>
-              <span>Infobae · Clarín · La Nación · TN · BBC Mundo · El País</span>
+              <strong>Cargando las últimas noticias de cada portal…</strong>
+              <span>
+                Infobae · Clarín · La Nación · TN · C5N · El Destape · Página/12 · Ámbito · El
+                Cronista · Perfil · Olé · BBC Mundo · El País · DW Español · CNN en Español
+              </span>
             </section>
           ) : visiblePortalGroups.length === 0 ? (
             <section className="yl-card yl-empty">

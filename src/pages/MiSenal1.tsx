@@ -753,6 +753,7 @@ export default function MiSenal1() {
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
+  const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3825,58 +3826,84 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
-          <div className={`ms-atlas-drawer ${showAtlasBuilderDrawer ? 'is-open' : ''}`}>
+          {/* PUNTO BLANCO MAESTRO: despliega todo desde Armá tu señal hasta Opciones */}
+          <div className="ms-white-dot-bar">
             <button
               type="button"
-              className="ms-atlas-drawer-btn"
-              aria-expanded={showAtlasBuilderDrawer}
-              onClick={() => setShowAtlasBuilderDrawer((v) => !v)}
+              className={`ms-white-dot-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
+              onClick={() => setSignalToolsHubOpen((v) => !v)}
+              aria-expanded={signalToolsHubOpen}
+              aria-label={
+                signalToolsHubOpen
+                  ? 'Ocultar controles de señal'
+                  : 'Desplegar Armá tu señal, Compartir, Guardar, Geo, URL y Opciones'
+              }
+              title={
+                signalToolsHubOpen
+                  ? 'Ocultar controles de señal'
+                  : 'Tocá el punto blanco para desplegar controles de señal'
+              }
             >
-              <span className="ms-atlas-drawer-left">
-                <span className="ms-atlas-drawer-ico">
-                  <Wand2 size={13} color="#64d2ff" />
-                </span>
-                <strong>Armá tu señal con ATLAS</strong>
-                <span className="ms-atlas-drawer-pill">IA</span>
-              </span>
-              {showAtlasBuilderDrawer ? (
-                <ChevronUp size={15} color="rgba(245, 245, 247, 0.78)" />
-              ) : (
-                <ChevronDown size={15} color="rgba(245, 245, 247, 0.78)" />
-              )}
+              <span className="ms-white-dot-core" aria-hidden="true" />
             </button>
-            {showAtlasBuilderDrawer && (
-              <div className="ms-atlas-drawer-body">
-                <AtlasBuildSignalBox
-                  compact
-                  onSignalLaunched={() => setShowAtlasBuilderDrawer(false)}
-                />
-              </div>
-            )}
           </div>
 
-          {/* SELECTOR TÁCTIL SOLO EN CELULAR / TABLET (< 1024px) */}
-          <div className="ms-mobile-tabs" role="tablist" aria-label="Secciones de Mi Señal">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobileTab === 'schedule'}
-              className={`ms-mobile-tab ${mobileTab === 'schedule' ? 'active' : ''}`}
-              onClick={() => setMobileTab('schedule')}
-            >
-              Programación ({effectiveSchedule.length})
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mobileTab === 'network'}
-              className={`ms-mobile-tab ${mobileTab === 'network' ? 'active' : ''}`}
-              onClick={() => setMobileTab('network')}
-            >
-              Repetidoras ({associatedCount})
-            </button>
-          </div>
+          {signalToolsHubOpen && (
+            <>
+              {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
+              <div className={`ms-atlas-drawer ${showAtlasBuilderDrawer ? 'is-open' : ''}`}>
+                <button
+                  type="button"
+                  className="ms-atlas-drawer-btn"
+                  aria-expanded={showAtlasBuilderDrawer}
+                  onClick={() => setShowAtlasBuilderDrawer((v) => !v)}
+                >
+                  <span className="ms-atlas-drawer-left">
+                    <span className="ms-atlas-drawer-ico">
+                      <Wand2 size={13} color="#64d2ff" />
+                    </span>
+                    <strong>Armá tu señal con ATLAS</strong>
+                    <span className="ms-atlas-drawer-pill">IA</span>
+                  </span>
+                  {showAtlasBuilderDrawer ? (
+                    <ChevronUp size={15} color="rgba(245, 245, 247, 0.78)" />
+                  ) : (
+                    <ChevronDown size={15} color="rgba(245, 245, 247, 0.78)" />
+                  )}
+                </button>
+                {showAtlasBuilderDrawer && (
+                  <div className="ms-atlas-drawer-body">
+                    <AtlasBuildSignalBox
+                      compact
+                      onSignalLaunched={() => setShowAtlasBuilderDrawer(false)}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {/* SELECTOR TÁCTIL SOLO EN CELULAR / TABLET (< 1024px) */}
+              <div className="ms-mobile-tabs" role="tablist" aria-label="Secciones de Mi Señal">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === 'schedule'}
+                  className={`ms-mobile-tab ${mobileTab === 'schedule' ? 'active' : ''}`}
+                  onClick={() => setMobileTab('schedule')}
+                >
+                  Programación ({effectiveSchedule.length})
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mobileTab === 'network'}
+                  className={`ms-mobile-tab ${mobileTab === 'network' ? 'active' : ''}`}
+                  onClick={() => setMobileTab('network')}
+                >
+                  Repetidoras ({associatedCount})
+                </button>
+              </div>
+            </>
+          )}
         </div>
 
         {/* COLUMNA DERECHA EN ESCRITORIO / LISTA VERTICAL EN CELULAR: GRILLA DE EMISIÓN VIVA */}
@@ -3885,6 +3912,8 @@ export default function MiSenal1() {
           className={`ms-schedule-rail ${mobileTab === 'schedule' ? 'mobile-show' : 'mobile-hide'}`}
         >
           <section className="ms-schedule-panel is-list-grid">
+            {signalToolsHubOpen && (
+              <>
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>
               <div className="ms-rail-head-actions">
@@ -4383,6 +4412,8 @@ export default function MiSenal1() {
                   <span>Arrastralo a tus marcadores para sumar sin copiar/pegar</span>
                 </div>
               </div>
+            )}
+              </>
             )}
 
             {curatedActiveDef && (
@@ -9592,6 +9623,41 @@ export default function MiSenal1() {
           .ms-url-drawer {
             margin: 0 8px 6px;
           }
+        }
+        /* --- Punto blanco maestro desplegable --- */
+        .ms-white-dot-bar {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 4px 0 2px;
+        }
+        .ms-white-dot-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 48px;
+          min-height: 28px;
+          padding: 4px;
+          border: 0;
+          background: transparent;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .ms-white-dot-core {
+          width: 13px;
+          height: 13px;
+          border-radius: 999px;
+          background: #ffffff;
+          box-shadow: 0 0 10px rgba(255, 255, 255, 0.65);
+          transition: transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .ms-white-dot-btn:hover .ms-white-dot-core {
+          transform: scale(1.18);
+          box-shadow: 0 0 14px rgba(255, 255, 255, 0.9);
+        }
+        .ms-white-dot-btn.is-open .ms-white-dot-core {
+          transform: scale(1.12);
+          box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.38), 0 0 14px #ffffff;
         }
       `}</style>
     </div>

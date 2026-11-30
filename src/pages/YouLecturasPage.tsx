@@ -29,15 +29,21 @@ import { useSignalStore } from '../lib/tv/signalStore';
 import { addSignalNewsSource } from '../lib/tv/signalMediaSourcesStore';
 import {
   fetchArticleReaderContent,
+  addCustomPortal,
   fetchPortalsLatest,
+  fetchSinglePortalLatest,
   loadCachedPortalsLatest,
+  loadCustomPortals,
   loadLecturasFromCloud,
   loadLecturasWorkspace,
   PORTAL_FEED_DEFS,
+  removeCustomPortal,
   resolveWebPointer,
   saveLecturasWorkspace,
+  SUGGESTED_EXTRA_PORTALS,
   type LecturaItem,
   type LecturasWorkspace,
+  type PortalFeedDef,
   type PortalLatestGroup,
   type ReaderArticleContent
 } from '../lib/tv/youLecturasStore';
@@ -66,6 +72,10 @@ export default function YouLecturasPage() {
   const [portalGroups, setPortalGroups] = useState<PortalLatestGroup[]>(() => loadCachedPortalsLatest() || []);
   const [portalsLoading, setPortalsLoading] = useState<boolean>(() => !loadCachedPortalsLatest());
   const [selectedPortalId, setSelectedPortalId] = useState<string>('all');
+  const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
+  const [showAddPortalBox, setShowAddPortalBox] = useState(false);
+  const [newPortalInput, setNewPortalInput] = useState('');
+  const [addingPortal, setAddingPortal] = useState(false);
   const [urlInput, setUrlInput] = useState('');
   const [selectedTopic, setSelectedTopic] = useState<string>('Portales');
   const [saveTopic, setSaveTopic] = useState<string>('Actualidad');
@@ -259,6 +269,46 @@ export default function YouLecturasPage() {
     } finally {
       setPortalsLoading(false);
     }
+  };
+
+  const handleAddCustomPortal = async (raw: string | PortalFeedDef) => {
+    if (addingPortal) return;
+    const { portals, added } = addCustomPortal(raw);
+    if (!added) {
+      setToast('Escribí el nombre o la web de un medio (ej. eldestapeweb.com o Página 12).');
+      return;
+    }
+    setCustomPortals(portals);
+    setNewPortalInput('');
+    setShowAddPortalBox(false);
+    setSelectedTopic('Portales');
+    setSelectedPortalId(added.id);
+    setAddingPortal(true);
+    setToast(`Agregando «${added.name}» y buscando sus últimas notas…`);
+    try {
+      const freshGroup = await fetchSinglePortalLatest(added, 3);
+      setPortalGroups((prev) => [
+        freshGroup,
+        ...prev.filter((g) => g.portalId !== added.id)
+      ]);
+      setToast(
+        freshGroup.items.length > 0
+          ? `✓ «${added.name}» agregado con ${freshGroup.items.length} notas recientes.`
+          : `✓ «${added.name}» agregado a tus medios.`
+      );
+    } catch {
+      setToast(`✓ «${added.name}» agregado. Tocá actualizar para reintentar cargar notas.`);
+    } finally {
+      setAddingPortal(false);
+    }
+  };
+
+  const handleRemoveCustomPortal = (portalId: string, portalName: string) => {
+    const next = removeCustomPortal(portalId);
+    setCustomPortals(next);
+    setPortalGroups((prev) => prev.filter((g) => g.portalId !== portalId));
+    if (selectedPortalId === portalId) setSelectedPortalId('all');
+    setToast(`Medio «${portalName}» quitado de tus portales.`);
   };
 
   const handleSavePortalItem = (item: LecturaItem) => {
@@ -719,19 +769,40 @@ export default function YouLecturasPage() {
             >
               Todos (3 c/u)
             </button>
-            {PORTAL_FEED_DEFS.map((portal) => (
-              <button
-                key={portal.id}
-                type="button"
-                className={`yl-portal-chip ${selectedTopic === 'Portales' && selectedPortalId === portal.id ? 'active' : ''}`}
-                onClick={() => {
-                  setSelectedTopic('Portales');
-                  setSelectedPortalId(portal.id);
-                }}
-              >
-                {portal.name}
-              </button>
+            {[...customPortals, ...PORTAL_FEED_DEFS].map((portal) => (
+              <span key={portal.id} className="yl-portal-chip-wrap">
+                <button
+                  type="button"
+                  className={`yl-portal-chip ${selectedTopic === 'Portales' && selectedPortalId === portal.id ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedTopic('Portales');
+                    setSelectedPortalId(portal.id);
+                  }}
+                >
+                  {portal.name}
+                </button>
+                {portal.isCustom && (
+                  <button
+                    type="button"
+                    className="yl-portal-rm"
+                    onClick={() => handleRemoveCustomPortal(portal.id, portal.name)}
+                    title={`Quitar ${portal.name}`}
+                    aria-label={`Quitar ${portal.name}`}
+                  >
+                    <X size={10} />
+                  </button>
+                )}
+              </span>
             ))}
+            <button
+              type="button"
+              className={`yl-portal-chip yl-portal-add-btn ${showAddPortalBox ? 'active' : ''}`}
+              onClick={() => setShowAddPortalBox((v) => !v)}
+              title="Agregar cualquier diario o portal de noticias para mantenerte informado"
+            >
+              <Plus size={12} />
+              <span>Agregar medio</span>
+            </button>
             <button
               type="button"
               className="yl-portal-chip yl-portal-refresh"
@@ -743,6 +814,46 @@ export default function YouLecturasPage() {
               <RefreshCw size={12} className={portalsLoading ? 'yl-spin' : ''} />
             </button>
           </div>
+
+          {showAddPortalBox && (
+            <div className="yl-add-portal-box" role="region" aria-label="Agregar medio de comunicación">
+              <form
+                className="yl-add-portal-form"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleAddCustomPortal(newPortalInput);
+                }}
+              >
+                <input
+                  type="text"
+                  value={newPortalInput}
+                  onChange={(e) => setNewPortalInput(e.target.value)}
+                  placeholder="Escribí un medio o su web (ej. eldestapeweb.com, Página 12, ambito.com…)"
+                  aria-label="Nombre o web del medio de comunicación"
+                  disabled={addingPortal}
+                />
+                <button type="submit" disabled={addingPortal || !newPortalInput.trim()}>
+                  <Plus size={13} />
+                  <span>{addingPortal ? 'Agregando…' : 'Agregar'}</span>
+                </button>
+              </form>
+              <div className="yl-add-portal-suggests">
+                <span>Sugeridos 1 clic:</span>
+                {SUGGESTED_EXTRA_PORTALS.filter(
+                  (s) => !customPortals.some((c) => c.id === s.id || c.domain === s.domain)
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    disabled={addingPortal}
+                    onClick={() => void handleAddCustomPortal(s)}
+                  >
+                    + {s.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="yl-topics-row" role="tablist" aria-label="Temas de lectura">
             <button
@@ -2763,6 +2874,111 @@ export default function YouLecturasPage() {
             font-size: 13.5px !important;
             -webkit-line-clamp: 2 !important;
           }
+        }
+        .yl-portal-chip-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+          flex-shrink: 0;
+        }
+        .yl-portal-rm {
+          width: 18px;
+          height: 18px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.08);
+          color: rgba(245, 245, 247, 0.72);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          padding: 0;
+          margin-left: -4px;
+        }
+        .yl-portal-rm:hover {
+          background: rgba(239, 68, 68, 0.28);
+          color: #fecaca;
+        }
+        .yl-portal-add-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          border-color: rgba(100, 210, 255, 0.45) !important;
+          background: rgba(10, 132, 255, 0.2) !important;
+          color: #e0f2fe !important;
+        }
+        .yl-add-portal-box {
+          margin-top: 8px;
+          padding: 12px 14px;
+          border-radius: 16px;
+          background: linear-gradient(155deg, rgba(255, 255, 255, 0.1), rgba(14, 20, 34, 0.85));
+          border: 1px solid rgba(100, 210, 255, 0.32);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .yl-add-portal-form {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .yl-add-portal-form input {
+          flex: 1;
+          min-width: 0;
+          height: 36px;
+          padding: 0 12px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .yl-add-portal-form input:focus {
+          border-color: #64d2ff;
+        }
+        .yl-add-portal-form button {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 10px;
+          border: 1px solid #64d2ff;
+          background: #0071e3;
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 740;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .yl-add-portal-form button:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
+        }
+        .yl-add-portal-suggests {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px;
+          font-size: 11px;
+          color: rgba(226, 232, 240, 0.72);
+        }
+        .yl-add-portal-suggests button {
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.07);
+          color: #f5f5f7;
+          font-size: 11px;
+          font-weight: 680;
+          cursor: pointer;
+        }
+        .yl-add-portal-suggests button:hover {
+          background: rgba(10, 132, 255, 0.3);
+          border-color: rgba(100, 210, 255, 0.6);
         }
       `}</style>
     </div>

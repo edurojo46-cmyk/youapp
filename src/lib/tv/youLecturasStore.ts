@@ -416,14 +416,17 @@ export interface PortalLatestGroup {
   items: LecturaItem[];
 }
 
-export const PORTAL_FEED_DEFS: Array<{
+export interface PortalFeedDef {
   id: string;
   name: string;
   domain: string;
   homeUrl: string;
   rssUrl: string;
   fallbackRssUrl?: string;
-}> = [
+  isCustom?: boolean;
+}
+
+export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
   {
     id: 'infobae',
     name: 'Infobae',
@@ -470,7 +473,198 @@ export const PORTAL_FEED_DEFS: Array<{
 ];
 
 const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v1';
+const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
 const PORTALS_CACHE_TTL_MS = 12 * 60 * 1000;
+
+export const SUGGESTED_EXTRA_PORTALS: PortalFeedDef[] = [
+  {
+    id: 'eldestape',
+    name: 'El Destape',
+    domain: 'eldestapeweb.com',
+    homeUrl: 'https://www.eldestapeweb.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:eldestapeweb.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'pagina12',
+    name: 'Página/12',
+    domain: 'pagina12.com.ar',
+    homeUrl: 'https://www.pagina12.com.ar/',
+    rssUrl: 'https://www.pagina12.com.ar/rss/portada',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:pagina12.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'ambito',
+    name: 'Ámbito',
+    domain: 'ambito.com',
+    homeUrl: 'https://www.ambito.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:ambito.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'cronista',
+    name: 'El Cronista',
+    domain: 'cronista.com',
+    homeUrl: 'https://www.cronista.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cronista.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'perfil',
+    name: 'Perfil',
+    domain: 'perfil.com',
+    homeUrl: 'https://www.perfil.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:perfil.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'c5n',
+    name: 'C5N',
+    domain: 'c5n.com',
+    homeUrl: 'https://www.c5n.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:c5n.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'ole',
+    name: 'Olé',
+    domain: 'ole.com.ar',
+    homeUrl: 'https://www.ole.com.ar/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:ole.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'dw',
+    name: 'DW Español',
+    domain: 'dw.com',
+    homeUrl: 'https://www.dw.com/es/',
+    rssUrl: 'https://rss.dw.com/xml/rss-sp-all',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:dw.com/es&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  },
+  {
+    id: 'cnn',
+    name: 'CNN en Español',
+    domain: 'cnnespanol.cnn.com',
+    homeUrl: 'https://cnnespanol.cnn.com/',
+    rssUrl: 'https://news.google.com/rss/search?q=site:cnnespanol.cnn.com&hl=es-419&gl=AR&ceid=AR:es-419',
+    isCustom: true
+  }
+];
+
+export function loadCustomPortals(): PortalFeedDef[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CUSTOM_PORTALS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((p) => p && typeof p.id === 'string' && typeof p.domain === 'string');
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomPortals(list: PortalFeedDef[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CUSTOM_PORTALS_KEY, JSON.stringify(list.slice(0, 24)));
+    localStorage.removeItem(PORTALS_CACHE_KEY);
+  } catch {
+    // ignore quota
+  }
+}
+
+export function addCustomPortal(rawInput: string | PortalFeedDef): {
+  portals: PortalFeedDef[];
+  added: PortalFeedDef | null;
+} {
+  const existing = loadCustomPortals();
+  const allKnown = [...existing, ...PORTAL_FEED_DEFS];
+
+  let candidate: PortalFeedDef | null = null;
+  if (typeof rawInput === 'object' && rawInput?.domain) {
+    candidate = { ...rawInput, isCustom: true };
+  } else {
+    const clean = String(rawInput || '').trim();
+    if (!clean) return { portals: existing, added: null };
+
+    // 1. Verificar si coincide con un medio sugerido conocido por nombre
+    const normIn = clean
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    const knownMatch = SUGGESTED_EXTRA_PORTALS.find(
+      (s) =>
+        s.name
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase() === normIn ||
+        s.domain.toLowerCase().includes(normIn) ||
+        normIn.includes(s.id)
+    );
+    if (knownMatch) {
+      candidate = { ...knownMatch, isCustom: true };
+    } else if (clean.includes('.')) {
+      // 2. Dominio o URL escrita por el usuario (ej. "lavoz.com.ar", "https://www.rosario3.com")
+      const normalizedUrl = normalizeWebUrl(clean);
+      if (!normalizedUrl) return { portals: existing, added: null };
+      const parsed = new URL(normalizedUrl);
+      const domain = parsed.hostname.replace(/^www\./i, '').toLowerCase();
+      const name = formatDomainAsSource(domain);
+      const id = `custom-${domain.replace(/[^a-z0-9]+/g, '-')}`;
+      candidate = {
+        id,
+        name,
+        domain,
+        homeUrl: `https://${domain}/`,
+        rssUrl: `https://news.google.com/rss/search?q=site:${encodeURIComponent(domain)}&hl=es-419&gl=AR&ceid=AR:es-419`,
+        isCustom: true
+      };
+    } else {
+      // 3. Nombre libre de medio (ej. "La Voz del Interior", "Radio Mitre") -> Google News RSS por nombre
+      const slug = normIn.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'medio';
+      candidate = {
+        id: `custom-${slug}`,
+        name: clean.slice(0, 42),
+        domain: `${slug}.com`,
+        homeUrl: `https://news.google.com/search?q=${encodeURIComponent(clean)}&hl=es-419&gl=AR&ceid=AR:es-419`,
+        rssUrl: `https://news.google.com/rss/search?q=${encodeURIComponent(clean)}&hl=es-419&gl=AR&ceid=AR:es-419`,
+        isCustom: true
+      };
+    }
+  }
+
+  if (!candidate) return { portals: existing, added: null };
+  if (allKnown.some((p) => p.id === candidate!.id || p.domain.toLowerCase() === candidate!.domain.toLowerCase())) {
+    return { portals: existing, added: candidate };
+  }
+
+  const next = [candidate, ...existing];
+  saveCustomPortals(next);
+  return { portals: next, added: candidate };
+}
+
+export function removeCustomPortal(portalId: string): PortalFeedDef[] {
+  const next = loadCustomPortals().filter((p) => p.id !== portalId);
+  saveCustomPortals(next);
+  return next;
+}
+
+export async function fetchSinglePortalLatest(
+  def: PortalFeedDef,
+  perPortal = 3
+): Promise<PortalLatestGroup> {
+  const items = await fetchPortalViaRss2Json(def, perPortal);
+  return {
+    portalId: def.id,
+    portalName: def.name,
+    domain: def.domain,
+    homeUrl: def.homeUrl,
+    items
+  };
+}
 
 function stripHtmlText(raw: string): string {
   return String(raw || '')
@@ -573,6 +767,18 @@ export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): P
     }
   }
 
+  const customDefs = loadCustomPortals();
+  const fetchCustomGroups = async (): Promise<PortalLatestGroup[]> => {
+    if (customDefs.length === 0) return [];
+    const customOut: PortalLatestGroup[] = [];
+    for (let i = 0; i < customDefs.length; i += 2) {
+      const batch = customDefs.slice(i, i + 2);
+      const res = await Promise.all(batch.map((def) => fetchSinglePortalLatest(def, perPortal)));
+      customOut.push(...res);
+    }
+    return customOut;
+  };
+
   // 1. Middleware local Vite (localhost / LAN Wi-Fi) — ultra rápido y sin límites CORS
   if (
     typeof window !== 'undefined' &&
@@ -583,15 +789,18 @@ export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): P
     try {
       const controller = new AbortController();
       const timer = window.setTimeout(() => controller.abort(), 6500);
-      const res = await fetch(`/api/lecturas/portals-latest?perPortal=${perPortal}`, {
-        signal: controller.signal
-      });
+      const [res, customGroups] = await Promise.all([
+        fetch(`/api/lecturas/portals-latest?perPortal=${perPortal}`, {
+          signal: controller.signal
+        }),
+        fetchCustomGroups()
+      ]);
       window.clearTimeout(timer);
       if (res.ok) {
         const data = await res.json();
         if (data?.ok && Array.isArray(data.sections) && data.sections.length > 0) {
           const nowIso = new Date().toISOString();
-          const groups: PortalLatestGroup[] = data.sections.map((sec: any) => {
+          const baseGroups: PortalLatestGroup[] = data.sections.map((sec: any) => {
             const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(sec.domain)}&sz=64`;
             return {
               portalId: sec.portalId,
@@ -618,9 +827,10 @@ export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): P
               )
             };
           });
-          if (groups.some((g) => g.items.length > 0)) {
-            saveCachedPortalsLatest(groups);
-            return groups;
+          const merged = [...customGroups, ...baseGroups];
+          if (merged.some((g) => g.items.length > 0)) {
+            saveCachedPortalsLatest(merged);
+            return merged;
           }
         }
       }
@@ -630,17 +840,12 @@ export async function fetchPortalsLatest(perPortal = 3, forceRefresh = false): P
   }
 
   // 2. Fallback público CORS-friendly (youapptv.com / APK Android) en tandas de 2 para evitar 429
+  const allDefs = [...customDefs, ...PORTAL_FEED_DEFS];
   const groups: PortalLatestGroup[] = [];
-  for (let i = 0; i < PORTAL_FEED_DEFS.length; i += 2) {
-    const batch = PORTAL_FEED_DEFS.slice(i, i + 2);
+  for (let i = 0; i < allDefs.length; i += 2) {
+    const batch = allDefs.slice(i, i + 2);
     const results = await Promise.all(
-      batch.map(async (def) => ({
-        portalId: def.id,
-        portalName: def.name,
-        domain: def.domain,
-        homeUrl: def.homeUrl,
-        items: await fetchPortalViaRss2Json(def, perPortal)
-      }))
+      batch.map((def) => fetchSinglePortalLatest(def, perPortal))
     );
     groups.push(...results);
   }

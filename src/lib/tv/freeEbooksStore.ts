@@ -104,7 +104,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/3362684-M.jpg',
     readUrl: 'https://www.gutenberg.org/ebooks/14765',
     epubUrl: 'https://www.gutenberg.org/ebooks/14765.epub3.images'
   },
@@ -116,7 +116,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/14428305-M.jpg',
     readUrl: 'https://www.gutenberg.org/ebooks/2000',
     epubUrl: 'https://www.gutenberg.org/ebooks/2000.epub3.images'
   },
@@ -127,7 +127,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Historia',
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/103467-M.jpg',
     readUrl: 'https://es.wikisource.org/wiki/Facundo'
   },
   {
@@ -138,7 +138,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Project Gutenberg',
     accessType: 'Dominio público · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/8235224-M.jpg',
     readUrl: 'https://www.gutenberg.org/ebooks/1619',
     epubUrl: 'https://www.gutenberg.org/ebooks/1619.epub3.images'
   },
@@ -149,7 +149,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/99816-M.jpg',
     readUrl: 'https://es.wikisource.org/wiki/Cuentos_de_amor_de_locura_y_de_muerte'
   },
   {
@@ -159,7 +159,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Filosofía',
     sourceName: 'Elejandría',
     accessType: 'Lectura gratuita · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/13723515-M.jpg',
     readUrl: 'https://www.elejandria.com/libro/el-arte-de-la-guerra/sun-tzu/35'
   },
   {
@@ -169,12 +169,12 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Poesía',
     sourceName: 'Elejandría',
     accessType: 'Lectura gratuita · Origen',
-    coverUrl: '',
+    coverUrl: 'https://covers.openlibrary.org/b/id/11621024-M.jpg',
     readUrl: 'https://www.elejandria.com/libro/la-divina-comedia/dante-alighieri/58'
   }
 ];
 
-const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v3';
+const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v4';
 const MY_LIBRARY_KEY = 'youapp_youbooks_my_library_v1';
 const EBOOKS_CACHE_TTL_MS = 30 * 60 * 1000;
 
@@ -287,6 +287,54 @@ function mergeUniqueBooks(lists: FreeEbookItem[][], limit: number): FreeEbookIte
   return out;
 }
 
+const openLibraryCoverMemo = new Map<string, string>();
+
+async function lookupOpenLibraryCover(title: string, author: string): Promise<string> {
+  const key = `${title.toLowerCase().slice(0, 48)}|${author.toLowerCase().slice(0, 32)}`;
+  if (openLibraryCoverMemo.has(key)) return openLibraryCoverMemo.get(key) || '';
+  try {
+    const cleanTitle = title.replace(/\s*[-–—:(].*$/, '').trim().slice(0, 60);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 4500);
+    const qs = new URLSearchParams({ title: cleanTitle, limit: '1' });
+    if (author && author !== 'Wikisource en español' && author !== 'Autor clásico') {
+      qs.set('author', author.split(/\s+/).slice(-1)[0] || '');
+    }
+    const res = await fetch(`https://openlibrary.org/search.json?${qs.toString()}`, {
+      signal: controller.signal
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) {
+      openLibraryCoverMemo.set(key, '');
+      return '';
+    }
+    const data = await res.json();
+    const cid = data?.docs?.[0]?.cover_i;
+    const url = Number.isFinite(Number(cid))
+      ? `https://covers.openlibrary.org/b/id/${cid}-M.jpg`
+      : '';
+    openLibraryCoverMemo.set(key, url);
+    return url;
+  } catch {
+    openLibraryCoverMemo.set(key, '');
+    return '';
+  }
+}
+
+async function enrichMissingCovers(books: FreeEbookItem[], maxLookups = 10): Promise<FreeEbookItem[]> {
+  const missing = books.filter((b) => !b.coverUrl).slice(0, maxLookups);
+  if (missing.length === 0) return books;
+  const resolved = await Promise.all(
+    missing.map(async (b) => ({
+      id: b.id,
+      coverUrl: await lookupOpenLibraryCover(b.title, b.author)
+    }))
+  );
+  const byId = new Map(resolved.filter((r) => Boolean(r.coverUrl)).map((r) => [r.id, r.coverUrl]));
+  if (byId.size === 0) return books;
+  return books.map((b) => (b.coverUrl ? b : { ...b, coverUrl: byId.get(b.id) || '' }));
+}
+
 export async function fetchFeaturedSpanishEbooks(limit = 24): Promise<FreeEbookItem[]> {
   const cached = loadCachedFeaturedEbooks();
   if (cached && cached.length > YOUBOOKS_CURATED_CLASSICS.length) {
@@ -306,10 +354,11 @@ export async function fetchFeaturedSpanishEbooks(limit = 24): Promise<FreeEbookI
       .map(mapGutendexBook)
       .filter((b: FreeEbookItem | null): b is FreeEbookItem => Boolean(b));
     const combined = mergeUniqueBooks([YOUBOOKS_CURATED_CLASSICS, mapped], limit);
-    if (combined.length > YOUBOOKS_CURATED_CLASSICS.length) {
-      saveCachedFeaturedEbooks(combined);
+    const enriched = await enrichMissingCovers(combined, 10);
+    if (enriched.length > YOUBOOKS_CURATED_CLASSICS.length) {
+      saveCachedFeaturedEbooks(enriched);
     }
-    return combined;
+    return enriched;
   } catch {
     return YOUBOOKS_CURATED_CLASSICS.slice(0, limit);
   }
@@ -391,7 +440,8 @@ export async function searchFreeEbooks(query: string, limit = 24): Promise<FreeE
     );
   }
 
-  return mergeUniqueBooks([curatedMatches, pgFinal, wsEs], limit);
+  const merged = mergeUniqueBooks([curatedMatches, pgFinal, wsEs], limit);
+  return enrichMissingCovers(merged, 8);
 }
 
 export async function fetchFreeEbookById(rawId: string): Promise<FreeEbookItem | null> {

@@ -284,12 +284,18 @@ async function fetchSingleFeed(feed: RssFeedDef): Promise<RssNewsItem[]> {
   }
 }
 
-export async function compareNewsAcrossFeeds(params: {
-  title: string;
-  description?: string;
-  url?: string;
-  sourceName?: string;
-}): Promise<AtlasCompareResult> {
+/** Motor puro de comparación (funciona tanto en servidor como en navegador / youapptv.com · US$ 0) */
+export function compareNewsAgainstPool(
+  params: {
+    title: string;
+    description?: string;
+    url?: string;
+    sourceName?: string;
+  },
+  poolItems: RssNewsItem[],
+  sourcesChecked: number,
+  totalRssFeeds: number
+): AtlasCompareResult {
   const queryTitle = params.title.trim();
   const queryText = `${queryTitle} ${params.description || ''}`.trim();
   const queryKeywords = extractKeywords(queryText);
@@ -298,80 +304,69 @@ export async function compareNewsAcrossFeeds(params: {
   const queryFigures = new Set(extractFigures(queryText).map((f) => f.toLowerCase()));
   const cleanQueryUrl = (params.url || '').split('?')[0].replace(/\/$/, '').toLowerCase();
 
-  const feedResults = await Promise.all(
-    ATLAS_COMPARA_RSS_FEEDS.map(async (f) => {
-      const list = await fetchSingleFeed(f);
-      return { feed: f, list };
-    })
-  );
-
-  const sourcesChecked = feedResults.filter((r) => r.list.length > 0).length;
   const bestByOutlet = new Map<string, ComparedOutletItem>();
 
-  for (const { list } of feedResults) {
-    for (const art of list) {
-      const cleanArtUrl = art.url.split('?')[0].replace(/\/$/, '').toLowerCase();
-      if (cleanQueryUrl && cleanArtUrl === cleanQueryUrl) continue;
+  for (const art of poolItems) {
+    const cleanArtUrl = art.url.split('?')[0].replace(/\/$/, '').toLowerCase();
+    if (cleanQueryUrl && cleanArtUrl === cleanQueryUrl) continue;
 
-      const artText = `${art.title} ${art.description}`;
-      const artKeywords = extractKeywords(artText);
-      const artEntities = extractEntities(art.title);
-      const artFigures = extractFigures(artText);
+    const artText = `${art.title} ${art.description}`;
+    const artKeywords = extractKeywords(artText);
+    const artEntities = extractEntities(art.title);
+    const artFigures = extractFigures(artText);
 
-      let score = 0;
-      const sharedSignals: string[] = [];
+    let score = 0;
+    const sharedSignals: string[] = [];
 
-      for (const ent of queryEntities.display) {
-        const norm = normalizeToken(ent);
-        if (artEntities.normSet.has(norm) || artKeywords.includes(norm)) {
-          score += 3;
-          if (!sharedSignals.includes(ent)) sharedSignals.push(ent);
+    for (const ent of queryEntities.display) {
+      const norm = normalizeToken(ent);
+      if (artEntities.normSet.has(norm) || artKeywords.includes(norm)) {
+        score += 3;
+        if (!sharedSignals.includes(ent)) sharedSignals.push(ent);
+      }
+    }
+
+    for (const kw of artKeywords) {
+      if (queryKwSet.has(kw)) {
+        score += 1.5;
+        if (!sharedSignals.some((s) => normalizeToken(s) === kw)) {
+          sharedSignals.push(kw);
         }
       }
+    }
 
-      for (const kw of artKeywords) {
-        if (queryKwSet.has(kw)) {
-          score += 1.5;
-          if (!sharedSignals.some((s) => normalizeToken(s) === kw)) {
-            sharedSignals.push(kw);
-          }
-        }
+    for (const fig of artFigures) {
+      if (queryFigures.has(fig.toLowerCase())) {
+        score += 2;
+        if (!sharedSignals.includes(fig)) sharedSignals.push(fig);
       }
+    }
 
-      for (const fig of artFigures) {
-        if (queryFigures.has(fig.toLowerCase())) {
-          score += 2;
-          if (!sharedSignals.includes(fig)) sharedSignals.push(fig);
-        }
-      }
+    if (score < 4.0 || sharedSignals.length < 2) continue;
 
-      // Umbral estricto para evitar falsos positivos
-      if (score < 4.5 || sharedSignals.length < 2) continue;
+    const uniqueFocusTerms = extractKeywords(art.title)
+      .filter((k) => !queryKwSet.has(k))
+      .slice(0, 4);
 
-      const uniqueFocusTerms = extractKeywords(art.title)
-        .filter((k) => !queryKwSet.has(k))
-        .slice(0, 4);
+    const candidate: ComparedOutletItem = {
+      ...art,
+      matchScore: Math.round(score * 10) / 10,
+      sharedSignals: sharedSignals.slice(0, 6),
+      uniqueFocusTerms,
+      figuresMentioned: artFigures
+    };
 
-      const candidate: ComparedOutletItem = {
-        ...art,
-        matchScore: Math.round(score * 10) / 10,
-        sharedSignals: sharedSignals.slice(0, 6),
-        uniqueFocusTerms,
-        figuresMentioned: artFigures
-      };
-
-      const prev = bestByOutlet.get(art.outletId);
-      if (!prev || candidate.matchScore > prev.matchScore) {
-        bestByOutlet.set(art.outletId, candidate);
-      }
+    const outletKey = (art.outletName || art.outletId || art.domain).toLowerCase();
+    const prev = bestByOutlet.get(outletKey);
+    if (!prev || candidate.matchScore > prev.matchScore) {
+      bestByOutlet.set(outletKey, candidate);
     }
   }
 
   const matches = Array.from(bestByOutlet.values())
     .sort((a, b) => b.matchScore - a.matchScore)
-    .slice(0, 8);
+    .slice(0, 10);
 
-  // Conceptos compartidos por 2 o más medios (incluyendo el artículo base)
   const termCounts = new Map<string, number>();
   for (const m of matches) {
     for (const sig of m.sharedSignals) {
@@ -391,13 +386,31 @@ export async function compareNewsAcrossFeeds(params: {
     querySource: params.sourceName || null,
     detectedEntities: queryEntities.display.slice(0, 6),
     sourcesChecked,
-    totalRssFeeds: ATLAS_COMPARA_RSS_FEEDS.length,
+    totalRssFeeds,
     matchedCount: matches.length,
     sharedConcepts,
     matches,
     methodologyNote:
       'Comparación basada exclusivamente en titulares, bajadas y metadatos RSS públicos. No copia notas completas ni declara veracidad automática: verificá siempre en cada fuente original.'
   };
+}
+
+export async function compareNewsAcrossFeeds(params: {
+  title: string;
+  description?: string;
+  url?: string;
+  sourceName?: string;
+}): Promise<AtlasCompareResult> {
+  const feedResults = await Promise.all(
+    ATLAS_COMPARA_RSS_FEEDS.map(async (f) => {
+      const list = await fetchSingleFeed(f);
+      return { feed: f, list };
+    })
+  );
+
+  const sourcesChecked = feedResults.filter((r) => r.list.length > 0).length;
+  const allItems = feedResults.flatMap((r) => r.list);
+  return compareNewsAgainstPool(params, allItems, sourcesChecked, ATLAS_COMPARA_RSS_FEEDS.length);
 }
 
 export interface PortalLatestSection {

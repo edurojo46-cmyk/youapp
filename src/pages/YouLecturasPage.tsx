@@ -21,7 +21,12 @@ import {
   VolumeX,
   X
 } from 'lucide-react';
-import type { AtlasCompareResult, ComparedOutletItem } from '../lib/tv/atlasComparaEngine';
+import {
+  compareNewsAgainstPool,
+  type AtlasCompareResult,
+  type ComparedOutletItem,
+  type RssNewsItem
+} from '../lib/tv/atlasComparaEngine';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
@@ -207,19 +212,63 @@ export default function YouLecturasPage() {
     setCompareResult(null);
     setCompareTab('coincidencias');
     try {
-      const qs = new URLSearchParams({ title: q });
-      if (params.description) qs.set('desc', params.description);
-      if (params.url) qs.set('url', params.url);
-      if (params.sourceName) qs.set('source', params.sourceName);
-      const res = await fetch(`/api/lecturas/compare?${qs.toString()}`);
-      const data = await res.json();
-      if (!data?.ok) {
-        setCompareError(data?.error || 'No se pudieron consultar los medios RSS.');
-        return;
+      // 1. Reúne al instante las notas cargadas de todos los portales activos + tema + guardadas
+      const localPool: RssNewsItem[] = [];
+      const seenUrls = new Set<string>();
+      const pushLectura = (it: LecturaItem, outletId: string) => {
+        if (!it.url || seenUrls.has(it.url)) return;
+        seenUrls.add(it.url);
+        localPool.push({
+          outletId,
+          outletName: it.sourceName || it.domain,
+          domain: it.domain,
+          title: it.title,
+          description: it.description || '',
+          url: it.url,
+          publishedAt: it.publishedAt,
+          thumbnailUrl: it.thumbnailUrl || null
+        });
+      };
+
+      for (const g of portalGroups) {
+        for (const it of g.items) pushLectura(it, g.portalId);
       }
-      setCompareResult(data as AtlasCompareResult);
+      for (const it of topicLiveItems) pushLectura(it, it.domain || it.sourceName);
+      for (const it of workspace.items) pushLectura(it, it.domain || it.sourceName);
+
+      // 2. En paralelo, amplía buscando otras coberturas en vivo vía lecturas-rss (funciona en youapptv.com y localhost · US$ 0)
+      const shortQuery = q
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ')
+        .split(/\s+/)
+        .filter((w) => w.length >= 4)
+        .slice(0, 6)
+        .join(' ');
+      if (shortQuery.length >= 4) {
+        try {
+          const liveExtra = await fetchTopicLatestNews(shortQuery, 16);
+          for (const it of liveExtra) {
+            pushLectura(it, (it.sourceName || it.domain || 'extra').toLowerCase());
+          }
+        } catch {
+          // sigue con localPool
+        }
+      }
+
+      const distinctSources = new Set(localPool.map((x) => x.outletName.toLowerCase())).size;
+      const result = compareNewsAgainstPool(
+        {
+          title: q,
+          description: params.description,
+          url: params.url,
+          sourceName: params.sourceName
+        },
+        localPool,
+        Math.max(distinctSources, portalGroups.length),
+        Math.max(distinctSources, portalGroups.length, 15)
+      );
+      setCompareResult(result);
     } catch {
-      setCompareError('Error de red consultando los feeds RSS.');
+      setCompareError('No se pudieron comparar las fuentes en este momento.');
     } finally {
       setCompareLoading(false);
     }

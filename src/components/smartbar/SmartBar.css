@@ -1049,6 +1049,19 @@
   box-shadow: 0 0 0 2.5px rgba(48, 209, 88, 0.35), 0 0 12px rgba(48, 209, 88, 0.95);
 }
 
+.bv-dot--bgmusic {
+  background: #090b10;
+  border: 1.5px solid rgba(255, 255, 255, 0.58);
+  box-shadow: 0 0 6px rgba(0, 0, 0, 0.65);
+}
+
+.bv-dot--bgmusic.active {
+  transform: scale(1.18);
+  background: #000000;
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2.5px rgba(100, 210, 255, 0.42), 0 0 12px rgba(100, 210, 255, 0.9);
+}
+
 .bv-apple-center {
   display: inline-flex;
   align-items: center;

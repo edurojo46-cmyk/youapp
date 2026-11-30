@@ -2064,6 +2064,11 @@ function YouMusicPageInner() {
                 onPreviousBlock={items.length > 1 ? () => setCurrentIndex((prev) => (prev - 1 + items.length) % items.length) : undefined}
                 currentIndex={safeIndex}
                 totalItems={items.length}
+                backgroundAudioItem={{
+                  videoId: currentItem.videoId,
+                  title: currentItem.title,
+                  author: currentItem.author
+                }}
               />
             </div>
             </PlayerControlsDrawer>

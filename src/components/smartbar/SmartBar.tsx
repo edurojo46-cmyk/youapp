@@ -1,5 +1,12 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  getBackgroundAudioTrack,
+  setBackgroundAudioTrack,
+  stopBackgroundAudio,
+  subscribeBackgroundAudio,
+  type BackgroundAudioTrack
+} from '../player/BackgroundAudioPlayer';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useStore } from '../../store/useStore';
 import { useSignalStore } from '../../lib/tv/signalStore';
@@ -67,6 +74,8 @@ export interface SmartBarProps {
   onToggleFullscreen?: () => void;
   isMutedExternal?: boolean;
   onToggleMuteExternal?: () => void;
+  /** Video / canción a fijar como audio de fondo con el punto negro */
+  backgroundAudioItem?: BackgroundAudioTrack | null;
 }
 
 const SAVED_MOMENTS_KEY = 'youapp_saved_moments_v1';
@@ -126,7 +135,8 @@ export const SmartBar: React.FC<SmartBarProps> = ({
   onToggleSubscribeExternal,
   subscribeTitle,
   isMutedExternal,
-  onToggleMuteExternal
+  onToggleMuteExternal,
+  backgroundAudioItem
 }) => {
   const navigate = useNavigate();
   const playbackState = usePlayerStore((s) => s.playbackState);
@@ -150,7 +160,12 @@ export const SmartBar: React.FC<SmartBarProps> = ({
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const [scrubSec, setScrubSec] = useState<number | null>(null);
   const [hoverScrubSec, setHoverScrubSec] = useState<number | null>(null);
+  const [bgTrack, setBgTrack] = useState<BackgroundAudioTrack | null>(() => getBackgroundAudioTrack());
   const scrubTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return subscribeBackgroundAudio(setBgTrack);
+  }, []);
 
   const effectiveDuration = duration > 0 ? duration : currentBlock?.durationSec || 0;
 
@@ -587,6 +602,43 @@ export const SmartBar: React.FC<SmartBarProps> = ({
               title={isCasting ? 'Transmitiendo (tocar para opciones)' : 'Transmitir a TV / Chromecast'}
               aria-label="Transmitir"
               aria-pressed={isCasting}
+            />
+            <button
+              type="button"
+              className={`bv-dot bv-dot--bgmusic ${bgTrack ? 'active' : ''}`}
+              onClick={() => {
+                const candidateVideoId =
+                  backgroundAudioItem?.videoId ||
+                  (currentBlock.provider === 'youtube' ? currentBlock.providerContentId : '');
+                const candidateTitle = backgroundAudioItem?.title || content.title || 'Audio de fondo';
+                const candidateAuthor = backgroundAudioItem?.author || content.channelTitle;
+                if (bgTrack && (!candidateVideoId || bgTrack.videoId === candidateVideoId)) {
+                  stopBackgroundAudio();
+                  showToast('Audio de fondo detenido', 'info');
+                  return;
+                }
+                if (!candidateVideoId || !/^[A-Za-z0-9_-]{11}$/.test(candidateVideoId)) {
+                  showToast('Abrí un video o canción de YouTube para dejarlo de fondo.', 'info');
+                  return;
+                }
+                setBackgroundAudioTrack({
+                  videoId: candidateVideoId,
+                  title: candidateTitle,
+                  author: candidateAuthor
+                });
+                // Pausa el reproductor principal actual para evitar eco doble mientras elegís otro video
+                if (isPlaying) {
+                  void handlePlayPause();
+                }
+                showToast('⚫ Música de fondo activa (22%): ya podés abrir otro video y escuchar ambos', 'success');
+              }}
+              title={
+                bgTrack
+                  ? `Audio de fondo activo: ${bgTrack.title} (tocar para detener o cambiar)`
+                  : 'Dejar esta música/audio de fondo mientras mirás otro video'
+              }
+              aria-label="Audio de fondo"
+              aria-pressed={Boolean(bgTrack)}
             />
           </div>
 

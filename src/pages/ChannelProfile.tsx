@@ -714,14 +714,6 @@ export default function ChannelProfile() {
               <div className="fbp-cta-bar">
                 <button
                   type="button"
-                  className="fbp-btn-primary"
-                  onClick={() => setActiveTab('armar')}
-                >
-                  <Wand2 size={14} />
-                  <span>+ Armar señal</span>
-                </button>
-                <button
-                  type="button"
                   className="fbp-btn-secondary"
                   onClick={() => {
                     const primarySig = profileSignals[0];

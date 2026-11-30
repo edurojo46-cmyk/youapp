@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Bookmark, ChevronDown, ChevronUp } from 'lucide-react';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
   type AtlasQuickSaveInput
 } from '../../lib/tv/atlasQuickSave';
+import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
 
 export interface PlayerControlsDrawerProps {
@@ -12,11 +13,14 @@ export interface PlayerControlsDrawerProps {
   className?: string;
   /** En escritorio (> 768px) arranca abierto; en celular (<= 768px) arranca plegado para ganar pantalla */
   defaultOpenDesktop?: boolean;
-  /** Video / canción actual para el punto rojo de guardado inteligente con ATLAS */
+  /** Video / canción actual para el guardado inteligente con ATLAS */
   quickSaveItem?: AtlasQuickSaveInput | null;
   /** Estilo del botón desplegable: 'pill' (línea + flecha) o 'white-dot' (punto blanco) */
   handleVariant?: 'pill' | 'white-dot';
 }
+
+type SpeedRate = 1 | 2 | 4 | 16;
+const SPEED_CYCLE: SpeedRate[] = [1, 2, 4, 16];
 
 export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   children,
@@ -31,9 +35,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   });
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
+  const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const turboTimerRef = useRef<number | null>(null);
+  const turboCursorRef = useRef<number | null>(null);
 
   useEffect(() => {
     setSaved(isAtlasQuickSaved(quickSaveItem));
+    setSpeedRate(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl]);
 
   useEffect(() => {
@@ -41,6 +51,76 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const t = window.setTimeout(() => setAtlasToast(null), 2400);
     return () => window.clearTimeout(t);
   }, [atlasToast]);
+
+  const postYtCommand = (func: string, args: unknown[] = []) => {
+    const scope: ParentNode = rootRef.current?.closest('section') || document;
+    const iframes = scope.querySelectorAll('iframe');
+    const payload = JSON.stringify({ event: 'command', func, args });
+    iframes.forEach((ifr) => {
+      try {
+        ifr.contentWindow?.postMessage(payload, '*');
+      } catch {
+        // ignore cross-origin postMessage errors
+      }
+    });
+  };
+
+  useEffect(() => {
+    if (turboTimerRef.current) {
+      window.clearInterval(turboTimerRef.current);
+      turboTimerRef.current = null;
+    }
+    turboCursorRef.current = null;
+
+    const scope: ParentNode = rootRef.current?.closest('section') || document;
+    const nativeVideos = Array.from(scope.querySelectorAll('video'));
+    for (const v of nativeVideos) {
+      try {
+        v.playbackRate = speedRate;
+      } catch {
+        // ignore unsupported rate
+      }
+    }
+
+    const ytNativeRate = speedRate === 1 ? 1 : 2;
+    postYtCommand('setPlaybackRate', [ytNativeRate]);
+
+    if (nativeVideos.length === 0 && (speedRate === 4 || speedRate === 16)) {
+      const extraJumpPerHalfSec = speedRate === 4 ? 1 : 7;
+      turboTimerRef.current = window.setInterval(() => {
+        const st = usePlayerStore.getState();
+        const baseTime =
+          turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
+            ? Math.max(turboCursorRef.current, st.currentTime)
+            : st.currentTime;
+        const nextSec = baseTime + extraJumpPerHalfSec + 1;
+        if (st.duration > 0 && nextSec >= st.duration - 1) {
+          setSpeedRate(1);
+          return;
+        }
+        turboCursorRef.current = nextSec;
+        if (st.playerApi?.seek) {
+          void st.playerApi.seek(nextSec);
+        } else {
+          postYtCommand('seekTo', [nextSec, true]);
+        }
+      }, 500);
+    }
+
+    return () => {
+      if (turboTimerRef.current) {
+        window.clearInterval(turboTimerRef.current);
+        turboTimerRef.current = null;
+      }
+    };
+  }, [speedRate]);
+
+  const handleCycleSpeed = () => {
+    setSpeedRate((prev) => {
+      const idx = SPEED_CYCLE.indexOf(prev);
+      return SPEED_CYCLE[(idx + 1) % SPEED_CYCLE.length];
+    });
+  };
 
   const handleQuickSaveClick = () => {
     if (!quickSaveItem) return;
@@ -50,7 +130,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   };
 
   return (
-    <div className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>
+    <div ref={rootRef} className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>
       {isOpen && <div className="yapp-pcd-body">{children}</div>}
 
       <div className="yapp-pcd-bar">
@@ -74,6 +154,17 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               {isOpen ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
             </>
           )}
+        </button>
+
+        {/* BARRA INVISIBLE DE VELOCIDAD AL LADO DEL PUNTO BLANCO (1 toque x2 -> x4 -> x16 -> 1x) */}
+        <button
+          type="button"
+          className={`yapp-pcd-speed-zone ${speedRate > 1 ? 'is-active' : ''}`}
+          onClick={handleCycleSpeed}
+          aria-label={`Velocidad de reproducción x${speedRate}. Tocar para cambiar`}
+          title={speedRate === 1 ? 'Tocar para acelerar (x2 · x4 · x16)' : `Velocidad x${speedRate} · Tocar para cambiar`}
+        >
+          {speedRate > 1 && <span className="yapp-pcd-speed-pill">x{speedRate}</span>}
         </button>
 
         {quickSaveItem && (!saved || atlasToast) && (
@@ -104,14 +195,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           animation: yappPcdSlide 0.18s ease-out;
         }
         @keyframes yappPcdSlide {
-          from {
-            opacity: 0;
-            transform: translateY(-4px);
-          }
-          to {
-            opacity: 1;
-            transform: translateY(0);
-          }
+          from { opacity: 0; transform: translateY(-4px); }
+          to { opacity: 1; transform: translateY(0); }
         }
         .yapp-pcd-bar {
           position: relative;
@@ -136,22 +221,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           backdrop-filter: blur(16px) saturate(180%);
           -webkit-backdrop-filter: blur(16px) saturate(180%);
           color: rgba(255, 255, 255, 0.95);
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.48),
-            0 4px 14px rgba(0, 0, 0, 0.26);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 4px 14px rgba(0, 0, 0, 0.26);
           cursor: pointer;
           transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
         }
         .yapp-pcd-white-btn:hover {
           transform: translateY(-1px);
           background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.2) 100%);
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.58),
-            0 6px 18px rgba(0, 0, 0, 0.3);
         }
-        .yapp-pcd-white-btn:active {
-          transform: scale(0.96);
-        }
+        .yapp-pcd-white-btn:active { transform: scale(0.96); }
         .yapp-pcd-grip {
           width: 24px;
           height: 3.5px;
@@ -160,6 +238,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
         }
         .yapp-pcd-dot-btn {
+          position: relative;
+          z-index: 2;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -187,9 +267,42 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           transform: scale(1.1);
           box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
         }
+        /* Zona táctil invisible a la derecha del punto blanco */
+        .yapp-pcd-speed-zone {
+          position: absolute;
+          left: calc(50% + 28px);
+          right: 46px;
+          top: 2px;
+          bottom: 2px;
+          border: 0;
+          padding: 0 8px;
+          background: transparent;
+          display: flex;
+          align-items: center;
+          justify-content: flex-start;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+          z-index: 1;
+        }
+        .yapp-pcd-speed-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          height: 21px;
+          padding: 0 9px;
+          border-radius: 999px;
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border: 1px solid rgba(255, 255, 255, 0.75);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 850;
+          letter-spacing: -0.02em;
+          box-shadow: 0 2px 10px rgba(10, 132, 255, 0.65);
+        }
         .yapp-pcd-save-btn {
           position: absolute;
           right: 12px;
+          z-index: 2;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -202,16 +315,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           cursor: pointer;
           transition: transform 0.14s ease, color 0.16s ease, opacity 0.16s ease;
         }
-        .yapp-pcd-save-btn:hover {
-          transform: translateY(-1px);
-          color: #ffffff;
-        }
-        .yapp-pcd-save-btn:active {
-          transform: scale(0.92);
-        }
-        .yapp-pcd-save-btn.is-saved {
-          color: #ffffff;
-        }
+        .yapp-pcd-save-btn:hover { transform: translateY(-1px); color: #ffffff; }
+        .yapp-pcd-save-btn:active { transform: scale(0.92); }
+        .yapp-pcd-save-btn.is-saved { color: #ffffff; }
         .yapp-pcd-toast-txt {
           font-size: 10.5px;
           font-weight: 700;
@@ -219,8 +325,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           white-space: nowrap;
         }
         .is-expanded .yapp-pcd-root,
-        .is-mini-floating .yapp-pcd-root {
-          display: none !important;
+        .is-fullscreen .yapp-pcd-root {
+          display: none;
         }
       `}</style>
     </div>

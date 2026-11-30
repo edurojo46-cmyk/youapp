@@ -33,6 +33,12 @@ import {
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 import { usePlayerStore } from '../store/usePlayerStore';
+import {
+  fetchPortalsLatest,
+  loadCachedPortalsLatest,
+  type LecturaItem,
+  type PortalLatestGroup
+} from '../lib/tv/youLecturasStore';
 
 const BASE_FEATURED_SIGNALS = [
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'cultura').slice(0, 4),
@@ -47,6 +53,16 @@ function formatTime(sec: number): string {
   return `${m}:${String(r).padStart(2, '0')}`;
 }
 
+function formatNewsAge(iso: string | null): string | null {
+  if (!iso) return null;
+  const ts = Date.parse(iso);
+  if (!Number.isFinite(ts)) return null;
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin >= 0 && diffMin < 60) return diffMin <= 1 ? 'Recién' : `Hace ${diffMin} min`;
+  if (diffMin >= 60 && diffMin < 24 * 60) return `Hace ${Math.floor(diffMin / 60)} h`;
+  return null;
+}
+
 export default function Home() {
   const navigate = useNavigate();
   const { user } = useAtlasAuthStore();
@@ -57,7 +73,52 @@ export default function Home() {
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
+  const [writtenGroups, setWrittenGroups] = useState<PortalLatestGroup[]>(
+    () => loadCachedPortalsLatest() || []
+  );
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
+  const writtenTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (writtenGroups.some((g) => g.items.length > 0)) return;
+    fetchPortalsLatest(3)
+      .then((groups) => {
+        if (!cancelled && groups.length > 0) setWrittenGroups(groups);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [writtenGroups]);
+
+  const writtenHeadlineCards = useMemo(() => {
+    const picks: Array<{ portalId: string; portalName: string; item: LecturaItem }> = [];
+    for (const g of writtenGroups) {
+      if (!g.items || g.items.length === 0) continue;
+      const withImg = g.items.find((it) => Boolean(it.thumbnailUrl));
+      picks.push({
+        portalId: g.portalId,
+        portalName: g.portalName,
+        item: withImg || g.items[0]
+      });
+    }
+    return picks.sort((a, b) => {
+      const ha = a.item.thumbnailUrl ? 1 : 0;
+      const hb = b.item.thumbnailUrl ? 1 : 0;
+      if (ha !== hb) return hb - ha;
+      const ta = a.item.publishedAt ? Date.parse(a.item.publishedAt) || 0 : 0;
+      const tb = b.item.publishedAt ? Date.parse(b.item.publishedAt) || 0 : 0;
+      return tb - ta;
+    });
+  }, [writtenGroups]);
+
+  const scrollWrittenTrack = (dir: -1 | 1) => {
+    const track = writtenTrackRef.current;
+    if (!track) return;
+    const step = Math.max(240, Math.round(track.clientWidth * 0.78));
+    track.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
 
   const scrollSignalsTrack = (dir: -1 | 1) => {
     const track = signalsTrackRef.current;
@@ -440,6 +501,87 @@ export default function Home() {
             ))}
           </div>
         </section>
+
+        {/* ── 3B. SEÑALES ESCRITAS (1 NOTICIA DESTACADA POR DIARIO EN CARRUSEL · US$ 0) ── */}
+        {writtenHeadlineCards.length > 0 && (
+          <section className="home-section" aria-label="Señales Escritas">
+            <div className="home-sec-head">
+              <div className="home-sec-title">
+                <BookOpen size={15} color="#64d2ff" />
+                <h2>Señales Escritas</h2>
+              </div>
+              <div className="home-sec-actions">
+                <button
+                  type="button"
+                  className="home-rail-arrow"
+                  onClick={() => scrollWrittenTrack(-1)}
+                  aria-label="Ver diarios anteriores"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="home-rail-arrow"
+                  onClick={() => scrollWrittenTrack(1)}
+                  aria-label="Ver más diarios"
+                >
+                  <ChevronRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="home-sec-link"
+                  onClick={() => navigate('/lecturas')}
+                >
+                  <span>Ver todos</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="home-written-track" ref={writtenTrackRef}>
+              {writtenHeadlineCards.map(({ portalId, portalName, item }) => {
+                const age = formatNewsAge(item.publishedAt);
+                return (
+                  <button
+                    key={`${portalId}-${item.id}`}
+                    type="button"
+                    className="home-written-card"
+                    onClick={() =>
+                      navigate(
+                        `/lecturas?add=${encodeURIComponent(item.url)}&t=${encodeURIComponent(item.title)}`
+                      )
+                    }
+                  >
+                    <div className="home-written-media">
+                      {item.thumbnailUrl ? (
+                        <img
+                          src={item.thumbnailUrl}
+                          alt={item.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="home-written-fallback">
+                          <img src={item.faviconUrl} alt="" />
+                          <span>{portalName}</span>
+                        </div>
+                      )}
+                      <div className="home-written-scrim" />
+                      <span className="home-written-outlet">
+                        <img src={item.faviconUrl} alt="" />
+                        <span>{portalName}</span>
+                      </span>
+                      {age && <span className="home-written-age">{age}</span>}
+                    </div>
+                    <div className="home-written-body">
+                      <strong>{item.title}</strong>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* ── 4. TU ECOSISTEMA: 4 ACCESOS CLAROS EN UNA SOLA FILA ── */}
         <section className="home-section" aria-label="Tu ecosistema YOUAPP">
@@ -1238,10 +1380,128 @@ export default function Home() {
           .home-cw-card {
             width: 186px;
           }
+          .home-written-card {
+            width: 220px;
+          }
           .home-eco-grid {
             grid-template-columns: 1fr;
             gap: 9px;
           }
+        }
+        /* ── 3B. SEÑALES ESCRITAS (CARRUSEL 1 NOTA POR DIARIO) ── */
+        .home-written-track {
+          display: flex;
+          gap: 12px;
+          overflow-x: auto;
+          scroll-snap-type: x proximity;
+          padding: 2px 2px 8px;
+          scrollbar-width: none;
+        }
+        .home-written-track::-webkit-scrollbar {
+          display: none;
+        }
+        .home-written-card {
+          flex: 0 0 auto;
+          width: 248px;
+          scroll-snap-align: start;
+          display: flex;
+          flex-direction: column;
+          padding: 0;
+          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(15, 20, 32, 0.78);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          color: #f5f5f7;
+          text-align: left;
+          cursor: pointer;
+          transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .home-written-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(100, 210, 255, 0.55);
+          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
+        }
+        .home-written-media {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          background: linear-gradient(135deg, #101829, #1b2842);
+          overflow: hidden;
+        }
+        .home-written-media > img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .home-written-fallback {
+          width: 100%;
+          height: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          color: rgba(226, 232, 240, 0.85);
+          font-size: 13px;
+          font-weight: 700;
+        }
+        .home-written-fallback img {
+          width: 22px;
+          height: 22px;
+          border-radius: 5px;
+        }
+        .home-written-scrim {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(180deg, rgba(6, 10, 18, 0.55) 0%, rgba(6, 10, 18, 0) 55%);
+          pointer-events: none;
+        }
+        .home-written-outlet {
+          position: absolute;
+          top: 8px;
+          left: 8px;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: rgba(8, 12, 22, 0.78);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          backdrop-filter: blur(8px);
+          font-size: 10.5px;
+          font-weight: 740;
+          color: #ffffff;
+        }
+        .home-written-outlet img {
+          width: 12px;
+          height: 12px;
+          border-radius: 3px;
+        }
+        .home-written-age {
+          position: absolute;
+          top: 8px;
+          right: 8px;
+          padding: 3px 7px;
+          border-radius: 999px;
+          background: rgba(8, 12, 22, 0.74);
+          font-size: 10px;
+          font-weight: 680;
+          color: #7dd3fc;
+        }
+        .home-written-body {
+          padding: 10px 11px 12px;
+        }
+        .home-written-body strong {
+          display: -webkit-box;
+          -webkit-line-clamp: 3;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          font-size: 12.5px;
+          line-height: 1.35;
+          font-weight: 700;
+          color: #f8fafc;
         }
       `}</style>
     </div>

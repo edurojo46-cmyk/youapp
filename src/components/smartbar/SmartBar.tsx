@@ -610,15 +610,15 @@ export const SmartBar: React.FC<SmartBarProps> = ({
                 const candidateVideoId =
                   backgroundAudioItem?.videoId ||
                   (currentBlock.provider === 'youtube' ? currentBlock.providerContentId : '');
-                const candidateTitle = backgroundAudioItem?.title || content.title || 'Audio de fondo';
+                const candidateTitle = backgroundAudioItem?.title || content.title || 'Música en segundo plano';
                 const candidateAuthor = backgroundAudioItem?.author || content.channelTitle;
                 if (bgTrack && (!candidateVideoId || bgTrack.videoId === candidateVideoId)) {
                   stopBackgroundAudio();
-                  showToast('Audio de fondo detenido', 'info');
+                  showToast('Música en segundo plano detenida', 'info');
                   return;
                 }
                 if (!candidateVideoId || !/^[A-Za-z0-9_-]{11}$/.test(candidateVideoId)) {
-                  showToast('Abrí un video o canción de YouTube para dejarlo de fondo.', 'info');
+                  showToast('Abrí un video o canción de YouTube para dejarlo como música en segundo plano.', 'info');
                   return;
                 }
                 setBackgroundAudioTrack({
@@ -630,14 +630,14 @@ export const SmartBar: React.FC<SmartBarProps> = ({
                 if (isPlaying) {
                   void handlePlayPause();
                 }
-                showToast('⚫ Música de fondo activa (22%): ya podés abrir otro video y escuchar ambos', 'success');
+                showToast('⚫ Música en segundo plano activa (22%): ya podés abrir otro video y escuchar ambos', 'success');
               }}
               title={
                 bgTrack
-                  ? `Audio de fondo activo: ${bgTrack.title} (tocar para detener o cambiar)`
-                  : 'Dejar esta música/audio de fondo mientras mirás otro video'
+                  ? `Música en segundo plano: ${bgTrack.title} (tocar para detener o cambiar)`
+                  : 'Música en segundo plano (escuchala mientras mirás otro video)'
               }
-              aria-label="Audio de fondo"
+              aria-label="Música en segundo plano"
               aria-pressed={Boolean(bgTrack)}
             />
           </div>

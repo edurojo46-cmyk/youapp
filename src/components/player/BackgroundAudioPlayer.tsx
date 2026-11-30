@@ -123,12 +123,12 @@ export const BackgroundAudioPlayer: React.FC = () => {
   };
 
   return (
-    <div className="yapp-bga-wrap" role="region" aria-label="Audio de fondo activo">
+    <div className="yapp-bga-wrap" role="region" aria-label="Música en segundo plano">
       <iframe
         ref={iframeRef}
         key={track.videoId}
         src={iframeSrc}
-        title={`Audio de fondo: ${track.title}`}
+        title={`Música en segundo plano: ${track.title}`}
         allow="autoplay; encrypted-media"
         className="yapp-bga-iframe"
       />
@@ -139,15 +139,15 @@ export const BackgroundAudioPlayer: React.FC = () => {
 
         <div className="yapp-bga-meta">
           <strong title={track.title}>{track.title}</strong>
-          <span>Fondo · {isMuted ? 'Silenciado' : `${volume}%`}</span>
+          <span>En segundo plano · {isMuted ? 'Silenciado' : `${volume}%`}</span>
         </div>
 
         <button
           type="button"
           className="yapp-bga-btn"
           onClick={handleTogglePlay}
-          title={isPlaying ? 'Pausar audio de fondo' : 'Reanudar audio de fondo'}
-          aria-label={isPlaying ? 'Pausar audio de fondo' : 'Reanudar audio de fondo'}
+          title={isPlaying ? 'Pausar música en segundo plano' : 'Reanudar música en segundo plano'}
+          aria-label={isPlaying ? 'Pausar música en segundo plano' : 'Reanudar música en segundo plano'}
         >
           {isPlaying ? <Pause size={13} /> : <Play size={13} />}
         </button>
@@ -156,8 +156,8 @@ export const BackgroundAudioPlayer: React.FC = () => {
           type="button"
           className="yapp-bga-btn"
           onClick={handleToggleMute}
-          title={isMuted ? 'Activar sonido de fondo' : 'Silenciar fondo'}
-          aria-label={isMuted ? 'Activar sonido de fondo' : 'Silenciar fondo'}
+          title={isMuted ? 'Activar música en segundo plano' : 'Silenciar música en segundo plano'}
+          aria-label={isMuted ? 'Activar música en segundo plano' : 'Silenciar música en segundo plano'}
         >
           {isMuted || volume === 0 ? <VolumeX size={13} /> : <Volume2 size={13} />}
         </button>
@@ -173,16 +173,16 @@ export const BackgroundAudioPlayer: React.FC = () => {
             if (val > 0 && isMuted) setIsMuted(false);
           }}
           className="yapp-bga-slider"
-          aria-label="Volumen de música de fondo"
-          title={`Volumen de fondo: ${volume}%`}
+          aria-label="Volumen de música en segundo plano"
+          title={`Volumen de música en segundo plano: ${volume}%`}
         />
 
         <button
           type="button"
           className="yapp-bga-btn yapp-bga-close"
           onClick={() => stopBackgroundAudio()}
-          title="Quitar audio de fondo"
-          aria-label="Quitar audio de fondo"
+          title="Quitar música en segundo plano"
+          aria-label="Quitar música en segundo plano"
         >
           <X size={13} />
         </button>

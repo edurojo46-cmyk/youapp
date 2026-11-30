@@ -40,6 +40,7 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { PlayerControlsDrawer } from '../components/player/PlayerControlsDrawer';
+import { SwipePageTurnStage } from '../components/player/SwipePageTurnStage';
 import { useLandscapeAutoFullscreen } from '../hooks/useLandscapeAutoFullscreen';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import {
@@ -1791,6 +1792,14 @@ function YouMusicPageInner() {
               </div>
             ) : (
               <div className="ymv1-video-wrap">
+                <SwipePageTurnStage
+                  enabled={items.length > 1}
+                  onNext={() => setCurrentIndex((prev) => (prev + 1) % items.length)}
+                  onPrevious={() => setCurrentIndex((prev) => (prev - 1 + items.length) % items.length)}
+                  onTapPlayPause={handleTogglePlay}
+                  nextLabel="⏭ Siguiente tema"
+                  prevLabel="⏮ Tema anterior"
+                >
                 <iframe
                   ref={playerIframeRef}
                   key={`${displayedPlaylist?.id || 'pl'}-${currentItem.videoId}-${safeIndex}`}
@@ -1813,6 +1822,7 @@ function YouMusicPageInner() {
                     }, 450);
                   }}
                 />
+                </SwipePageTurnStage>
               </div>
             )}
 

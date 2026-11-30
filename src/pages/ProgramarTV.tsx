@@ -39,6 +39,7 @@ import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { PlayerControlsDrawer } from '../components/player/PlayerControlsDrawer';
+import { SwipePageTurnStage } from '../components/player/SwipePageTurnStage';
 import { useLandscapeAutoFullscreen } from '../hooks/useLandscapeAutoFullscreen';
 import RemoteConnectModal from '../components/RemoteConnectModal';
 import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
@@ -1879,7 +1880,14 @@ export default function ProgramarTV() {
                   </div>
                 );
               })() : (
-              <>
+              <SwipePageTurnStage
+                enabled={items.length > 1}
+                onNext={() => setCurrentIndex((prev) => (prev + 1) % items.length)}
+                onPrevious={() => setCurrentIndex((prev) => (prev - 1 + items.length) % items.length)}
+                onTapPlayPause={handleSmartPlayPause}
+                nextLabel="⏭ Siguiente canal"
+                prevLabel="⏮ Canal anterior"
+              >
               {(currentItem.provider === 'youtube' || currentItem.provider === 'youtube_live') &&
                 (activeYouTubeVideoId ? (
                   <div
@@ -2053,7 +2061,7 @@ export default function ProgramarTV() {
                   }}
                 />
               )}
-              </>
+              </SwipePageTurnStage>
               )}
 
               {isFullscreen && (

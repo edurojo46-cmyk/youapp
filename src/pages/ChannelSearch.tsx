@@ -75,6 +75,7 @@ import {
 import { passesCategoryGate } from '../lib/search/categoryGate';
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { PlayerControlsDrawer } from '../components/player/PlayerControlsDrawer';
+import { SwipePageTurnStage } from '../components/player/SwipePageTurnStage';
 import { useLandscapeAutoFullscreen } from '../hooks/useLandscapeAutoFullscreen';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
@@ -3674,6 +3675,14 @@ export default function ChannelSearch() {
               </div>
             ) : (
               <div className="ys-preview-video-wrap">
+                <SwipePageTurnStage
+                  enabled={filteredResults.length > 1}
+                  onNext={() => handlePreviewStep(1)}
+                  onPrevious={() => handlePreviewStep(-1)}
+                  onTapPlayPause={handleTogglePreviewPlay}
+                  nextLabel="⏭ Siguiente video"
+                  prevLabel="⏮ Video anterior"
+                >
                 {!isPreviewFrameReady && previewVideo.thumbnail && (
                   <div className="ys-preview-loading-poster" aria-hidden="true">
                     <img src={previewVideo.thumbnail} alt="" />
@@ -3759,6 +3768,7 @@ export default function ChannelSearch() {
                     allowFullScreen
                   />
                 )}
+                </SwipePageTurnStage>
               </div>
             )}
 

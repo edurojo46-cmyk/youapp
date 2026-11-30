@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Plus,
   Image as ImageIcon,
@@ -361,8 +362,10 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
         )}
       </div>
 
-      {/* MODAL CREAR HISTORIA EN 3 PASOS */}
-      {createOpen && (
+      {/* MODAL CREAR HISTORIA EN 3 PASOS (Portal a document.body para quedar siempre por encima) */}
+      {createOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <div className="hs-modal-backdrop" role="dialog" aria-modal="true" aria-label="Crear historia con señal">
           <div className="hs-modal">
             <div className="hs-modal-head">
@@ -625,11 +628,15 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
               </button>
             </form>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
-      {/* VISOR PANTALLA COMPLETA DE HISTORIA */}
-      {activeStory && viewerIndex !== null && (
+      {/* VISOR PANTALLA COMPLETA DE HISTORIA (Portal a document.body) */}
+      {activeStory &&
+        viewerIndex !== null &&
+        typeof document !== 'undefined' &&
+        createPortal(
         <div className="hs-viewer-backdrop" role="dialog" aria-modal="true" aria-label="Visor de historia">
           <div
             className="hs-viewer-card"
@@ -839,7 +846,8 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
               </div>
             )}
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       <style>{`
@@ -894,7 +902,7 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
 
         /* MODAL CREAR */
         .hs-modal-backdrop, .hs-viewer-backdrop {
-          position: fixed; inset: 0; z-index: 1200; background: rgba(4, 8, 16, 0.84);
+          position: fixed; inset: 0; z-index: 9999; background: rgba(4, 8, 16, 0.86);
           backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
           display: flex; align-items: center; justify-content: center; padding: 14px;
         }

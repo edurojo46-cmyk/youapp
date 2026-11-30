@@ -39,8 +39,7 @@ import {
   Minimize2,
   PictureInPicture2,
   Tv,
-  LayoutGrid,
-  List,
+  Save,
   Bell,
   BellRing,
   Wand2,
@@ -753,16 +752,6 @@ export default function MiSenal1() {
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
-  const [gridViewMode, setGridViewMode] = useState<'list' | 'cinema'>(() => {
-    if (typeof window === 'undefined') return 'list';
-    try {
-      const saved = localStorage.getItem('youapp_misenal_grid_view_v1');
-      if (saved === 'cinema' || saved === 'list') return saved;
-    } catch {
-      // ignore
-    }
-    return 'list';
-  });
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3894,9 +3883,7 @@ export default function MiSenal1() {
           aria-label="Guía de programación de esta señal"
           className={`ms-schedule-rail ${mobileTab === 'schedule' ? 'mobile-show' : 'mobile-hide'}`}
         >
-          <section
-            className={`ms-schedule-panel ${gridViewMode === 'cinema' ? 'is-cinema-grid' : 'is-list-grid'}`}
-          >
+          <section className="ms-schedule-panel is-list-grid">
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>
               <div className="ms-rail-head-actions">
@@ -3950,11 +3937,6 @@ export default function MiSenal1() {
                     <button
                       type="button"
                       className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
-                      style={{
-                        padding: '0 8px',
-                        minWidth: 30,
-                        justifyContent: 'center'
-                      }}
                       onClick={() => {
                         if (!activeSignal) return;
                         const toSave = {
@@ -3988,7 +3970,8 @@ export default function MiSenal1() {
                       }
                       aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar señal'}
                     >
-                      {isAlreadySaved ? <Check size={13} /> : <BookmarkPlus size={13} />}
+                      <Save size={12} />
+                      <span>{isAlreadySaved ? 'Guardada' : 'Guardar'}</span>
                     </button>
                   );
                 })()}
@@ -4018,31 +4001,6 @@ export default function MiSenal1() {
                       {liveParticipants.length}
                     </span>
                   )}
-                </button>
-
-                <button
-                  type="button"
-                  className={`ms-continuous-pill ${gridViewMode === 'cinema' ? 'on' : ''}`}
-                  onClick={() => {
-                    setGridViewMode((prev) => {
-                      const next = prev === 'cinema' ? 'list' : 'cinema';
-                      try {
-                        localStorage.setItem('youapp_misenal_grid_view_v1', next);
-                      } catch {
-                        // ignore
-                      }
-                      return next;
-                    });
-                  }}
-                  title={
-                    gridViewMode === 'cinema'
-                      ? 'Cambiar a Vista Lista (horizontal)'
-                      : 'Cambiar a Vista Cine (miniaturas grandes 16:9)'
-                  }
-                  aria-label="Cambiar vista de grilla"
-                >
-                  {gridViewMode === 'cinema' ? <List size={11} /> : <LayoutGrid size={11} />}
-                  <span>{gridViewMode === 'cinema' ? 'Lista' : 'Cine'}</span>
                 </button>
 
                 <div className="ms-opt-dropdown-wrap">

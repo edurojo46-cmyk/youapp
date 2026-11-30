@@ -459,10 +459,10 @@ export default function YouLecturasPage() {
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
 
-  // Carga el catálogo de Libros Gratis (Project Gutenberg · US$ 0) cuando se abre la pestaña Libros
+  // Carga el catálogo inicial de YouBooks solo si todavía no hay libros cargados y no hay una búsqueda activa
   useEffect(() => {
     if (selectedTopic !== 'Libros') return;
-    if (ebooks.length > 0 && !ebookQuery.trim()) return;
+    if (ebooks.length > 0 || ebookQuery.trim()) return;
     let cancelled = false;
     setEbooksLoading(true);
     fetchFeaturedSpanishEbooks(24)

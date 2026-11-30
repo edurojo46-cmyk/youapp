@@ -384,8 +384,8 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
         const extractedChapters = strictChapters.length >= 2 ? strictChapters : listChapters;
         if (extractedChapters.length >= 2) {
           chapters = extractedChapters.slice(0, 150);
-          // Si la página principal es un índice corto, abre automáticamente el primer capítulo
-          if (finalParagraphs.length < 10) {
+          // Si la página principal es un índice de capítulos, abre automáticamente el primer capítulo real
+          if (finalParagraphs.length < 28) {
             const firstCh = chapters[0];
             const firstSlug = firstCh.url.replace(/^https?:\/\/es\.wikisource\.org\/wiki\//i, '');
             const chParsed = await parseWikisourcePage(decodeURIComponent(firstSlug));
@@ -879,9 +879,9 @@ function stripHtmlText(raw: string): string {
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
+    .replace(/&#160;|&#32;|&nbsp;/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&amp;/g, '&')
-    .replace(/&nbsp;/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }

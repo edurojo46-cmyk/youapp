@@ -55,7 +55,8 @@ import {
   type LecturasWorkspace,
   type PortalFeedDef,
   type PortalLatestGroup,
-  type ReaderArticleContent
+  type ReaderArticleContent,
+  type ReaderChapterRef
 } from '../lib/tv/youLecturasStore';
 import { getLatamCountryByCode, LATAM_COUNTRIES } from '../lib/tv/latamPortalsCatalog';
 import {
@@ -128,7 +129,10 @@ export default function YouLecturasPage() {
   const [toast, setToast] = useState<string | null>(null);
   const [activeReaderItem, setActiveReaderItem] = useState<LecturaItem | null>(null);
   const [readerContent, setReaderContent] = useState<ReaderArticleContent | null>(null);
+  const [bookChapters, setBookChapters] = useState<ReaderChapterRef[]>([]);
+  const [activeChapterUrl, setActiveChapterUrl] = useState<string>('');
   const [readerLoading, setReaderLoading] = useState(false);
+  const readerSheetRef = useRef<HTMLDivElement | null>(null);
   const [forceReaderMode, setForceReaderMode] = useState(false);
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [readerTheme, setReaderTheme] = useState<'paper' | 'sepia' | 'night'>('paper');
@@ -150,6 +154,8 @@ export default function YouLecturasPage() {
     setIsSpeaking(false);
     if (!activeReaderItem) {
       setReaderContent(null);
+      setBookChapters([]);
+      setActiveChapterUrl('');
       setReaderLoading(false);
       setForceReaderMode(false);
       return;
@@ -158,9 +164,17 @@ export default function YouLecturasPage() {
     let cancelled = false;
     setReaderLoading(true);
     setReaderContent(null);
+    setBookChapters([]);
+    setActiveChapterUrl('');
     fetchArticleReaderContent(activeReaderItem.url)
       .then((res) => {
-        if (!cancelled) setReaderContent(res);
+        if (!cancelled) {
+          setReaderContent(res);
+          if (res?.chapters && res.chapters.length > 0) {
+            setBookChapters(res.chapters);
+            setActiveChapterUrl(res.activeChapterUrl || res.chapters[0].url);
+          }
+        }
       })
       .finally(() => {
         if (!cancelled) setReaderLoading(false);
@@ -172,6 +186,32 @@ export default function YouLecturasPage() {
       }
     };
   }, [activeReaderItem, forceReaderMode]);
+
+  const handleSelectBookChapter = async (chapter: ReaderChapterRef) => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsSpeaking(false);
+    setReaderLoading(true);
+    setActiveChapterUrl(chapter.url);
+    try {
+      const res = await fetchArticleReaderContent(chapter.url);
+      if (res && res.paragraphs.length > 0) {
+        setReaderContent({
+          title: chapter.title,
+          paragraphs: res.paragraphs,
+          chapters: bookChapters,
+          activeChapterUrl: chapter.url
+        });
+        readerSheetRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        setReaderProgress(0);
+      } else {
+        setToast('No se pudo cargar este capítulo. Probá abrirlo en Wikisource.');
+      }
+    } finally {
+      setReaderLoading(false);
+    }
+  };
 
   const handleToggleSpeakArticle = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
@@ -2284,6 +2324,7 @@ export default function YouLecturasPage() {
                 </div>
 
                 <div
+                  ref={readerSheetRef}
                   className={`yl-reader-sheet yl-theme-${readerTheme}`}
                   style={{ ['--yl-reader-fs' as any]: `${readerFontSize}px` }}
                   onScroll={(e) => {
@@ -2302,9 +2343,55 @@ export default function YouLecturasPage() {
                     <p className="yl-reader-excerpt">{activeReaderItem.description}</p>
                   )}
 
+                  {bookChapters.length > 0 && (() => {
+                    const activeIdx = Math.max(
+                      0,
+                      bookChapters.findIndex((c) => c.url === activeChapterUrl)
+                    );
+                    const prevCh = activeIdx > 0 ? bookChapters[activeIdx - 1] : null;
+                    const nextCh =
+                      activeIdx < bookChapters.length - 1 ? bookChapters[activeIdx + 1] : null;
+                    return (
+                      <div className="yl-book-chapters-bar" aria-label="Capítulos del libro">
+                        <button
+                          type="button"
+                          className="yl-book-ch-btn"
+                          disabled={!prevCh || readerLoading}
+                          onClick={() => prevCh && void handleSelectBookChapter(prevCh)}
+                        >
+                          ← Anterior
+                        </button>
+                        <select
+                          className="yl-book-ch-select"
+                          value={bookChapters[activeIdx]?.url || ''}
+                          disabled={readerLoading}
+                          onChange={(e) => {
+                            const found = bookChapters.find((c) => c.url === e.target.value);
+                            if (found) void handleSelectBookChapter(found);
+                          }}
+                          aria-label="Elegir capítulo"
+                        >
+                          {bookChapters.map((ch, idx) => (
+                            <option key={ch.url} value={ch.url}>
+                              {idx + 1}/{bookChapters.length} · {ch.title}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="yl-book-ch-btn"
+                          disabled={!nextCh || readerLoading}
+                          onClick={() => nextCh && void handleSelectBookChapter(nextCh)}
+                        >
+                          Siguiente →
+                        </button>
+                      </div>
+                    );
+                  })()}
+
                   {readerLoading ? (
                     <div className="yl-reader-loading">
-                      Cargando modo lectura de <strong>{activeReaderItem.sourceName}</strong>…
+                      Cargando lectura completa de <strong>{activeReaderItem.sourceName}</strong>…
                     </div>
                   ) : readerContent && readerContent.paragraphs.length > 0 ? (
                     <div className="yl-reader-article-body">
@@ -2313,6 +2400,36 @@ export default function YouLecturasPage() {
                       ))}
                     </div>
                   ) : null}
+
+                  {bookChapters.length > 0 && !readerLoading && (() => {
+                    const activeIdx = Math.max(
+                      0,
+                      bookChapters.findIndex((c) => c.url === activeChapterUrl)
+                    );
+                    const prevCh = activeIdx > 0 ? bookChapters[activeIdx - 1] : null;
+                    const nextCh =
+                      activeIdx < bookChapters.length - 1 ? bookChapters[activeIdx + 1] : null;
+                    return (
+                      <div className="yl-book-chapters-bar is-bottom">
+                        <button
+                          type="button"
+                          className="yl-book-ch-btn"
+                          disabled={!prevCh}
+                          onClick={() => prevCh && void handleSelectBookChapter(prevCh)}
+                        >
+                          ← Capítulo anterior
+                        </button>
+                        <button
+                          type="button"
+                          className="yl-book-ch-btn is-primary"
+                          disabled={!nextCh}
+                          onClick={() => nextCh && void handleSelectBookChapter(nextCh)}
+                        >
+                          Siguiente capítulo →
+                        </button>
+                      </div>
+                    );
+                  })()}
 
                   <div className="yl-reader-policy-note">
                     <span>
@@ -4233,6 +4350,67 @@ export default function YouLecturasPage() {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 10px;
           }
+        }
+        .yl-book-chapters-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          padding: 10px 12px;
+          border-radius: 12px;
+          background: rgba(15, 23, 42, 0.08);
+          border: 1px solid rgba(15, 23, 42, 0.14);
+        }
+        .yl-theme-night .yl-book-chapters-bar {
+          background: rgba(255, 255, 255, 0.06);
+          border-color: rgba(255, 255, 255, 0.14);
+        }
+        .yl-book-chapters-bar.is-bottom {
+          justify-content: space-between;
+          margin-top: 8px;
+        }
+        .yl-book-ch-select {
+          flex: 1 1 180px;
+          min-width: 0;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 9px;
+          border: 1px solid rgba(15, 23, 42, 0.22);
+          background: #ffffff;
+          color: #111827;
+          font-size: 12.5px;
+          font-weight: 600;
+        }
+        .yl-theme-night .yl-book-ch-select {
+          background: #1c2230;
+          color: #f8fafc;
+          border-color: rgba(255, 255, 255, 0.22);
+        }
+        .yl-book-ch-btn {
+          height: 34px;
+          padding: 0 12px;
+          border-radius: 9px;
+          border: 1px solid rgba(15, 23, 42, 0.2);
+          background: rgba(255, 255, 255, 0.85);
+          color: #111827;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .yl-theme-night .yl-book-ch-btn {
+          background: rgba(255, 255, 255, 0.1);
+          color: #f8fafc;
+          border-color: rgba(255, 255, 255, 0.2);
+        }
+        .yl-book-ch-btn.is-primary {
+          background: #0071e3;
+          border-color: #0071e3;
+          color: #ffffff;
+        }
+        .yl-book-ch-btn:disabled {
+          opacity: 0.42;
+          cursor: not-allowed;
         }
       `}</style>
     </div>

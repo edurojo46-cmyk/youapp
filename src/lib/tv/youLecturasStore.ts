@@ -238,9 +238,16 @@ export async function resolveWebPointer(
   };
 }
 
+export interface ReaderChapterRef {
+  title: string;
+  url: string;
+}
+
 export interface ReaderArticleContent {
   title?: string;
   paragraphs: string[];
+  chapters?: ReaderChapterRef[];
+  activeChapterUrl?: string;
 }
 
 const readerCache = new Map<string, ReaderArticleContent>();
@@ -307,8 +314,8 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
         const paragraphs = cleanHtml
           .split(/\n{2,}/)
           .map((p) => stripHtmlText(p))
-          .filter((p) => p.length >= 25 && !/^editar$/i.test(p))
-          .slice(0, 65);
+          .filter((p) => p.length >= 18 && !/^editar$/i.test(p))
+          .slice(0, 800);
         return {
           title:
             typeof json?.parse?.title === 'string'
@@ -327,38 +334,68 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
       const mainParsed = await parseWikisourcePage(pageSlug);
       if (mainParsed) {
         let finalParagraphs = mainParsed.paragraphs;
-        // Si la página principal es un índice corto de capítulos, carga automáticamente el primer capítulo
-        if (finalParagraphs.length < 6) {
-          const baseTitleSlug = mainParsed.title.replace(/\s+/g, '_');
-          const subLinks = Array.from(
-            mainParsed.rawHtml.matchAll(/href="\/wiki\/([^"#:]+)"/gi)
-          )
-            .map((m) => decodeURIComponent(m[1]))
-            .filter(
-              (s) =>
-                s !== baseTitleSlug &&
-                (s.startsWith(`${baseTitleSlug}/`) ||
-                  s.startsWith(`${baseTitleSlug}_`) ||
-                  s.includes('Cap') ||
-                  s.includes('Prólogo') ||
-                  s.includes('Canto') ||
-                  s.includes('Acto'))
-            );
-          const firstChapterSlug = subLinks[0];
-          if (firstChapterSlug) {
-            const chParsed = await parseWikisourcePage(firstChapterSlug);
+        let activeChapterUrl = cleanUrl;
+        let chapters: ReaderChapterRef[] | undefined;
+
+        // Extrae el índice completo de capítulos/cantos/cuentos si la página enlaza subpáginas de la obra
+        const baseTitleSlug = mainParsed.title.replace(/\s+/g, '_');
+        const linkMatches = Array.from(
+          mainParsed.rawHtml.matchAll(/<a[^>]+href="\/wiki\/([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)
+        );
+        const seenChapterUrls = new Set<string>();
+        const extractedChapters: ReaderChapterRef[] = [];
+        for (const m of linkMatches) {
+          const rawSlug = m[1];
+          const decodedSlug = decodeURIComponent(rawSlug);
+          if (
+            /^(Autor|Categoría|Archivo|Wikisource|Especial|Índice|Página|Ayuda|Plantilla|Discusión):/i.test(
+              decodedSlug
+            )
+          ) {
+            continue;
+          }
+          if (decodedSlug === baseTitleSlug) continue;
+          const isSubChapter =
+            decodedSlug.startsWith(`${baseTitleSlug}/`) ||
+            decodedSlug.startsWith(`${baseTitleSlug}:`) ||
+            decodedSlug.startsWith(`${baseTitleSlug}_`) ||
+            /(Cap[ií]tulo|Pr[oó]logo|Canto|Acto|Tratado|Parte|Cuento|Rima)/i.test(decodedSlug);
+          if (!isSubChapter) continue;
+          const fullUrl = `https://es.wikisource.org/wiki/${encodeURIComponent(decodedSlug).replace(/%2F/g, '/')}`;
+          if (seenChapterUrls.has(fullUrl)) continue;
+          seenChapterUrls.add(fullUrl);
+          const linkText = stripHtmlText(m[2] || '').trim();
+          const fallbackLabel = decodedSlug
+            .replace(`${baseTitleSlug}/`, '')
+            .replace(`${baseTitleSlug}:`, '')
+            .replace(/_/g, ' ')
+            .trim();
+          const label = linkText.length >= 2 && linkText.length <= 90 ? linkText : fallbackLabel;
+          if (label) {
+            extractedChapters.push({ title: label, url: fullUrl });
+          }
+        }
+
+        if (extractedChapters.length >= 2) {
+          chapters = extractedChapters.slice(0, 150);
+          // Si la página principal es un índice corto, abre automáticamente el primer capítulo
+          if (finalParagraphs.length < 10) {
+            const firstCh = chapters[0];
+            const firstSlug = firstCh.url.replace(/^https?:\/\/es\.wikisource\.org\/wiki\//i, '');
+            const chParsed = await parseWikisourcePage(decodeURIComponent(firstSlug));
             if (chParsed && chParsed.paragraphs.length > 0) {
-              finalParagraphs = [
-                `— ${chParsed.title} —`,
-                ...chParsed.paragraphs
-              ];
+              finalParagraphs = [`— ${firstCh.title} —`, ...chParsed.paragraphs];
+              activeChapterUrl = firstCh.url;
             }
           }
         }
+
         if (finalParagraphs.length > 0) {
           const result: ReaderArticleContent = {
             title: mainParsed.title,
-            paragraphs: finalParagraphs
+            paragraphs: finalParagraphs,
+            chapters,
+            activeChapterUrl
           };
           readerCache.set(cleanUrl, result);
           return result;

@@ -23,7 +23,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   className = '',
   defaultOpenDesktop = true,
   quickSaveItem = null,
-  handleVariant = 'pill'
+  handleVariant = 'white-dot'
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return defaultOpenDesktop;

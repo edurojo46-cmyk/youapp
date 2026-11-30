@@ -663,24 +663,6 @@ export default function Home() {
                   Una señal es mucho más que una lista de videos: es tu propio canal de TV digital conectado a una red de comunidades, creadores y medios.
                 </p>
               </div>
-              <div className="home-mb-cta-group">
-                <button
-                  type="button"
-                  className="home-mb-btn primary"
-                  onClick={() => navigate('/repetidoras')}
-                >
-                  <span>Red de Repetidoras</span>
-                  <ChevronRight size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="home-mb-btn"
-                  onClick={() => navigate('/perfil?tab=manual')}
-                >
-                  <BookOpen size={13} />
-                  <span>Manual completo (30 puntos)</span>
-                </button>
-              </div>
             </div>
 
             <div className="home-mb-pillars">

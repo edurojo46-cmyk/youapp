@@ -135,12 +135,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
 
       <div className="yapp-bga-pill">
         <span className={`yapp-bga-dot ${isPlaying && !isMuted ? 'is-live' : ''}`} aria-hidden="true" />
-        <Music2 size={13} color="#64d2ff" style={{ flexShrink: 0 }} />
-
-        <div className="yapp-bga-meta">
-          <strong title={track.title}>{track.title}</strong>
-          <span>En segundo plano · {isMuted ? 'Silenciado' : `${volume}%`}</span>
-        </div>
+        <Music2 size={14} color="#64d2ff" style={{ flexShrink: 0 }} />
 
         <button
           type="button"
@@ -177,6 +172,10 @@ export const BackgroundAudioPlayer: React.FC = () => {
           title={`Volumen de música en segundo plano: ${volume}%`}
         />
 
+        <span className="yapp-bga-pct" aria-hidden="true">
+          {isMuted ? '0%' : `${volume}%`}
+        </span>
+
         <button
           type="button"
           className="yapp-bga-btn yapp-bga-close"
@@ -194,6 +193,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
           left: 12px;
           bottom: 74px;
           z-index: 950;
+          width: 310px;
           max-width: calc(100vw - 24px);
           pointer-events: auto;
         }
@@ -210,11 +210,13 @@ export const BackgroundAudioPlayer: React.FC = () => {
         .yapp-bga-pill {
           display: flex;
           align-items: center;
-          gap: 7px;
-          padding: 7px 10px;
+          gap: 8px;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 8px 11px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.24);
-          background: rgba(8, 10, 16, 0.88);
+          background: rgba(8, 10, 16, 0.9);
           backdrop-filter: blur(20px) saturate(180%);
           -webkit-backdrop-filter: blur(20px) saturate(180%);
           box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -232,28 +234,9 @@ export const BackgroundAudioPlayer: React.FC = () => {
         .yapp-bga-dot.is-live {
           box-shadow: 0 0 0 2px rgba(100, 210, 255, 0.35), 0 0 8px rgba(100, 210, 255, 0.8);
         }
-        .yapp-bga-meta {
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-          max-width: 150px;
-          line-height: 1.15;
-        }
-        .yapp-bga-meta strong {
-          font-size: 11px;
-          font-weight: 700;
-          color: #ffffff;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .yapp-bga-meta span {
-          font-size: 10px;
-          color: rgba(203, 213, 225, 0.78);
-        }
         .yapp-bga-btn {
-          width: 26px;
-          height: 26px;
+          width: 28px;
+          height: 28px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.16);
           background: rgba(255, 255, 255, 0.08);
@@ -272,21 +255,32 @@ export const BackgroundAudioPlayer: React.FC = () => {
           border-color: rgba(239, 68, 68, 0.6);
         }
         .yapp-bga-slider {
-          width: 68px;
-          height: 4px;
+          flex: 1;
+          min-width: 120px;
+          height: 6px;
           accent-color: #64d2ff;
           cursor: pointer;
         }
+        .yapp-bga-pct {
+          font-size: 11px;
+          font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          color: rgba(226, 232, 240, 0.85);
+          min-width: 28px;
+          text-align: right;
+          flex-shrink: 0;
+        }
         @media (max-width: 640px) {
           .yapp-bga-wrap {
-            left: 8px;
+            left: 10px;
+            right: 10px;
+            width: auto;
+            max-width: none;
             bottom: 66px;
           }
-          .yapp-bga-meta {
-            max-width: 105px;
-          }
           .yapp-bga-slider {
-            width: 54px;
+            min-width: 150px;
+            height: 8px;
           }
         }
       `}</style>

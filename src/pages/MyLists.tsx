@@ -141,6 +141,37 @@ function extractYtIdFromAny(raw: string): string | null {
   return m?.[1] || null;
 }
 
+function getSignalTimestampMs(sig: any): number {
+  if (!sig) return 0;
+  const candidates = [
+    sig.updatedAt,
+    sig.updated_at,
+    sig.createdAt,
+    sig.created_at,
+    sig.savedAt,
+    sig.schedule?.[0]?.startTime
+  ];
+  for (const c of candidates) {
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    if (typeof c === 'string' && c.trim()) {
+      const parsed = Date.parse(c);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  const idStr = String(sig.id || sig.clientSignalId || '');
+  const manualMatch = idStr.match(/manual-sig-([a-z0-9]+)/i);
+  if (manualMatch?.[1]) {
+    const parsed36 = parseInt(manualMatch[1], 36);
+    if (Number.isFinite(parsed36) && parsed36 > 1_600_000_000_000) return parsed36;
+  }
+  const numMatch = idStr.match(/(1[6-9]\d{11})/);
+  if (numMatch?.[1]) {
+    const parsed10 = Number(numMatch[1]);
+    if (Number.isFinite(parsed10)) return parsed10;
+  }
+  return 0;
+}
+
 export default function MyLists() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<VaultFilter>('all');
@@ -162,40 +193,69 @@ export default function MyLists() {
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const userSignals = useMemo<UserSignalSummary[]>(() => {
+    const candidates: Array<{ sig: UserSignalSummary; ts: number; isCurated: boolean }> = [];
+    const localRawList: any[] = [];
+    if (activeSignal && activeSignal.id && Array.isArray(activeSignal.schedule) && activeSignal.schedule.length > 0) {
+      localRawList.push(activeSignal);
+    }
+    for (const s of Object.values(savedSignalsById || {})) {
+      if (s && s.id && Array.isArray(s.schedule) && s.schedule.length > 0) {
+        localRawList.push(s);
+      }
+    }
+    for (const s of localRawList) {
+      const ts = getSignalTimestampMs(s);
+      const iso = ts > 0 ? new Date(ts).toISOString() : null;
+      const name = s.name || 'Mi Señal';
+      candidates.push({
+        sig: {
+          id: s.id,
+          clientSignalId: s.id,
+          userId: s.userId || 'local',
+          name,
+          prompt: s.prompt || `${s.schedule.length} videos`,
+          mainTopic: s.mainTopic || s.prompt || 'Mi Señal',
+          visibility: s.visibility || 'public',
+          status: 'ready',
+          updatedAt: iso,
+          createdAt: s.createdAt || s.created_at || iso
+        },
+        ts,
+        isCurated: name.startsWith('✦ ')
+      });
+    }
+    for (const c of cloudUserSignals) {
+      const ts = getSignalTimestampMs(c);
+      candidates.push({
+        sig: c,
+        ts,
+        isCurated: String(c.name || '').startsWith('✦ ')
+      });
+    }
+
+    // Más actuales primero (y señales propias antes que curadas ✦)
+    candidates.sort((a, b) => {
+      if (a.isCurated !== b.isCurated) return a.isCurated ? 1 : -1;
+      if (b.ts !== a.ts) return b.ts - a.ts;
+      return String(a.sig.name || '').localeCompare(String(b.sig.name || ''), 'es');
+    });
+
     const out: UserSignalSummary[] = [];
     const seenIds = new Set<string>();
     const seenNames = new Set<string>();
-    const pushIfNew = (sig: UserSignalSummary) => {
+    for (const { sig } of candidates) {
       const idKey = String(sig.id || '').trim().toLowerCase();
       const clientKey = String(sig.clientSignalId || '').trim().toLowerCase();
       const nameKey = String(sig.name || '').trim().toLowerCase();
-      if ((idKey && seenIds.has(idKey)) || (clientKey && seenIds.has(clientKey))) return;
-      if (nameKey && seenNames.has(nameKey)) return;
+      if ((idKey && seenIds.has(idKey)) || (clientKey && seenIds.has(clientKey))) continue;
+      if (nameKey && seenNames.has(nameKey)) continue;
       if (idKey) seenIds.add(idKey);
       if (clientKey) seenIds.add(clientKey);
       if (nameKey) seenNames.add(nameKey);
       out.push(sig);
-    };
-    const localSaved = Object.values(savedSignalsById || {})
-      .filter((s) => s && s.id && Array.isArray(s.schedule) && s.schedule.length > 0)
-      .sort((a, b) => String((b as any).updated_at || '').localeCompare(String((a as any).updated_at || '')));
-    for (const s of localSaved) {
-      pushIfNew({
-        id: s.id,
-        clientSignalId: s.id,
-        name: s.name || 'Mi Señal',
-        prompt: (s as any).prompt || `${s.schedule.length} videos`,
-        mainTopic: (s as any).prompt || 'Mi Señal',
-        isOwner: true,
-        isPublic: true,
-        updatedAt: (s as any).updated_at || new Date().toISOString()
-      } as UserSignalSummary);
-    }
-    for (const c of cloudUserSignals) {
-      pushIfNew(c);
     }
     return out;
-  }, [cloudUserSignals, savedSignalsById]);
+  }, [activeSignal, cloudUserSignals, savedSignalsById]);
   const [autoSignalThumbs, setAutoSignalThumbs] = useState<Record<string, string>>({});
 
   const [reelsWorkspace, setReelsWorkspace] = useState<YouReelsWorkspace>(() => loadYouReelsWorkspace());
@@ -271,7 +331,10 @@ export default function MyLists() {
       const saved = localStorage.getItem('youapp_saved_custom_channels');
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setSavedChannels(parsed);
+        if (Array.isArray(parsed)) {
+          const sorted = [...parsed].reverse().sort((a, b) => getSignalTimestampMs(b) - getSignalTimestampMs(a));
+          setSavedChannels(sorted);
+        }
       }
     } catch {
       // ignore storage errors
@@ -794,12 +857,16 @@ export default function MyLists() {
       };
     });
 
+    const nowIso = now.toISOString();
     const newSignal: any = {
       id: signalId,
       name: cleanName,
       mainTopic: cleanName,
       status: 'live',
-      createdAt: now.toISOString(),
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      created_at: nowIso,
+      updated_at: nowIso,
       schedule
     };
 

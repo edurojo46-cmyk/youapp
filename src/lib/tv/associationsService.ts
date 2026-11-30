@@ -61,6 +61,8 @@ export interface UserSignalSummary {
   mainTopic: string | null;
   visibility: string;
   status: string;
+  updatedAt?: string | null;
+  createdAt?: string | null;
 }
 
 export interface SignalMembershipItem {
@@ -445,15 +447,18 @@ export async function listSwitchableSignals(): Promise<UserSignalSummary[]> {
     const localSaved = useSignalStore.getState().savedSignalsById || {};
     for (const s of Object.values(localSaved)) {
       if (!s?.id || curatedIds.has(s.id) || isProtectedChannelName(s.name)) continue;
+      const sAny = s as any;
       byKey.set(s.id, {
         id: s.id,
         clientSignalId: s.id,
-        userId: (s as any).userId || 'local',
+        userId: sAny.userId || 'local',
         name: s.name || 'Mi Señal',
         prompt: s.prompt || '',
-        mainTopic: (s as any).mainTopic || null,
-        visibility: (s as any).visibility || 'public',
-        status: 'ready'
+        mainTopic: sAny.mainTopic || null,
+        visibility: sAny.visibility || 'public',
+        status: 'ready',
+        updatedAt: sAny.updated_at || sAny.updatedAt || sAny.created_at || sAny.createdAt || null,
+        createdAt: sAny.created_at || sAny.createdAt || null
       });
     }
   } catch {
@@ -475,7 +480,9 @@ export async function listSwitchableSignals(): Promise<UserSignalSummary[]> {
           prompt: s.prompt || '',
           mainTopic: s.main_topic || null,
           visibility: s.visibility || 'private',
-          status: s.status || 'ready'
+          status: s.status || 'ready',
+          updatedAt: s.updated_at || s.created_at || null,
+          createdAt: s.created_at || null
         });
       }
     }
@@ -487,8 +494,9 @@ export async function listSwitchableSignals(): Promise<UserSignalSummary[]> {
   try {
     const { data: pubRows } = await supabase
       .from('custom_signals')
-      .select('id,client_signal_id,user_id,name,prompt,main_topic,visibility,status')
+      .select('id,client_signal_id,user_id,name,prompt,main_topic,visibility,status,updated_at,created_at')
       .eq('visibility', 'public')
+      .order('updated_at', { ascending: false })
       .limit(20);
 
     for (const s of pubRows || []) {
@@ -503,7 +511,9 @@ export async function listSwitchableSignals(): Promise<UserSignalSummary[]> {
           prompt: s.prompt || '',
           mainTopic: s.main_topic || null,
           visibility: s.visibility || 'public',
-          status: s.status || 'ready'
+          status: s.status || 'ready',
+          updatedAt: s.updated_at || s.created_at || null,
+          createdAt: s.created_at || null
         });
       }
     }

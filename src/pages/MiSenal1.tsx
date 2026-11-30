@@ -40,6 +40,7 @@ import {
   PictureInPicture2,
   Tv,
   LayoutGrid,
+  List,
   Bell,
   BellRing,
   Wand2
@@ -750,6 +751,16 @@ export default function MiSenal1() {
   const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
+  const [gridViewMode, setGridViewMode] = useState<'list' | 'cinema'>(() => {
+    if (typeof window === 'undefined') return 'list';
+    try {
+      const saved = localStorage.getItem('youapp_misenal_grid_view_v1');
+      if (saved === 'cinema' || saved === 'list') return saved;
+    } catch {
+      // ignore
+    }
+    return 'list';
+  });
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3881,7 +3892,9 @@ export default function MiSenal1() {
           aria-label="Guía de programación de esta señal"
           className={`ms-schedule-rail ${mobileTab === 'schedule' ? 'mobile-show' : 'mobile-hide'}`}
         >
-          <section className="ms-schedule-panel">
+          <section
+            className={`ms-schedule-panel ${gridViewMode === 'cinema' ? 'is-cinema-grid' : 'is-list-grid'}`}
+          >
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>
               <div className="ms-rail-head-actions">
@@ -3969,6 +3982,31 @@ export default function MiSenal1() {
                     </button>
                   );
                 })()}
+
+                <button
+                  type="button"
+                  className={`ms-continuous-pill ${gridViewMode === 'cinema' ? 'on' : ''}`}
+                  onClick={() => {
+                    setGridViewMode((prev) => {
+                      const next = prev === 'cinema' ? 'list' : 'cinema';
+                      try {
+                        localStorage.setItem('youapp_misenal_grid_view_v1', next);
+                      } catch {
+                        // ignore
+                      }
+                      return next;
+                    });
+                  }}
+                  title={
+                    gridViewMode === 'cinema'
+                      ? 'Cambiar a Vista Lista (horizontal)'
+                      : 'Cambiar a Vista Cine (miniaturas grandes 16:9)'
+                  }
+                  aria-label="Cambiar vista de grilla"
+                >
+                  {gridViewMode === 'cinema' ? <List size={11} /> : <LayoutGrid size={11} />}
+                  <span>{gridViewMode === 'cinema' ? 'Lista' : 'Cine'}</span>
+                </button>
 
                 <div className="ms-opt-dropdown-wrap">
                   <button
@@ -7121,7 +7159,23 @@ export default function MiSenal1() {
           .ms-schedule-panel {
             padding: 0;
           }
-          .ms-program-card {
+          .ms-schedule-panel.is-list-grid .ms-program-card {
+            flex-direction: row;
+            align-items: center;
+            padding: 8px;
+            gap: 10px;
+            border-radius: 14px;
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-thumb-wrap {
+            width: 152px;
+            height: 88px;
+            border-radius: 11px;
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-info {
+            padding: 0;
+            min-width: 0;
+          }
+          .ms-schedule-panel.is-cinema-grid .ms-program-card {
             flex-direction: column;
             align-items: stretch;
             padding: 0;
@@ -7129,21 +7183,49 @@ export default function MiSenal1() {
             border-radius: 14px;
             overflow: hidden;
           }
-          .ms-program-thumb-wrap {
+          .ms-schedule-panel.is-cinema-grid .ms-program-thumb-wrap {
             width: 100%;
             height: auto;
             aspect-ratio: 16 / 9;
             border-radius: 0;
             border: none;
           }
-          .ms-program-info {
+          .ms-schedule-panel.is-cinema-grid .ms-program-info {
             padding: 10px 12px 12px;
             width: 100%;
             box-sizing: border-box;
           }
           .ms-program-info h4 {
-            font-size: 14.5px;
-            line-height: 1.32;
+            font-size: 14px;
+            line-height: 1.3;
+          }
+        }
+        /* Vista Cine en escritorio: tarjetas verticales 16:9 en grilla */
+        @media (min-width: 641px) {
+          .ms-schedule-panel.is-cinema-grid .ms-program-list {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 14px;
+          }
+          .ms-schedule-panel.is-cinema-grid .ms-program-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 0;
+            gap: 0;
+            border-radius: 16px;
+            overflow: hidden;
+          }
+          .ms-schedule-panel.is-cinema-grid .ms-program-thumb-wrap {
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16 / 9;
+            border-radius: 0;
+            border: none;
+          }
+          .ms-schedule-panel.is-cinema-grid .ms-program-info {
+            padding: 11px 13px 13px;
+            width: 100%;
+            box-sizing: border-box;
           }
         }
 

@@ -21,7 +21,8 @@ import {
   Star,
   Sparkles,
   Check,
-  X
+  X,
+  Pencil
 } from 'lucide-react';
 import { type UniversalChannel } from '../lib/universalChannels';
 import { useStore } from '../store/useStore';
@@ -61,8 +62,12 @@ import {
   YOUBOOKS_CURATED_CLASSICS,
   type FreeEbookItem
 } from '../lib/tv/freeEbooksStore';
-import { addSignalNewsSource } from '../lib/tv/signalMediaSourcesStore';
-import { persistSignal } from '../lib/tv/signalPersistence';
+import {
+  addSignalNewsSource,
+  readSignalMediaBundle,
+  removeSignalNewsSource
+} from '../lib/tv/signalMediaSourcesStore';
+import { loadCloudBranding, loadPublicSignalById, persistSignal } from '../lib/tv/signalPersistence';
 import {
   loadMiTvWorkspace,
   saveMiTvWorkspace,
@@ -71,7 +76,6 @@ import {
 } from '../lib/tv/miTvStore';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { listSwitchableSignals, type UserSignalSummary } from '../lib/tv/associationsService';
-import { loadCloudBranding } from '../lib/tv/signalPersistence';
 import {
   CompleteSignalShareCard,
   type CompleteSignalVisualData
@@ -176,10 +180,11 @@ export default function MyLists() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<VaultFilter>('all');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
+  const [editingSignalId, setEditingSignalId] = useState<string | null>(null);
   const [manualSignalName, setManualSignalName] = useState('');
   const [manualVideos, setManualVideos] = useState<ManualSignalVideo[]>([]);
   const [manualReadings, setManualReadings] = useState<ManualSignalReading[]>([]);
-  const [manualPickerTab, setManualPickerTab] = useState<'none' | 'youtube' | 'noticias' | 'libros'>('none');
+  const [manualPickerTab, setManualPickerTab] = useState<'none' | 'videos' | 'youtube' | 'noticias' | 'libros'>('none');
   const [manualYtInput, setManualYtInput] = useState('');
   const [manualNotice, setManualNotice] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -710,6 +715,24 @@ export default function MyLists() {
     { id: 'siguiendo', label: 'Siguiendo', count: counts.siguiendo }
   ];
 
+  const manualVideoCandidates = useMemo<ManualSignalVideo[]>(() => {
+    const out: ManualSignalVideo[] = [];
+    const seen = new Set<string>();
+    for (const entry of allVaultEntries) {
+      if (entry.kind === 'lectura') continue;
+      const vid = extractYtIdFromAny(entry.shareUrl) || extractYtIdFromAny(entry.thumb);
+      if (!vid || seen.has(vid)) continue;
+      seen.add(vid);
+      out.push({
+        videoId: vid,
+        title: entry.title,
+        author: entry.subtitle || 'YouTube',
+        thumb: entry.thumb || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+      });
+    }
+    return out;
+  }, [allVaultEntries]);
+
   const manualNewsCandidates = useMemo<ManualSignalReading[]>(() => {
     const out: ManualSignalReading[] = [];
     const seen = new Set<string>();
@@ -824,19 +847,95 @@ export default function MyLists() {
     setManualNotice('✓ Video sumado a tu señal manual.');
   };
 
+  const handleCancelEditSignal = () => {
+    setEditingSignalId(null);
+    setManualSignalName('');
+    setManualVideos([]);
+    setManualReadings([]);
+    setManualPickerTab('none');
+  };
+
+  const handleStartEditSignal = async (sig: UserSignalSummary) => {
+    const targetId = sig.clientSignalId || sig.id;
+    let stored =
+      savedSignalsById?.[sig.id] ||
+      savedSignalsById?.[targetId] ||
+      (activeSignal && (activeSignal.id === sig.id || activeSignal.id === targetId) ? activeSignal : null);
+
+    if (!stored || !Array.isArray(stored.schedule) || stored.schedule.length === 0) {
+      try {
+        const cloud = await loadPublicSignalById(targetId);
+        if (cloud && Array.isArray(cloud.schedule) && cloud.schedule.length > 0) {
+          stored = cloud;
+        }
+      } catch {
+        // ignore cloud lookup error
+      }
+    }
+
+    const loadedVideos: ManualSignalVideo[] = [];
+    const seenVids = new Set<string>();
+    for (const blk of stored?.schedule || []) {
+      const ci: any = blk?.contentItem || {};
+      const vid =
+        extractYtIdFromAny(ci.providerId || '') ||
+        extractYtIdFromAny(ci.id || '') ||
+        extractYtIdFromAny(ci.canonicalUrl || ci.videoUrl || '') ||
+        extractYtIdFromAny(ci.thumbnailUrl || ci.thumbnail || '');
+      if (!vid || seenVids.has(vid)) continue;
+      seenVids.add(vid);
+      loadedVideos.push({
+        videoId: vid,
+        title: ci.title || `Video (${vid})`,
+        author: ci.channelTitle || ci.channelName || 'YouTube',
+        thumb: ci.thumbnailUrl || ci.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+      });
+    }
+
+    const bundle = readSignalMediaBundle(targetId);
+    const loadedReadings: ManualSignalReading[] = (bundle.news || []).map((n) => {
+      const isBook = n.title.startsWith('📚') || (n.articleUrl || '').includes('tab=libros');
+      return {
+        id: n.id,
+        kind: isBook ? 'libro' : 'noticia',
+        title: n.title.replace(/^📚\s*/, ''),
+        sourceName: n.sourceName || (isBook ? 'YouBooks' : 'Lecturas'),
+        url: n.articleUrl
+      };
+    });
+
+    setEditingSignalId(targetId);
+    setManualSignalName(sig.name.replace(/^✦\s*/, '') || 'Mi Señal');
+    setManualVideos(loadedVideos);
+    setManualReadings(loadedReadings);
+    setManualPickerTab('none');
+    setFilter('all');
+    setManualNotice(
+      `✏️ Editando "${sig.name}": tocá + en cualquier video de tu lista para sumar o quitar y luego Guardar cambios.`
+    );
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleEmitManualSignal = () => {
     if (manualVideos.length === 0) {
-      setManualNotice('Sumá al menos 1 video (tocando en tu lista o pegando un link) para emitir la señal.');
+      setManualNotice('Sumá al menos 1 video de tu lista (tocando +) para crear o guardar la señal.');
       return;
     }
     const cleanName = manualSignalName.trim() || `Mi Señal Manual (${manualVideos.length})`;
-    const signalId = `manual-sig-${Date.now().toString(36)}`;
+    const isEditing = Boolean(editingSignalId);
+    const signalId = editingSignalId || `manual-sig-${Date.now().toString(36)}`;
+    const existingSig: any = editingSignalId
+      ? savedSignalsById?.[editingSignalId] ||
+        (activeSignal?.id === editingSignalId ? activeSignal : null)
+      : null;
     const now = new Date();
     const schedule = manualVideos.map((v, idx) => {
       const start = new Date(now.getTime() + idx * 10 * 60 * 1000);
       const end = new Date(start.getTime() + 10 * 60 * 1000);
       return {
         id: `mblk-${signalId}-${idx}`,
+        position: idx,
+        startOffsetSec: idx * 600,
         startTime: start.toISOString(),
         endTime: end.toISOString(),
         durationSec: 600,
@@ -859,13 +958,16 @@ export default function MyLists() {
 
     const nowIso = now.toISOString();
     const newSignal: any = {
+      ...(existingSig || {}),
       id: signalId,
       name: cleanName,
       mainTopic: cleanName,
+      prompt: existingSig?.prompt || `${manualVideos.length} videos`,
+      visibility: existingSig?.visibility || 'public',
       status: 'live',
-      createdAt: nowIso,
+      createdAt: existingSig?.createdAt || existingSig?.created_at || nowIso,
       updatedAt: nowIso,
-      created_at: nowIso,
+      created_at: existingSig?.created_at || existingSig?.createdAt || nowIso,
       updated_at: nowIso,
       schedule
     };
@@ -873,18 +975,41 @@ export default function MyLists() {
     useSignalStore.getState().setSignal(newSignal, { saveToOwn: true });
     void persistSignal(newSignal);
 
-    for (const r of manualReadings) {
-      addSignalNewsSource(signalId, {
-        title: r.kind === 'libro' ? `📚 ${r.title}` : r.title,
-        sourceName: r.sourceName,
-        articleUrl: r.url,
-        summary: r.kind === 'libro' ? 'Libro YouBooks vinculado a esta señal' : undefined
-      });
+    if (isEditing) {
+      const existingNews = readSignalMediaBundle(signalId).news || [];
+      const wantedUrls = new Set(manualReadings.map((r) => r.url));
+      for (const old of existingNews) {
+        if (!wantedUrls.has(old.articleUrl)) {
+          removeSignalNewsSource(signalId, old.id);
+        }
+      }
+      const existingUrls = new Set(existingNews.map((n) => n.articleUrl));
+      for (const r of manualReadings) {
+        if (!existingUrls.has(r.url)) {
+          addSignalNewsSource(signalId, {
+            title: r.kind === 'libro' ? `📚 ${r.title}` : r.title,
+            sourceName: r.sourceName,
+            articleUrl: r.url,
+            summary: r.kind === 'libro' ? 'Libro YouBooks vinculado a esta señal' : undefined
+          });
+        }
+      }
+    } else {
+      for (const r of manualReadings) {
+        addSignalNewsSource(signalId, {
+          title: r.kind === 'libro' ? `📚 ${r.title}` : r.title,
+          sourceName: r.sourceName,
+          articleUrl: r.url,
+          summary: r.kind === 'libro' ? 'Libro YouBooks vinculado a esta señal' : undefined
+        });
+      }
     }
 
+    setEditingSignalId(null);
     setManualVideos([]);
     setManualReadings([]);
     setManualSignalName('');
+    setManualPickerTab('none');
     navigate(`/misenal1?signal=${encodeURIComponent(signalId)}`);
   };
 
@@ -973,8 +1098,19 @@ export default function MyLists() {
           )}
         </section>
 
-        {/* 1B. CREAR SEÑAL MANUAL ARRIBA (Nombre + Crear señal + Sumar videos, noticias y libros) */}
-        <section className="ml-manual-bar is-open" aria-label="Crear señal manual">
+        {/* 1B. CREAR / EDITAR SEÑAL MANUAL ARRIBA (Nombre + Crear señal + Sumar videos de Mi Lista, noticias y libros) */}
+        <section className={`ml-manual-bar is-open ${editingSignalId ? 'is-editing' : ''}`} aria-label="Crear o editar señal manual">
+          {editingSignalId && (
+            <div className="ml-manual-top">
+              <span className="ml-manual-hint" style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                ✏️ Editando señal · tocá + en cualquier video de Mi Lista para sumar o quitar
+              </span>
+              <button type="button" className="ml-manual-clear-btn" onClick={handleCancelEditSignal}>
+                Cancelar edición
+              </button>
+            </div>
+          )}
+
           <form
             className="ml-manual-dock-submit"
             onSubmit={(e) => {
@@ -986,13 +1122,13 @@ export default function MyLists() {
               type="text"
               value={manualSignalName}
               onChange={(e) => setManualSignalName(e.target.value)}
-              placeholder="Nombre de tu señal… (y tocá + abajo en cada video, noticia o libro)"
+              placeholder="Nombre de tu señal… (tocá + abajo en cada video de Mi Lista)"
               aria-label="Nombre de tu señal"
             />
             <button type="submit" className="ml-manual-emit-btn">
               <Sparkles size={13} />
               <span>
-                Crear señal
+                {editingSignalId ? 'Guardar cambios' : 'Crear señal'}
                 {manualVideos.length + manualReadings.length > 0
                   ? ` (${manualVideos.length + manualReadings.length})`
                   : ''}
@@ -1005,11 +1141,11 @@ export default function MyLists() {
           <div className="ml-manual-quick-row">
             <button
               type="button"
-              className="ml-manual-chip"
-              onClick={() => navigate('/search')}
+              className={`ml-manual-chip ${manualPickerTab === 'videos' ? 'active' : ''}`}
+              onClick={() => setManualPickerTab((t) => (t === 'videos' ? 'none' : 'videos'))}
             >
-              <Search size={12} />
-              <span>+ Buscar videos</span>
+              <Tv size={12} />
+              <span>+ Videos de Mi Lista ({manualVideos.length})</span>
             </button>
             <button
               type="button"
@@ -1036,6 +1172,43 @@ export default function MyLists() {
               <span>+ Sumar libro ({manualReadings.filter((r) => r.kind === 'libro').length})</span>
             </button>
           </div>
+
+          {manualPickerTab === 'videos' && (
+            <div className="ml-manual-picker-list">
+              {manualVideoCandidates.length === 0 ? (
+                <span className="ml-manual-empty-txt">
+                  Todavía no tenés videos guardados en Mi Lista. Podés sumar uno con «+ Pegar YouTube».
+                </span>
+              ) : (
+                manualVideoCandidates.map((v) => {
+                  const idx = manualVideos.findIndex((x) => x.videoId === v.videoId);
+                  const picked = idx >= 0;
+                  return (
+                    <button
+                      key={v.videoId}
+                      type="button"
+                      className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
+                      onClick={() =>
+                        setManualVideos((prev) =>
+                          prev.some((x) => x.videoId === v.videoId)
+                            ? prev.filter((x) => x.videoId !== v.videoId)
+                            : [...prev, v]
+                        )
+                      }
+                    >
+                      <span className="ml-manual-pick-check">
+                        {picked ? <span style={{ fontSize: 11, fontWeight: 800 }}>{idx + 1}</span> : <Plus size={12} />}
+                      </span>
+                      <div className="ml-manual-pick-meta">
+                        <strong>{v.title}</strong>
+                        <span>📺 {v.author}</span>
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          )}
 
           {manualPickerTab === 'youtube' && (
             <form className="ml-manual-yt-form" onSubmit={handleAddManualYoutubeLink}>
@@ -1182,11 +1355,18 @@ export default function MyLists() {
                   {userSignals.map((sig) => {
                     const coverSrc = getLocalSignalThumb(sig) || autoSignalThumbs[sig.id] || '';
                     return (
-                      <button
+                      <div
                         key={sig.id}
-                        type="button"
+                        role="button"
+                        tabIndex={0}
                         className={`ml-signal-card ${coverSrc ? 'has-cover' : ''}`}
                         onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+                          }
+                        }}
                       >
                         {coverSrc ? (
                           <div className="ml-signal-cover">
@@ -1213,6 +1393,37 @@ export default function MyLists() {
                               <Radio size={11} color="#64d2ff" />
                               <span>Señal</span>
                             </span>
+                            <button
+                              type="button"
+                              aria-label={`Editar señal ${sig.name}`}
+                              title="Editar señal (nombre, videos y lecturas)"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleStartEditSignal(sig);
+                              }}
+                              style={{
+                                position: 'absolute',
+                                top: 8,
+                                right: 8,
+                                zIndex: 3,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                height: 28,
+                                padding: '0 10px',
+                                borderRadius: 999,
+                                border: '1px solid rgba(100, 210, 255, 0.55)',
+                                background: 'rgba(10, 14, 22, 0.82)',
+                                color: '#ffffff',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                backdropFilter: 'blur(6px)'
+                              }}
+                            >
+                              <Pencil size={11} color="#64d2ff" />
+                              <span>Editar</span>
+                            </button>
                             <div className="ml-signal-footer">
                               <div className="ml-row-info">
                                 <strong>{sig.name}</strong>
@@ -1230,12 +1441,39 @@ export default function MyLists() {
                               <strong>{sig.name}</strong>
                               <span>Mi Señal</span>
                             </div>
+                            <button
+                              type="button"
+                              aria-label={`Editar señal ${sig.name}`}
+                              title="Editar señal"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleStartEditSignal(sig);
+                              }}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                height: 28,
+                                padding: '0 10px',
+                                borderRadius: 999,
+                                border: '1px solid rgba(100, 210, 255, 0.45)',
+                                background: 'rgba(10, 132, 255, 0.2)',
+                                color: '#ffffff',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: 'pointer',
+                                flexShrink: 0
+                              }}
+                            >
+                              <Pencil size={11} color="#64d2ff" />
+                              <span>Editar</span>
+                            </button>
                             <span className="ml-play-circle">
                               <Play size={13} fill="#fff" color="#fff" />
                             </span>
                           </div>
                         )}
-                      </button>
+                      </div>
                     );
                   })}
                   {savedChannels.map((channel) => {
@@ -1898,11 +2136,15 @@ export default function MyLists() {
                 type="button"
                 className="ml-manual-clear-btn"
                 onClick={() => {
-                  setManualVideos([]);
-                  setManualReadings([]);
+                  if (editingSignalId) {
+                    handleCancelEditSignal();
+                  } else {
+                    setManualVideos([]);
+                    setManualReadings([]);
+                  }
                 }}
               >
-                Limpiar
+                {editingSignalId ? 'Cancelar edición' : 'Limpiar'}
               </button>
             </div>
 
@@ -1953,7 +2195,7 @@ export default function MyLists() {
                 onClick={handleEmitManualSignal}
               >
                 <Play size={13} fill="#fff" />
-                <span>Crear y Emitir</span>
+                <span>{editingSignalId ? 'Guardar cambios' : 'Crear y Emitir'}</span>
               </button>
             </div>
           </div>

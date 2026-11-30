@@ -5,7 +5,6 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
-  ChevronDown,
   Circle,
   Download,
   ExternalLink,
@@ -134,7 +133,6 @@ export default function YouLecturasPage() {
   const [readerLoading, setReaderLoading] = useState(false);
   const readerSheetRef = useRef<HTMLDivElement | null>(null);
   const [forceReaderMode, setForceReaderMode] = useState(false);
-  const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [readerTheme, setReaderTheme] = useState<'paper' | 'sepia' | 'night'>('paper');
   const [readerFontSize, setReaderFontSize] = useState<number>(17);
   const [readerProgress, setReaderProgress] = useState<number>(0);
@@ -952,7 +950,6 @@ export default function YouLecturasPage() {
     visiblePortalGroups.flatMap((g) => g.items).find((i) => i.thumbnailUrl)?.thumbnailUrl ||
     filteredItems.find((i) => i.thumbnailUrl)?.thumbnailUrl ||
     '';
-  const unreadCount = workspace.items.filter((i) => !i.read).length;
 
   return (
     <div className="yl-page">
@@ -1010,131 +1007,35 @@ export default function YouLecturasPage() {
           </div>
         )}
 
-        {/* 1. BARRA SUTIL DESPLEGABLE ARRIBA (Mis Lecturas · Guardar URL · ATLAS Compara · Buscar) */}
-        <section className={`yl-tools-collapsible ${isToolsOpen ? 'is-open' : ''}`} aria-label="Herramientas de Lecturas">
+        {/* 1. BUSCADOR DE LIBROS GRATIS (YouBooks · Open Library + Wikisource · US$ 0) */}
+        <form
+          className="yl-signal-builder yl-book-search-top"
+          onSubmit={(e) => {
+            e.preventDefault();
+            setSelectedTopic('Libros');
+            setYouBooksFilter('Destacados');
+            void handleSearchEbooks(ebookQuery);
+          }}
+          aria-label="Buscar libros gratis en YouBooks"
+        >
+          <span className="yl-signal-builder-ico" aria-hidden="true">
+            <BookOpen size={15} color="#34d399" />
+          </span>
+          <input
+            type="text"
+            value={ebookQuery}
+            onChange={(e) => setEbookQuery(e.target.value)}
+            placeholder="Buscar libros gratis… ej. Julio Verne, Martín Fierro, Borges, filosofía"
+            aria-label="Buscar libros gratis en YouBooks"
+          />
           <button
-            type="button"
-            className="yl-tools-toggle"
-            onClick={() => setIsToolsOpen((v) => !v)}
-            aria-expanded={isToolsOpen}
+            type="submit"
+            className="yl-signal-builder-btn yl-book-search-btn"
+            disabled={ebooksLoading}
           >
-            <span className="yl-tools-toggle-left">
-              <BookOpen size={13} color="#64d2ff" />
-              <strong>Mis Lecturas</strong>
-              <span className="yl-tools-toggle-sub">
-                · {workspace.items.length} guardadas · Pegar URL · ATLAS Compara
-              </span>
-            </span>
-            <ChevronDown
-              size={15}
-              style={{
-                transition: 'transform 0.18s ease',
-                transform: isToolsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
-                opacity: 0.78
-              }}
-            />
+            <span>{ebooksLoading ? 'Buscando…' : 'Buscar libro'}</span>
           </button>
-
-          {isToolsOpen && (
-            <div className="yl-tools-panel">
-              <div className="yl-tools-top-actions">
-                <button
-                  type="button"
-                  className="yl-compara-hero-btn"
-                  onClick={() => {
-                    setCompareOpen(true);
-                    setCompareError(null);
-                  }}
-                  title="ATLAS COMPARA: comparar cómo informan 10 medios distintos sobre el mismo acontecimiento"
-                >
-                  <Scale size={14} />
-                  <span>ATLAS COMPARA</span>
-                </button>
-                <div className="yl-stats-pill">
-                  <strong>{workspace.items.length}</strong> guardados · <strong>{unreadCount}</strong> pendientes
-                </div>
-              </div>
-
-              <form className="yl-add-form" onSubmit={handleAddUrl}>
-                <input
-                  type="text"
-                  value={urlInput}
-                  onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="+ Pegá el enlace de cualquier artículo, diario, blog o investigación…"
-                  aria-label="Pegar enlace del artículo"
-                />
-                <select
-                  value={selectedTopic === 'Todas' || selectedTopic === 'Portales' ? saveTopic : selectedTopic}
-                  onChange={(e) => {
-                    setSaveTopic(e.target.value);
-                    if (selectedTopic !== 'Todas' && selectedTopic !== 'Portales') setSelectedTopic(e.target.value);
-                  }}
-                  aria-label="Tema del artículo"
-                  className="yl-topic-select"
-                >
-                  {workspace.topics.map((t) => (
-                    <option key={t} value={t}>
-                      {t}
-                    </option>
-                  ))}
-                </select>
-                <button type="submit" className="yl-btn-primary" disabled={isAdding || !urlInput.trim()}>
-                  <Plus size={14} />
-                  <span>{isAdding ? 'Leyendo…' : 'Guardar'}</span>
-                </button>
-                <a
-                  ref={bookmarkletRef}
-                  href="#lecturas-bookmarklet"
-                  className="yl-bookmarklet"
-                  draggable
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setToast(
-                      'Arrastrá «+ Lecturas» a tu barra de marcadores. Después, en cualquier diario o artículo, hacé clic ahí para guardarlo en 1 clic.'
-                    );
-                  }}
-                  title="Arrastrá a tu barra de marcadores para guardar cualquier página web en 1 clic"
-                >
-                  <Plus size={12} /> Lecturas
-                </a>
-              </form>
-              {errorMsg && <div className="yl-error">{errorMsg}</div>}
-
-              <div className="yl-subfilters">
-                <div className="yl-status-pills">
-                  {(
-                    [
-                      ['all', 'Todas'],
-                      ['unread', 'Pendientes'],
-                      ['read', 'Leídas'],
-                      ['favorites', 'Favoritas']
-                    ] as const
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={`yl-status-btn ${statusFilter === key ? 'active' : ''}`}
-                      onClick={() => setStatusFilter(key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="yl-search-wrap">
-                  <Search size={13} color="rgba(245,245,247,0.58)" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Filtrar por título o medio…"
-                    aria-label="Buscar en Mis Lecturas"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-        </section>
+        </form>
 
         {/* 1B. ARMÁ TU SEÑAL DE LECTURAS (igual que en TV · US$ 0) */}
         <form
@@ -1577,34 +1478,11 @@ export default function YouLecturasPage() {
             </div>
 
             <p className="yl-youbooks-legal">
-              Solo catálogo, portadas y enlaces legítimos a bibliotecas originales (Gutenberg,
+              Solo catálogo, portadas y enlaces legítimos a bibliotecas originales (Open Library,
               Wikisource, Elejandría · US$ 0). Sin copiar ni republicar obras en servidores propios.
             </p>
 
-            <form
-              className="yl-signal-builder"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setYouBooksFilter('Destacados');
-                void handleSearchEbooks(ebookQuery);
-              }}
-            >
-              <span className="yl-signal-builder-ico" aria-hidden="true">
-                <Search size={14} color="#34d399" />
-              </span>
-              <input
-                type="text"
-                value={ebookQuery}
-                onChange={(e) => setEbookQuery(e.target.value)}
-                placeholder="Buscar cualquier libro o autor en Open Library + Wikisource… ej. Julio Verne, historia argentina, Borges, filosofía"
-                aria-label="Buscar en YouBooks"
-              />
-              <button type="submit" className="yl-signal-builder-btn" disabled={ebooksLoading}>
-                <span>{ebooksLoading ? 'Buscando…' : 'Buscar'}</span>
-              </button>
-            </form>
-
-            <div className="yl-quick-portals" style={{ marginTop: 8 }}>
+            <div className="yl-quick-portals" style={{ marginTop: 6 }}>
               {['Destacados', 'Mi Biblioteca', 'Literatura', 'Historia', 'Filosofía', 'Educación', 'Poesía'].map(
                 (sec) => (
                   <button
@@ -4102,6 +3980,13 @@ export default function YouLecturasPage() {
         .yl-signal-builder-btn:disabled {
           opacity: 0.48;
           cursor: not-allowed;
+        }
+        .yl-book-search-top {
+          border-color: rgba(52, 211, 153, 0.36);
+        }
+        .yl-book-search-btn {
+          border-color: rgba(52, 211, 153, 0.55);
+          background: linear-gradient(135deg, #059669, #10b981);
         }
         .yl-portal-head {
           display: flex;

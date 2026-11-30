@@ -108,6 +108,7 @@ export default function YouLecturasPage() {
   const [ebooks, setEbooks] = useState<FreeEbookItem[]>(() => loadCachedFeaturedEbooks() || []);
   const [myYouBooks, setMyYouBooks] = useState<FreeEbookItem[]>(() => loadMyYouBooks());
   const [youBooksFilter, setYouBooksFilter] = useState<string>('Destacados');
+  const [failedBookCovers, setFailedBookCovers] = useState<Record<string, boolean>>({});
   const [ebooksLoading, setEbooksLoading] = useState<boolean>(false);
   const [ebookQuery, setEbookQuery] = useState('');
   const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
@@ -1646,17 +1647,23 @@ export default function YouLecturasPage() {
                           className="yl-ebook-cover"
                           aria-label={`Leer gratis ${book.title} en ${book.sourceName}`}
                         >
-                          {book.coverUrl ? (
+                          {book.coverUrl && !failedBookCovers[book.id] ? (
                             <img
                               src={book.coverUrl}
-                              alt={book.title}
+                              alt=""
                               loading="lazy"
                               referrerPolicy="no-referrer"
+                              onError={() =>
+                                setFailedBookCovers((prev) => ({ ...prev, [book.id]: true }))
+                              }
                             />
                           ) : (
-                            <div className="yl-ebook-cover-fallback">
-                              <BookOpen size={26} color="#7dd3fc" />
-                              <span>{book.sourceName}</span>
+                            <div
+                              className={`yl-ebook-cover-fallback cat-${book.category.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')}`}
+                            >
+                              <span className="yl-ebook-spine" aria-hidden="true" />
+                              <strong className="yl-ebook-cover-t">{book.title}</strong>
+                              <span className="yl-ebook-cover-a">{book.author}</span>
                             </div>
                           )}
                           <span className="yl-ebook-pill">{book.sourceName}</span>
@@ -1677,7 +1684,7 @@ export default function YouLecturasPage() {
                               href={book.readUrl}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="yl-open-btn"
+                              className="yl-read-original-btn"
                               title={`Abrir en biblioteca original (${book.sourceName})`}
                             >
                               <span>Leer gratis</span>
@@ -1793,7 +1800,7 @@ export default function YouLecturasPage() {
                           <div className="yl-card-footer">
                             <button
                               type="button"
-                              className="yl-open-btn"
+                              className="yl-read-original-btn"
                               onClick={() => setActiveReaderItem(item)}
                             >
                               <span>Leer</span>
@@ -1956,7 +1963,7 @@ export default function YouLecturasPage() {
                           <div className="yl-card-footer">
                             <button
                               type="button"
-                              className="yl-open-btn"
+                              className="yl-read-original-btn"
                               onClick={() => setActiveReaderItem(item)}
                             >
                               <span>Leer</span>
@@ -4004,18 +4011,61 @@ export default function YouLecturasPage() {
           text-decoration: none;
         }
         .yl-ebook-cover-fallback {
+          position: relative;
           width: 100%;
           height: 100%;
           display: flex;
           flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          padding: 12px;
-          text-align: center;
-          color: rgba(226, 232, 240, 0.85);
-          font-size: 11px;
+          justify-content: space-between;
+          padding: 36px 14px 14px 20px;
+          box-sizing: border-box;
+          background: linear-gradient(155deg, #1b2a4a 0%, #0f172a 100%);
+          color: #f8fafc;
+          text-align: left;
+        }
+        .yl-ebook-cover-fallback.cat-historia {
+          background: linear-gradient(155deg, #4c1d24 0%, #1c0f13 100%);
+        }
+        .yl-ebook-cover-fallback.cat-filosofia {
+          background: linear-gradient(155deg, #123c36 0%, #0a1f1c 100%);
+        }
+        .yl-ebook-cover-fallback.cat-poesia {
+          background: linear-gradient(155deg, #2e1f5e 0%, #130e29 100%);
+        }
+        .yl-ebook-cover-fallback.cat-educacion {
+          background: linear-gradient(155deg, #163a52 0%, #0b1c29 100%);
+        }
+        .yl-ebook-spine {
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 8px;
+          background: linear-gradient(90deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.35));
+        }
+        .yl-ebook-cover-t {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 14px;
+          line-height: 1.28;
           font-weight: 700;
+          color: #f8fafc;
+          display: -webkit-box;
+          -webkit-line-clamp: 4;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .yl-ebook-cover-a {
+          font-size: 10.5px;
+          font-weight: 600;
+          color: rgba(226, 232, 240, 0.78);
+          border-top: 1px solid rgba(255, 255, 255, 0.18);
+          padding-top: 6px;
+        }
+        .yl-ebook-actions a,
+        .yl-ebook-title,
+        .yl-ebook-cover,
+        .yl-read-original-btn {
+          text-decoration: none !important;
         }
         .yl-ebook-cover img {
           width: 100%;

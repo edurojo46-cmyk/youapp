@@ -127,7 +127,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Historia',
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
-    coverUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Facundo_-_Civilizaci%C3%B3n_y_barbarie_%281845%29.jpg/330px-Facundo_-_Civilizaci%C3%B3n_y_barbarie_%281845%29.jpg',
+    coverUrl: '',
     readUrl: 'https://es.wikisource.org/wiki/Facundo'
   },
   {
@@ -149,7 +149,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     category: 'Literatura',
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
-    coverUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/9f/Cuentos_de_amor_de_locura_y_de_muerte.jpg/330px-Cuentos_de_amor_de_locura_y_de_muerte.jpg',
+    coverUrl: '',
     readUrl: 'https://es.wikisource.org/wiki/Cuentos_de_amor_de_locura_y_de_muerte'
   },
   {

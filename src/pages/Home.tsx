@@ -84,6 +84,7 @@ export default function Home() {
   const [freeEbooks, setFreeEbooks] = useState<FreeEbookItem[]>(
     () => loadCachedFeaturedEbooks() || []
   );
+  const [failedEbookCovers, setFailedEbookCovers] = useState<Record<string, boolean>>({});
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
@@ -657,16 +658,21 @@ export default function Home() {
                   onClick={() => navigate(`/lecturas?tab=libros&book=${encodeURIComponent(book.id)}`)}
                 >
                   <div className="home-ebook-cover">
-                    {book.coverUrl ? (
+                    {book.coverUrl && !failedEbookCovers[book.id] ? (
                       <img
                         src={book.coverUrl}
-                        alt={book.title}
+                        alt=""
                         loading="lazy"
                         referrerPolicy="no-referrer"
+                        onError={() =>
+                          setFailedEbookCovers((prev) => ({ ...prev, [book.id]: true }))
+                        }
                       />
                     ) : (
-                      <div className="home-written-fallback">
-                        <BookOpen size={20} color="#34d399" />
+                      <div className="home-ebook-editorial">
+                        <span className="home-ebook-spine" aria-hidden="true" />
+                        <strong>{book.title}</strong>
+                        <span>{book.author}</span>
                       </div>
                     )}
                     <span className="home-ebook-badge">{book.sourceName}</span>
@@ -1617,6 +1623,45 @@ export default function Home() {
           height: 100%;
           object-fit: cover;
           display: block;
+        }
+        .home-ebook-editorial {
+          position: relative;
+          width: 100%;
+          height: 100%;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          padding: 32px 11px 11px 16px;
+          box-sizing: border-box;
+          background: linear-gradient(155deg, #1b2a4a 0%, #0f172a 100%);
+        }
+        .home-ebook-spine {
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 7px;
+          background: linear-gradient(90deg, rgba(255, 255, 255, 0.22), rgba(0, 0, 0, 0.35));
+        }
+        .home-ebook-editorial strong {
+          font-family: Georgia, "Times New Roman", serif;
+          font-size: 12.5px;
+          line-height: 1.25;
+          font-weight: 700;
+          color: #f8fafc;
+          display: -webkit-box;
+          -webkit-line-clamp: 4;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .home-ebook-editorial span {
+          font-size: 9.5px;
+          color: rgba(226, 232, 240, 0.78);
+          border-top: 1px solid rgba(255, 255, 255, 0.18);
+          padding-top: 5px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .home-ebook-badge {
           position: absolute;

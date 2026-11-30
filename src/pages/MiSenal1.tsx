@@ -39,7 +39,7 @@ import {
   Minimize2,
   PictureInPicture2,
   Tv,
-  Save,
+  Bookmark,
   Bell,
   BellRing,
   Wand2,
@@ -3938,6 +3938,16 @@ export default function MiSenal1() {
                     <button
                       type="button"
                       className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
+                      style={{
+                        background: isAlreadySaved
+                          ? 'rgba(10, 132, 255, 0.42)'
+                          : 'rgba(0, 113, 227, 0.28)',
+                        borderColor: 'rgba(100, 210, 255, 0.6)',
+                        color: '#64d2ff',
+                        padding: '0 8px',
+                        minWidth: 30,
+                        justifyContent: 'center'
+                      }}
                       onClick={() => {
                         if (!activeSignal) return;
                         const toSave = {
@@ -3971,8 +3981,12 @@ export default function MiSenal1() {
                       }
                       aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar señal'}
                     >
-                      <Save size={12} />
-                      <span>{isAlreadySaved ? 'Guardada' : 'Guardar'}</span>
+                      <Bookmark
+                        size={14}
+                        strokeWidth={2.2}
+                        color="#64d2ff"
+                        fill={isAlreadySaved ? '#0a84ff' : 'none'}
+                      />
                     </button>
                   );
                 })()}

@@ -458,6 +458,47 @@ interface ParsedSemanticQuery {
   negativeRe?: RegExp;
 }
 
+interface NamedNewsOutlet {
+  label: string;
+  queryTerm: string;
+  matchRe: RegExp;
+  stripRe: RegExp;
+}
+
+const NAMED_NEWS_OUTLETS: NamedNewsOutlet[] = [
+  { label: 'El Destape', queryTerm: 'El Destape', matchRe: /\b(el\s+)?destape\b/i, stripRe: /\b(el\s+)?destape\b/gi },
+  { label: 'C5N', queryTerm: 'C5N', matchRe: /\bc5n\b/i, stripRe: /\bc5n\b/gi },
+  { label: 'TN', queryTerm: 'TN', matchRe: /\b(tn|todo noticias)\b/i, stripRe: /\b(tn|todo noticias)\b/gi },
+  { label: 'LN+', queryTerm: 'LN+', matchRe: /\b(ln\+|la nacion\s*\+?|lanacion)\b/i, stripRe: /\b(ln\+|la nacion\s*\+?|lanacion)\b/gi },
+  { label: 'A24', queryTerm: 'A24', matchRe: /\ba24\b/i, stripRe: /\ba24\b/gi },
+  { label: 'Infobae', queryTerm: 'Infobae', matchRe: /\binfobae\b/i, stripRe: /\binfobae\b/gi },
+  { label: 'Clarín', queryTerm: 'Clarin', matchRe: /\bclar[ií]n\b/i, stripRe: /\bclar[ií]n\b/gi },
+  { label: 'Crónica', queryTerm: 'Cronica TV', matchRe: /\bcr[oó]nica(\s+tv)?\b/i, stripRe: /\bcr[oó]nica(\s+tv)?\b/gi },
+  { label: 'Telefe Noticias', queryTerm: 'Telefe Noticias', matchRe: /\btelefe(\s+noticias)?\b/i, stripRe: /\btelefe(\s+noticias)?\b/gi },
+  { label: 'DW Español', queryTerm: 'DW Español', matchRe: /\bdw(\s+espa[nñ]ol)?\b/i, stripRe: /\bdw(\s+espa[nñ]ol)?\b/gi },
+  { label: 'BBC Mundo', queryTerm: 'BBC Mundo', matchRe: /\bbbc(\s+mundo)?\b/i, stripRe: /\bbbc(\s+mundo)?\b/gi },
+  { label: 'CNN en Español', queryTerm: 'CNN en Español', matchRe: /\bcnn(\s+en\s+espa[nñ]ol)?\b/i, stripRe: /\bcnn(\s+en\s+espa[nñ]ol)?\b/gi }
+];
+
+function extractRequestedOutlets(raw: string): { outlets: NamedNewsOutlet[]; remainingTopic: string } {
+  const matched: NamedNewsOutlet[] = [];
+  let rest = String(raw || '');
+  for (const outlet of NAMED_NEWS_OUTLETS) {
+    if (outlet.matchRe.test(rest)) {
+      matched.push(outlet);
+      rest = rest.replace(outlet.stripRe, ' ');
+    }
+  }
+  const remainingTopic = rest
+    .replace(/\b(y|e|o|con|en|de|del|la|el|los|las|noticias?)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return { outlets: matched, remainingTopic };
+}
+
+const AR_NEWS_TOPIC_AUTO_RE =
+  /\b(peronismo|kirchnerismo|interna|milei|kicillof|cristina|macri|congreso|senado|diputados|d[oó]lar|inflaci[oó]n|gobierno|elecciones|paro|c5n|destape|todo noticias|ln\+|a24|infobae|clar[ií]n|cr[oó]nica)\b/i;
+
 function parseSemanticQuery(
   rawTopic: string,
   requestedStyle: AtlasSignalStyle,
@@ -466,10 +507,13 @@ function parseSemanticQuery(
   const cleaned = sanitizeTerm(rawTopic);
   const norm = normSemantic(cleaned);
 
-  // 1. Inferir estilo automáticamente si el usuario dejó "general" pero expresó intención explícita
+  // 1. Inferir estilo automáticamente si el usuario dejó "general" pero expresó intención explícita o tema de actualidad/medios
   let effectiveStyle: AtlasSignalStyle = requestedStyle;
   if (requestedStyle === 'general') {
-    if (/\b(noticias?|noticiero|ultimo momento|último momento|actualidad)\b/i.test(cleaned)) {
+    if (
+      /\b(noticias?|noticiero|ultimo momento|último momento|actualidad)\b/i.test(cleaned) ||
+      AR_NEWS_TOPIC_AUTO_RE.test(cleaned)
+    ) {
       effectiveStyle = 'noticias';
     } else if (/\b(documentales?|documental|biografia|biografía)\b/i.test(cleaned)) {
       effectiveStyle = 'documental';
@@ -926,6 +970,81 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
   const keywords = extractKeywords(cleanTopic);
+
+  // 0. Detección multi-canal (ej. "destape c5n", "tn y c5n", "destape c5n peronismo"):
+  // buscar cada medio por separado ordenado por fecha de subida e intercalarlos en la grilla.
+  const multiOutletReq = extractRequestedOutlets(rawClean);
+  if (multiOutletReq.outlets.length >= 2) {
+    opts.onProgress?.(
+      1,
+      `Buscando lo más reciente en ${multiOutletReq.outlets.map((o) => o.label).join(' + ')}…`
+    );
+    const perOutletLimit = Math.max(8, Math.ceil((targetCount + 6) / multiOutletReq.outlets.length));
+    const topicPart = multiOutletReq.remainingTopic;
+    const outletGroups = await Promise.all(
+      multiOutletReq.outlets.map(async (outlet) => {
+        const q = topicPart ? `${topicPart} ${outlet.queryTerm}` : `${outlet.queryTerm} hoy`;
+        const rawList = await searchYouTubeVideos(q, perOutletLimit + 6, { sortByDate: true });
+        return rawList
+          .filter((v) => isCleanCandidate(v.videoId, v.title))
+          .map((v): AtlasDraftVideo => {
+            const ts = parsePublishedTimestamp(v.publishedAt);
+            return {
+              videoId: v.videoId,
+              title: String(v.title || 'Video').trim().slice(0, 115),
+              channelName: String(v.channelTitle || outlet.label).trim().slice(0, 60),
+              thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+              durationSec: parseDurationString(v.durationText),
+              viewsCount: parseViewsCount(v.viewsText),
+              isVerified: Boolean(v.isVerified),
+              publishedTs: ts,
+              publishedLabel: formatRelativePublishedEs(ts),
+              role: 'explainer'
+            };
+          })
+          .filter((v) => outlet.matchRe.test(`${v.channelName} ${v.title}`))
+          .sort((a, b) => (b.publishedTs || 0) - (a.publishedTs || 0));
+      })
+    );
+
+    const interleaved: AtlasDraftVideo[] = [];
+    const seenMulti = new Set<string>();
+    const maxLen = Math.max(0, ...outletGroups.map((g) => g.length));
+    for (let i = 0; i < maxLen; i++) {
+      for (const grp of outletGroups) {
+        const cand = grp[i];
+        if (!cand || seenMulti.has(cand.videoId)) continue;
+        seenMulti.add(cand.videoId);
+        interleaved.push(cand);
+      }
+    }
+
+    if (interleaved.length > 0) {
+      const roles: Array<AtlasDraftVideo['role']> = [
+        'opening', 'context', 'explainer', 'deep_dive', 'explainer',
+        'context', 'deep_dive', 'explainer', 'context', 'close'
+      ];
+      const finalVideos = interleaved.slice(0, targetCount).map((v, idx, arr) => ({
+        ...v,
+        role: idx === arr.length - 1 ? 'close' : roles[idx % roles.length]
+      }));
+      const reservePool = interleaved.slice(targetCount, targetCount + 12);
+      const titleOutlets = multiOutletReq.outlets.map((o) => o.label).join(' + ');
+      const draftMulti: AtlasDraftSignal = {
+        id: `atlas-${Date.now().toString(36)}`,
+        title: topicPart ? `${topicPart} · ${titleOutlets}` : `${titleOutlets} · Hoy`,
+        subtitle: `Señal multi-medio (${finalVideos.length} videos más recientes)`,
+        topic: cleanTopic,
+        style: 'noticias',
+        coverVideoId: finalVideos[0]?.videoId || '',
+        videos: finalVideos,
+        reservePool
+      };
+      writeCachedDraft(draftCacheKey, draftMulti);
+      opts.onProgress?.(3, '¡Señal multi-medio lista para revisar y lanzar!');
+      return draftMulti;
+    }
+  }
 
   opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
 

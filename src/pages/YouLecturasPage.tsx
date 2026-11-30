@@ -5,6 +5,8 @@ import {
   Bookmark,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Circle,
   Download,
   ExternalLink,
@@ -114,6 +116,7 @@ export default function YouLecturasPage() {
   const [ebookQuery, setEbookQuery] = useState('');
   const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
   const [showAddPortalBox, setShowAddPortalBox] = useState(false);
+  const [linksDrawerOpen, setLinksDrawerOpen] = useState(false);
   const [newPortalInput, setNewPortalInput] = useState('');
   const [addingPortal, setAddingPortal] = useState(false);
   const [urlInput, setUrlInput] = useState('');
@@ -1062,7 +1065,35 @@ export default function YouLecturasPage() {
           </button>
         </form>
 
+        {/* DESPLEGABLE LÍNEA + FLECHITA PARA TODOS LOS ENLACES (Países, Portales y Temas) */}
+        <div className="yl-links-drawer-bar">
+          <button
+            type="button"
+            className={`yl-links-drawer-pill ${linksDrawerOpen ? 'is-open' : ''}`}
+            onClick={() => setLinksDrawerOpen((v) => !v)}
+            aria-expanded={linksDrawerOpen}
+            aria-label={
+              linksDrawerOpen
+                ? 'Ocultar países, portales y temas'
+                : 'Desplegar países, portales y temas de lecturas'
+            }
+            title={
+              linksDrawerOpen
+                ? 'Ocultar países, portales y temas'
+                : 'Desplegar países, portales y temas'
+            }
+          >
+            <span className="yl-links-grip" aria-hidden="true" />
+            {linksDrawerOpen ? (
+              <ChevronUp size={14} strokeWidth={2.5} />
+            ) : (
+              <ChevronDown size={14} strokeWidth={2.5} />
+            )}
+          </button>
+        </div>
+
         {/* 2. CARRUSELES HORIZONTALES DE 1 FILA (Países LATAM + Portales en vivo + Temas) */}
+        {linksDrawerOpen && (
         <section className="yl-carousels-stack">
           <div className="yl-quick-portals" aria-label="Países de Latinoamérica">
             {LATAM_COUNTRIES.map((country) => (
@@ -1259,6 +1290,7 @@ export default function YouLecturasPage() {
             )}
           </div>
         </section>
+        )}
 
         {/* 3. VISTA POR DEFECTO: ÚLTIMAS 5 NOTICIAS DE CADA PORTAL | O BIBLIOTECA GUARDADA */}
         {selectedTopic === 'Portales' ? (
@@ -4316,6 +4348,46 @@ export default function YouLecturasPage() {
         .yl-book-ch-btn:disabled {
           opacity: 0.42;
           cursor: not-allowed;
+        }
+        /* --- Desplegable línea + flechita para enlaces de Mis Lecturas --- */
+        .yl-links-drawer-bar {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 4px 0 6px;
+        }
+        .yl-links-drawer-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          height: 24px;
+          min-width: 82px;
+          padding: 0 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.36);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
+          backdrop-filter: blur(16px) saturate(180%);
+          -webkit-backdrop-filter: blur(16px) saturate(180%);
+          color: rgba(255, 255, 255, 0.95);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48), 0 4px 14px rgba(0, 0, 0, 0.26);
+          cursor: pointer;
+          transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+        }
+        .yl-links-drawer-pill:hover {
+          transform: translateY(-1px);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.2) 100%);
+        }
+        .yl-links-drawer-pill.is-open {
+          border-color: rgba(100, 210, 255, 0.72);
+          background: linear-gradient(180deg, rgba(10, 132, 255, 0.34) 0%, rgba(10, 132, 255, 0.18) 100%);
+        }
+        .yl-links-grip {
+          width: 24px;
+          height: 3.5px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.88);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
         }
       `}</style>
     </div>

@@ -85,7 +85,6 @@ export default function Home() {
     () => loadCachedFeaturedEbooks() || []
   );
   const [failedEbookCovers, setFailedEbookCovers] = useState<Record<string, boolean>>({});
-  const [homeBookQuery, setHomeBookQuery] = useState('');
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
@@ -649,29 +648,6 @@ export default function Home() {
                 </button>
               </div>
             </div>
-
-            <form
-              className="home-ebook-search"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const q = homeBookQuery.trim();
-                navigate(
-                  q
-                    ? `/lecturas?tab=libros&bq=${encodeURIComponent(q)}`
-                    : '/lecturas?tab=libros'
-                );
-              }}
-            >
-              <Search size={14} color="#34d399" />
-              <input
-                type="text"
-                value={homeBookQuery}
-                onChange={(e) => setHomeBookQuery(e.target.value)}
-                placeholder="Buscar cualquier libro o autor gratis… ej. Julio Verne, historia argentina, filosofía"
-                aria-label="Buscar libros gratis en YouBooks"
-              />
-              <button type="submit">Buscar libro</button>
-            </form>
 
             <div className="home-written-track" ref={ebooksTrackRef}>
               {freeEbooks.map((book) => (

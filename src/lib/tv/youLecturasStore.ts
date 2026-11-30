@@ -337,33 +337,27 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
         let activeChapterUrl = cleanUrl;
         let chapters: ReaderChapterRef[] | undefined;
 
-        // Extrae el índice completo de capítulos/cantos/cuentos si la página enlaza subpáginas de la obra
+        // Extrae el índice completo de capítulos/cantos/cuentos si la página enlaza subpáginas o antología de la obra
         const baseTitleSlug = mainParsed.title.replace(/\s+/g, '_');
         const linkMatches = Array.from(
-          mainParsed.rawHtml.matchAll(/<a[^>]+href="\/wiki\/([^"#]+)"[^>]*>([\s\S]*?)<\/a>/gi)
+          mainParsed.rawHtml.matchAll(/<a[^>]+href="\/wiki\/([^"#?]+)"[^>]*>([\s\S]*?)<\/a>/gi)
         );
         const seenChapterUrls = new Set<string>();
-        const extractedChapters: ReaderChapterRef[] = [];
+        const strictChapters: ReaderChapterRef[] = [];
+        const listChapters: ReaderChapterRef[] = [];
         for (const m of linkMatches) {
           const rawSlug = m[1];
           const decodedSlug = decodeURIComponent(rawSlug);
           if (
-            /^(Autor|Categoría|Archivo|Wikisource|Especial|Índice|Página|Ayuda|Plantilla|Discusión):/i.test(
+            /^(Autor|Categoría|Archivo|Wikisource|Especial|Índice|Página|Ayuda|Plantilla|Discusión|Portal|Usuario|Usuario_discusión):/i.test(
               decodedSlug
             )
           ) {
             continue;
           }
           if (decodedSlug === baseTitleSlug) continue;
-          const isSubChapter =
-            decodedSlug.startsWith(`${baseTitleSlug}/`) ||
-            decodedSlug.startsWith(`${baseTitleSlug}:`) ||
-            decodedSlug.startsWith(`${baseTitleSlug}_`) ||
-            /(Cap[ií]tulo|Pr[oó]logo|Canto|Acto|Tratado|Parte|Cuento|Rima)/i.test(decodedSlug);
-          if (!isSubChapter) continue;
           const fullUrl = `https://es.wikisource.org/wiki/${encodeURIComponent(decodedSlug).replace(/%2F/g, '/')}`;
           if (seenChapterUrls.has(fullUrl)) continue;
-          seenChapterUrls.add(fullUrl);
           const linkText = stripHtmlText(m[2] || '').trim();
           const fallbackLabel = decodedSlug
             .replace(`${baseTitleSlug}/`, '')
@@ -371,11 +365,23 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
             .replace(/_/g, ' ')
             .trim();
           const label = linkText.length >= 2 && linkText.length <= 90 ? linkText : fallbackLabel;
-          if (label) {
-            extractedChapters.push({ title: label, url: fullUrl });
+          if (!label || /^(editar|descargar|versiones|ver también)$/i.test(label)) continue;
+
+          const isSubChapter =
+            decodedSlug.startsWith(`${baseTitleSlug}/`) ||
+            decodedSlug.startsWith(`${baseTitleSlug}:`) ||
+            decodedSlug.startsWith(`${baseTitleSlug}_`) ||
+            /(Cap[ií]tulo|Pr[oó]logo|Canto|Acto|Tratado|Parte|Cuento|Rima)/i.test(decodedSlug);
+
+          seenChapterUrls.add(fullUrl);
+          if (isSubChapter) {
+            strictChapters.push({ title: label, url: fullUrl });
+          } else {
+            listChapters.push({ title: label, url: fullUrl });
           }
         }
 
+        const extractedChapters = strictChapters.length >= 2 ? strictChapters : listChapters;
         if (extractedChapters.length >= 2) {
           chapters = extractedChapters.slice(0, 150);
           // Si la página principal es un índice corto, abre automáticamente el primer capítulo

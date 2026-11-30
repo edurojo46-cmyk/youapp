@@ -94,7 +94,7 @@ export const YOUBOOKS_STAGE1_AND_PUBLIC_LIBRARIES: YouBooksPartnerLibrary[] = [
   }
 ];
 
-/** Catálogo inicial curado de YouBooks V1 (100% verificado en Wikisource ES · 99.99% uptime · US$ 0) */
+/** Catálogo inicial curado de YouBooks V1 (9 obras 100% verificadas en vivo con capítulos en Wikisource ES · US$ 0) */
 export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
   {
     id: 'ws-martin-fierro',
@@ -104,7 +104,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/3362684-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/El_gaucho_Mart%C3%ADn_Fierro'
+    readUrl: 'https://es.wikisource.org/wiki/El_Gaucho_Mart%C3%ADn_Fierro_(1894)'
   },
   {
     id: 'ws-quijote',
@@ -114,7 +114,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/14428305-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/Don_Quijote_de_la_Mancha'
+    readUrl: 'https://es.wikisource.org/wiki/El_ingenioso_hidalgo_Don_Quijote_de_la_Mancha_(1608)'
   },
   {
     id: 'ws-facundo',
@@ -124,7 +124,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/103467-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/Facundo'
+    readUrl: 'https://es.wikisource.org/wiki/Facundo_(1874)'
   },
   {
     id: 'ws-celestina',
@@ -134,7 +134,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/8235224-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/La_Celestina'
+    readUrl: 'https://es.wikisource.org/wiki/La_Celestina_(1913)'
   },
   {
     id: 'ws-quiroga',
@@ -147,16 +147,6 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     readUrl: 'https://es.wikisource.org/wiki/Cuentos_de_amor_de_locura_y_de_muerte'
   },
   {
-    id: 'ws-arte-guerra',
-    title: 'El arte de la guerra',
-    author: 'Sun Tzu',
-    category: 'Filosofía',
-    sourceName: 'Wikisource',
-    accessType: 'Licencia abierta · Origen',
-    coverUrl: 'https://covers.openlibrary.org/b/id/13723515-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/El_arte_de_la_guerra'
-  },
-  {
     id: 'ws-divina-comedia',
     title: 'La Divina Comedia',
     author: 'Dante Alighieri',
@@ -164,27 +154,17 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/11621024-M.jpg',
-    readUrl: 'https://es.wikisource.org/wiki/La_Divina_Comedia'
+    readUrl: 'https://es.wikisource.org/wiki/La_Divina_Comedia_(traducci%C3%B3n_de_Manuel_Aranda_y_Sanju%C3%A1n)'
   },
   {
     id: 'ws-lazarillo',
-    title: 'La vida de Lazarillo de Tormes',
+    title: 'El Lazarillo de Tormes',
     author: 'Anónimo',
     category: 'Literatura',
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: '',
-    readUrl: 'https://es.wikisource.org/wiki/La_vida_de_Lazarillo_de_Tormes'
-  },
-  {
-    id: 'ws-fuente-ovejuna',
-    title: 'Fuente Ovejuna',
-    author: 'Lope de Vega',
-    category: 'Literatura',
-    sourceName: 'Wikisource',
-    accessType: 'Licencia abierta · Origen',
-    coverUrl: '',
-    readUrl: 'https://es.wikisource.org/wiki/Fuente_Ovejuna'
+    readUrl: 'https://es.wikisource.org/wiki/El_Lazarillo_de_Tormes'
   },
   {
     id: 'ws-rimas-becquer',
@@ -194,7 +174,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     sourceName: 'Wikisource',
     accessType: 'Licencia abierta · Origen',
     coverUrl: '',
-    readUrl: 'https://es.wikisource.org/wiki/Rimas_(B%C3%A9cquer)'
+    readUrl: 'https://es.wikisource.org/wiki/Rimas_(B%C3%A9cquer,_1885)'
   },
   {
     id: 'ws-platero',
@@ -208,7 +188,7 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
   }
 ];
 
-const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v5';
+const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v6';
 const MY_LIBRARY_KEY = 'youapp_youbooks_my_library_v1';
 const EBOOKS_CACHE_TTL_MS = 30 * 60 * 1000;
 

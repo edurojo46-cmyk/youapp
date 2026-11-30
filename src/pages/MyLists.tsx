@@ -18,7 +18,10 @@ import {
   RefreshCw,
   Globe,
   ExternalLink,
-  Star
+  Star,
+  Sparkles,
+  Check,
+  X
 } from 'lucide-react';
 import { type UniversalChannel } from '../lib/universalChannels';
 import { useStore } from '../store/useStore';
@@ -48,10 +51,18 @@ import {
   type YouMusicWorkspace
 } from '../lib/tv/youMusicPlaylistStore';
 import {
+  loadCachedPortalsLatest,
   loadLecturasWorkspace,
   saveLecturasWorkspace,
   type LecturasWorkspace
 } from '../lib/tv/youLecturasStore';
+import {
+  loadMyYouBooks,
+  YOUBOOKS_CURATED_CLASSICS,
+  type FreeEbookItem
+} from '../lib/tv/freeEbooksStore';
+import { addSignalNewsSource } from '../lib/tv/signalMediaSourcesStore';
+import { persistSignal } from '../lib/tv/signalPersistence';
 import {
   loadMiTvWorkspace,
   saveMiTvWorkspace,
@@ -107,10 +118,40 @@ function readLocalSignalBranding(): Record<string, SignalBrandingEntry> {
   }
 }
 
+interface ManualSignalVideo {
+  videoId: string;
+  title: string;
+  author: string;
+  thumb: string;
+}
+
+interface ManualSignalReading {
+  id: string;
+  kind: 'noticia' | 'libro';
+  title: string;
+  sourceName: string;
+  url: string;
+  thumb?: string;
+}
+
+function extractYtIdFromAny(raw: string): string | null {
+  const clean = String(raw || '').trim();
+  if (/^[A-Za-z0-9_-]{11}$/.test(clean)) return clean;
+  const m = clean.match(/(?:v=|youtu\.be\/|embed\/|shorts\/|\/vi\/)([A-Za-z0-9_-]{11})/);
+  return m?.[1] || null;
+}
+
 export default function MyLists() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<VaultFilter>('all');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
+  const [manualBuilderOpen, setManualBuilderOpen] = useState(false);
+  const [manualSignalName, setManualSignalName] = useState('');
+  const [manualVideos, setManualVideos] = useState<ManualSignalVideo[]>([]);
+  const [manualReadings, setManualReadings] = useState<ManualSignalReading[]>([]);
+  const [manualPickerTab, setManualPickerTab] = useState<'none' | 'youtube' | 'noticias' | 'libros'>('none');
+  const [manualYtInput, setManualYtInput] = useState('');
+  const [manualNotice, setManualNotice] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [savedChannels, setSavedChannels] = useState<UniversalChannel[]>([]);
   const [cloudUserSignals, setCloudUserSignals] = useState<UserSignalSummary[]>([]);
@@ -607,6 +648,181 @@ export default function MyLists() {
     { id: 'siguiendo', label: 'Siguiendo', count: counts.siguiendo }
   ];
 
+  const manualNewsCandidates = useMemo<ManualSignalReading[]>(() => {
+    const out: ManualSignalReading[] = [];
+    const seen = new Set<string>();
+    const push = (r: ManualSignalReading) => {
+      if (!r.url || seen.has(r.url)) return;
+      seen.add(r.url);
+      out.push(r);
+    };
+    for (const it of lecturasWorkspace.items) {
+      push({
+        id: `news-${it.id}`,
+        kind: 'noticia',
+        title: it.title,
+        sourceName: it.sourceName || it.domain,
+        url: it.url,
+        thumb: it.thumbnailUrl || undefined
+      });
+    }
+    const cachedPortals = loadCachedPortalsLatest() || [];
+    for (const g of cachedPortals) {
+      for (const it of g.items.slice(0, 2)) {
+        push({
+          id: `pnews-${it.id}`,
+          kind: 'noticia',
+          title: it.title,
+          sourceName: g.portalName,
+          url: it.url,
+          thumb: it.thumbnailUrl || undefined
+        });
+      }
+    }
+    return out.slice(0, 24);
+  }, [lecturasWorkspace.items]);
+
+  const manualBookCandidates = useMemo<FreeEbookItem[]>(() => {
+    const mine = loadMyYouBooks();
+    const seen = new Set<string>();
+    const out: FreeEbookItem[] = [];
+    for (const b of [...mine, ...YOUBOOKS_CURATED_CLASSICS]) {
+      if (seen.has(b.id)) continue;
+      seen.add(b.id);
+      out.push(b);
+    }
+    return out.slice(0, 20);
+  }, []);
+
+  useEffect(() => {
+    if (!manualNotice) return;
+    const t = window.setTimeout(() => setManualNotice(null), 2800);
+    return () => window.clearTimeout(t);
+  }, [manualNotice]);
+
+  const toggleManualReading = (item: ManualSignalReading) => {
+    setManualReadings((prev) => {
+      const exists = prev.some((x) => x.url === item.url);
+      return exists ? prev.filter((x) => x.url !== item.url) : [...prev, item];
+    });
+  };
+
+  const toggleManualVaultEntry = (entry: VaultEntry) => {
+    if (entry.kind === 'lectura') {
+      toggleManualReading({
+        id: `lec-${entry.id}`,
+        kind: 'noticia',
+        title: entry.title,
+        sourceName: entry.subtitle || 'Lecturas',
+        url: entry.shareUrl,
+        thumb: entry.thumb || undefined
+      });
+      return;
+    }
+    const vid = extractYtIdFromAny(entry.shareUrl) || extractYtIdFromAny(entry.thumb);
+    if (!vid) {
+      setManualNotice('Este elemento no tiene un video de YouTube directo para la grilla.');
+      return;
+    }
+    setManualVideos((prev) => {
+      const exists = prev.some((v) => v.videoId === vid);
+      if (exists) return prev.filter((v) => v.videoId !== vid);
+      return [
+        ...prev,
+        {
+          videoId: vid,
+          title: entry.title,
+          author: entry.subtitle || 'YouTube',
+          thumb: entry.thumb || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+        }
+      ];
+    });
+  };
+
+  const handleAddManualYoutubeLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    const vid = extractYtIdFromAny(manualYtInput);
+    if (!vid) {
+      setManualNotice('Pegá un link o ID válido de YouTube (ej. https://youtu.be/...).');
+      return;
+    }
+    setManualVideos((prev) => {
+      if (prev.some((v) => v.videoId === vid)) return prev;
+      return [
+        ...prev,
+        {
+          videoId: vid,
+          title: `Video de YouTube (${vid})`,
+          author: 'YouTube',
+          thumb: `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+        }
+      ];
+    });
+    setManualYtInput('');
+    setManualNotice('✓ Video sumado a tu señal manual.');
+  };
+
+  const handleEmitManualSignal = () => {
+    if (manualVideos.length === 0) {
+      setManualNotice('Sumá al menos 1 video (tocando en tu lista o pegando un link) para emitir la señal.');
+      return;
+    }
+    const cleanName = manualSignalName.trim() || `Mi Señal Manual (${manualVideos.length})`;
+    const signalId = `manual-sig-${Date.now().toString(36)}`;
+    const now = new Date();
+    const schedule = manualVideos.map((v, idx) => {
+      const start = new Date(now.getTime() + idx * 10 * 60 * 1000);
+      const end = new Date(start.getTime() + 10 * 60 * 1000);
+      return {
+        id: `mblk-${signalId}-${idx}`,
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+        durationSec: 600,
+        status: idx === 0 ? 'playing' : 'upcoming',
+        slotType: 'manual',
+        contentItem: {
+          id: v.videoId,
+          provider: 'youtube',
+          providerId: v.videoId,
+          title: v.title,
+          channelTitle: v.author,
+          channelId: `ch-${v.author.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+          isLive: false,
+          thumbnailUrl: v.thumb,
+          canonicalUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
+          durationSec: 600
+        }
+      };
+    });
+
+    const newSignal: any = {
+      id: signalId,
+      name: cleanName,
+      mainTopic: cleanName,
+      status: 'live',
+      createdAt: now.toISOString(),
+      schedule
+    };
+
+    useSignalStore.getState().setSignal(newSignal, { saveToOwn: true });
+    void persistSignal(newSignal);
+
+    for (const r of manualReadings) {
+      addSignalNewsSource(signalId, {
+        title: r.kind === 'libro' ? `📚 ${r.title}` : r.title,
+        sourceName: r.sourceName,
+        articleUrl: r.url,
+        summary: r.kind === 'libro' ? 'Libro YouBooks vinculado a esta señal' : undefined
+      });
+    }
+
+    setManualBuilderOpen(false);
+    setManualVideos([]);
+    setManualReadings([]);
+    setManualSignalName('');
+    navigate(`/misenal1?signal=${encodeURIComponent(signalId)}`);
+  };
+
   return (
     <div className="ml-page">
       <div className="ml-stage-bg" aria-hidden="true" />
@@ -689,6 +905,144 @@ export default function MyLists() {
               </div>
               <CompleteSignalShareCard data={completeSignalVisualData} />
             </div>
+          )}
+        </section>
+
+        {/* 1B. ARMADOR VISUAL DE SEÑAL MANUAL (Videos + Noticias + Libros) */}
+        <section className={`ml-manual-bar ${manualBuilderOpen ? 'is-open' : ''}`} aria-label="Armador manual de señal">
+          <div className="ml-manual-top">
+            <button
+              type="button"
+              className={`ml-manual-toggle-btn ${manualBuilderOpen ? 'active' : ''}`}
+              onClick={() => {
+                setManualBuilderOpen((v) => !v);
+                if (!manualBuilderOpen && (filter === 'senales' || filter === 'siguiendo')) {
+                  setFilter('all');
+                }
+              }}
+            >
+              <Sparkles size={14} />
+              <span>{manualBuilderOpen ? 'Salir del armador manual' : 'Armar señal manual (Videos + Lecturas)'}</span>
+            </button>
+            {manualBuilderOpen && (
+              <span className="ml-manual-hint">
+                Tocá videos de tu lista para numerarlos (1, 2, 3…) o sumá noticias y libros abajo
+              </span>
+            )}
+          </div>
+
+          {manualNotice && <div className="ml-manual-notice">{manualNotice}</div>}
+
+          {manualBuilderOpen && (
+            <>
+              <div className="ml-manual-quick-row">
+                <button
+                  type="button"
+                  className="ml-manual-chip"
+                  onClick={() => navigate('/search')}
+                >
+                  <Search size={12} />
+                  <span>+ Buscar videos</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ml-manual-chip ${manualPickerTab === 'youtube' ? 'active' : ''}`}
+                  onClick={() => setManualPickerTab((t) => (t === 'youtube' ? 'none' : 'youtube'))}
+                >
+                  <Link2 size={12} />
+                  <span>+ Pegar YouTube</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ml-manual-chip ${manualPickerTab === 'noticias' ? 'active' : ''}`}
+                  onClick={() => setManualPickerTab((t) => (t === 'noticias' ? 'none' : 'noticias'))}
+                >
+                  <BookOpen size={12} />
+                  <span>+ Sumar noticia ({manualReadings.filter((r) => r.kind === 'noticia').length})</span>
+                </button>
+                <button
+                  type="button"
+                  className={`ml-manual-chip is-book ${manualPickerTab === 'libros' ? 'active' : ''}`}
+                  onClick={() => setManualPickerTab((t) => (t === 'libros' ? 'none' : 'libros'))}
+                >
+                  <Bookmark size={12} />
+                  <span>+ Sumar libro ({manualReadings.filter((r) => r.kind === 'libro').length})</span>
+                </button>
+              </div>
+
+              {manualPickerTab === 'youtube' && (
+                <form className="ml-manual-yt-form" onSubmit={handleAddManualYoutubeLink}>
+                  <input
+                    type="text"
+                    value={manualYtInput}
+                    onChange={(e) => setManualYtInput(e.target.value)}
+                    placeholder="Pegá un enlace de YouTube (ej. https://youtu.be/...)"
+                    aria-label="Enlace de YouTube para sumar a tu señal"
+                  />
+                  <button type="submit">Sumar</button>
+                </form>
+              )}
+
+              {manualPickerTab === 'noticias' && (
+                <div className="ml-manual-picker-list">
+                  {manualNewsCandidates.length === 0 ? (
+                    <span className="ml-manual-empty-txt">
+                      Entrá a Lecturas para cargar noticias recientes de los portales.
+                    </span>
+                  ) : (
+                    manualNewsCandidates.map((n) => {
+                      const picked = manualReadings.some((r) => r.url === n.url);
+                      return (
+                        <button
+                          key={n.id}
+                          type="button"
+                          className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
+                          onClick={() => toggleManualReading(n)}
+                        >
+                          <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
+                          <div className="ml-manual-pick-meta">
+                            <strong>{n.title}</strong>
+                            <span>📰 {n.sourceName}</span>
+                          </div>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {manualPickerTab === 'libros' && (
+                <div className="ml-manual-picker-list">
+                  {manualBookCandidates.map((book) => {
+                    const bookUrl = `${window.location.origin}/lecturas?tab=libros&book=${encodeURIComponent(book.id)}`;
+                    const picked = manualReadings.some((r) => r.url === bookUrl || r.url === book.readUrl);
+                    return (
+                      <button
+                        key={book.id}
+                        type="button"
+                        className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
+                        onClick={() =>
+                          toggleManualReading({
+                            id: `book-${book.id}`,
+                            kind: 'libro',
+                            title: `${book.title} — ${book.author}`,
+                            sourceName: `YouBooks · ${book.sourceName}`,
+                            url: bookUrl,
+                            thumb: book.coverUrl || undefined
+                          })
+                        }
+                      >
+                        <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
+                        <div className="ml-manual-pick-meta">
+                          <strong>{book.title}</strong>
+                          <span>📚 {book.author} · {book.sourceName}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
 
@@ -1326,14 +1680,37 @@ export default function MyLists() {
               </div>
             ) : (
               <div className="ml-vault-list">
-                {visibleEntries.map((entry) => (
-                  <article key={entry.id} className="ml-vault-row">
+                {visibleEntries.map((entry) => {
+                  const entryYtId = extractYtIdFromAny(entry.shareUrl) || extractYtIdFromAny(entry.thumb);
+                  const videoOrderIdx = entryYtId
+                    ? manualVideos.findIndex((v) => v.videoId === entryYtId)
+                    : -1;
+                  const readingPicked =
+                    entry.kind === 'lectura' && manualReadings.some((r) => r.url === entry.shareUrl);
+                  const isPicked = videoOrderIdx >= 0 || readingPicked;
+                  const handleRowTap = () => {
+                    if (manualBuilderOpen) {
+                      toggleManualVaultEntry(entry);
+                    } else {
+                      entry.onOpen();
+                    }
+                  };
+                  return (
+                  <article
+                    key={entry.id}
+                    className={`ml-vault-row ${manualBuilderOpen ? 'is-selecting' : ''} ${isPicked ? 'is-picked' : ''}`}
+                  >
                     <button
                       type="button"
                       className="ml-thumb-wrap"
-                      onClick={entry.onOpen}
-                      aria-label={`Abrir ${entry.title}`}
+                      onClick={handleRowTap}
+                      aria-label={manualBuilderOpen ? `Elegir ${entry.title}` : `Abrir ${entry.title}`}
                     >
+                      {manualBuilderOpen && (
+                        <span className={`ml-order-badge ${isPicked ? 'is-picked' : ''}`}>
+                          {videoOrderIdx >= 0 ? videoOrderIdx + 1 : readingPicked ? <Check size={11} /> : '+'}
+                        </span>
+                      )}
                       {entry.thumb ? (
                         <img
                           src={entry.thumb}
@@ -1356,7 +1733,7 @@ export default function MyLists() {
                       )}
                     </button>
 
-                    <button type="button" className="ml-row-click" onClick={entry.onOpen}>
+                    <button type="button" className="ml-row-click" onClick={handleRowTap}>
                       <div className="ml-meta-line">
                         <span className={`ml-kind-badge is-${entry.kind}`}>{entry.badge}</span>
                         <span className="ml-subtitle-inline">{entry.subtitle}</span>
@@ -1401,10 +1778,89 @@ export default function MyLists() {
                       </button>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             )}
           </section>
+        )}
+
+        {/* BARRA FIJA INFERIOR DEL ARMADOR MANUAL (Videos + Noticias + Libros -> Crear y Emitir) */}
+        {manualBuilderOpen && (manualVideos.length > 0 || manualReadings.length > 0) && (
+          <div className="ml-manual-dock" role="region" aria-label="Resumen de tu señal manual">
+            <div className="ml-manual-dock-head">
+              <strong>
+                📺 {manualVideos.length} video{manualVideos.length === 1 ? '' : 's'}
+                {manualReadings.filter((r) => r.kind === 'noticia').length > 0
+                  ? ` · 📰 ${manualReadings.filter((r) => r.kind === 'noticia').length} noticia${manualReadings.filter((r) => r.kind === 'noticia').length === 1 ? '' : 's'}`
+                  : ''}
+                {manualReadings.filter((r) => r.kind === 'libro').length > 0
+                  ? ` · 📚 ${manualReadings.filter((r) => r.kind === 'libro').length} libro${manualReadings.filter((r) => r.kind === 'libro').length === 1 ? '' : 's'}`
+                  : ''}
+              </strong>
+              <button
+                type="button"
+                className="ml-manual-clear-btn"
+                onClick={() => {
+                  setManualVideos([]);
+                  setManualReadings([]);
+                }}
+              >
+                Limpiar
+              </button>
+            </div>
+
+            <div className="ml-manual-dock-pills">
+              {manualVideos.map((v, idx) => (
+                <span key={v.videoId} className="ml-manual-dock-pill">
+                  <em>{idx + 1}</em>
+                  <span>{v.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar ${v.title}`}
+                    onClick={() =>
+                      setManualVideos((prev) => prev.filter((x) => x.videoId !== v.videoId))
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              {manualReadings.map((r) => (
+                <span key={r.url} className={`ml-manual-dock-pill is-${r.kind}`}>
+                  <em>{r.kind === 'libro' ? '📚' : '📰'}</em>
+                  <span>{r.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar ${r.title}`}
+                    onClick={() =>
+                      setManualReadings((prev) => prev.filter((x) => x.url !== r.url))
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="ml-manual-dock-submit">
+              <input
+                type="text"
+                value={manualSignalName}
+                onChange={(e) => setManualSignalName(e.target.value)}
+                placeholder="Nombre de tu señal (ej. Mi noche de rock y libros)…"
+                aria-label="Nombre de tu señal manual"
+              />
+              <button
+                type="button"
+                className="ml-manual-emit-btn"
+                onClick={handleEmitManualSignal}
+              >
+                <Play size={13} fill="#fff" />
+                <span>Crear y Emitir</span>
+              </button>
+            </div>
+          </div>
         )}
       </main>
 
@@ -2092,6 +2548,313 @@ export default function MyLists() {
             width: 30px;
             height: 30px;
           }
+        }
+        /* ── ARMADOR VISUAL DE SEÑAL MANUAL (VIDEOS + NOTICIAS + LIBROS) ── */
+        .ml-manual-bar {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          margin-bottom: 12px;
+          padding: 10px 12px;
+          border-radius: 16px;
+          border: 1px solid rgba(100, 210, 255, 0.28);
+          background: rgba(14, 20, 34, 0.78);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+        }
+        .ml-manual-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .ml-manual-toggle-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.5);
+          background: linear-gradient(135deg, rgba(0, 113, 227, 0.85), rgba(10, 132, 255, 0.75));
+          color: #ffffff;
+          font-size: 12.5px;
+          font-weight: 740;
+          cursor: pointer;
+        }
+        .ml-manual-toggle-btn.active {
+          background: rgba(255, 255, 255, 0.14);
+          border-color: rgba(255, 255, 255, 0.32);
+        }
+        .ml-manual-hint {
+          font-size: 11.5px;
+          color: rgba(203, 213, 225, 0.82);
+        }
+        .ml-manual-notice {
+          padding: 7px 10px;
+          border-radius: 10px;
+          background: rgba(10, 132, 255, 0.22);
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          color: #e0f2fe;
+          font-size: 12px;
+          font-weight: 600;
+        }
+        .ml-manual-quick-row {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
+        }
+        .ml-manual-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 32px;
+          padding: 0 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #f1f5f9;
+          font-size: 11.5px;
+          font-weight: 680;
+          cursor: pointer;
+        }
+        .ml-manual-chip.active {
+          background: rgba(10, 132, 255, 0.34);
+          border-color: #64d2ff;
+          color: #ffffff;
+        }
+        .ml-manual-chip.is-book.active {
+          background: rgba(16, 185, 129, 0.28);
+          border-color: #34d399;
+        }
+        .ml-manual-yt-form {
+          display: flex;
+          gap: 7px;
+        }
+        .ml-manual-yt-form input {
+          flex: 1;
+          min-width: 0;
+          height: 36px;
+          padding: 0 12px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(0, 0, 0, 0.35);
+          color: #ffffff;
+          font-size: 12.5px;
+        }
+        .ml-manual-yt-form button {
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 10px;
+          border: 1px solid #64d2ff;
+          background: #0071e3;
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 740;
+          cursor: pointer;
+        }
+        .ml-manual-picker-list {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+          gap: 7px;
+          max-height: 220px;
+          overflow-y: auto;
+          padding-right: 2px;
+        }
+        .ml-manual-empty-txt {
+          font-size: 12px;
+          color: rgba(203, 213, 225, 0.72);
+        }
+        .ml-manual-pick-item {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 8px 10px;
+          border-radius: 11px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.05);
+          color: #f8fafc;
+          text-align: left;
+          cursor: pointer;
+        }
+        .ml-manual-pick-item.is-picked {
+          border-color: #34d399;
+          background: rgba(16, 185, 129, 0.18);
+        }
+        .ml-manual-pick-check {
+          width: 22px;
+          height: 22px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.12);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ml-manual-pick-item.is-picked .ml-manual-pick-check {
+          background: #10b981;
+          color: #03150e;
+        }
+        .ml-manual-pick-meta {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .ml-manual-pick-meta strong {
+          font-size: 12px;
+          font-weight: 700;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ml-manual-pick-meta span {
+          font-size: 10.5px;
+          color: rgba(203, 213, 225, 0.72);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ml-vault-row.is-selecting {
+          cursor: pointer;
+        }
+        .ml-vault-row.is-picked {
+          border-color: #64d2ff !important;
+          background: rgba(10, 132, 255, 0.18) !important;
+        }
+        .ml-thumb-wrap {
+          position: relative;
+        }
+        .ml-order-badge {
+          position: absolute;
+          top: 4px;
+          left: 4px;
+          z-index: 3;
+          width: 22px;
+          height: 22px;
+          border-radius: 999px;
+          border: 1.5px solid rgba(255, 255, 255, 0.8);
+          background: rgba(8, 12, 22, 0.78);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .ml-order-badge.is-picked {
+          background: #0a84ff;
+          border-color: #ffffff;
+          box-shadow: 0 2px 8px rgba(10, 132, 255, 0.6);
+        }
+        .ml-manual-dock {
+          position: fixed;
+          left: 12px;
+          right: 12px;
+          bottom: 12px;
+          z-index: 900;
+          max-width: 780px;
+          margin: 0 auto;
+          padding: 12px 14px;
+          border-radius: 18px;
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          background: rgba(10, 14, 24, 0.94);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+        }
+        .ml-manual-dock-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 12.5px;
+          color: #f8fafc;
+        }
+        .ml-manual-clear-btn {
+          border: none;
+          background: transparent;
+          color: rgba(248, 113, 113, 0.9);
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .ml-manual-dock-pills {
+          display: flex;
+          gap: 6px;
+          overflow-x: auto;
+          padding-bottom: 2px;
+        }
+        .ml-manual-dock-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.1);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          font-size: 11px;
+          color: #f8fafc;
+          flex-shrink: 0;
+          max-width: 190px;
+        }
+        .ml-manual-dock-pill.is-libro {
+          border-color: rgba(52, 211, 153, 0.5);
+          background: rgba(16, 185, 129, 0.16);
+        }
+        .ml-manual-dock-pill em {
+          font-style: normal;
+          font-weight: 800;
+          color: #64d2ff;
+        }
+        .ml-manual-dock-pill span {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ml-manual-dock-pill button {
+          border: none;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.72);
+          display: inline-flex;
+          cursor: pointer;
+          padding: 0;
+        }
+        .ml-manual-dock-submit {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+        .ml-manual-dock-submit input {
+          flex: 1;
+          min-width: 0;
+          height: 38px;
+          padding: 0 12px;
+          border-radius: 11px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 13px;
+          outline: none;
+        }
+        .ml-manual-emit-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 38px;
+          padding: 0 16px;
+          border-radius: 11px;
+          border: 1px solid #64d2ff;
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          color: #ffffff;
+          font-size: 12.5px;
+          font-weight: 780;
+          cursor: pointer;
+          flex-shrink: 0;
         }
       `}</style>
     </div>

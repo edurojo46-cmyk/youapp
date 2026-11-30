@@ -14,13 +14,16 @@ export interface PlayerControlsDrawerProps {
   defaultOpenDesktop?: boolean;
   /** Video / canción actual para el punto rojo de guardado inteligente con ATLAS */
   quickSaveItem?: AtlasQuickSaveInput | null;
+  /** Estilo del botón desplegable: 'pill' (línea + flecha) o 'white-dot' (punto blanco) */
+  handleVariant?: 'pill' | 'white-dot';
 }
 
 export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   children,
   className = '',
   defaultOpenDesktop = true,
-  quickSaveItem = null
+  quickSaveItem = null,
+  handleVariant = 'pill'
 }) => {
   const [isOpen, setIsOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return defaultOpenDesktop;
@@ -53,14 +56,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       <div className="yapp-pcd-bar">
         <button
           type="button"
-          className="yapp-pcd-white-btn"
+          className={
+            handleVariant === 'white-dot'
+              ? `yapp-pcd-dot-btn ${isOpen ? 'is-open' : ''}`
+              : 'yapp-pcd-white-btn'
+          }
           onClick={() => setIsOpen((v) => !v)}
           aria-expanded={isOpen}
-          aria-label={isOpen ? 'Ocultar barra de controles' : 'Desplegar barra inteligente y controles'}
-          title={isOpen ? 'Ocultar controles' : 'Desplegar controles'}
+          aria-label={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente y controles'}
+          title={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente'}
         >
-          <span className="yapp-pcd-grip" aria-hidden="true" />
-          {isOpen ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
+          {handleVariant === 'white-dot' ? (
+            <span className="yapp-pcd-dot-core" aria-hidden="true" />
+          ) : (
+            <>
+              <span className="yapp-pcd-grip" aria-hidden="true" />
+              {isOpen ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
+            </>
+          )}
         </button>
 
         {quickSaveItem && (!saved || atlasToast) && (
@@ -145,6 +158,34 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           border-radius: 999px;
           background: rgba(255, 255, 255, 0.88);
           box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+        }
+        .yapp-pcd-dot-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 48px;
+          min-height: 28px;
+          padding: 3px;
+          border: 0;
+          background: transparent;
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+        }
+        .yapp-pcd-dot-core {
+          width: 17px;
+          height: 17px;
+          border-radius: 999px;
+          background: #ffffff;
+          box-shadow: 0 0 12px rgba(255, 255, 255, 0.72);
+          transition: transform 0.16s ease, box-shadow 0.16s ease;
+        }
+        .yapp-pcd-dot-btn:hover .yapp-pcd-dot-core {
+          transform: scale(1.15);
+          box-shadow: 0 0 16px rgba(255, 255, 255, 0.95);
+        }
+        .yapp-pcd-dot-btn.is-open .yapp-pcd-dot-core {
+          transform: scale(1.1);
+          box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
         }
         .yapp-pcd-save-btn {
           position: absolute;

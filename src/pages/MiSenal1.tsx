@@ -3347,8 +3347,9 @@ export default function MiSenal1() {
             )}
           </div>
 
-          {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON BOTÓN BLANCO + PUNTO ROJO ATLAS */}
+          {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON PUNTO BLANCO */}
           <PlayerControlsDrawer
+            handleVariant="white-dot"
             quickSaveItem={
               currentBlock
                 ? {
@@ -3830,25 +3831,30 @@ export default function MiSenal1() {
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
-          {/* PUNTO BLANCO MAESTRO: despliega todo desde Armá tu señal hasta Opciones */}
+          {/* LÍNEA CON FLECHITA: despliega todas las funciones de la grilla (Armá tu señal hasta Opciones) */}
           <div className="ms-white-dot-bar">
             <button
               type="button"
-              className={`ms-white-dot-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
+              className={`ms-grid-drawer-pill ${signalToolsHubOpen ? 'is-open' : ''}`}
               onClick={() => setSignalToolsHubOpen((v) => !v)}
               aria-expanded={signalToolsHubOpen}
               aria-label={
                 signalToolsHubOpen
-                  ? 'Ocultar controles de señal'
+                  ? 'Ocultar funciones de la grilla'
                   : 'Desplegar Armá tu señal, Compartir, Guardar, Geo, URL y Opciones'
               }
               title={
                 signalToolsHubOpen
-                  ? 'Ocultar controles de señal'
-                  : 'Tocá el punto blanco para desplegar controles'
+                  ? 'Ocultar funciones de la grilla'
+                  : 'Desplegar funciones de la grilla'
               }
             >
-              <span className="ms-white-dot-core" aria-hidden="true" />
+              <span className="ms-grid-grip" aria-hidden="true" />
+              {signalToolsHubOpen ? (
+                <ChevronUp size={14} strokeWidth={2.5} />
+              ) : (
+                <ChevronDown size={14} strokeWidth={2.5} />
+              )}
             </button>
           </div>
 
@@ -9628,40 +9634,47 @@ export default function MiSenal1() {
             margin: 0 8px 6px;
           }
         }
-        /* --- Punto blanco maestro desplegable --- */
+        /* --- Línea con flechita para desplegar funciones de la grilla --- */
         .ms-white-dot-bar {
           display: flex;
           align-items: center;
           justify-content: center;
-          padding: 5px 0 3px;
+          padding: 5px 0 4px;
         }
-        .ms-white-dot-btn {
+        .ms-grid-drawer-pill {
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          min-width: 52px;
-          min-height: 34px;
-          padding: 4px;
-          border: 0;
-          background: transparent;
-          cursor: pointer;
-          -webkit-tap-highlight-color: transparent;
-        }
-        .ms-white-dot-core {
-          width: 18px;
-          height: 18px;
+          gap: 6px;
+          height: 24px;
+          min-width: 82px;
+          padding: 0 14px;
           border-radius: 999px;
-          background: #ffffff;
-          box-shadow: 0 0 12px rgba(255, 255, 255, 0.7);
-          transition: transform 0.18s ease, box-shadow 0.18s ease;
+          border: 1px solid rgba(255, 255, 255, 0.36);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.14) 100%);
+          backdrop-filter: blur(16px) saturate(180%);
+          -webkit-backdrop-filter: blur(16px) saturate(180%);
+          color: rgba(255, 255, 255, 0.95);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.48),
+            0 4px 14px rgba(0, 0, 0, 0.26);
+          cursor: pointer;
+          transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
         }
-        .ms-white-dot-btn:hover .ms-white-dot-core {
-          transform: scale(1.15);
-          box-shadow: 0 0 16px rgba(255, 255, 255, 0.95);
+        .ms-grid-drawer-pill:hover {
+          transform: translateY(-1px);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.36) 0%, rgba(255, 255, 255, 0.2) 100%);
         }
-        .ms-white-dot-btn.is-open .ms-white-dot-core {
-          transform: scale(1.1);
-          box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
+        .ms-grid-drawer-pill.is-open {
+          border-color: rgba(100, 210, 255, 0.72);
+          background: linear-gradient(180deg, rgba(10, 132, 255, 0.34) 0%, rgba(10, 132, 255, 0.18) 100%);
+        }
+        .ms-grid-grip {
+          width: 24px;
+          height: 3.5px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.88);
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
         }
       `}</style>
     </div>

@@ -17,6 +17,7 @@ import {
   Share2,
   Sparkles,
   Trash2,
+  Tv,
   Volume2,
   VolumeX,
   X
@@ -91,6 +92,8 @@ export default function YouLecturasPage() {
   const [selectedPortalId, setSelectedPortalId] = useState<string>('all');
   const [topicLiveItems, setTopicLiveItems] = useState<LecturaItem[]>([]);
   const [topicLiveLoading, setTopicLiveLoading] = useState<boolean>(false);
+  const [readingSignalDraft, setReadingSignalDraft] = useState('');
+  const [isBulletinSpeaking, setIsBulletinSpeaking] = useState(false);
   const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
   const [showAddPortalBox, setShowAddPortalBox] = useState(false);
   const [newPortalInput, setNewPortalInput] = useState('');
@@ -365,10 +368,103 @@ export default function YouLecturasPage() {
     try {
       const fresh = await fetchTopicLatestNews(selectedTopic, 18, true);
       setTopicLiveItems(fresh);
-      setToast(`Noticias en vivo de «${selectedTopic}» actualizadas.`);
+      setToast(`Señal de lecturas «${selectedTopic}» actualizada.`);
     } finally {
       setTopicLiveLoading(false);
     }
+  };
+
+  // Recepción automática de señal de lecturas compartida: /lecturas?senal=<Tema>
+  useEffect(() => {
+    const senalParam = searchParams.get('senal')?.trim();
+    if (!senalParam) return;
+    setSelectedTopic(senalParam);
+    setReadingSignalDraft(senalParam);
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  // Detiene el boletín hablado si el usuario cambia de señal o cierra la página
+  useEffect(() => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsBulletinSpeaking(false);
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, [selectedTopic]);
+
+  const handleBuildReadingSignal = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = readingSignalDraft.trim();
+    if (clean.length < 2) {
+      setToast('Escribí un tema, ciudad o protagonista para armar tu señal de lecturas.');
+      return;
+    }
+    setSelectedTopic(clean);
+    setSaveTopic(clean);
+    setToast(`Armando señal de lecturas en vivo: «${clean}»…`);
+  };
+
+  const handleSaveReadingSignal = () => {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') return;
+    const exists = workspace.topics.some(
+      (t) => t.toLowerCase() === selectedTopic.trim().toLowerCase()
+    );
+    if (exists) {
+      setToast(`«${selectedTopic}» ya está guardada en tus temas.`);
+      return;
+    }
+    updateWorkspace((prev) => ({
+      ...prev,
+      topics: [...prev.topics, selectedTopic.trim().slice(0, 32)]
+    }));
+    setToast(`✓ Señal de lecturas «${selectedTopic}» guardada en tu barra de temas.`);
+  };
+
+  const handleShareReadingSignal = async () => {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') return;
+    const signalUrl = `https://youapptv.com/lecturas?senal=${encodeURIComponent(selectedTopic)}`;
+    const firstThumb = visibleTopicLiveItems.find((i) => i.thumbnailUrl)?.thumbnailUrl;
+    await shareContentUniversal({
+      title: `Señal de Lecturas: ${selectedTopic} · YOUAPPTV`,
+      text: `📰 Señal de Lecturas «${selectedTopic}» en vivo · Leela gratis en YOUAPPTV`,
+      url: signalUrl,
+      thumbnailUrl: firstThumb || undefined,
+      subtitle: `${visibleTopicLiveItems.length || 'Últimas'} noticias en vivo · YOUAPPTV Lecturas`,
+      badge: 'YOUAPPTV · SEÑAL DE LECTURAS'
+    });
+  };
+
+  const handleToggleBulletinSpeak = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setToast('Tu navegador no admite lectura en voz alta.');
+      return;
+    }
+    if (isBulletinSpeaking) {
+      window.speechSynthesis.cancel();
+      setIsBulletinSpeaking(false);
+      return;
+    }
+    const itemsToRead = visibleTopicLiveItems.slice(0, 10);
+    if (itemsToRead.length === 0) {
+      setToast('Todavía no hay titulares cargados para leer en voz alta.');
+      return;
+    }
+    const script = [
+      `Boletín en vivo de YOUAPP TV. Señal de lecturas: ${selectedTopic}.`,
+      ...itemsToRead.map((it, i) => `Noticia ${i + 1}, vía ${it.sourceName}. ${it.title}.`)
+    ].join(' ');
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(script);
+    utter.lang = 'es-AR';
+    utter.rate = 1.03;
+    utter.onend = () => setIsBulletinSpeaking(false);
+    utter.onerror = () => setIsBulletinSpeaking(false);
+    setIsBulletinSpeaking(true);
+    window.speechSynthesis.speak(utter);
   };
 
   const handleAddCustomPortal = async (raw: string | PortalFeedDef) => {
@@ -884,6 +980,31 @@ export default function YouLecturasPage() {
           )}
         </section>
 
+        {/* 1B. ARMÁ TU SEÑAL DE LECTURAS (igual que en TV · US$ 0) */}
+        <form
+          className="yl-signal-builder"
+          onSubmit={handleBuildReadingSignal}
+          aria-label="Armá tu señal de lecturas"
+        >
+          <span className="yl-signal-builder-ico" aria-hidden="true">
+            <Sparkles size={15} color="#64d2ff" />
+          </span>
+          <input
+            type="text"
+            value={readingSignalDraft}
+            onChange={(e) => setReadingSignalDraft(e.target.value)}
+            placeholder="Armá tu señal de lecturas… ej. dólar hoy, Boca, IA, elecciones Uruguay"
+            aria-label="Tema para armar tu señal de lecturas"
+          />
+          <button
+            type="submit"
+            className="yl-signal-builder-btn"
+            disabled={!readingSignalDraft.trim()}
+          >
+            <span>Armar señal</span>
+          </button>
+        </form>
+
         {/* 2. CARRUSELES HORIZONTALES DE 1 FILA (Países LATAM + Portales en vivo + Temas) */}
         <section className="yl-carousels-stack">
           <div className="yl-quick-portals" aria-label="Países de Latinoamérica">
@@ -1343,20 +1464,73 @@ export default function YouLecturasPage() {
             )}
 
             <section className="yl-portal-section">
-              <div className="yl-portal-head">
+              <div className="yl-portal-head yl-signal-head">
                 <div className="yl-portal-head-left">
                   <Sparkles size={15} color="#64d2ff" />
-                  <h2>Últimas noticias de {selectedTopic}</h2>
+                  <h2>Señal de Lecturas · {selectedTopic}</h2>
                 </div>
-                <button
-                  type="button"
-                  className="yl-portal-ext"
-                  onClick={() => void handleRefreshTopicLive()}
-                  disabled={topicLiveLoading}
-                >
-                  <RefreshCw size={12} className={topicLiveLoading ? 'yl-spin' : ''} />
-                  <span>Actualizar</span>
-                </button>
+                <div className="yl-signal-actions-bar">
+                  <button
+                    type="button"
+                    className={`yl-portal-ext ${isBulletinSpeaking ? 'is-active' : ''}`}
+                    onClick={handleToggleBulletinSpeak}
+                    title="Escuchar los titulares en voz alta como un boletín"
+                  >
+                    {isBulletinSpeaking ? <VolumeX size={12} /> : <Volume2 size={12} />}
+                    <span>{isBulletinSpeaking ? 'Detener' : 'Escuchar'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="yl-portal-ext"
+                    onClick={handleSaveReadingSignal}
+                    title="Guardar esta señal en tu barra de temas"
+                  >
+                    <Bookmark
+                      size={12}
+                      fill={
+                        workspace.topics.some(
+                          (t) => t.toLowerCase() === selectedTopic.trim().toLowerCase()
+                        )
+                          ? '#34c759'
+                          : 'none'
+                      }
+                    />
+                    <span>
+                      {workspace.topics.some(
+                        (t) => t.toLowerCase() === selectedTopic.trim().toLowerCase()
+                      )
+                        ? 'Guardada'
+                        : 'Guardar señal'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="yl-portal-ext"
+                    onClick={() => void handleShareReadingSignal()}
+                    title="Compartir esta señal de lecturas con YOUAPPTV"
+                  >
+                    <Share2 size={12} />
+                    <span>Compartir</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="yl-portal-ext"
+                    onClick={() => navigate(`/senales?q=${encodeURIComponent(selectedTopic)}`)}
+                    title="Ver o armar también una señal de TV sobre este tema"
+                  >
+                    <Tv size={12} />
+                    <span>Ver en TV</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="yl-portal-ext"
+                    onClick={() => void handleRefreshTopicLive()}
+                    disabled={topicLiveLoading}
+                  >
+                    <RefreshCw size={12} className={topicLiveLoading ? 'yl-spin' : ''} />
+                    <span>Actualizar</span>
+                  </button>
+                </div>
               </div>
 
               {topicLiveLoading && visibleTopicLiveItems.length === 0 ? (
@@ -3356,6 +3530,73 @@ export default function YouLecturasPage() {
         .yl-add-portal-suggests button:hover {
           background: rgba(10, 132, 255, 0.3);
           border-color: rgba(100, 210, 255, 0.6);
+        }
+        .yl-signal-builder {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 8px 6px 12px;
+          border-radius: 16px;
+          border: 1px solid rgba(100, 210, 255, 0.32);
+          background: linear-gradient(135deg, rgba(14, 24, 44, 0.78), rgba(10, 18, 34, 0.72));
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+        }
+        .yl-signal-builder-ico {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .yl-signal-builder input {
+          flex: 1;
+          min-width: 0;
+          height: 36px;
+          border: none;
+          background: transparent;
+          color: #f5f5f7;
+          font-size: 13px;
+          font-weight: 560;
+          outline: none;
+        }
+        .yl-signal-builder input::placeholder {
+          color: rgba(226, 232, 240, 0.58);
+        }
+        .yl-signal-builder-btn {
+          height: 34px;
+          padding: 0 14px;
+          border-radius: 11px;
+          border: 1px solid rgba(100, 210, 255, 0.55);
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 760;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: transform 0.14s ease, opacity 0.14s ease;
+        }
+        .yl-signal-builder-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+        }
+        .yl-signal-builder-btn:disabled {
+          opacity: 0.48;
+          cursor: not-allowed;
+        }
+        .yl-signal-head {
+          flex-wrap: wrap;
+          gap: 10px;
+        }
+        .yl-signal-actions-bar {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .yl-signal-actions-bar .yl-portal-ext.is-active {
+          border-color: #64d2ff;
+          background: rgba(10, 132, 255, 0.34);
+          color: #ffffff;
         }
       `}</style>
     </div>

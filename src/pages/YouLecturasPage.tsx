@@ -529,10 +529,18 @@ export default function YouLecturasPage() {
   };
 
   const handleShareItem = async (item: LecturaItem) => {
+    const shareParams = new URLSearchParams({
+      add: item.url,
+      t: item.title
+    });
+    const youappLecturaUrl = `https://youapptv.com/lecturas?${shareParams.toString()}`;
     await shareContentUniversal({
-      title: item.title,
-      text: `${item.title} (${item.sourceName}) · YOUAPP Lecturas`,
-      url: item.url
+      title: `${item.title} · YOUAPPTV`,
+      text: `${item.title} (${item.sourceName}) · Leelo en YOUAPPTV`,
+      url: youappLecturaUrl,
+      thumbnailUrl: item.thumbnailUrl || undefined,
+      subtitle: `${item.sourceName} · YOUAPPTV Lecturas`,
+      badge: 'YOUAPPTV · LECTURAS'
     });
   };
 

@@ -145,11 +145,15 @@ function buildDynamicPreviewShareUrl(
 
     const sp = new URLSearchParams();
     sp.set('to', effectiveUrl);
-    const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
-    if (cleanTitle) sp.set('t', `${cleanTitle.slice(0, 95)} · YOUAPP TV`);
+    const cleanTitle = payload.title
+      .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+      .trim();
+    if (cleanTitle) sp.set('t', `${cleanTitle.slice(0, 95)} · YOUAPPTV`);
+    const isLectura = parsed.pathname.startsWith('/lecturas');
+    const actionVerb = isLectura ? 'Leelo gratis en YOUAPPTV' : 'Miralo gratis en YOUAPPTV';
     const desc = payload.subtitle
-      ? `${payload.subtitle.slice(0, 70)} · Miralo gratis en YOUAPP TV`
-      : 'Miralo gratis en YOUAPP TV';
+      ? `${payload.subtitle.slice(0, 70)} · ${actionVerb}`
+      : actionVerb;
     sp.set('d', desc);
     if (payload.thumbnailUrl && /^https?:\/\//i.test(payload.thumbnailUrl)) {
       sp.set('img', payload.thumbnailUrl);
@@ -307,7 +311,9 @@ async function drawStoryCardFrame(
   ctx.restore();
 
   // 5. Título y subtítulo
-  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const cleanTitle = payload.title
+    .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+    .trim();
   ctx.fillStyle = '#ffffff';
   ctx.font = '800 50px system-ui, -apple-system, sans-serif';
   const titleLines = wrapCanvasText(ctx, cleanTitle || 'Mi Señal en YOUAPP', thumbW, 3);
@@ -420,7 +426,9 @@ async function generateSignalRailCardBlob(payload: ShareSheetPayload): Promise<B
   ctx.fillStyle = scrim;
   ctx.fillRect(mainX, scrimY, mainW, mainH * 0.42);
 
-  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const cleanTitle = payload.title
+    .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+    .trim();
   ctx.fillStyle = '#ffffff';
   ctx.font = `800 ${Math.round(W * 0.028)}px system-ui, -apple-system, sans-serif`;
   const titleLines = wrapCanvasText(ctx, cleanTitle || 'Mi Señal en YOUAPP', mainW - W * 0.05, 1);
@@ -561,7 +569,9 @@ export const GlobalShareSheet: React.FC = () => {
 
   if (!payload) return null;
 
-  const cleanTitle = payload.title.replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPP|YOU MUSIC)\s*$/i, '').trim();
+  const cleanTitle = payload.title
+    .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+    .trim();
   const signalShare = isSignalSharePayload(payload);
   const baseRailThumbs = signalShare ? extractSignalRailThumbnails(payload) : [];
   const activeNetNodes: AtlasRedSelection = signalShare
@@ -603,18 +613,22 @@ export const GlobalShareSheet: React.FC = () => {
     preserveFullSignalUrl: signalShare,
     targetUrl: withSignalAttribution(payload.url, 'x', signalShare, netUrlIds)
   });
-  const cleanLabel = payload.text?.trim() || 'YOUAPP TV';
+  const rawLabel = payload.text?.trim() || payload.title?.trim() || 'YOUAPPTV';
+  const cleanLabel = /youapp\s*tv/i.test(rawLabel) ? rawLabel : `${rawLabel} · YOUAPPTV`;
+  const shareTitle = /youapp\s*tv/i.test(payload.title || '')
+    ? payload.title
+    : `${cleanTitle || payload.title || 'YOUAPPTV'} · YOUAPPTV`;
   const waMessage = `${cleanLabel}\n${waShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
-  const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(payload.text)}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(payload.text)}&url=${encodeURIComponent(xShareUrl)}`;
+  const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(cleanLabel)}`;
+  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanLabel)}&url=${encodeURIComponent(xShareUrl)}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
     withSignalAttribution(payload.url, 'direct', signalShare, netUrlIds)
   )}`;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard?.writeText(richShareUrl);
+      await navigator.clipboard?.writeText(`${cleanLabel}\n${richShareUrl}`);
     } catch {
       // ignore
     }
@@ -628,7 +642,7 @@ export const GlobalShareSheet: React.FC = () => {
     }).YouAppAndroidPiP;
     if (androidBridge && typeof androidBridge.share === 'function') {
       try {
-        androidBridge.share(payload.title, payload.text, richShareUrl);
+        androidBridge.share(shareTitle, cleanLabel, richShareUrl);
         setPayload(null);
         return;
       } catch {
@@ -638,8 +652,8 @@ export const GlobalShareSheet: React.FC = () => {
     try {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
-          title: payload.title,
-          text: payload.text,
+          title: shareTitle,
+          text: cleanLabel,
           url: richShareUrl
         });
         setPayload(null);
@@ -671,8 +685,8 @@ export const GlobalShareSheet: React.FC = () => {
         try {
           await navigator.share({
             files: [file],
-            title: payload.title,
-            text: `${payload.text} ${payload.url}`
+            title: shareTitle,
+            text: `${cleanLabel}\n${richShareUrl}`
           });
           setSavingCard(false);
           return;

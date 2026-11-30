@@ -23,11 +23,11 @@ function massDiscoveryPlugin() {
       server.middlewares.use(async (req: any, res: any, next: any) => {
         const url = req.url || '';
 
-        // API: LECTURAS PORTALES — 3 últimas notas por portal (RSS públicos · caché RAM 10 min)
+        // API: LECTURAS PORTALES — últimas notas por portal (RSS públicos · caché RAM 10 min)
         if (url.startsWith('/api/lecturas/portals-latest') && req.method === 'GET') {
           try {
             const urlObj = new URL(req.url, 'http://localhost');
-            const perPortal = Number(urlObj.searchParams.get('perPortal') || 3) || 3;
+            const perPortal = Number(urlObj.searchParams.get('perPortal') || 9) || 9;
             const mod: any = await server.ssrLoadModule('/src/lib/tv/atlasComparaEngine.ts');
             const result = await mod.getLatestFromPortals(perPortal);
             res.setHeader('Content-Type', 'application/json');
@@ -35,6 +35,88 @@ function massDiscoveryPlugin() {
           } catch {
             res.setHeader('Content-Type', 'application/json');
             res.end(JSON.stringify({ ok: false, sections: [] }));
+          }
+          return;
+        }
+
+        // API: LECTURAS RSS DIRECTO (diarios de toda LATAM y temas sin rate-limit de rss2json)
+        if (url.startsWith('/api/lecturas/rss-fetch') && req.method === 'GET') {
+          try {
+            const urlObj = new URL(req.url, 'http://localhost');
+            const rssUrl = (urlObj.searchParams.get('url') || '').trim();
+            const limit = Math.max(1, Math.min(24, Number(urlObj.searchParams.get('limit') || 9) || 9));
+            if (!/^https?:\/\/.+/i.test(rssUrl)) {
+              res.statusCode = 400;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ ok: false, items: [] }));
+              return;
+            }
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 7000);
+            const rssRes = await fetch(rssUrl, {
+              signal: controller.signal,
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (compatible; YOUAPPTV-Lecturas/1.0)',
+                Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.8'
+              }
+            });
+            clearTimeout(timer);
+            if (!rssRes.ok) {
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ ok: false, items: [] }));
+              return;
+            }
+            const xml = await rssRes.text();
+            const decode = (s: string) =>
+              s
+                .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/&amp;/g, '&')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;|&apos;/g, "'")
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&nbsp;/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim();
+            const blocks = xml.match(/<(?:item|entry)\b[\s\S]*?<\/(?:item|entry)>/gi) || [];
+            const items = blocks
+              .slice(0, 45)
+              .map((block) => {
+                const titleM = block.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+                const linkM =
+                  block.match(/<link[^>]*>([\s\S]*?)<\/link>/i) ||
+                  block.match(/<link[^>]+href=["']([^"']+)["']/i);
+                const descM =
+                  block.match(/<description[^>]*>([\s\S]*?)<\/description>/i) ||
+                  block.match(/<summary[^>]*>([\s\S]*?)<\/summary>/i);
+                const dateM =
+                  block.match(/<pubDate[^>]*>([\s\S]*?)<\/pubDate>/i) ||
+                  block.match(/<published[^>]*>([\s\S]*?)<\/published>/i) ||
+                  block.match(/<updated[^>]*>([\s\S]*?)<\/updated>/i);
+                const thumbM =
+                  block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+                  block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+                  block.match(/<enclosure[^>]+url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i);
+                const title = titleM?.[1] ? decode(titleM[1]) : '';
+                const link = linkM?.[1] ? decode(linkM[1]) : '';
+                if (!title || !/^https?:\/\//i.test(link)) return null;
+                return {
+                  title: title.slice(0, 180),
+                  link,
+                  description: descM?.[1] ? decode(descM[1]).slice(0, 240) : '',
+                  pubDate: dateM?.[1] ? decode(dateM[1]) : null,
+                  thumbnail: thumbM?.[1] ? decode(thumbM[1]) : ''
+                };
+              })
+              .filter((x): x is NonNullable<typeof x> => Boolean(x))
+              .sort((a, b) => (b.pubDate ? Date.parse(b.pubDate) || 0 : 0) - (a.pubDate ? Date.parse(a.pubDate) || 0 : 0))
+              .slice(0, limit);
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, items }));
+          } catch {
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: false, items: [] }));
           }
           return;
         }

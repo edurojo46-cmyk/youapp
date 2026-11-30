@@ -783,6 +783,95 @@ function saveCachedPortalsLatest(groups: PortalLatestGroup[]): void {
   }
 }
 
+interface RawRssItem {
+  title?: string;
+  link?: string;
+  description?: string;
+  pubDate?: string | null;
+  thumbnail?: string;
+  enclosure?: { link?: string };
+}
+
+function isLocalDevHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const h = window.location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || /^192\.168\./.test(h);
+}
+
+/**
+ * Lee un feed RSS de forma confiable sin sufrir el rate-limit compartido de rss2json:
+ * 1) Middleware local Vite (/api/lecturas/rss-fetch) en localhost/LAN
+ * 2) Supabase Edge Function propia (lecturas-rss) en producción (youapptv.com / APK)
+ * 3) Fallback público rss2json como última red de seguridad
+ */
+async function fetchRssItemsDirect(rssUrl: string, limit: number): Promise<RawRssItem[]> {
+  // 1. Local Vite proxy (sin CORS, sin rate-limit)
+  if (isLocalDevHost()) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const res = await fetch(
+        `/api/lecturas/rss-fetch?url=${encodeURIComponent(rssUrl)}&limit=${limit}`,
+        { signal: controller.signal }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
+          return data.items as RawRssItem[];
+        }
+      }
+    } catch {
+      // cae al siguiente método
+    }
+  }
+
+  // 2. Supabase Edge Function propia (youapptv.com / APK Android · US$ 0)
+  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.trim();
+  const supabaseAnon = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined)?.trim();
+  if (supabaseUrl && /^https?:\/\//i.test(supabaseUrl)) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const headers: Record<string, string> = {};
+      if (supabaseAnon) headers.apikey = supabaseAnon;
+      const res = await fetch(
+        `${supabaseUrl.replace(/\/$/, '')}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=${limit}`,
+        { signal: controller.signal, headers }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.ok && Array.isArray(data.items) && data.items.length > 0) {
+          return data.items as RawRssItem[];
+        }
+      }
+    } catch {
+      // cae a rss2json
+    }
+  }
+
+  // 3. Fallback público rss2json
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5500);
+    const res = await fetch(
+      `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`,
+      { signal: controller.signal }
+    );
+    window.clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.status === 'ok' && Array.isArray(data?.items) && data.items.length > 0) {
+        return data.items as RawRssItem[];
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [];
+}
+
 async function fetchPortalViaRss2Json(
   def: (typeof PORTAL_FEED_DEFS)[number],
   perPortal: number
@@ -791,23 +880,21 @@ async function fetchPortalViaRss2Json(
   const faviconUrl = `https://www.google.com/s2/favicons?domain=${encodeURIComponent(def.domain)}&sz=64`;
   for (const rssUrl of urlsToTry) {
     try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 5500);
-      const res = await fetch(
-        `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`,
-        { signal: controller.signal }
-      );
-      window.clearTimeout(timer);
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (data?.status !== 'ok' || !Array.isArray(data?.items) || data.items.length === 0) continue;
+      const rawItems = await fetchRssItemsDirect(rssUrl, perPortal);
+      if (rawItems.length === 0) continue;
       const nowIso = new Date().toISOString();
-      const sortedRaw = [...data.items].sort((a: any, b: any) => {
+      const sortedRaw = [...rawItems].sort((a, b) => {
         const ta = typeof a?.pubDate === 'string' ? Date.parse(a.pubDate) || 0 : 0;
         const tb = typeof b?.pubDate === 'string' ? Date.parse(b.pubDate) || 0 : 0;
         return tb - ta;
       });
-      return sortedRaw.slice(0, perPortal).map((it: any, idx: number): LecturaItem => {
+      return sortedRaw.slice(0, perPortal).map((it, idx): LecturaItem => {
+        const rawTitle = stripHtmlText(it?.title || def.name);
+        const dashIdx = rawTitle.lastIndexOf(' - ');
+        const cleanTitle =
+          dashIdx > 20 && rawTitle.slice(dashIdx + 3).trim().length <= 42
+            ? rawTitle.slice(0, dashIdx).trim()
+            : rawTitle;
         const thumb =
           (typeof it?.thumbnail === 'string' && /^https?:\/\//i.test(it.thumbnail) && it.thumbnail) ||
           (typeof it?.enclosure?.link === 'string' &&
@@ -817,7 +904,7 @@ async function fetchPortalViaRss2Json(
         return {
           id: `portal-${def.id}-${idx}-${String(it?.link || '').slice(-12)}`,
           url: String(it?.link || def.homeUrl),
-          title: stripHtmlText(it?.title || def.name).slice(0, 160),
+          title: cleanTitle.slice(0, 160),
           description: stripHtmlText(it?.description || '').slice(0, 220),
           sourceName: def.name,
           domain: def.domain,
@@ -1116,19 +1203,11 @@ export async function fetchTopicLatestNews(
   const fetchedBatches = await Promise.all(
     feedDefs.map(async (fdef): Promise<LecturaItem[]> => {
       try {
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), 6000);
-        const res = await fetch(
-          `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(fdef.rssUrl)}`,
-          { signal: controller.signal }
-        );
-        window.clearTimeout(timer);
-        if (!res.ok) return [];
-        const data = await res.json();
-        if (data?.status !== 'ok' || !Array.isArray(data?.items)) return [];
+        const rawItems = await fetchRssItemsDirect(fdef.rssUrl, limit);
+        if (rawItems.length === 0) return [];
 
         const nowIso = new Date().toISOString();
-        return data.items.map((it: any, idx: number): LecturaItem => {
+        return rawItems.map((it, idx): LecturaItem => {
           const rawTitle = stripHtmlText(it?.title || cleanTopic);
           const dashIdx = rawTitle.lastIndexOf(' - ');
           const hasGNewsSuffix = !fdef.sourceHint && dashIdx > 20 && rawTitle.slice(dashIdx + 3).trim().length <= 40;

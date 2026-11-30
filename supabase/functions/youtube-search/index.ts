@@ -12,7 +12,7 @@ serve(async (req) => {
   }
 
   try {
-    const { query } = await req.json();
+    const { query, sortByDate } = await req.json();
     const q = (query || "").trim();
 
     if (!q) {
@@ -39,6 +39,7 @@ serve(async (req) => {
           },
         },
         query: q,
+        ...(sortByDate ? { params: "CAISAhAB" } : {}),
       }),
     });
 

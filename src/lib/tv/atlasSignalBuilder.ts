@@ -1015,12 +1015,13 @@ export async function buildAtlasDraftSignal(opts: {
       effectiveStyle === 'musica'
         ? `${cleanTopic} ${new Date().getFullYear()}`
         : isArgentinaNews
-          ? `${cleanTopic} argentina hoy`
-          : effectiveStyle === 'noticias'
-            ? `${cleanTopic} hoy`
-            : `${cleanTopic} hoy`;
+          ? `${cleanTopic} argentina`
+          : cleanTopic;
     const isNewsMode = effectiveStyle === 'noticias';
-    const recentPromise = searchYouTubeVideos(recentQuery, 24, { sortByDate: isNewsMode });
+    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos de hoy/horas atrás incluso en modo General
+    const recentPromise = searchYouTubeVideos(recentQuery, 24, {
+      sortByDate: effectiveStyle !== 'musica'
+    });
     const shouldFetchMain =
       strongStyleCount < targetCount + 4 || effectiveStyle === 'musica' || isNewsMode;
     const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;

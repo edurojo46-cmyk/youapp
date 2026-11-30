@@ -139,7 +139,11 @@ const normQuery = (s: string) =>
 // ─── 3. TIER EDGE FUNCTION PROPIA EN SUPABASE (0 CORS, 0 CUOTA) ───────────────
 let edgeSearchUnavailable = false;
 
-async function fetchYouTubeViaOwnEdge(query: string, limit: number): Promise<YTVideoResult[]> {
+async function fetchYouTubeViaOwnEdge(
+  query: string,
+  limit: number,
+  sortByDate: boolean = false
+): Promise<YTVideoResult[]> {
   if (edgeSearchUnavailable) return [];
   const baseUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
   const anonKey = String(import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
@@ -153,7 +157,7 @@ async function fetchYouTubeViaOwnEdge(query: string, limit: number): Promise<YTV
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`
       },
-      body: JSON.stringify({ query }),
+      body: JSON.stringify({ query, sortByDate }),
       signal: AbortSignal.timeout(4500)
     });
     if (res.status === 404) {
@@ -777,10 +781,7 @@ export async function searchYouTubeVideos(
 
   // 3b. TIER Edge Function Propia en Supabase (Producción sin proxies públicos)
   try {
-    const edgeVideos = await fetchYouTubeViaOwnEdge(
-      sortByDate ? `${q} ${new Date().getFullYear()}` : q,
-      limit
-    );
+    const edgeVideos = await fetchYouTubeViaOwnEdge(q, limit, sortByDate);
     if (edgeVideos.length > 0) {
       saveToCache(cacheKey, edgeVideos, cacheTtlSec);
       return edgeVideos;

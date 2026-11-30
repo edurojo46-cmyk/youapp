@@ -32,10 +32,12 @@ import {
   addCustomPortal,
   fetchPortalsLatest,
   fetchSinglePortalLatest,
+  fetchTopicLatestNews,
   loadCachedPortalsLatest,
   loadCustomPortals,
   loadLecturasFromCloud,
   loadLecturasWorkspace,
+  matchPortalItemsByTopic,
   PORTAL_FEED_DEFS,
   removeCustomPortal,
   resolveWebPointer,
@@ -79,6 +81,8 @@ export default function YouLecturasPage() {
   const [portalGroups, setPortalGroups] = useState<PortalLatestGroup[]>(() => loadCachedPortalsLatest() || []);
   const [portalsLoading, setPortalsLoading] = useState<boolean>(() => !loadCachedPortalsLatest());
   const [selectedPortalId, setSelectedPortalId] = useState<string>('all');
+  const [topicLiveItems, setTopicLiveItems] = useState<LecturaItem[]>([]);
+  const [topicLiveLoading, setTopicLiveLoading] = useState<boolean>(false);
   const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
   const [showAddPortalBox, setShowAddPortalBox] = useState(false);
   const [newPortalInput, setNewPortalInput] = useState('');
@@ -275,6 +279,41 @@ export default function YouLecturasPage() {
       setToast('Últimas 9 noticias por portal actualizadas.');
     } finally {
       setPortalsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') {
+      setTopicLiveItems([]);
+      setTopicLiveLoading(false);
+      return;
+    }
+    let cancelled = false;
+    setTopicLiveLoading(true);
+    fetchTopicLatestNews(selectedTopic, 18)
+      .then((items) => {
+        if (!cancelled) setTopicLiveItems(items);
+      })
+      .catch(() => {
+        if (!cancelled) setTopicLiveItems([]);
+      })
+      .finally(() => {
+        if (!cancelled) setTopicLiveLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTopic]);
+
+  const handleRefreshTopicLive = async () => {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') return;
+    setTopicLiveLoading(true);
+    try {
+      const fresh = await fetchTopicLatestNews(selectedTopic, 18, true);
+      setTopicLiveItems(fresh);
+      setToast(`Noticias en vivo de «${selectedTopic}» actualizadas.`);
+    } finally {
+      setTopicLiveLoading(false);
     }
   };
 
@@ -583,6 +622,26 @@ export default function YouLecturasPage() {
       .filter((g) => g.items.length > 0);
   }, [portalGroups, selectedPortalId, searchQuery]);
 
+  const visibleTopicLiveItems = useMemo(() => {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') return [];
+    const fromPortals = matchPortalItemsByTopic(portalGroups, selectedTopic, 18);
+    const seen = new Set<string>();
+    const combined: LecturaItem[] = [];
+    for (const it of [...fromPortals, ...topicLiveItems]) {
+      const key = it.url || it.title.toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      combined.push(it);
+    }
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? combined.filter((it) =>
+          `${it.title} ${it.description} ${it.sourceName}`.toLowerCase().includes(q)
+        )
+      : combined;
+    return filtered.slice(0, 24);
+  }, [portalGroups, selectedTopic, topicLiveItems, searchQuery]);
+
   const ambientThumb =
     visiblePortalGroups.flatMap((g) => g.items).find((i) => i.thumbnailUrl)?.thumbnailUrl ||
     filteredItems.find((i) => i.thumbnailUrl)?.thumbnailUrl ||
@@ -782,7 +841,7 @@ export default function YouLecturasPage() {
                 setSelectedPortalId('all');
               }}
             >
-              Todos (3 c/u)
+              Todos (9 c/u)
             </button>
             {[...customPortals, ...PORTAL_FEED_DEFS].map((portal) => (
               <span key={portal.id} className="yl-portal-chip-wrap">
@@ -1118,6 +1177,225 @@ export default function YouLecturasPage() {
               ))}
             </div>
           )
+        ) : selectedTopic !== 'Todas' ? (
+          <div className="yl-portals-stack">
+            {filteredItems.length > 0 && (
+              <section className="yl-portal-section">
+                <div className="yl-portal-head">
+                  <div className="yl-portal-head-left">
+                    <Bookmark size={15} color="#64d2ff" />
+                    <h2>Guardadas en {selectedTopic} ({filteredItems.length})</h2>
+                  </div>
+                </div>
+                <div className="yl-portal-grid">
+                  {filteredItems.map((item) => {
+                    const dateLabel = formatShortDate(item.publishedAt || item.addedAt);
+                    return (
+                      <article key={item.id} className={`yl-article-card ${item.read ? 'is-read' : ''}`}>
+                        <button
+                          type="button"
+                          className="yl-cover-link"
+                          onClick={() => setActiveReaderItem(item)}
+                          aria-label={`Abrir vista rápida de ${item.title}`}
+                        >
+                          {item.thumbnailUrl ? (
+                            <img src={item.thumbnailUrl} alt={item.title} loading="lazy" referrerPolicy="no-referrer" />
+                          ) : (
+                            <div className="yl-cover-fallback">
+                              <img src={item.faviconUrl} alt="" className="yl-fallback-fav" />
+                              <span>{item.sourceName}</span>
+                            </div>
+                          )}
+                          <span className="yl-topic-badge">{item.topic}</span>
+                        </button>
+                        <div className="yl-article-body">
+                          <div className="yl-source-line">
+                            <img src={item.faviconUrl} alt="" className="yl-favicon" />
+                            <span className="yl-source-name">{item.sourceName}</span>
+                            {dateLabel && (
+                              <>
+                                <span>·</span>
+                                <span>{dateLabel}</span>
+                              </>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="yl-article-title-btn"
+                            onClick={() => setActiveReaderItem(item)}
+                          >
+                            {item.title}
+                          </button>
+                          <div className="yl-card-footer">
+                            <button
+                              type="button"
+                              className="yl-open-btn"
+                              onClick={() => setActiveReaderItem(item)}
+                            >
+                              <span>Leer</span>
+                            </button>
+                            <div className="yl-card-actions">
+                              <button
+                                type="button"
+                                className="yl-ico-btn"
+                                onClick={() => void handleShareItem(item)}
+                                title="Compartir nota"
+                              >
+                                <Share2 size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                className="yl-ico-btn danger"
+                                onClick={() => handleDeleteItem(item.id)}
+                                title="Quitar de Mis Lecturas"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
+
+            <section className="yl-portal-section">
+              <div className="yl-portal-head">
+                <div className="yl-portal-head-left">
+                  <Sparkles size={15} color="#64d2ff" />
+                  <h2>Últimas noticias de {selectedTopic}</h2>
+                </div>
+                <button
+                  type="button"
+                  className="yl-portal-ext"
+                  onClick={() => void handleRefreshTopicLive()}
+                  disabled={topicLiveLoading}
+                >
+                  <RefreshCw size={12} className={topicLiveLoading ? 'yl-spin' : ''} />
+                  <span>Actualizar</span>
+                </button>
+              </div>
+
+              {topicLiveLoading && visibleTopicLiveItems.length === 0 ? (
+                <div className="yl-card yl-empty">
+                  <RefreshCw size={24} color="#64d2ff" className="yl-spin" />
+                  <strong>Buscando las últimas noticias de {selectedTopic}…</strong>
+                </div>
+              ) : visibleTopicLiveItems.length === 0 ? (
+                <div className="yl-card yl-empty">
+                  <BookOpen size={28} color="#64d2ff" />
+                  <strong>No encontramos titulares recientes de «{selectedTopic}» en este momento.</strong>
+                  <button
+                    type="button"
+                    className="yl-btn-primary"
+                    onClick={() => void handleRefreshTopicLive()}
+                  >
+                    <RefreshCw size={13} />
+                    <span>Reintentar</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="yl-portal-grid">
+                  {visibleTopicLiveItems.map((item) => {
+                    const isSaved = savedUrlSet.has(item.url);
+                    const dateLabel = formatShortDate(item.publishedAt);
+                    return (
+                      <article key={item.id} className="yl-article-card">
+                        <button
+                          type="button"
+                          className="yl-cover-link"
+                          onClick={() => setActiveReaderItem(item)}
+                          aria-label={`Leer ${item.title}`}
+                        >
+                          {item.thumbnailUrl ? (
+                            <img src={item.thumbnailUrl} alt={item.title} loading="lazy" referrerPolicy="no-referrer" />
+                          ) : (
+                            <div className="yl-cover-fallback">
+                              <img src={item.faviconUrl} alt="" className="yl-fallback-fav" />
+                              <span>{item.sourceName}</span>
+                            </div>
+                          )}
+                          <span className="yl-topic-badge">{item.sourceName}</span>
+                        </button>
+                        <div className="yl-article-body">
+                          <div className="yl-source-line">
+                            <img src={item.faviconUrl} alt="" className="yl-favicon" />
+                            <span className="yl-source-name">{item.sourceName}</span>
+                            {dateLabel && (
+                              <>
+                                <span>·</span>
+                                <span>{dateLabel}</span>
+                              </>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="yl-article-title-btn"
+                            onClick={() => setActiveReaderItem(item)}
+                          >
+                            {item.title}
+                          </button>
+                          {item.description && <p className="yl-article-desc">{item.description}</p>}
+                          <div className="yl-card-footer">
+                            <button
+                              type="button"
+                              className="yl-open-btn"
+                              onClick={() => setActiveReaderItem(item)}
+                            >
+                              <span>Leer</span>
+                            </button>
+                            <div className="yl-card-actions">
+                              <button
+                                type="button"
+                                className={`yl-ico-btn ${isSaved ? 'active-read' : ''}`}
+                                onClick={() => handleSavePortalItem(item)}
+                                title={isSaved ? 'Ya guardada' : `Guardar en ${selectedTopic}`}
+                              >
+                                <Bookmark size={14} fill={isSaved ? '#34c759' : 'none'} />
+                              </button>
+                              <button
+                                type="button"
+                                className="yl-ico-btn yl-compare-btn"
+                                onClick={() =>
+                                  void runAtlasCompare({
+                                    title: item.title,
+                                    description: item.description,
+                                    url: item.url,
+                                    sourceName: item.sourceName
+                                  })
+                                }
+                                title="Comparar esta noticia en todos los medios (ATLAS Compara)"
+                              >
+                                <Scale size={14} color="#a78bfa" />
+                              </button>
+                              <button
+                                type="button"
+                                className="yl-ico-btn"
+                                onClick={() => handleSendToMiSenal(item)}
+                                title="Sumar a Mi Señal"
+                              >
+                                <Radio size={14} color="#64d2ff" />
+                              </button>
+                              <button
+                                type="button"
+                                className="yl-ico-btn"
+                                onClick={() => void handleShareItem(item)}
+                                title="Compartir nota"
+                              >
+                                <Share2 size={14} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          </div>
         ) : filteredItems.length === 0 ? (
           <section className="yl-card yl-empty">
             <BookOpen size={34} color="#64d2ff" />

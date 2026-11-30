@@ -937,3 +937,149 @@ export async function fetchPortalsLatest(perPortal = 9, forceRefresh = false): P
   }
   return groups;
 }
+
+const TOPIC_KEYWORDS_MAP: Record<string, string[]> = {
+  actualidad: ['gobierno', 'presidente', 'congreso', 'senado', 'diputados', 'argentina', 'justicia', 'política', 'politica', 'país', 'pais', 'mundo', 'elecciones', 'sociedad'],
+  economia: ['economía', 'economia', 'dólar', 'dolar', 'inflación', 'inflacion', 'bcra', 'fmi', 'mercado', 'mercados', 'bolsa', 'merval', 'riesgo país', 'salarios', 'impuestos', 'banco', 'finanzas', 'precios', 'tarifas', 'reservas', 'bonos', 'acciones', 'pbi', 'cepo', 'comercio'],
+  cultura: ['cultura', 'cine', 'película', 'pelicula', 'serie', 'música', 'musica', 'recital', 'teatro', 'libro', 'libros', 'literatura', 'arte', 'museo', 'festival', 'espectáculo', 'espectaculo', 'premio', 'óscar', 'oscar', 'cantante', 'actor', 'actriz'],
+  deportes: ['deporte', 'deportes', 'fútbol', 'futbol', 'gol', 'goles', 'selección', 'seleccion', 'messi', 'boca', 'river', 'racing', 'independiente', 'san lorenzo', 'libertadores', 'champions', 'tenis', 'básquet', 'basquet', 'nba', 'f1', 'fórmula 1', 'formula 1', 'colapinto', 'rugby', 'mundial', 'torneo', 'partido', 'dt', 'liga'],
+  ciencia: ['ciencia', 'científico', 'cientifico', 'nasa', 'espacio', 'salud', 'medicina', 'estudio', 'investigación', 'investigacion', 'descubrimiento', 'clima', 'cambio climático', 'vacuna', 'conicet', 'planeta', 'biología', 'física', 'astronomía'],
+  tecnologia: ['tecnología', 'tecnologia', 'inteligencia artificial', 'openai', 'google', 'apple', 'iphone', 'android', 'whatsapp', 'software', 'app', 'celular', 'celulares', 'ciberseguridad', 'internet', 'redes sociales', 'chip', 'robot', 'streaming', 'gaming', 'videojuego']
+};
+
+const TOPIC_RSS_QUERIES: Record<string, string> = {
+  actualidad: 'https://news.google.com/rss?hl=es-419&gl=AR&ceid=AR:es-419',
+  economia: 'https://news.google.com/rss/search?q=econom%C3%ADa+OR+d%C3%B3lar+OR+inflaci%C3%B3n+OR+mercados+argentina&hl=es-419&gl=AR&ceid=AR:es-419',
+  cultura: 'https://news.google.com/rss/search?q=cultura+OR+cine+OR+m%C3%BAsica+OR+literatura+OR+espect%C3%A1culos+argentina&hl=es-419&gl=AR&ceid=AR:es-419',
+  deportes: 'https://news.google.com/rss/search?q=deportes+OR+f%C3%BAtbol+OR+selecci%C3%B3n+argentina+OR+boca+OR+river&hl=es-419&gl=AR&ceid=AR:es-419',
+  ciencia: 'https://news.google.com/rss/search?q=ciencia+OR+salud+OR+espacio+OR+descubrimiento&hl=es-419&gl=AR&ceid=AR:es-419',
+  tecnologia: 'https://news.google.com/rss/search?q=tecnolog%C3%ADa+OR+inteligencia+artificial+OR+celulares+OR+software&hl=es-419&gl=AR&ceid=AR:es-419'
+};
+
+function normalizeTopicKey(topic: string): string {
+  return topic
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Filtra noticias ya cargadas de los 15 portales que corresponden a un tema (instantáneo) */
+export function matchPortalItemsByTopic(
+  groups: PortalLatestGroup[],
+  topic: string,
+  limit = 18
+): LecturaItem[] {
+  const key = normalizeTopicKey(topic);
+  if (!key || key === 'portales' || key === 'todas') return [];
+  const kws = TOPIC_KEYWORDS_MAP[key] || [topic.trim().toLowerCase()];
+  const all: LecturaItem[] = [];
+  for (const g of groups) {
+    for (const it of g.items) {
+      if (key === 'actualidad') {
+        all.push({ ...it, topic });
+        continue;
+      }
+      const hay = `${it.title} ${it.description} ${it.url}`.toLowerCase();
+      if (kws.some((kw) => hay.includes(kw))) {
+        all.push({ ...it, topic });
+      }
+    }
+  }
+  return all
+    .sort((a, b) => {
+      const ta = a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0;
+      const tb = b.publishedAt ? Date.parse(b.publishedAt) || 0 : 0;
+      return tb - ta;
+    })
+    .slice(0, limit);
+}
+
+const topicLiveCache = new Map<string, { items: LecturaItem[]; expiresAt: number }>();
+
+/** Trae noticias en vivo de Google News RSS para cualquier tema (Economía, Deportes, Cultura, Ciencia, Tecnología o tema custom · US$ 0) */
+export async function fetchTopicLatestNews(
+  topic: string,
+  limit = 18,
+  forceRefresh = false
+): Promise<LecturaItem[]> {
+  const cleanTopic = topic.trim();
+  if (!cleanTopic) return [];
+  const key = normalizeTopicKey(cleanTopic);
+  const now = Date.now();
+  if (!forceRefresh) {
+    const cached = topicLiveCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      return cached.items;
+    }
+  }
+
+  const rssUrl =
+    TOPIC_RSS_QUERIES[key] ||
+    `https://news.google.com/rss/search?q=${encodeURIComponent(cleanTopic)}&hl=es-419&gl=AR&ceid=AR:es-419`;
+
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(
+      `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`,
+      { signal: controller.signal }
+    );
+    window.clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    if (data?.status !== 'ok' || !Array.isArray(data?.items)) return [];
+
+    const nowIso = new Date().toISOString();
+    const sorted = [...data.items].sort((a: any, b: any) => {
+      const ta = typeof a?.pubDate === 'string' ? Date.parse(a.pubDate) || 0 : 0;
+      const tb = typeof b?.pubDate === 'string' ? Date.parse(b.pubDate) || 0 : 0;
+      return tb - ta;
+    });
+
+    const mapped: LecturaItem[] = sorted.slice(0, limit).map((it: any, idx: number) => {
+      const rawTitle = stripHtmlText(it?.title || cleanTopic);
+      // Google News suele entregar "Titular de la nota - Nombre del Medio"
+      const dashIdx = rawTitle.lastIndexOf(' - ');
+      const title = dashIdx > 20 ? rawTitle.slice(0, dashIdx).trim() : rawTitle;
+      const sourceName =
+        dashIdx > 20 && rawTitle.slice(dashIdx + 3).trim().length <= 40
+          ? rawTitle.slice(dashIdx + 3).trim()
+          : 'Noticias';
+      const url = String(it?.link || '');
+      let domain = 'news.google.com';
+      try {
+        domain = new URL(url).hostname.replace(/^www\./i, '');
+      } catch {
+        // keep default
+      }
+      const thumb =
+        (typeof it?.thumbnail === 'string' && /^https?:\/\//i.test(it.thumbnail) && it.thumbnail) ||
+        (typeof it?.enclosure?.link === 'string' &&
+          /^https?:\/\//i.test(it.enclosure.link) &&
+          it.enclosure.link) ||
+        '';
+      return {
+        id: `topic-${key}-${idx}-${url.slice(-10)}`,
+        url,
+        title: title.slice(0, 160),
+        description: stripHtmlText(it?.description || '').slice(0, 220),
+        sourceName,
+        domain,
+        thumbnailUrl: thumb,
+        faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
+        publishedAt: typeof it?.pubDate === 'string' ? it.pubDate : null,
+        topic: cleanTopic,
+        read: false,
+        favorite: false,
+        embeddable: false,
+        addedAt: nowIso
+      };
+    });
+
+    topicLiveCache.set(key, { items: mapped, expiresAt: now + 8 * 60 * 1000 });
+    return mapped;
+  } catch {
+    return [];
+  }
+}

@@ -612,13 +612,13 @@ export default function Home() {
           </section>
         )}
 
-        {/* ── 3C. LIBROS GRATIS EN DOMINIO PÚBLICO (CARRUSEL · US$ 0) ── */}
+        {/* ── 3C. YOUBOOKS · BIBLIOTECA DIGITAL (CARRUSEL · US$ 0) ── */}
         {freeEbooks.length > 0 && (
-          <section className="home-section" aria-label="Libros Gratis">
+          <section className="home-section" aria-label="YouBooks — Biblioteca Digital">
             <div className="home-sec-head">
               <div className="home-sec-title">
                 <BookOpen size={15} color="#34d399" />
-                <h2>Libros Gratis</h2>
+                <h2>YouBooks</h2>
               </div>
               <div className="home-sec-actions">
                 <button
@@ -654,16 +654,22 @@ export default function Home() {
                   key={book.id}
                   type="button"
                   className="home-ebook-card"
-                  onClick={() => navigate(`/lecturas?tab=libros&book=${book.id}`)}
+                  onClick={() => navigate(`/lecturas?tab=libros&book=${encodeURIComponent(book.id)}`)}
                 >
                   <div className="home-ebook-cover">
-                    <img
-                      src={book.coverUrl}
-                      alt={book.title}
-                      loading="lazy"
-                      referrerPolicy="no-referrer"
-                    />
-                    <span className="home-ebook-badge">GRATIS</span>
+                    {book.coverUrl ? (
+                      <img
+                        src={book.coverUrl}
+                        alt={book.title}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                    ) : (
+                      <div className="home-written-fallback">
+                        <BookOpen size={20} color="#34d399" />
+                      </div>
+                    )}
+                    <span className="home-ebook-badge">{book.sourceName}</span>
                   </div>
                   <div className="home-ebook-meta">
                     <strong>{book.title}</strong>

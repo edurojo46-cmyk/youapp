@@ -755,6 +755,8 @@ export default function MiSenal1() {
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
+  const [swipeIndicator, setSwipeIndicator] = useState<'next' | 'prev' | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3314,6 +3316,47 @@ export default function MiSenal1() {
                       }}
                       hideResumePrompt
                     />
+                  )}
+
+                  {/* Capa de gesto horizontal (deslizar al costado = siguiente/anterior video; deja libre barra inferior de YouTube) */}
+                  {effectiveSchedule.length > 1 && (
+                    <div
+                      className="ms-swipe-layer"
+                      aria-hidden="true"
+                      onPointerDown={(e) => {
+                        if (e.button !== 0 && e.pointerType === 'mouse') return;
+                        swipeStartRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+                      }}
+                      onPointerUp={(e) => {
+                        const start = swipeStartRef.current;
+                        swipeStartRef.current = null;
+                        if (!start) return;
+                        const dx = e.clientX - start.x;
+                        const dy = e.clientY - start.y;
+                        const dt = Date.now() - start.t;
+                        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+                          if (dx < 0) {
+                            handleNext();
+                            setSwipeIndicator('next');
+                          } else {
+                            handlePrevious();
+                            setSwipeIndicator('prev');
+                          }
+                          window.setTimeout(() => setSwipeIndicator(null), 900);
+                        } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 360) {
+                          handlePlayPause();
+                        }
+                      }}
+                      onPointerCancel={() => {
+                        swipeStartRef.current = null;
+                      }}
+                    />
+                  )}
+
+                  {swipeIndicator && (
+                    <div className="ms-swipe-toast" aria-live="polite">
+                      {swipeIndicator === 'next' ? '⏭ Siguiente video' : '⏮ Video anterior'}
+                    </div>
                   )}
 
                   {/* Capa sutil que se atenúa sola mientras reproduce (video limpio sin textos superpuestos) */}
@@ -9675,6 +9718,39 @@ export default function MiSenal1() {
           border-radius: 999px;
           background: rgba(255, 255, 255, 0.88);
           box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+        }
+        /* --- Gesto deslizar al costado en reproductor de Mi Señal --- */
+        .ms-swipe-layer {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 52px;
+          z-index: 6;
+          background: transparent;
+          touch-action: pan-y;
+          cursor: grab;
+        }
+        .ms-swipe-layer:active {
+          cursor: grabbing;
+        }
+        .ms-swipe-toast {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          z-index: 18;
+          padding: 8px 16px;
+          border-radius: 999px;
+          background: rgba(10, 14, 24, 0.84);
+          border: 1px solid rgba(100, 210, 255, 0.55);
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 760;
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          pointer-events: none;
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
         }
       `}</style>
     </div>

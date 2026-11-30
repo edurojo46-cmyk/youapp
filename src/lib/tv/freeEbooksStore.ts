@@ -472,9 +472,13 @@ export async function fetchFreeEbookById(rawId: string): Promise<FreeEbookItem |
 }
 
 export function ebookToLecturaItem(book: FreeEbookItem): LecturaItem {
+  const isGutenberg = book.sourceName === 'Project Gutenberg' && Boolean(book.gutenbergId);
+  const viewerUrl = isGutenberg
+    ? `https://www.gutenberg.org/ebooks/${book.gutenbergId}.html.images`
+    : book.readUrl;
   return {
     id: `ebook-${book.id}`,
-    url: book.readUrl,
+    url: viewerUrl,
     title: `${book.title} — ${book.author}`,
     description: `${book.sourceName} · ${book.accessType} · ${book.category}.`,
     sourceName: book.sourceName,
@@ -495,7 +499,7 @@ export function ebookToLecturaItem(book: FreeEbookItem): LecturaItem {
     topic: 'YouBooks',
     read: false,
     favorite: false,
-    embeddable: false,
+    embeddable: isGutenberg,
     addedAt: new Date().toISOString()
   };
 }

@@ -59,6 +59,7 @@ import {
 } from '../lib/tv/youLecturasStore';
 import { getLatamCountryByCode, LATAM_COUNTRIES } from '../lib/tv/latamPortalsCatalog';
 import {
+  ebookToLecturaItem,
   fetchFeaturedSpanishEbooks,
   fetchFreeEbookById,
   loadCachedFeaturedEbooks,
@@ -406,7 +407,7 @@ export default function YouLecturasPage() {
         void fetchFreeEbookById(bookParam).then((book) => {
           if (book) {
             setEbooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
-            setToast(`📚 ${book.title} (${book.sourceName}) — tocá «Leer gratis» para abrir en su biblioteca original.`);
+            setActiveReaderItem(ebookToLecturaItem(book));
           }
         });
       }
@@ -1640,12 +1641,11 @@ export default function YouLecturasPage() {
                     );
                     return (
                       <article key={book.id} className="yl-ebook-card">
-                        <a
-                          href={book.readUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
                           className="yl-ebook-cover"
-                          aria-label={`Leer gratis ${book.title} en ${book.sourceName}`}
+                          onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
+                          aria-label={`Leer ${book.title} dentro de YOUAPP`}
                         >
                           {book.coverUrl && !failedBookCovers[book.id] ? (
                             <img
@@ -1667,30 +1667,36 @@ export default function YouLecturasPage() {
                             </div>
                           )}
                           <span className="yl-ebook-pill">{book.sourceName}</span>
-                        </a>
+                        </button>
                         <div className="yl-ebook-body">
-                          <a
-                            href={book.readUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                          <button
+                            type="button"
                             className="yl-ebook-title"
+                            onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
                           >
                             {book.title}
-                          </a>
+                          </button>
                           <span className="yl-ebook-author">{book.author}</span>
                           <span className="yl-ebook-license">{book.accessType}</span>
                           <div className="yl-ebook-actions">
-                            <a
-                              href={book.readUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                            <button
+                              type="button"
                               className="yl-read-original-btn"
-                              title={`Abrir en biblioteca original (${book.sourceName})`}
+                              onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
+                              title={`Leer ${book.title} dentro de YOUAPP`}
                             >
-                              <span>Leer gratis</span>
-                              <ExternalLink size={11} />
-                            </a>
+                              <span>Leer aquí</span>
+                            </button>
                             <div className="yl-card-actions">
+                              <a
+                                href={book.readUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="yl-ico-btn"
+                                title={`Abrir en biblioteca original (${book.sourceName})`}
+                              >
+                                <ExternalLink size={13} />
+                              </a>
                               <button
                                 type="button"
                                 className={`yl-ico-btn ${inMyLib ? 'active-read' : ''}`}

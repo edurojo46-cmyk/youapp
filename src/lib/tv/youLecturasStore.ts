@@ -273,12 +273,58 @@ function cleanMarkdownToParagraphs(markdown: string): string[] {
   return out;
 }
 
-/** Extrae el contenido editorial limpio para Modo Lectura en portales que bloquean iframe (Clarín, La Nación, BBC, etc.) */
+/** Extrae el contenido editorial limpio para Modo Lectura en portales que bloquean iframe (Clarín, La Nación, BBC, Wikisource, etc.) */
 export async function fetchArticleReaderContent(url: string): Promise<ReaderArticleContent | null> {
   const cleanUrl = normalizeWebUrl(url);
   if (!cleanUrl) return null;
   const cached = readerCache.get(cleanUrl);
   if (cached) return cached;
+
+  // Soporte nativo instantáneo para Wikisource en español (API oficial Wikimedia · CORS abierto · US$ 0)
+  const wsMatch = cleanUrl.match(/^https?:\/\/es\.wikisource\.org\/wiki\/([^#?]+)/i);
+  if (wsMatch?.[1]) {
+    try {
+      const pageSlug = decodeURIComponent(wsMatch[1]);
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const res = await fetch(
+        `https://es.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(
+          pageSlug
+        )}&prop=text&format=json&origin=*`,
+        { signal: controller.signal }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const rawHtml = typeof json?.parse?.text?.['*'] === 'string' ? json.parse.text['*'] : '';
+        if (rawHtml) {
+          const cleanHtml = rawHtml
+            .replace(/<style[\s\S]*?<\/style>/gi, '')
+            .replace(/<script[\s\S]*?<\/script>/gi, '')
+            .replace(/<\/(?:p|div|li|h[1-6]|tr|br)>/gi, '\n\n')
+            .replace(/<[^>]+>/g, ' ');
+          const paragraphs = cleanHtml
+            .split(/\n{2,}/)
+            .map((p) => stripHtmlText(p))
+            .filter((p) => p.length >= 25)
+            .slice(0, 60);
+          if (paragraphs.length > 0) {
+            const result: ReaderArticleContent = {
+              title:
+                typeof json?.parse?.title === 'string'
+                  ? json.parse.title
+                  : pageSlug.replace(/_/g, ' '),
+              paragraphs
+            };
+            readerCache.set(cleanUrl, result);
+            return result;
+          }
+        }
+      }
+    } catch {
+      // sigue al fallback jina
+    }
+  }
 
   try {
     const controller = new AbortController();

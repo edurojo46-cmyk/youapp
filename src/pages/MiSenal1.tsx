@@ -6635,10 +6635,12 @@ export default function MiSenal1() {
         .ms-timeline-track {
           display: flex;
           flex-direction: column;
-          gap: 16px;
+          gap: 14px;
+          width: 100%;
           max-height: 660px;
           overflow-y: auto;
-          padding: 2px 3px 8px 0;
+          padding: 0;
+          box-sizing: border-box;
           -webkit-overflow-scrolling: touch;
         }
         .ms-timeline-track::-webkit-scrollbar { width: 4px; }
@@ -6648,9 +6650,12 @@ export default function MiSenal1() {
           display: flex;
           flex-direction: column;
           flex-shrink: 0;
+          width: 100%;
+          max-width: none;
+          box-sizing: border-box;
           gap: 10px;
-          padding: 0 0 12px;
-          border-radius: 20px;
+          padding: 0 0 10px;
+          border-radius: 14px;
           background: rgba(255, 255, 255, 0.78);
           border: 1px solid rgba(0, 0, 0, 0.06);
           box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
@@ -6831,8 +6836,10 @@ export default function MiSenal1() {
         .ms-channel-videos {
           display: flex;
           flex-direction: column;
-          gap: 7px;
-          padding: 0 10px;
+          gap: 6px;
+          width: 100%;
+          box-sizing: border-box;
+          padding: 0 4px;
         }
 
         .ms-program-card {
@@ -7128,8 +7135,16 @@ export default function MiSenal1() {
             box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
           }
           .ms-bottom-section {
-            padding: 4px 4px 24px;
+            padding: 4px 0 24px;
             gap: 10px;
+          }
+          .ms-channel-group {
+            border-radius: 0;
+            border-left: none;
+            border-right: none;
+          }
+          .ms-channel-videos {
+            padding: 0 2px;
           }
           .mobile-hide {
             display: none !important;

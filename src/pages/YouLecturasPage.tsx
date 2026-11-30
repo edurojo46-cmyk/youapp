@@ -1389,7 +1389,7 @@ export default function YouLecturasPage() {
                     <h2>Guardadas en {selectedTopic} ({filteredItems.length})</h2>
                   </div>
                 </div>
-                <div className="yl-portal-grid">
+                <div className="yl-grid yl-portal-grid">
                   {filteredItems.map((item) => {
                     const dateLabel = formatShortDate(item.publishedAt || item.addedAt);
                     return (
@@ -1552,28 +1552,26 @@ export default function YouLecturasPage() {
                   </button>
                 </div>
               ) : (
-                <div className="yl-portal-grid">
+                <div className="yl-grid yl-portal-grid">
                   {visibleTopicLiveItems.map((item) => {
                     const isSaved = savedUrlSet.has(item.url);
                     const dateLabel = formatShortDate(item.publishedAt);
                     return (
-                      <article key={item.id} className="yl-article-card">
-                        <button
-                          type="button"
-                          className="yl-cover-link"
-                          onClick={() => setActiveReaderItem(item)}
-                          aria-label={`Leer ${item.title}`}
-                        >
-                          {item.thumbnailUrl ? (
+                      <article
+                        key={item.id}
+                        className={`yl-article-card ${item.thumbnailUrl ? '' : 'yl-article-card--text'}`}
+                      >
+                        {item.thumbnailUrl && (
+                          <button
+                            type="button"
+                            className="yl-cover-link"
+                            onClick={() => setActiveReaderItem(item)}
+                            aria-label={`Leer ${item.title}`}
+                          >
                             <img src={item.thumbnailUrl} alt={item.title} loading="lazy" referrerPolicy="no-referrer" />
-                          ) : (
-                            <div className="yl-cover-fallback">
-                              <img src={item.faviconUrl} alt="" className="yl-fallback-fav" />
-                              <span>{item.sourceName}</span>
-                            </div>
-                          )}
-                          <span className="yl-topic-badge">{item.sourceName}</span>
-                        </button>
+                            <span className="yl-topic-badge">{item.sourceName}</span>
+                          </button>
+                        )}
                         <div className="yl-article-body">
                           <div className="yl-source-line">
                             <img src={item.faviconUrl} alt="" className="yl-favicon" />
@@ -3387,7 +3385,17 @@ export default function YouLecturasPage() {
           color: #ffffff;
         }
         .yl-portal-grid {
+          display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 14px;
+        }
+        .yl-article-card--text {
+          border-top: 2px solid rgba(100, 210, 255, 0.45);
+          background: linear-gradient(160deg, rgba(24, 32, 48, 0.86), rgba(16, 20, 30, 0.82));
+        }
+        .yl-article-card--text .yl-article-body {
+          padding: 14px;
+          gap: 8px;
         }
         @media (max-width: 960px) {
           .yl-portal-grid {

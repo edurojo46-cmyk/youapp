@@ -8,7 +8,7 @@ import {
   Radio,
   Search,
   Share2,
-  Shuffle,
+  Sparkles,
   Star,
   Trash2,
   Tv
@@ -55,14 +55,7 @@ export default function SignalsDirectoryPage() {
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
   const [hoveredThumb, setHoveredThumb] = useState<string>('');
-
-  const handleRandomZapping = () => {
-    if (SIGNALS_100_CATALOG.length === 0) return;
-    const pick = SIGNALS_100_CATALOG[Math.floor(Math.random() * SIGNALS_100_CATALOG.length)];
-    if (!pick) return;
-    usePlayerStore.getState().setIsMuted(false, true);
-    navigate(`/misenal1?signal=${encodeURIComponent(pick.id)}`);
-  };
+  const [showBuildSignal, setShowBuildSignal] = useState(false);
 
   const scrollThemeRail = (themeId: string, dir: -1 | 1) => {
     const el = railRefs.current[themeId];
@@ -297,11 +290,12 @@ export default function SignalsDirectoryPage() {
               <button
                 type="button"
                 className="sd-my-secondary-btn"
-                onClick={handleRandomZapping}
-                title="Sintonizar una señal al azar directo en autoplay"
+                onClick={() => setShowBuildSignal((v) => !v)}
+                aria-expanded={showBuildSignal}
+                title="Armar señales con ATLAS"
               >
-                <Shuffle size={13} />
-                <span>Zapping</span>
+                <Sparkles size={13} color="#7dd3fc" />
+                <span>Armar señales</span>
               </button>
               <button
                 type="button"
@@ -320,6 +314,15 @@ export default function SignalsDirectoryPage() {
               </button>
             </div>
           </div>
+
+          {showBuildSignal && (
+            <div style={{ marginBottom: 14 }}>
+              <AtlasBuildSignalBox
+                compact
+                onSignalLaunched={() => setShowBuildSignal(false)}
+              />
+            </div>
+          )}
 
           <div className="sd-my-grid">
             {userSignals.length > 0 ? (
@@ -458,9 +461,6 @@ export default function SignalsDirectoryPage() {
         <SignalStoriesRail
           signals={userSignals.map((s) => ({ id: s.id, name: s.name }))}
         />
-
-        {/* 2. ARMÁ TU SEÑAL CON ATLAS (COMPACTO GLASEADO) */}
-        <AtlasBuildSignalBox compact />
 
         {/* 1B. SEÑALES FAVORITAS FIJADAS */}
         {favoriteSignals.length > 0 && (

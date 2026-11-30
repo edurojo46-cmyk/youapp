@@ -6836,9 +6836,9 @@ export default function MiSenal1() {
         }
         .ms-program-thumb-wrap {
           position: relative;
-          width: 122px;
-          height: 73px;
-          border-radius: 999px;
+          width: 196px;
+          height: 112px;
+          border-radius: 14px;
           overflow: hidden;
           flex-shrink: 0;
           background: #1d1d1f;
@@ -7124,11 +7124,26 @@ export default function MiSenal1() {
             font-size: 11px;
           }
           .ms-schedule-panel {
-            padding: 14px;
+            padding: 10px;
+          }
+          .ms-program-card {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 0;
+            gap: 0;
+            overflow: hidden;
           }
           .ms-program-thumb-wrap {
-            width: 109px;
-            height: 68px;
+            width: 100%;
+            height: auto;
+            aspect-ratio: 16 / 9;
+            border-radius: 0;
+            border: none;
+          }
+          .ms-program-info {
+            padding: 10px 12px 12px;
+            width: 100%;
+            box-sizing: border-box;
           }
         }
 

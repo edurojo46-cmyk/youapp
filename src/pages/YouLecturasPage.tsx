@@ -1683,13 +1683,25 @@ export default function YouLecturasPage() {
                     const inMyLib = myYouBooks.some(
                       (b) => b.id === book.id || b.readUrl === book.readUrl
                     );
+                    const isExternalLoan = book.accessType === 'Préstamo gratuito · Origen';
+                    const handleOpenBook = () => {
+                      if (isExternalLoan) {
+                        window.open(book.readUrl, '_blank', 'noopener,noreferrer');
+                      } else {
+                        setActiveReaderItem(ebookToLecturaItem(book));
+                      }
+                    };
                     return (
                       <article key={book.id} className="yl-ebook-card">
                         <button
                           type="button"
                           className="yl-ebook-cover"
-                          onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
-                          aria-label={`Leer ${book.title} dentro de YOUAPP`}
+                          onClick={handleOpenBook}
+                          aria-label={
+                            isExternalLoan
+                              ? `Consultar ${book.title} en Open Library`
+                              : `Leer ${book.title} dentro de YOUAPP`
+                          }
                         >
                           {book.coverUrl && !failedBookCovers[book.id] ? (
                             <img
@@ -1716,7 +1728,7 @@ export default function YouLecturasPage() {
                           <button
                             type="button"
                             className="yl-ebook-title"
-                            onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
+                            onClick={handleOpenBook}
                           >
                             {book.title}
                           </button>
@@ -1726,10 +1738,14 @@ export default function YouLecturasPage() {
                             <button
                               type="button"
                               className="yl-read-original-btn"
-                              onClick={() => setActiveReaderItem(ebookToLecturaItem(book))}
-                              title={`Leer ${book.title} dentro de YOUAPP`}
+                              onClick={handleOpenBook}
+                              title={
+                                isExternalLoan
+                                  ? `Abrir préstamo/ficha en Open Library (${book.title})`
+                                  : `Leer ${book.title} dentro de YOUAPP`
+                              }
                             >
-                              <span>Leer aquí</span>
+                              <span>{isExternalLoan ? 'Ver en origen ↗' : 'Leer aquí'}</span>
                             </button>
                             <div className="yl-card-actions">
                               <a

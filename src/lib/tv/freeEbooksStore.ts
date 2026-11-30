@@ -11,6 +11,7 @@ export type YouBookSourceName = 'Project Gutenberg' | 'Wikisource' | 'Elejandrí
 export type YouBookAccessType =
   | 'Dominio público · Origen'
   | 'Licencia abierta · Origen'
+  | 'Préstamo gratuito · Origen'
   | 'Lectura gratuita · Origen';
 
 export interface FreeEbookItem {
@@ -360,32 +361,65 @@ export async function fetchFeaturedSpanishEbooks(limit = 24): Promise<FreeEbookI
   return enriched;
 }
 
+function normalizeBookSearchText(s: string): string {
+  return s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+const BOOK_SEARCH_STOPWORDS = new Set([
+  'los', 'las', 'del', 'con', 'por', 'para', 'una', 'uno', 'libro', 'libros', 'obra', 'obras', 'completo'
+]);
+
+function matchesBookQuery(query: string, title: string, author: string): boolean {
+  const qNorm = normalizeBookSearchText(query);
+  const hay = normalizeBookSearchText(`${title} ${author}`);
+  if (!qNorm) return true;
+  if (hay.includes(qNorm)) return true;
+  const words = qNorm
+    .split(/[^a-z0-9ñ]+/)
+    .filter((w) => w.length >= 3 && !BOOK_SEARCH_STOPWORDS.has(w));
+  if (words.length === 0) return hay.includes(qNorm);
+  // Para nombres completos (ej. "jorge luis borges"), exige que coincida el apellido/última palabra clave o al menos 2 palabras
+  const lastWord = words[words.length - 1];
+  if (words.length >= 2) {
+    const matchedCount = words.filter((w) => hay.includes(w)).length;
+    return hay.includes(lastWord) || matchedCount >= 2;
+  }
+  return hay.includes(words[0]);
+}
+
 async function searchWikisourceEs(query: string, limit = 8): Promise<FreeEbookItem[]> {
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 6500);
+    // Busca estrictamente en títulos (intitle:) para evitar menciones sueltas en sentencias o textos ajenos
     const url = `https://es.wikisource.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(
-      query
+      `intitle:${query}`
     )}&srnamespace=0&srlimit=${limit}&format=json&origin=*`;
     const res = await fetch(url, { signal: controller.signal });
     window.clearTimeout(timer);
     if (!res.ok) return [];
     const data = await res.json();
     const hits = Array.isArray(data?.query?.search) ? data.query.search : [];
-    return hits.map((h: any): FreeEbookItem => {
-      const title = String(h?.title || query).trim();
-      const slug = encodeURIComponent(title.replace(/\s+/g, '_'));
-      return {
-        id: `ws-${h?.pageid || slug}`,
-        title: title.slice(0, 130),
-        author: 'Wikisource en español',
-        category: 'Literatura',
-        sourceName: 'Wikisource',
-        accessType: 'Licencia abierta · Origen',
-        coverUrl: '',
-        readUrl: `https://es.wikisource.org/wiki/${slug}`
-      };
-    });
+    return hits
+      .map((h: any): FreeEbookItem => {
+        const title = String(h?.title || query).trim();
+        const slug = encodeURIComponent(title.replace(/\s+/g, '_'));
+        return {
+          id: `ws-${h?.pageid || slug}`,
+          title: title.slice(0, 130),
+          author: 'Wikisource en español',
+          category: 'Literatura',
+          sourceName: 'Wikisource',
+          accessType: 'Licencia abierta · Origen',
+          coverUrl: '',
+          readUrl: `https://es.wikisource.org/wiki/${slug}`
+        };
+      })
+      .filter((b: FreeEbookItem) => matchesBookQuery(query, b.title, b.author));
   } catch {
     return [];
   }
@@ -395,55 +429,53 @@ async function searchOpenLibraryPublicBooks(query: string, limit = 14): Promise<
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 8500);
-    // Primero busca en español con escaneo público completo legible en visor
     const urlEs = `https://openlibrary.org/search.json?q=${encodeURIComponent(
       query
-    )}&language=spa&has_fulltext=true&limit=${Math.min(24, limit * 2)}`;
+    )}&language=spa&limit=${Math.min(28, limit * 2)}`;
     const res = await fetch(urlEs, { signal: controller.signal });
     window.clearTimeout(timer);
     if (!res.ok) return [];
     const data = await res.json();
-    let docs: any[] = Array.isArray(data?.docs) ? data.docs : [];
-    // Si en español hubo muy pocos con acceso público directo, amplía a cualquier idioma
-    let publicDocs = docs.filter((d) => d?.public_scan_b === true && Array.isArray(d?.ia) && d.ia[0]);
-    if (publicDocs.length < 4) {
-      const c2 = new AbortController();
-      const t2 = window.setTimeout(() => c2.abort(), 7500);
-      const r2 = await fetch(
-        `https://openlibrary.org/search.json?q=${encodeURIComponent(
-          query
-        )}&has_fulltext=true&limit=${Math.min(24, limit * 2)}`,
-        { signal: c2.signal }
-      );
-      window.clearTimeout(t2);
-      if (r2.ok) {
-        const d2 = await r2.json();
-        const extra = (Array.isArray(d2?.docs) ? d2.docs : []).filter(
-          (d: any) => d?.public_scan_b === true && Array.isArray(d?.ia) && d.ia[0]
-        );
-        publicDocs = [...publicDocs, ...extra];
-      }
-    }
-    return publicDocs.slice(0, limit).map((d: any): FreeEbookItem => {
-      const iaId = String(d.ia[0]);
-      const cid = Number(d.cover_i);
-      const coverUrl = Number.isFinite(cid) && cid > 0
-        ? `https://covers.openlibrary.org/b/id/${cid}-M.jpg`
-        : '';
+    const docs: any[] = Array.isArray(data?.docs) ? data.docs : [];
+
+    // Filtra estrictamente por coincidencia real en título o autor (cero resultados ajenos)
+    const relevant = docs.filter((d) => {
+      const title = String(d?.title || '');
+      const author = Array.isArray(d?.author_name) ? d.author_name.join(' ') : '';
+      return title && matchesBookQuery(query, title, author);
+    });
+
+    // Prioriza primero obras de dominio público legibles directo en visor (public_scan_b: true),
+    // y si el autor tiene derechos vigentes (ej. Borges), muestra sus fichas oficiales en Open Library (préstamo/consulta en origen).
+    const sorted = [...relevant].sort((a, b) => {
+      const pa = a?.public_scan_b === true && Array.isArray(a?.ia) && a.ia[0] ? 2 : a?.cover_i ? 1 : 0;
+      const pb = b?.public_scan_b === true && Array.isArray(b?.ia) && b.ia[0] ? 2 : b?.cover_i ? 1 : 0;
+      return pb - pa;
+    });
+
+    return sorted.slice(0, limit).map((d: any): FreeEbookItem => {
+      const isPublicScan = d?.public_scan_b === true && Array.isArray(d?.ia) && Boolean(d.ia[0]);
+      const iaId = isPublicScan ? String(d.ia[0]) : undefined;
+      const workKey = typeof d?.key === 'string' ? d.key : '';
+      const cid = Number(d?.cover_i);
+      const coverUrl =
+        Number.isFinite(cid) && cid > 0 ? `https://covers.openlibrary.org/b/id/${cid}-M.jpg` : '';
       const author =
-        Array.isArray(d.author_name) && d.author_name[0]
+        Array.isArray(d?.author_name) && d.author_name[0]
           ? String(d.author_name[0])
           : 'Open Library';
       return {
-        id: `ol-${iaId}`,
+        id: iaId ? `ol-${iaId}` : `ol-w-${workKey.replace(/[^a-z0-9]/gi, '') || Math.random().toString(36).slice(2, 8)}`,
         iaId,
         title: String(d.title || query).slice(0, 130),
         author: author.slice(0, 80),
         category: inferBookCategory(d.subject),
         sourceName: 'Open Library',
-        accessType: 'Dominio público · Origen',
+        accessType: isPublicScan ? 'Dominio público · Origen' : 'Préstamo gratuito · Origen',
         coverUrl,
-        readUrl: `https://archive.org/details/${encodeURIComponent(iaId)}`
+        readUrl: iaId
+          ? `https://archive.org/details/${encodeURIComponent(iaId)}`
+          : `https://openlibrary.org${workKey || `/search?q=${encodeURIComponent(query)}`}`
       };
     });
   } catch {

@@ -1141,6 +1141,10 @@ function hasWholeWord(haystack: string, keyword: string): boolean {
   return re.test(haystack);
 }
 
+const TOPIC_QUERY_STOPWORDS = new Set([
+  'los', 'las', 'del', 'con', 'por', 'para', 'una', 'uno', 'unos', 'unas', 'que', 'hoy', 'ayer', 'mas', 'sobre', 'como', 'noticias', 'ultima', 'ultimas'
+]);
+
 /** Filtra noticias ya cargadas de los 15 portales que corresponden a un tema (coincidencia estricta por palabra completa) */
 export function matchPortalItemsByTopic(
   groups: PortalLatestGroup[],
@@ -1149,7 +1153,12 @@ export function matchPortalItemsByTopic(
 ): LecturaItem[] {
   const key = normalizeTopicKey(topic);
   if (!key || key === 'portales' || key === 'todas') return [];
-  const kws = TOPIC_KEYWORDS_MAP[key] || [topic.trim().toLowerCase()];
+  const customWords = key
+    .split(/[^a-z0-9ñ]+/)
+    .filter((w) => w.length >= 3 && !TOPIC_QUERY_STOPWORDS.has(w));
+  const kws =
+    TOPIC_KEYWORDS_MAP[key] ||
+    (customWords.length > 0 ? Array.from(new Set([key, ...customWords])) : [key]);
   const all: LecturaItem[] = [];
   for (const g of groups) {
     const isSportsOutlet = g.domain.includes('ole.com.ar') || g.domain.includes('tycsports.com');
@@ -1162,14 +1171,17 @@ export function matchPortalItemsByTopic(
         all.push({ ...it, topic });
         continue;
       }
-      const hay = `${it.title} ${it.description}`.toLowerCase();
-      if (kws.some((kw) => hasWholeWord(hay, kw))) {
+      const hay = normalizeTopicKey(`${it.title} ${it.description}`);
+      if (kws.some((kw) => hasWholeWord(hay, normalizeTopicKey(kw)))) {
         all.push({ ...it, topic });
       }
     }
   }
   return all
     .sort((a, b) => {
+      const ha = a.thumbnailUrl ? 1 : 0;
+      const hb = b.thumbnailUrl ? 1 : 0;
+      if (ha !== hb) return hb - ha;
       const ta = a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0;
       const tb = b.publishedAt ? Date.parse(b.publishedAt) || 0 : 0;
       return tb - ta;

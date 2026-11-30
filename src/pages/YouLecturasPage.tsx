@@ -789,7 +789,16 @@ export default function YouLecturasPage() {
           `${it.title} ${it.description} ${it.sourceName}`.toLowerCase().includes(q)
         )
       : combined;
-    return filtered.slice(0, 24);
+    return [...filtered]
+      .sort((a, b) => {
+        const ha = a.thumbnailUrl ? 1 : 0;
+        const hb = b.thumbnailUrl ? 1 : 0;
+        if (ha !== hb) return hb - ha;
+        const ta = a.publishedAt ? Date.parse(a.publishedAt) || 0 : 0;
+        const tb = b.publishedAt ? Date.parse(b.publishedAt) || 0 : 0;
+        return tb - ta;
+      })
+      .slice(0, 24);
   }, [portalGroups, selectedTopic, topicLiveItems, searchQuery]);
 
   const ambientThumb =
@@ -1423,7 +1432,7 @@ export default function YouLecturasPage() {
                           </div>
                           <button
                             type="button"
-                            className="yl-article-title-btn"
+                            className="yl-article-title"
                             onClick={() => setActiveReaderItem(item)}
                           >
                             {item.title}
@@ -1585,7 +1594,7 @@ export default function YouLecturasPage() {
                           </div>
                           <button
                             type="button"
-                            className="yl-article-title-btn"
+                            className="yl-article-title"
                             onClick={() => setActiveReaderItem(item)}
                           >
                             {item.title}

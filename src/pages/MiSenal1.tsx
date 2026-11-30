@@ -72,6 +72,7 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscoveryBanner';
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
 import { SignalPollsDrawer } from '../components/tv/SignalPollsDrawer';
 import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
@@ -3825,6 +3826,9 @@ export default function MiSenal1() {
             </button>
           )}
           </section>
+
+          {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
+          <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
           {/* PUNTO BLANCO MAESTRO: despliega todo desde Armá tu señal hasta Opciones */}
           <div className="ms-white-dot-bar">

@@ -16,6 +16,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { LeaveSignalSection } from '../components/tv/LeaveSignalSection';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -452,6 +453,11 @@ export default function SignalsDirectoryPage() {
             )}
           </div>
         </section>
+
+        {/* 1B. DEJÁ UNA SEÑAL (PERFIL LLAVE + RECUERDO LLAVE) */}
+        <LeaveSignalSection
+          signals={userSignals.map((s) => ({ id: s.id, name: s.name }))}
+        />
 
         {/* 2. ARMÁ TU SEÑAL CON ATLAS (COMPACTO GLASEADO) */}
         <AtlasBuildSignalBox compact />

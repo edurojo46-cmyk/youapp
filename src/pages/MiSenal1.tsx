@@ -43,7 +43,8 @@ import {
   List,
   Bell,
   BellRing,
-  Wand2
+  Wand2,
+  MapPin
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -751,6 +752,7 @@ export default function MiSenal1() {
   const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
+  const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [gridViewMode, setGridViewMode] = useState<'list' | 'cinema'>(() => {
     if (typeof window === 'undefined') return 'list';
     try {
@@ -3904,7 +3906,10 @@ export default function MiSenal1() {
                   style={{
                     background: 'rgba(0, 113, 227, 0.28)',
                     borderColor: 'rgba(100, 210, 255, 0.55)',
-                    color: '#e0f2fe'
+                    color: '#e0f2fe',
+                    padding: '0 8px',
+                    minWidth: 30,
+                    justifyContent: 'center'
                   }}
                   onClick={() => {
                     const sigObj = {
@@ -3934,9 +3939,9 @@ export default function MiSenal1() {
                     });
                   }}
                   title="Compartir esta señal completa por WhatsApp o enlace"
+                  aria-label="Compartir señal"
                 >
-                  <Share2 size={11} />
-                  <span>Compartir</span>
+                  <Share2 size={13} />
                 </button>
 
                 {(() => {
@@ -3945,6 +3950,11 @@ export default function MiSenal1() {
                     <button
                       type="button"
                       className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
+                      style={{
+                        padding: '0 8px',
+                        minWidth: 30,
+                        justifyContent: 'center'
+                      }}
                       onClick={() => {
                         if (!activeSignal) return;
                         const toSave = {
@@ -3976,12 +3986,39 @@ export default function MiSenal1() {
                           ? 'Esta señal ya está guardada en Señales y Mis Listas'
                           : 'Guardar esta señal en Señales y Mis Listas'
                       }
+                      aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar señal'}
                     >
-                      {isAlreadySaved ? <Check size={11} /> : <BookmarkPlus size={11} />}
-                      <span>{isAlreadySaved ? 'Guardada' : 'Guardar'}</span>
+                      {isAlreadySaved ? <Check size={13} /> : <BookmarkPlus size={13} />}
                     </button>
                   );
                 })()}
+
+                <button
+                  type="button"
+                  className={`ms-continuous-pill ${geoPanelOpen || isLiveVisible ? 'on' : ''}`}
+                  onClick={() => {
+                    const willOpen = !geoPanelOpen;
+                    setGeoPanelOpen(willOpen);
+                    if (willOpen && activeSignal?.id && !collabConfig.liveEnabled) {
+                      const next = saveSignalCollabConfig(activeSignal.id, (prev) => ({
+                        ...prev,
+                        liveEnabled: true
+                      }));
+                      setCollabConfig(next);
+                    }
+                  }}
+                  title="Geo: Estoy aquí y mapa de ciudades sintonizando"
+                  aria-label="Geo"
+                  aria-expanded={geoPanelOpen}
+                >
+                  <MapPin size={12} />
+                  <span>Geo</span>
+                  {liveParticipants.length > 0 && (
+                    <span style={{ fontSize: 10, fontWeight: 800, opacity: 0.9 }}>
+                      {liveParticipants.length}
+                    </span>
+                  )}
+                </button>
 
                 <button
                   type="button"
@@ -4125,13 +4162,13 @@ export default function MiSenal1() {
               </div>
             </div>
 
-            {/* PANELES ACTIVOS DE SEÑAL VIVA / APORTES COLABORATIVOS */}
-            {(collabConfig.liveEnabled ||
+            {/* PANELES ACTIVOS DE GEO (ESTOY AQUÍ + MAPA) / APORTES COLABORATIVOS */}
+            {(geoPanelOpen ||
               (collabFormOpen && collabConfig.mode === 'open') ||
               (collabPendingOpen && collabConfig.pending.length > 0)) && (
             <div className="ms-collab-bar">
-              {collabConfig.liveEnabled && (
-                <div className="ms-live-presence-strip" aria-label="Personas sintonizando ahora">
+              {geoPanelOpen && (
+                <div className="ms-live-presence-strip" aria-label="Geo · Estoy aquí y personas sintonizando">
                   <div className="ms-live-presence-top">
                     {liveParticipants.length > 0 ? (
                       <span className="ms-live-presence-info">

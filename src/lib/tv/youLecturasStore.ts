@@ -283,42 +283,85 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
   // Soporte nativo instantáneo para Wikisource en español (API oficial Wikimedia · CORS abierto · US$ 0)
   const wsMatch = cleanUrl.match(/^https?:\/\/es\.wikisource\.org\/wiki\/([^#?]+)/i);
   if (wsMatch?.[1]) {
-    try {
-      const pageSlug = decodeURIComponent(wsMatch[1]);
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 7500);
-      const res = await fetch(
-        `https://es.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(
-          pageSlug
-        )}&prop=text&format=json&origin=*`,
-        { signal: controller.signal }
-      );
-      window.clearTimeout(timer);
-      if (res.ok) {
+    const parseWikisourcePage = async (slug: string): Promise<{ title: string; rawHtml: string; paragraphs: string[] } | null> => {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 7500);
+        const res = await fetch(
+          `https://es.wikisource.org/w/api.php?action=parse&page=${encodeURIComponent(
+            slug
+          )}&prop=text&redirects=1&format=json&origin=*`,
+          { signal: controller.signal }
+        );
+        window.clearTimeout(timer);
+        if (!res.ok) return null;
         const json = await res.json();
         const rawHtml = typeof json?.parse?.text?.['*'] === 'string' ? json.parse.text['*'] : '';
-        if (rawHtml) {
-          const cleanHtml = rawHtml
-            .replace(/<style[\s\S]*?<\/style>/gi, '')
-            .replace(/<script[\s\S]*?<\/script>/gi, '')
-            .replace(/<\/(?:p|div|li|h[1-6]|tr|br)>/gi, '\n\n')
-            .replace(/<[^>]+>/g, ' ');
-          const paragraphs = cleanHtml
-            .split(/\n{2,}/)
-            .map((p) => stripHtmlText(p))
-            .filter((p) => p.length >= 25)
-            .slice(0, 60);
-          if (paragraphs.length > 0) {
-            const result: ReaderArticleContent = {
-              title:
-                typeof json?.parse?.title === 'string'
-                  ? json.parse.title
-                  : pageSlug.replace(/_/g, ' '),
-              paragraphs
-            };
-            readerCache.set(cleanUrl, result);
-            return result;
+        if (!rawHtml) return null;
+        const cleanHtml = rawHtml
+          .replace(/<style[\s\S]*?<\/style>/gi, '')
+          .replace(/<script[\s\S]*?<\/script>/gi, '')
+          .replace(/<table[\s\S]*?<\/table>/gi, '')
+          .replace(/<\/(?:p|div|li|h[1-6]|tr|br)>/gi, '\n\n')
+          .replace(/<[^>]+>/g, ' ');
+        const paragraphs = cleanHtml
+          .split(/\n{2,}/)
+          .map((p) => stripHtmlText(p))
+          .filter((p) => p.length >= 25 && !/^editar$/i.test(p))
+          .slice(0, 65);
+        return {
+          title:
+            typeof json?.parse?.title === 'string'
+              ? json.parse.title
+              : slug.replace(/_/g, ' '),
+          rawHtml,
+          paragraphs
+        };
+      } catch {
+        return null;
+      }
+    };
+
+    try {
+      const pageSlug = decodeURIComponent(wsMatch[1]);
+      const mainParsed = await parseWikisourcePage(pageSlug);
+      if (mainParsed) {
+        let finalParagraphs = mainParsed.paragraphs;
+        // Si la página principal es un índice corto de capítulos, carga automáticamente el primer capítulo
+        if (finalParagraphs.length < 6) {
+          const baseTitleSlug = mainParsed.title.replace(/\s+/g, '_');
+          const subLinks = Array.from(
+            mainParsed.rawHtml.matchAll(/href="\/wiki\/([^"#:]+)"/gi)
+          )
+            .map((m) => decodeURIComponent(m[1]))
+            .filter(
+              (s) =>
+                s !== baseTitleSlug &&
+                (s.startsWith(`${baseTitleSlug}/`) ||
+                  s.startsWith(`${baseTitleSlug}_`) ||
+                  s.includes('Cap') ||
+                  s.includes('Prólogo') ||
+                  s.includes('Canto') ||
+                  s.includes('Acto'))
+            );
+          const firstChapterSlug = subLinks[0];
+          if (firstChapterSlug) {
+            const chParsed = await parseWikisourcePage(firstChapterSlug);
+            if (chParsed && chParsed.paragraphs.length > 0) {
+              finalParagraphs = [
+                `— ${chParsed.title} —`,
+                ...chParsed.paragraphs
+              ];
+            }
           }
+        }
+        if (finalParagraphs.length > 0) {
+          const result: ReaderArticleContent = {
+            title: mainParsed.title,
+            paragraphs: finalParagraphs
+          };
+          readerCache.set(cleanUrl, result);
+          return result;
         }
       }
     } catch {

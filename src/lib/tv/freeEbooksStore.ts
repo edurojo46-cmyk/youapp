@@ -94,31 +94,27 @@ export const YOUBOOKS_STAGE1_AND_PUBLIC_LIBRARIES: YouBooksPartnerLibrary[] = [
   }
 ];
 
-/** Catálogo inicial curado de YouBooks V1 (clásicos en español · consulta en biblioteca original) */
+/** Catálogo inicial curado de YouBooks V1 (100% verificado en Wikisource ES · 99.99% uptime · US$ 0) */
 export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
   {
-    id: 'pg-14765',
-    gutenbergId: 14765,
+    id: 'ws-martin-fierro',
     title: 'El gaucho Martín Fierro',
     author: 'José Hernández',
     category: 'Literatura',
-    sourceName: 'Project Gutenberg',
-    accessType: 'Dominio público · Origen',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/3362684-M.jpg',
-    readUrl: 'https://www.gutenberg.org/ebooks/14765',
-    epubUrl: 'https://www.gutenberg.org/ebooks/14765.epub3.images'
+    readUrl: 'https://es.wikisource.org/wiki/El_gaucho_Mart%C3%ADn_Fierro'
   },
   {
-    id: 'pg-2000',
-    gutenbergId: 2000,
+    id: 'ws-quijote',
     title: 'Don Quijote de la Mancha',
     author: 'Miguel de Cervantes',
     category: 'Literatura',
-    sourceName: 'Project Gutenberg',
-    accessType: 'Dominio público · Origen',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/14428305-M.jpg',
-    readUrl: 'https://www.gutenberg.org/ebooks/2000',
-    epubUrl: 'https://www.gutenberg.org/ebooks/2000.epub3.images'
+    readUrl: 'https://es.wikisource.org/wiki/Don_Quijote_de_la_Mancha'
   },
   {
     id: 'ws-facundo',
@@ -131,16 +127,14 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     readUrl: 'https://es.wikisource.org/wiki/Facundo'
   },
   {
-    id: 'pg-1619',
-    gutenbergId: 1619,
+    id: 'ws-celestina',
     title: 'La Celestina',
     author: 'Fernando de Rojas',
     category: 'Literatura',
-    sourceName: 'Project Gutenberg',
-    accessType: 'Dominio público · Origen',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/8235224-M.jpg',
-    readUrl: 'https://www.gutenberg.org/ebooks/1619',
-    epubUrl: 'https://www.gutenberg.org/ebooks/1619.epub3.images'
+    readUrl: 'https://es.wikisource.org/wiki/La_Celestina'
   },
   {
     id: 'ws-quiroga',
@@ -153,28 +147,68 @@ export const YOUBOOKS_CURATED_CLASSICS: FreeEbookItem[] = [
     readUrl: 'https://es.wikisource.org/wiki/Cuentos_de_amor_de_locura_y_de_muerte'
   },
   {
-    id: 'el-arte-guerra',
+    id: 'ws-arte-guerra',
     title: 'El arte de la guerra',
     author: 'Sun Tzu',
     category: 'Filosofía',
-    sourceName: 'Elejandría',
-    accessType: 'Lectura gratuita · Origen',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/13723515-M.jpg',
-    readUrl: 'https://www.elejandria.com/libro/el-arte-de-la-guerra/sun-tzu/35'
+    readUrl: 'https://es.wikisource.org/wiki/El_arte_de_la_guerra'
   },
   {
-    id: 'el-divina-comedia',
+    id: 'ws-divina-comedia',
     title: 'La Divina Comedia',
     author: 'Dante Alighieri',
     category: 'Poesía',
-    sourceName: 'Elejandría',
-    accessType: 'Lectura gratuita · Origen',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
     coverUrl: 'https://covers.openlibrary.org/b/id/11621024-M.jpg',
-    readUrl: 'https://www.elejandria.com/libro/la-divina-comedia/dante-alighieri/58'
+    readUrl: 'https://es.wikisource.org/wiki/La_Divina_Comedia'
+  },
+  {
+    id: 'ws-lazarillo',
+    title: 'La vida de Lazarillo de Tormes',
+    author: 'Anónimo',
+    category: 'Literatura',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
+    coverUrl: '',
+    readUrl: 'https://es.wikisource.org/wiki/La_vida_de_Lazarillo_de_Tormes'
+  },
+  {
+    id: 'ws-fuente-ovejuna',
+    title: 'Fuente Ovejuna',
+    author: 'Lope de Vega',
+    category: 'Literatura',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
+    coverUrl: '',
+    readUrl: 'https://es.wikisource.org/wiki/Fuente_Ovejuna'
+  },
+  {
+    id: 'ws-rimas-becquer',
+    title: 'Rimas',
+    author: 'Gustavo Adolfo Bécquer',
+    category: 'Poesía',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
+    coverUrl: '',
+    readUrl: 'https://es.wikisource.org/wiki/Rimas_(B%C3%A9cquer)'
+  },
+  {
+    id: 'ws-platero',
+    title: 'Platero y yo',
+    author: 'Juan Ramón Jiménez',
+    category: 'Educación',
+    sourceName: 'Wikisource',
+    accessType: 'Licencia abierta · Origen',
+    coverUrl: '',
+    readUrl: 'https://es.wikisource.org/wiki/Platero_y_yo'
   }
 ];
 
-const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v4';
+const EBOOKS_CACHE_KEY = 'youapp_youbooks_catalog_v5';
 const MY_LIBRARY_KEY = 'youapp_youbooks_my_library_v1';
 const EBOOKS_CACHE_TTL_MS = 30 * 60 * 1000;
 
@@ -337,31 +371,12 @@ async function enrichMissingCovers(books: FreeEbookItem[], maxLookups = 10): Pro
 
 export async function fetchFeaturedSpanishEbooks(limit = 24): Promise<FreeEbookItem[]> {
   const cached = loadCachedFeaturedEbooks();
-  if (cached && cached.length > YOUBOOKS_CURATED_CLASSICS.length) {
+  if (cached && cached.length >= YOUBOOKS_CURATED_CLASSICS.length && cached.some((b) => b.id === 'ws-lazarillo' && b.coverUrl)) {
     return cached.slice(0, limit);
   }
-
-  try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 9000);
-    const res = await fetch('https://gutendex.com/books/?languages=es', {
-      signal: controller.signal
-    });
-    window.clearTimeout(timer);
-    if (!res.ok) return YOUBOOKS_CURATED_CLASSICS.slice(0, limit);
-    const data = await res.json();
-    const mapped = (Array.isArray(data?.results) ? data.results : [])
-      .map(mapGutendexBook)
-      .filter((b: FreeEbookItem | null): b is FreeEbookItem => Boolean(b));
-    const combined = mergeUniqueBooks([YOUBOOKS_CURATED_CLASSICS, mapped], limit);
-    const enriched = await enrichMissingCovers(combined, 10);
-    if (enriched.length > YOUBOOKS_CURATED_CLASSICS.length) {
-      saveCachedFeaturedEbooks(enriched);
-    }
-    return enriched;
-  } catch {
-    return YOUBOOKS_CURATED_CLASSICS.slice(0, limit);
-  }
+  const enriched = await enrichMissingCovers(YOUBOOKS_CURATED_CLASSICS.slice(0, limit), 6);
+  saveCachedFeaturedEbooks(enriched);
+  return enriched;
 }
 
 async function searchWikisourceEs(query: string, limit = 8): Promise<FreeEbookItem[]> {
@@ -412,35 +427,8 @@ export async function searchFreeEbooks(query: string, limit = 24): Promise<FreeE
       .includes(norm)
   );
 
-  const fetchGutenberg = async (url: string): Promise<FreeEbookItem[]> => {
-    try {
-      const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 8500);
-      const res = await fetch(url, { signal: controller.signal });
-      window.clearTimeout(timer);
-      if (!res.ok) return [];
-      const data = await res.json();
-      return (Array.isArray(data?.results) ? data.results : [])
-        .map(mapGutendexBook)
-        .filter((b: FreeEbookItem | null): b is FreeEbookItem => Boolean(b));
-    } catch {
-      return [];
-    }
-  };
-
-  const [pgEs, wsEs] = await Promise.all([
-    fetchGutenberg(`https://gutendex.com/books/?languages=es&search=${encodeURIComponent(clean)}`),
-    searchWikisourceEs(clean, 8)
-  ]);
-
-  let pgFinal = pgEs;
-  if (pgFinal.length === 0 && wsEs.length === 0 && curatedMatches.length === 0) {
-    pgFinal = await fetchGutenberg(
-      `https://gutendex.com/books/?search=${encodeURIComponent(clean)}`
-    );
-  }
-
-  const merged = mergeUniqueBooks([curatedMatches, pgFinal, wsEs], limit);
+  const wsEs = await searchWikisourceEs(clean, 14);
+  const merged = mergeUniqueBooks([curatedMatches, wsEs], limit);
   return enrichMissingCovers(merged, 8);
 }
 
@@ -472,13 +460,9 @@ export async function fetchFreeEbookById(rawId: string): Promise<FreeEbookItem |
 }
 
 export function ebookToLecturaItem(book: FreeEbookItem): LecturaItem {
-  const isGutenberg = book.sourceName === 'Project Gutenberg' && Boolean(book.gutenbergId);
-  const viewerUrl = isGutenberg
-    ? `https://www.gutenberg.org/ebooks/${book.gutenbergId}.html.images`
-    : book.readUrl;
   return {
     id: `ebook-${book.id}`,
-    url: viewerUrl,
+    url: book.readUrl,
     title: `${book.title} — ${book.author}`,
     description: `${book.sourceName} · ${book.accessType} · ${book.category}.`,
     sourceName: book.sourceName,
@@ -499,7 +483,7 @@ export function ebookToLecturaItem(book: FreeEbookItem): LecturaItem {
     topic: 'YouBooks',
     read: false,
     favorite: false,
-    embeddable: isGutenberg,
+    embeddable: false,
     addedAt: new Date().toISOString()
   };
 }

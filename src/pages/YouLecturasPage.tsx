@@ -1803,7 +1803,7 @@ export default function YouLecturasPage() {
               <div className="yl-reader-source">
                 <Scale size={16} color="#64d2ff" />
                 <strong>ATLAS COMPARA</strong>
-                <span className="yl-reader-topic">10 RSS Oficiales · US$ 0</span>
+                <span className="yl-reader-topic">Multi-Medios en Vivo · US$ 0</span>
               </div>
               <button
                 type="button"
@@ -1837,7 +1837,7 @@ export default function YouLecturasPage() {
 
               {compareLoading && (
                 <div className="yl-compara-loading">
-                  Consultando 10 medios RSS en tiempo real y agrupando por protagonistas y hechos…
+                  Comparando coberturas entre medios en tiempo real y agrupando por protagonistas y hechos…
                 </div>
               )}
 

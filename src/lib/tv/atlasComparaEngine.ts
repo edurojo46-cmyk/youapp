@@ -342,7 +342,9 @@ export function compareNewsAgainstPool(
       }
     }
 
-    if (score < 4.0 || sharedSignals.length < 2) continue;
+    const minSignals = queryKeywords.length <= 1 ? 1 : queryKeywords.length === 2 ? 1 : 2;
+    const minScore = queryKeywords.length <= 1 ? 1.5 : queryKeywords.length === 2 ? 3.0 : 4.0;
+    if (score < minScore || sharedSignals.length < minSignals) continue;
 
     const uniqueFocusTerms = extractKeywords(art.title)
       .filter((k) => !queryKwSet.has(k))
@@ -356,7 +358,7 @@ export function compareNewsAgainstPool(
       figuresMentioned: artFigures
     };
 
-    const outletKey = (art.outletName || art.outletId || art.domain).toLowerCase();
+    const outletKey = normalizeToken(art.outletName || art.outletId || art.domain);
     const prev = bestByOutlet.get(outletKey);
     if (!prev || candidate.matchScore > prev.matchScore) {
       bestByOutlet.set(outletKey, candidate);

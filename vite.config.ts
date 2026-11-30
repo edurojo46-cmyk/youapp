@@ -70,12 +70,12 @@ function massDiscoveryPlugin() {
             const decode = (s: string) =>
               s
                 .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-                .replace(/<[^>]+>/g, ' ')
-                .replace(/&amp;/g, '&')
-                .replace(/&quot;/g, '"')
-                .replace(/&#39;|&apos;/g, "'")
                 .replace(/&lt;/g, '<')
                 .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;|&apos;/g, "'")
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/&amp;/g, '&')
                 .replace(/&nbsp;/g, ' ')
                 .replace(/\s+/g, ' ')
                 .trim();

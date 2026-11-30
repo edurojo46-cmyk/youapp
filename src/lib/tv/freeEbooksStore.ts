@@ -7,7 +7,7 @@
 
 import type { LecturaItem } from './youLecturasStore';
 
-export type YouBookSourceName = 'Project Gutenberg' | 'Wikisource' | 'Elejandría';
+export type YouBookSourceName = 'Project Gutenberg' | 'Wikisource' | 'Elejandría' | 'Open Library';
 export type YouBookAccessType =
   | 'Dominio público · Origen'
   | 'Licencia abierta · Origen'
@@ -16,6 +16,7 @@ export type YouBookAccessType =
 export interface FreeEbookItem {
   id: string;
   gutenbergId?: number;
+  iaId?: string;
   title: string;
   author: string;
   category: string;
@@ -390,6 +391,66 @@ async function searchWikisourceEs(query: string, limit = 8): Promise<FreeEbookIt
   }
 }
 
+async function searchOpenLibraryPublicBooks(query: string, limit = 14): Promise<FreeEbookItem[]> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 8500);
+    // Primero busca en español con escaneo público completo legible en visor
+    const urlEs = `https://openlibrary.org/search.json?q=${encodeURIComponent(
+      query
+    )}&language=spa&has_fulltext=true&limit=${Math.min(24, limit * 2)}`;
+    const res = await fetch(urlEs, { signal: controller.signal });
+    window.clearTimeout(timer);
+    if (!res.ok) return [];
+    const data = await res.json();
+    let docs: any[] = Array.isArray(data?.docs) ? data.docs : [];
+    // Si en español hubo muy pocos con acceso público directo, amplía a cualquier idioma
+    let publicDocs = docs.filter((d) => d?.public_scan_b === true && Array.isArray(d?.ia) && d.ia[0]);
+    if (publicDocs.length < 4) {
+      const c2 = new AbortController();
+      const t2 = window.setTimeout(() => c2.abort(), 7500);
+      const r2 = await fetch(
+        `https://openlibrary.org/search.json?q=${encodeURIComponent(
+          query
+        )}&has_fulltext=true&limit=${Math.min(24, limit * 2)}`,
+        { signal: c2.signal }
+      );
+      window.clearTimeout(t2);
+      if (r2.ok) {
+        const d2 = await r2.json();
+        const extra = (Array.isArray(d2?.docs) ? d2.docs : []).filter(
+          (d: any) => d?.public_scan_b === true && Array.isArray(d?.ia) && d.ia[0]
+        );
+        publicDocs = [...publicDocs, ...extra];
+      }
+    }
+    return publicDocs.slice(0, limit).map((d: any): FreeEbookItem => {
+      const iaId = String(d.ia[0]);
+      const cid = Number(d.cover_i);
+      const coverUrl = Number.isFinite(cid) && cid > 0
+        ? `https://covers.openlibrary.org/b/id/${cid}-M.jpg`
+        : '';
+      const author =
+        Array.isArray(d.author_name) && d.author_name[0]
+          ? String(d.author_name[0])
+          : 'Open Library';
+      return {
+        id: `ol-${iaId}`,
+        iaId,
+        title: String(d.title || query).slice(0, 130),
+        author: author.slice(0, 80),
+        category: inferBookCategory(d.subject),
+        sourceName: 'Open Library',
+        accessType: 'Dominio público · Origen',
+        coverUrl,
+        readUrl: `https://archive.org/details/${encodeURIComponent(iaId)}`
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function searchFreeEbooks(query: string, limit = 24): Promise<FreeEbookItem[]> {
   const clean = query.trim();
   if (!clean) return fetchFeaturedSpanishEbooks(limit);
@@ -407,9 +468,12 @@ export async function searchFreeEbooks(query: string, limit = 24): Promise<FreeE
       .includes(norm)
   );
 
-  const wsEs = await searchWikisourceEs(clean, 14);
-  const merged = mergeUniqueBooks([curatedMatches, wsEs], limit);
-  return enrichMissingCovers(merged, 8);
+  const [olBooks, wsEs] = await Promise.all([
+    searchOpenLibraryPublicBooks(clean, 14),
+    searchWikisourceEs(clean, 10)
+  ]);
+  const merged = mergeUniqueBooks([curatedMatches, olBooks, wsEs], limit);
+  return enrichMissingCovers(merged, 6);
 }
 
 export async function fetchFreeEbookById(rawId: string): Promise<FreeEbookItem | null> {
@@ -440,30 +504,32 @@ export async function fetchFreeEbookById(rawId: string): Promise<FreeEbookItem |
 }
 
 export function ebookToLecturaItem(book: FreeEbookItem): LecturaItem {
+  const isArchiveEmbed = book.sourceName === 'Open Library' && Boolean(book.iaId);
+  const viewerUrl = isArchiveEmbed
+    ? `https://archive.org/embed/${encodeURIComponent(book.iaId!)}`
+    : book.readUrl;
+  const domain =
+    book.sourceName === 'Wikisource'
+      ? 'es.wikisource.org'
+      : book.sourceName === 'Open Library'
+      ? 'archive.org'
+      : book.sourceName === 'Elejandría'
+      ? 'elejandria.com'
+      : 'gutenberg.org';
   return {
     id: `ebook-${book.id}`,
-    url: book.readUrl,
+    url: viewerUrl,
     title: `${book.title} — ${book.author}`,
     description: `${book.sourceName} · ${book.accessType} · ${book.category}.`,
     sourceName: book.sourceName,
-    domain:
-      book.sourceName === 'Wikisource'
-        ? 'es.wikisource.org'
-        : book.sourceName === 'Elejandría'
-        ? 'elejandria.com'
-        : 'gutenberg.org',
+    domain,
     thumbnailUrl: book.coverUrl,
-    faviconUrl:
-      book.sourceName === 'Wikisource'
-        ? 'https://www.google.com/s2/favicons?domain=es.wikisource.org&sz=64'
-        : book.sourceName === 'Elejandría'
-        ? 'https://www.google.com/s2/favicons?domain=elejandria.com&sz=64'
-        : 'https://www.google.com/s2/favicons?domain=gutenberg.org&sz=64',
+    faviconUrl: `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64`,
     publishedAt: null,
     topic: 'YouBooks',
     read: false,
     favorite: false,
-    embeddable: false,
+    embeddable: isArchiveEmbed,
     addedAt: new Date().toISOString()
   };
 }

@@ -85,6 +85,7 @@ export default function Home() {
     () => loadCachedFeaturedEbooks() || []
   );
   const [failedEbookCovers, setFailedEbookCovers] = useState<Record<string, boolean>>({});
+  const [homeBookQuery, setHomeBookQuery] = useState('');
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
@@ -648,6 +649,29 @@ export default function Home() {
                 </button>
               </div>
             </div>
+
+            <form
+              className="home-ebook-search"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = homeBookQuery.trim();
+                navigate(
+                  q
+                    ? `/lecturas?tab=libros&bq=${encodeURIComponent(q)}`
+                    : '/lecturas?tab=libros'
+                );
+              }}
+            >
+              <Search size={14} color="#34d399" />
+              <input
+                type="text"
+                value={homeBookQuery}
+                onChange={(e) => setHomeBookQuery(e.target.value)}
+                placeholder="Buscar cualquier libro o autor gratis… ej. Julio Verne, historia argentina, filosofía"
+                aria-label="Buscar libros gratis en YouBooks"
+              />
+              <button type="submit">Buscar libro</button>
+            </form>
 
             <div className="home-written-track" ref={ebooksTrackRef}>
               {freeEbooks.map((book) => (
@@ -1590,6 +1614,47 @@ export default function Home() {
           color: #f8fafc;
         }
         /* ── 3C. LIBROS GRATIS (CARRUSEL DE PORTADAS) ── */
+        .home-ebook-search {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 5px 7px 5px 12px;
+          margin-bottom: 10px;
+          border-radius: 14px;
+          border: 1px solid rgba(52, 211, 153, 0.3);
+          background: rgba(12, 18, 30, 0.78);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+        }
+        .home-ebook-search input {
+          flex: 1;
+          min-width: 0;
+          height: 32px;
+          border: none;
+          background: transparent;
+          color: #f8fafc;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .home-ebook-search input::placeholder {
+          color: rgba(203, 213, 225, 0.58);
+        }
+        .home-ebook-search button {
+          height: 30px;
+          padding: 0 12px;
+          border-radius: 9px;
+          border: 1px solid rgba(52, 211, 153, 0.5);
+          background: rgba(16, 185, 129, 0.2);
+          color: #6ee7b7;
+          font-size: 11.5px;
+          font-weight: 740;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .home-ebook-search button:hover {
+          background: rgba(16, 185, 129, 0.34);
+          color: #ffffff;
+        }
         .home-ebook-card {
           flex: 0 0 auto;
           width: 146px;

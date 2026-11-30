@@ -432,18 +432,22 @@ export default function YouLecturasPage() {
     }
   };
 
-  // Recepción automática de señal de lecturas compartida (?senal=<Tema>) o Libros Gratis (?tab=libros&book=<id>)
+  // Recepción automática de señal de lecturas compartida (?senal=<Tema>) o Libros Gratis (?tab=libros&book=<id>&bq=<query>)
   useEffect(() => {
     const senalParam = searchParams.get('senal')?.trim();
     const tabParam = searchParams.get('tab')?.trim().toLowerCase();
     const bookParam = searchParams.get('book')?.trim();
-    if (!senalParam && tabParam !== 'libros' && !bookParam) return;
+    const bqParam = searchParams.get('bq')?.trim();
+    if (!senalParam && tabParam !== 'libros' && !bookParam && !bqParam) return;
     if (senalParam) {
       setSelectedTopic(senalParam);
       setReadingSignalDraft(senalParam);
-    } else if (tabParam === 'libros' || bookParam) {
+    } else if (tabParam === 'libros' || bookParam || bqParam) {
       setSelectedTopic('Libros');
-      if (bookParam) {
+      if (bqParam) {
+        setYouBooksFilter('Destacados');
+        void handleSearchEbooks(bqParam);
+      } else if (bookParam) {
         void fetchFreeEbookById(bookParam).then((book) => {
           if (book) {
             setEbooks((prev) => [book, ...prev.filter((b) => b.id !== book.id)]);
@@ -1592,7 +1596,7 @@ export default function YouLecturasPage() {
                 type="text"
                 value={ebookQuery}
                 onChange={(e) => setEbookQuery(e.target.value)}
-                placeholder="Buscar título o autor en Gutenberg + Wikisource… ej. Martín Fierro, Sarmiento, Quiroga, Cervantes"
+                placeholder="Buscar cualquier libro o autor en Open Library + Wikisource… ej. Julio Verne, historia argentina, Borges, filosofía"
                 aria-label="Buscar en YouBooks"
               />
               <button type="submit" className="yl-signal-builder-btn" disabled={ebooksLoading}>

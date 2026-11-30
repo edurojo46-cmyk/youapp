@@ -1013,30 +1013,33 @@ export async function buildAtlasDraftSignal(opts: {
   try {
     const recentQuery =
       effectiveStyle === 'musica'
-        ? `${cleanTopic} 2026`
+        ? `${cleanTopic} ${new Date().getFullYear()}`
         : isArgentinaNews
-          ? `${cleanTopic} argentina ultimo momento`
+          ? `${cleanTopic} argentina hoy`
           : effectiveStyle === 'noticias'
-            ? `${cleanTopic} ultimo momento`
+            ? `${cleanTopic} hoy`
             : `${cleanTopic} hoy`;
-    const recentPromise = searchYouTubeVideos(recentQuery, 20);
+    const isNewsMode = effectiveStyle === 'noticias';
+    const recentPromise = searchYouTubeVideos(recentQuery, 24, { sortByDate: isNewsMode });
     const shouldFetchMain =
-      strongStyleCount < targetCount + 4 || effectiveStyle === 'musica' || effectiveStyle === 'noticias';
+      strongStyleCount < targetCount + 4 || effectiveStyle === 'musica' || isNewsMode;
     const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
-    const primaryPromise = shouldFetchMain ? searchYouTubeVideos(ytQuery, 30) : Promise.resolve([]);
+    const primaryPromise = shouldFetchMain
+      ? searchYouTubeVideos(ytQuery, 30, { sortByDate: isNewsMode })
+      : Promise.resolve([]);
     const secondaryPromise =
       effectiveStyle === 'musica'
         ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
         : isArgentinaNews
-          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16)
+          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
           : Promise.resolve([]);
     const outletsPromise = isArgentinaNews
       ? Promise.all([
-          searchYouTubeVideos(`${cleanTopic} TN`, 8),
-          searchYouTubeVideos(`${cleanTopic} C5N`, 8),
-          searchYouTubeVideos(`${cleanTopic} Clarin`, 8),
-          searchYouTubeVideos(`${cleanTopic} Infobae`, 8),
-          searchYouTubeVideos(`${cleanTopic} El Destape`, 8)
+          searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
+          searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
+          searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
+          searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
+          searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
         ]).then((groups) => groups.flat())
       : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
@@ -1198,9 +1201,22 @@ export async function buildAtlasDraftSignal(opts: {
           !AR_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`))
     );
 
-    // Priorizar medios argentinos líderes (TN, C5N, Infobae, Clarín, El Destape, LN+, A24, Telefe, Crónica, Mitre)
-    // diversificando (máximo 2 por mismo medio en primera pasada) para tener variedad real.
+    // Priorizar SIEMPRE frescura real (últimos 7 días > últimos 30 días > anteriores)
+    // y dentro del mismo rango de actualidad priorizar medios argentinos líderes (TN, C5N, Infobae, Clarín, El Destape, LN+, A24, Telefe, Crónica, Mitre).
+    const nowMs = Date.now();
+    const freshnessBucket = (ts?: number) => {
+      if (!ts || ts <= 0) return 0;
+      const ageDays = (nowMs - ts) / 86_400_000;
+      if (ageDays <= 3) return 4;
+      if (ageDays <= 7) return 3;
+      if (ageDays <= 30) return 2;
+      if (ageDays <= 180) return 1;
+      return 0;
+    };
     const arSorted = [...arPool].sort((a, b) => {
+      const freshA = freshnessBucket(a.video.publishedTs);
+      const freshB = freshnessBucket(b.video.publishedTs);
+      if (freshB !== freshA) return freshB - freshA;
       const topA = TOP_AR_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
       const topB = TOP_AR_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
       if (topB !== topA) return topB - topA;

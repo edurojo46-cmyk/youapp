@@ -431,8 +431,18 @@ const CURATED_KNOWLEDGE_TOPICS: Array<{
 ];
 
 // ─── 4. SCRAPING Y RESOLUCIÓN PÚBLICA (0 CUOTA) ───────────────────────────────
-export async function fetchYouTubeViaCorsProxy(query: string, type: 'channel' | 'video'): Promise<any[]> {
-  const targetUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=${type === 'channel' ? 'EgIQAg%3D%3D' : 'EgIQAQ%3D%3D'}`;
+export async function fetchYouTubeViaCorsProxy(
+  query: string,
+  type: 'channel' | 'video',
+  sortByDate: boolean = false
+): Promise<any[]> {
+  const spParam =
+    type === 'channel'
+      ? 'EgIQAg%3D%3D'
+      : sortByDate
+      ? 'CAISAhAB'
+      : 'EgIQAQ%3D%3D';
+  const targetUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}&sp=${spParam}`;
   
   const proxyEndpoints = [
     `https://api.allorigins.win/raw?url=${encodeURIComponent(targetUrl)}`,
@@ -648,12 +658,15 @@ export async function searchYouTubeChannels(
 // ─── 6. BUSCADOR PRINCIPAL DE VIDEOS Y PROGRAMAS ──────────────────────────────
 export async function searchYouTubeVideos(
   query: string,
-  limit: number = 30
+  limit: number = 30,
+  opts?: { sortByDate?: boolean }
 ): Promise<YTVideoResult[]> {
   const q = query.trim();
   if (!q) return [];
+  const sortByDate = Boolean(opts?.sortByDate);
+  const cacheTtlSec = sortByDate ? 300 : 7200;
 
-  const cacheKey = `videos_${normQuery(q)}_${limit}`;
+  const cacheKey = `videos_${normQuery(q)}_${limit}${sortByDate ? '_date' : ''}`;
   const cached = getFromCache<YTVideoResult[]>(cacheKey);
   if (cached && cached.length > 0) return cached;
 
@@ -698,7 +711,7 @@ export async function searchYouTubeVideos(
   const apiKey = getActiveApiKey();
   if (apiKey) {
     try {
-      const searchUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q=${encodeURIComponent(q)}&maxResults=${limit}&key=${apiKey}`;
+      const searchUrl = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&q=${encodeURIComponent(q)}&maxResults=${limit}${sortByDate ? '&order=date' : ''}&key=${apiKey}`;
       const res = await fetch(searchUrl, { signal: AbortSignal.timeout(4000) });
       if (res.status === 403 || res.status === 429) {
         markKeyQuotaExceeded(apiKey);
@@ -718,7 +731,7 @@ export async function searchYouTubeVideos(
           })).filter((v: YTVideoResult) => Boolean(v.videoId));
 
           if (list.length > 0) {
-            saveToCache(cacheKey, list, 7200);
+            saveToCache(cacheKey, list, cacheTtlSec);
             return list;
           }
         }
@@ -735,7 +748,7 @@ export async function searchYouTubeVideos(
         body: JSON.stringify({
           context: { client: { clientName: 'WEB', clientVersion: '2.20231201.00.00', hl: 'es', gl: 'AR' } },
           query: q,
-          params: 'EgIQAQ%3D%3D'
+          params: sortByDate ? 'CAISAhAB' : 'EgIQAQ%3D%3D'
         }),
         signal: AbortSignal.timeout(3000)
       }).then(r => r.json());
@@ -756,7 +769,7 @@ export async function searchYouTubeVideos(
           isLive: Boolean(vr.badges?.some((b: any) => b.metadataBadgeRenderer?.label?.toLowerCase().includes('live') || b.metadataBadgeRenderer?.label?.toLowerCase().includes('vivo')))
         })).filter((v: YTVideoResult) => Boolean(v.videoId));
 
-        saveToCache(cacheKey, list, 7200);
+        saveToCache(cacheKey, list, cacheTtlSec);
         return list;
       }
     } catch {}
@@ -764,18 +777,21 @@ export async function searchYouTubeVideos(
 
   // 3b. TIER Edge Function Propia en Supabase (Producción sin proxies públicos)
   try {
-    const edgeVideos = await fetchYouTubeViaOwnEdge(q, limit);
+    const edgeVideos = await fetchYouTubeViaOwnEdge(
+      sortByDate ? `${q} ${new Date().getFullYear()}` : q,
+      limit
+    );
     if (edgeVideos.length > 0) {
-      saveToCache(cacheKey, edgeVideos, 7200);
+      saveToCache(cacheKey, edgeVideos, cacheTtlSec);
       return edgeVideos;
     }
   } catch {}
 
   // 4. TIER CORS Proxy Scraper (Producción GitHub Pages)
   try {
-    const scrapedVideos = await fetchYouTubeViaCorsProxy(q, 'video');
+    const scrapedVideos = await fetchYouTubeViaCorsProxy(q, 'video', sortByDate);
     if (scrapedVideos.length > 0) {
-      saveToCache(cacheKey, scrapedVideos.slice(0, limit), 7200);
+      saveToCache(cacheKey, scrapedVideos.slice(0, limit), cacheTtlSec);
       return scrapedVideos.slice(0, limit);
     }
   } catch {}

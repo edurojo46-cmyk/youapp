@@ -809,7 +809,7 @@ async function fetchRssItemsDirect(rssUrl: string, limit: number): Promise<RawRs
   if (isLocalDevHost()) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const timer = window.setTimeout(() => controller.abort(), 15000);
       const res = await fetch(
         `/api/lecturas/rss-fetch?url=${encodeURIComponent(rssUrl)}&limit=${limit}`,
         { signal: controller.signal }
@@ -832,7 +832,7 @@ async function fetchRssItemsDirect(rssUrl: string, limit: number): Promise<RawRs
   if (supabaseUrl && /^https?:\/\//i.test(supabaseUrl)) {
     try {
       const controller = new AbortController();
-      const timer = window.setTimeout(() => controller.abort(), 7500);
+      const timer = window.setTimeout(() => controller.abort(), 15000);
       const headers: Record<string, string> = {};
       if (supabaseAnon) headers.apikey = supabaseAnon;
       const res = await fetch(

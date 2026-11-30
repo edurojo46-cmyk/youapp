@@ -57,6 +57,7 @@ import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { YouRing } from '../components/player/YouRing';
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { PlayerControlsDrawer } from '../components/player/PlayerControlsDrawer';
+import { SwipePageTurnStage } from '../components/player/SwipePageTurnStage';
 import { useLandscapeAutoFullscreen } from '../hooks/useLandscapeAutoFullscreen';
 import { EpistemicBadge } from '../components/epistemic/EpistemicBadge';
 import { evaluateEpistemicNature } from '../lib/field/epistemicGuard';
@@ -755,10 +756,6 @@ export default function MiSenal1() {
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
-  const [swipeIndicator, setSwipeIndicator] = useState<'next' | 'prev' | null>(null);
-  const [swipeDragX, setSwipeDragX] = useState<number>(0);
-  const [pageTurnAnim, setPageTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
-  const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -3271,25 +3268,15 @@ export default function MiSenal1() {
                   />
                 </div>
               ) : (
-                <div
-                  key={`stage-turn-${pageTurnAnim?.nonce || 0}`}
-                  className={`ms-page-turn-stage ${
-                    pageTurnAnim?.dir === 'next'
-                      ? 'is-turn-next'
-                      : pageTurnAnim?.dir === 'prev'
-                        ? 'is-turn-prev'
-                        : ''
-                  }`}
-                  style={{
-                    position: 'absolute',
-                    inset: 0,
-                    transform:
-                      swipeDragX !== 0
-                        ? `perspective(1100px) translateX(${(swipeDragX * 0.42).toFixed(1)}px) rotateY(${(-swipeDragX * 0.14).toFixed(1)}deg) scale(${(1 - Math.min(0.05, Math.abs(swipeDragX) / 1400)).toFixed(3)})`
-                        : undefined,
-                    transition: swipeDragX !== 0 ? 'none' : undefined
-                  }}
-                >
+                <div style={{ position: 'absolute', inset: 0 }}>
+                  <SwipePageTurnStage
+                    enabled={effectiveSchedule.length > 1}
+                    onNext={handleNext}
+                    onPrevious={handlePrevious}
+                    onTapPlayPause={handlePlayPause}
+                    nextLabel="⏭ Siguiente video"
+                    prevLabel="⏮ Video anterior"
+                  >
                   {currentBlock.contentItem.provider === 'dailymotion' ||
                   Boolean(extractDailymotionVideoId(currentBlock.contentItem.videoUrl || '')) ? (
                     <DailymotionOfficialPlayer
@@ -3338,70 +3325,6 @@ export default function MiSenal1() {
                     />
                   )}
 
-                  {/* Capa de gesto horizontal (deslizar al costado = pasar página al siguiente/anterior video) */}
-                  {effectiveSchedule.length > 1 && (
-                    <div
-                      className="ms-swipe-layer"
-                      aria-hidden="true"
-                      onPointerDown={(e) => {
-                        if (e.button !== 0 && e.pointerType === 'mouse') return;
-                        swipeStartRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
-                        setSwipeDragX(0);
-                      }}
-                      onPointerMove={(e) => {
-                        const start = swipeStartRef.current;
-                        if (!start) return;
-                        const dx = e.clientX - start.x;
-                        const dy = e.clientY - start.y;
-                        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-                          setSwipeDragX(Math.max(-90, Math.min(90, dx)));
-                        }
-                      }}
-                      onPointerUp={(e) => {
-                        const start = swipeStartRef.current;
-                        swipeStartRef.current = null;
-                        setSwipeDragX(0);
-                        if (!start) return;
-                        const dx = e.clientX - start.x;
-                        const dy = e.clientY - start.y;
-                        const dt = Date.now() - start.t;
-                        if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-                          const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
-                          setPageTurnAnim((prev) => ({ dir, nonce: (prev?.nonce || 0) + 1 }));
-                          if (dir === 'next') {
-                            handleNext();
-                            setSwipeIndicator('next');
-                          } else {
-                            handlePrevious();
-                            setSwipeIndicator('prev');
-                          }
-                          window.setTimeout(() => setSwipeIndicator(null), 900);
-                          window.setTimeout(() => setPageTurnAnim(null), 480);
-                        } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 360) {
-                          handlePlayPause();
-                        }
-                      }}
-                      onPointerCancel={() => {
-                        swipeStartRef.current = null;
-                        setSwipeDragX(0);
-                      }}
-                    />
-                  )}
-
-                  {pageTurnAnim && (
-                    <div
-                      key={`sheen-${pageTurnAnim.nonce}`}
-                      className={`ms-page-turn-sheen is-${pageTurnAnim.dir}`}
-                      aria-hidden="true"
-                    />
-                  )}
-
-                  {swipeIndicator && (
-                    <div className="ms-swipe-toast" aria-live="polite">
-                      {swipeIndicator === 'next' ? '⏭ Siguiente video' : '⏮ Video anterior'}
-                    </div>
-                  )}
-
                   {/* Capa sutil que se atenúa sola mientras reproduce (video limpio sin textos superpuestos) */}
                   <div className={`ms-stage-hud ${controlsVisible ? 'visible' : 'hidden-hud'}`}>
                     <YouRing
@@ -3424,6 +3347,7 @@ export default function MiSenal1() {
                       isMosaic={false}
                     />
                   </div>
+                  </SwipePageTurnStage>
                 </div>
               )
             ) : (

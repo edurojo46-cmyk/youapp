@@ -24,9 +24,56 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   const [dragX, setDragX] = useState(0);
   const [turnAnim, setTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
   const [indicator, setIndicator] = useState<'next' | 'prev' | null>(null);
-  const startRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const gestureRef = useRef<{
+    x: number;
+    y: number;
+    lastX: number;
+    lastY: number;
+    t: number;
+    axis: 'none' | 'h' | 'v';
+    source: 'touch' | 'mouse';
+  } | null>(null);
 
   const canSwipe = Boolean(enabled && (onNext || onPrevious));
+
+  const triggerTurn = (dir: 'next' | 'prev') => {
+    if (dir === 'next' && onNext) {
+      setTurnAnim((prev) => ({ dir: 'next', nonce: (prev?.nonce || 0) + 1 }));
+      onNext();
+      setIndicator('next');
+      window.setTimeout(() => setIndicator(null), 820);
+      window.setTimeout(() => setTurnAnim(null), 380);
+    } else if (dir === 'prev' && onPrevious) {
+      setTurnAnim((prev) => ({ dir: 'prev', nonce: (prev?.nonce || 0) + 1 }));
+      onPrevious();
+      setIndicator('prev');
+      window.setTimeout(() => setIndicator(null), 820);
+      window.setTimeout(() => setTurnAnim(null), 380);
+    }
+  };
+
+  const finishGesture = (endX: number, endY: number) => {
+    const g = gestureRef.current;
+    gestureRef.current = null;
+    setDragX(0);
+    if (!g) return;
+
+    const dx = endX - g.x;
+    const dy = endY - g.y;
+    const dt = Math.max(1, Date.now() - g.t);
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+
+    // Respuesta liviana: flick rápido (>= 22px) o arrastre suave (>= 32px)
+    const isQuickFlick = absX >= 22 && dt < 280 && absX >= absY * 0.85;
+    const isGentleDrag = absX >= 32 && absX >= absY * 0.9;
+
+    if (g.axis !== 'v' && (isQuickFlick || isGentleDrag)) {
+      triggerTurn(dx < 0 ? 'next' : 'prev');
+    } else if (absX < 12 && absY < 12 && dt < 340 && onTapPlayPause) {
+      onTapPlayPause();
+    }
+  };
 
   return (
     <div className={`yapp-spts-root ${className}`}>
@@ -42,7 +89,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
         style={{
           transform:
             dragX !== 0
-              ? `perspective(1100px) translateX(${(dragX * 0.42).toFixed(1)}px) rotateY(${(-dragX * 0.14).toFixed(1)}deg) scale(${(1 - Math.min(0.05, Math.abs(dragX) / 1400)).toFixed(3)})`
+              ? `perspective(1000px) translateX(${(dragX * 0.72).toFixed(1)}px) rotateY(${(-dragX * 0.16).toFixed(1)}deg) scale(${(1 - Math.min(0.06, Math.abs(dragX) / 1200)).toFixed(3)})`
               : undefined,
           transition: dragX !== 0 ? 'none' : undefined
         }}
@@ -53,50 +100,83 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           <div
             className="yapp-spts-layer"
             aria-hidden="true"
-            onPointerDown={(e) => {
-              if (e.button !== 0 && e.pointerType === 'mouse') return;
-              startRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+            onTouchStart={(e) => {
+              const t = e.touches[0];
+              if (!t) return;
+              gestureRef.current = {
+                x: t.clientX,
+                y: t.clientY,
+                lastX: t.clientX,
+                lastY: t.clientY,
+                t: Date.now(),
+                axis: 'none',
+                source: 'touch'
+              };
               setDragX(0);
             }}
-            onPointerMove={(e) => {
-              const start = startRef.current;
-              if (!start) return;
-              const dx = e.clientX - start.x;
-              const dy = e.clientY - start.y;
-              if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
-                setDragX(Math.max(-90, Math.min(90, dx)));
+            onTouchMove={(e) => {
+              const g = gestureRef.current;
+              const t = e.touches[0];
+              if (!g || g.source !== 'touch' || !t) return;
+              g.lastX = t.clientX;
+              g.lastY = t.clientY;
+              const dx = t.clientX - g.x;
+              const dy = t.clientY - g.y;
+              if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+                g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
+              }
+              if (g.axis === 'h') {
+                setDragX(Math.max(-165, Math.min(165, dx)));
               }
             }}
-            onPointerUp={(e) => {
-              const start = startRef.current;
-              startRef.current = null;
+            onTouchEnd={(e) => {
+              const g = gestureRef.current;
+              if (!g || g.source !== 'touch') return;
+              const t = e.changedTouches[0];
+              finishGesture(t ? t.clientX : g.lastX, t ? t.clientY : g.lastY);
+            }}
+            onTouchCancel={() => {
+              const g = gestureRef.current;
+              if (!g || g.source !== 'touch') return;
+              // Incluso si el navegador cancela al final del gesto, respetamos si ya hubo swipe horizontal claro
+              finishGesture(g.lastX, g.lastY);
+            }}
+            onMouseDown={(e) => {
+              if (e.button !== 0) return;
+              gestureRef.current = {
+                x: e.clientX,
+                y: e.clientY,
+                lastX: e.clientX,
+                lastY: e.clientY,
+                t: Date.now(),
+                axis: 'none',
+                source: 'mouse'
+              };
               setDragX(0);
-              if (!start) return;
-              const dx = e.clientX - start.x;
-              const dy = e.clientY - start.y;
-              const dt = Date.now() - start.t;
-              if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-                const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
-                if (dir === 'next' && onNext) {
-                  setTurnAnim((prev) => ({ dir: 'next', nonce: (prev?.nonce || 0) + 1 }));
-                  onNext();
-                  setIndicator('next');
-                  window.setTimeout(() => setIndicator(null), 900);
-                  window.setTimeout(() => setTurnAnim(null), 480);
-                } else if (dir === 'prev' && onPrevious) {
-                  setTurnAnim((prev) => ({ dir: 'prev', nonce: (prev?.nonce || 0) + 1 }));
-                  onPrevious();
-                  setIndicator('prev');
-                  window.setTimeout(() => setIndicator(null), 900);
-                  window.setTimeout(() => setTurnAnim(null), 480);
-                }
-              } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 360 && onTapPlayPause) {
-                onTapPlayPause();
+            }}
+            onMouseMove={(e) => {
+              const g = gestureRef.current;
+              if (!g || g.source !== 'mouse') return;
+              g.lastX = e.clientX;
+              g.lastY = e.clientY;
+              const dx = e.clientX - g.x;
+              const dy = e.clientY - g.y;
+              if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+                g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
+              }
+              if (g.axis === 'h') {
+                setDragX(Math.max(-165, Math.min(165, dx)));
               }
             }}
-            onPointerCancel={() => {
-              startRef.current = null;
-              setDragX(0);
+            onMouseUp={(e) => {
+              const g = gestureRef.current;
+              if (!g || g.source !== 'mouse') return;
+              finishGesture(e.clientX, e.clientY);
+            }}
+            onMouseLeave={() => {
+              const g = gestureRef.current;
+              if (!g || g.source !== 'mouse') return;
+              finishGesture(g.lastX, g.lastY);
             }}
           />
         )}
@@ -129,7 +209,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           height: 100%;
           transform-style: preserve-3d;
           will-change: transform, opacity;
-          transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+          transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
         }
         .yapp-spts-inner > iframe,
         .yapp-spts-inner > video {
@@ -140,19 +220,19 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
         }
         .yapp-spts-inner.is-turn-next {
           transform-origin: left center;
-          animation: yappSptsNext 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          animation: yappSptsNext 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
         .yapp-spts-inner.is-turn-prev {
           transform-origin: right center;
-          animation: yappSptsPrev 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+          animation: yappSptsPrev 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
         @keyframes yappSptsNext {
-          0% { opacity: 0.38; transform: perspective(1100px) translateX(26%) rotateY(-22deg) scale(0.94); }
-          100% { opacity: 1; transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1); }
+          0% { opacity: 0.42; transform: perspective(1000px) translateX(28%) rotateY(-20deg) scale(0.95); }
+          100% { opacity: 1; transform: perspective(1000px) translateX(0) rotateY(0deg) scale(1); }
         }
         @keyframes yappSptsPrev {
-          0% { opacity: 0.38; transform: perspective(1100px) translateX(-26%) rotateY(22deg) scale(0.94); }
-          100% { opacity: 1; transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1); }
+          0% { opacity: 0.42; transform: perspective(1000px) translateX(-28%) rotateY(20deg) scale(0.95); }
+          100% { opacity: 1; transform: perspective(1000px) translateX(0) rotateY(0deg) scale(1); }
         }
         .yapp-spts-layer {
           position: absolute;
@@ -163,6 +243,8 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           z-index: 6;
           background: transparent;
           touch-action: pan-y;
+          user-select: none;
+          -webkit-user-select: none;
           cursor: grab;
         }
         .yapp-spts-layer:active { cursor: grabbing; }
@@ -174,13 +256,13 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           background: linear-gradient(
             90deg,
             transparent 0%,
-            rgba(255, 255, 255, 0.22) 45%,
-            rgba(0, 0, 0, 0.32) 55%,
+            rgba(255, 255, 255, 0.24) 45%,
+            rgba(0, 0, 0, 0.28) 55%,
             transparent 100%
           );
         }
-        .yapp-spts-sheen.is-next { animation: yappSptsSheenNext 0.44s ease-out forwards; }
-        .yapp-spts-sheen.is-prev { animation: yappSptsSheenPrev 0.44s ease-out forwards; }
+        .yapp-spts-sheen.is-next { animation: yappSptsSheenNext 0.36s ease-out forwards; }
+        .yapp-spts-sheen.is-prev { animation: yappSptsSheenPrev 0.36s ease-out forwards; }
         @keyframes yappSptsSheenNext {
           0% { transform: translateX(100%); opacity: 0.9; }
           100% { transform: translateX(-100%); opacity: 0; }

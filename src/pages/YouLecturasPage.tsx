@@ -254,7 +254,7 @@ export default function YouLecturasPage() {
       return;
     }
     setPortalsLoading(true);
-    fetchPortalsLatest(5)
+    fetchPortalsLatest(9)
       .then((groups) => {
         if (!cancelled) setPortalGroups(groups);
       })
@@ -270,9 +270,9 @@ export default function YouLecturasPage() {
   const handleRefreshPortals = async () => {
     setPortalsLoading(true);
     try {
-      const fresh = await fetchPortalsLatest(5, true);
+      const fresh = await fetchPortalsLatest(9, true);
       setPortalGroups(fresh);
-      setToast('Últimas 5 noticias por portal actualizadas.');
+      setToast('Últimas 9 noticias por portal actualizadas.');
     } finally {
       setPortalsLoading(false);
     }
@@ -293,7 +293,7 @@ export default function YouLecturasPage() {
     setAddingPortal(true);
     setToast(`Agregando «${added.name}» y buscando sus últimas notas…`);
     try {
-      const freshGroup = await fetchSinglePortalLatest(added, 5);
+      const freshGroup = await fetchSinglePortalLatest(added, 9);
       setPortalGroups((prev) => [
         freshGroup,
         ...prev.filter((g) => g.portalId !== added.id)
@@ -823,7 +823,7 @@ export default function YouLecturasPage() {
               className="yl-portal-chip yl-portal-refresh"
               onClick={() => void handleRefreshPortals()}
               disabled={portalsLoading}
-              title="Actualizar las últimas 5 noticias de cada portal"
+              title="Actualizar las últimas 9 noticias de cada portal"
               aria-label="Actualizar portales"
             >
               <RefreshCw size={12} className={portalsLoading ? 'yl-spin' : ''} />

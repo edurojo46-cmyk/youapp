@@ -444,10 +444,10 @@ const PORTAL_HOME_URLS: Record<string, string> = {
 };
 
 export async function getLatestFromPortals(
-  perPortal = 5,
+  perPortal = 9,
   portalIds: string[] = DEFAULT_PORTAL_IDS
 ): Promise<{ ok: true; perPortal: number; sections: PortalLatestSection[]; updatedAt: string }> {
-  const limit = Math.max(1, Math.min(10, Math.round(perPortal || 5)));
+  const limit = Math.max(1, Math.min(12, Math.round(perPortal || 9)));
   const wanted = portalIds
     .map((id) => ATLAS_COMPARA_RSS_FEEDS.find((f) => f.id === id))
     .filter((f): f is RssFeedDef => Boolean(f));

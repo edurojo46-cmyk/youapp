@@ -539,7 +539,7 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
   }
 ];
 
-const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v2';
+const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v3';
 const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
 const PORTALS_CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -728,7 +728,7 @@ export function removeCustomPortal(portalId: string): PortalFeedDef[] {
 
 export async function fetchSinglePortalLatest(
   def: PortalFeedDef,
-  perPortal = 5
+  perPortal = 9
 ): Promise<PortalLatestGroup> {
   const items = await fetchPortalViaRss2Json(def, perPortal);
   return {
@@ -838,7 +838,7 @@ async function fetchPortalViaRss2Json(
 }
 
 /** Obtiene las últimas notas en vivo de cada portal (caché 10 min · local Vite API o fallback CORS público) */
-export async function fetchPortalsLatest(perPortal = 5, forceRefresh = false): Promise<PortalLatestGroup[]> {
+export async function fetchPortalsLatest(perPortal = 9, forceRefresh = false): Promise<PortalLatestGroup[]> {
   if (!forceRefresh) {
     const cached = loadCachedPortalsLatest();
     if (cached && cached.some((g) => g.items.length > 0)) {

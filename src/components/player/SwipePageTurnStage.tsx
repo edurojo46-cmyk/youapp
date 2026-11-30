@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 export interface SwipePageTurnStageProps {
   children: React.ReactNode;
@@ -9,7 +10,15 @@ export interface SwipePageTurnStageProps {
   nextLabel?: string;
   prevLabel?: string;
   className?: string;
+  showSpeedRail?: boolean;
 }
+
+type SpeedRate = 1 | 2 | 4 | 16;
+const SPEED_OPTIONS: Array<{ rate: 2 | 4 | 16; label: string }> = [
+  { rate: 2, label: 'x2' },
+  { rate: 4, label: 'x4' },
+  { rate: 16, label: 'x16' }
+];
 
 export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   children,
@@ -19,11 +28,16 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   onTapPlayPause,
   nextLabel = '⏭ Siguiente',
   prevLabel = '⏮ Anterior',
-  className = ''
+  className = '',
+  showSpeedRail = true
 }) => {
   const [dragX, setDragX] = useState(0);
   const [turnAnim, setTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
-  const [indicator, setIndicator] = useState<'next' | 'prev' | null>(null);
+  const [indicator, setIndicator] = useState<string | null>(null);
+  const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const turboTimerRef = useRef<number | null>(null);
+  const turboCursorRef = useRef<number | null>(null);
   const gestureRef = useRef<{
     x: number;
     y: number;
@@ -36,17 +50,94 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
 
   const canSwipe = Boolean(enabled && (onNext || onPrevious));
 
+  const postYtToChildIframes = (func: string, args: unknown[] = []) => {
+    const root = rootRef.current;
+    if (!root) return;
+    const iframes = root.querySelectorAll('iframe');
+    const payload = JSON.stringify({ event: 'command', func, args });
+    iframes.forEach((ifr) => {
+      try {
+        ifr.contentWindow?.postMessage(payload, '*');
+      } catch {
+        // ignore cross-origin postMessage errors
+      }
+    });
+  };
+
+  const applySpeedToMedia = (rate: SpeedRate) => {
+    if (turboTimerRef.current) {
+      window.clearInterval(turboTimerRef.current);
+      turboTimerRef.current = null;
+    }
+    turboCursorRef.current = null;
+
+    const root = rootRef.current;
+    const nativeVideos = root ? Array.from(root.querySelectorAll('video')) : [];
+    for (const v of nativeVideos) {
+      try {
+        v.playbackRate = rate;
+      } catch {
+        // ignore unsupported rate
+      }
+    }
+
+    // YouTube soporta nativamente hasta 2x; para 4x y 16x combinamos 2x + salto turbo fluido
+    const ytNativeRate = rate === 1 ? 1 : 2;
+    postYtToChildIframes('setPlaybackRate', [ytNativeRate]);
+
+    if (nativeVideos.length === 0 && (rate === 4 || rate === 16)) {
+      const extraJumpPerHalfSec = rate === 4 ? 1 : 7;
+      turboTimerRef.current = window.setInterval(() => {
+        const st = usePlayerStore.getState();
+        const baseTime =
+          turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
+            ? Math.max(turboCursorRef.current, st.currentTime)
+            : st.currentTime;
+        const nextSec = baseTime + extraJumpPerHalfSec + 1;
+        if (st.duration > 0 && nextSec >= st.duration - 1) {
+          setSpeedRate(1);
+          return;
+        }
+        turboCursorRef.current = nextSec;
+        if (st.playerApi?.seek) {
+          void st.playerApi.seek(nextSec);
+        } else {
+          postYtToChildIframes('seekTo', [nextSec, true]);
+        }
+      }, 500);
+    }
+  };
+
+  useEffect(() => {
+    applySpeedToMedia(speedRate);
+    return () => {
+      if (turboTimerRef.current) {
+        window.clearInterval(turboTimerRef.current);
+        turboTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [speedRate]);
+
+  const handleToggleSpeed = (target: 2 | 4 | 16) => {
+    const next: SpeedRate = speedRate === target ? 1 : target;
+    setSpeedRate(next);
+    setIndicator(next === 1 ? '▶ Velocidad normal (1x)' : `⚡ Velocidad x${next}`);
+    window.setTimeout(() => setIndicator(null), 850);
+  };
+
   const triggerTurn = (dir: 'next' | 'prev') => {
+    if (speedRate !== 1) setSpeedRate(1);
     if (dir === 'next' && onNext) {
       setTurnAnim((prev) => ({ dir: 'next', nonce: (prev?.nonce || 0) + 1 }));
       onNext();
-      setIndicator('next');
+      setIndicator(nextLabel);
       window.setTimeout(() => setIndicator(null), 820);
       window.setTimeout(() => setTurnAnim(null), 380);
     } else if (dir === 'prev' && onPrevious) {
       setTurnAnim((prev) => ({ dir: 'prev', nonce: (prev?.nonce || 0) + 1 }));
       onPrevious();
-      setIndicator('prev');
+      setIndicator(prevLabel);
       window.setTimeout(() => setIndicator(null), 820);
       window.setTimeout(() => setTurnAnim(null), 380);
     }
@@ -64,7 +155,6 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
     const absX = Math.abs(dx);
     const absY = Math.abs(dy);
 
-    // Respuesta liviana: flick rápido (>= 22px) o arrastre suave (>= 32px)
     const isQuickFlick = absX >= 22 && dt < 280 && absX >= absY * 0.85;
     const isGentleDrag = absX >= 32 && absX >= absY * 0.9;
 
@@ -76,7 +166,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   };
 
   return (
-    <div className={`yapp-spts-root ${className}`}>
+    <div ref={rootRef} className={`yapp-spts-root ${className}`}>
       <div
         key={`spts-${turnAnim?.nonce || 0}`}
         className={`yapp-spts-inner ${
@@ -138,7 +228,6 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
             onTouchCancel={() => {
               const g = gestureRef.current;
               if (!g || g.source !== 'touch') return;
-              // Incluso si el navegador cancela al final del gesto, respetamos si ya hubo swipe horizontal claro
               finishGesture(g.lastX, g.lastY);
             }}
             onMouseDown={(e) => {
@@ -181,6 +270,34 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           />
         )}
 
+        {/* CONTROLES DE VELOCIDAD A LA DERECHA (x2 · x4 · x16) */}
+        {showSpeedRail && (
+          <div
+            className="yapp-spts-speed-rail"
+            role="group"
+            aria-label="Velocidad del video"
+            onTouchStart={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {SPEED_OPTIONS.map((opt) => {
+              const isActive = speedRate === opt.rate;
+              return (
+                <button
+                  key={opt.rate}
+                  type="button"
+                  className={`yapp-spts-speed-btn ${isActive ? 'active' : ''}`}
+                  aria-pressed={isActive}
+                  title={isActive ? 'Volver a velocidad normal (1x)' : `Acelerar video a ${opt.label}`}
+                  onClick={() => handleToggleSpeed(opt.rate)}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {turnAnim && (
           <div
             key={`spts-sheen-${turnAnim.nonce}`}
@@ -191,7 +308,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
 
         {indicator && (
           <div className="yapp-spts-toast" aria-live="polite">
-            {indicator === 'next' ? nextLabel : prevLabel}
+            {indicator}
           </div>
         )}
       </div>
@@ -248,6 +365,43 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           cursor: grab;
         }
         .yapp-spts-layer:active { cursor: grabbing; }
+        .yapp-spts-speed-rail {
+          position: absolute;
+          right: 8px;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 12;
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+        }
+        .yapp-spts-speed-btn {
+          min-width: 34px;
+          height: 24px;
+          padding: 0 7px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.28);
+          background: rgba(10, 14, 24, 0.56);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          color: rgba(255, 255, 255, 0.9);
+          font-size: 10.5px;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          cursor: pointer;
+          transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+        }
+        .yapp-spts-speed-btn:hover {
+          background: rgba(10, 132, 255, 0.36);
+          border-color: rgba(100, 210, 255, 0.72);
+          transform: scale(1.06);
+        }
+        .yapp-spts-speed-btn.active {
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border-color: #ffffff;
+          color: #ffffff;
+          box-shadow: 0 2px 12px rgba(10, 132, 255, 0.7);
+        }
         .yapp-spts-sheen {
           position: absolute;
           inset: 0;

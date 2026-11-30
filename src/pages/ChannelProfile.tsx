@@ -59,6 +59,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
 type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad' | 'manual';
@@ -793,6 +794,11 @@ export default function ChannelProfile() {
             </div>
           </div>
         </section>
+
+        {/* HISTORIAS CON SEÑAL EN MI PERFIL */}
+        <SignalStoriesRail
+          signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
+        />
 
         {/* CONTENIDO DE LA PESTAÑA ACTIVA */}
         {activeTab === 'senales' && (

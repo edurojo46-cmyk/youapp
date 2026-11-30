@@ -752,6 +752,7 @@ export default function MiSenal1() {
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
+  const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -1818,7 +1819,7 @@ export default function MiSenal1() {
       'href',
       `javascript:(function(){window.open('${origin}/misenal1?add='+encodeURIComponent(location.href)+'&t='+encodeURIComponent(document.title),'_blank');})();`
     );
-  }, [activeSignal?.id]);
+  }, [activeSignal?.id, urlDrawerOpen]);
 
   useEffect(() => {
     const addUrl = searchParams.get('add')?.trim();
@@ -4003,6 +4004,21 @@ export default function MiSenal1() {
                   )}
                 </button>
 
+                {!curatedActiveDef && (
+                  <button
+                    type="button"
+                    className={`ms-continuous-pill ${urlDrawerOpen ? 'on' : ''}`}
+                    onClick={() => setUrlDrawerOpen((v) => !v)}
+                    title="Pegar URL de video o canal y botón arrastrable + Mi Señal"
+                    aria-label="URL"
+                    aria-expanded={urlDrawerOpen}
+                  >
+                    <Link2 size={12} />
+                    <span>URL</span>
+                    {urlDrawerOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
+                  </button>
+                )}
+
                 <div className="ms-opt-dropdown-wrap">
                   <button
                     type="button"
@@ -4309,9 +4325,9 @@ export default function MiSenal1() {
               </div>
             )}
 
-            {/* Sector rápido Apple minimalista: Agregar URL de video o canal (solo en señales propias) */}
-            {!curatedActiveDef && (
-              <>
+            {/* Desplegable URL: Pegar URL de video o canal + botón arrastrable + Mi Señal */}
+            {!curatedActiveDef && urlDrawerOpen && (
+              <div className="ms-url-drawer">
                 <form onSubmit={handleQuickAddUrl} className="ms-url-bar" aria-label="Agregar video o canal por URL">
                   <div className="ms-url-input-wrap">
                     <Link2 size={14} className="ms-url-icon" />
@@ -4352,7 +4368,7 @@ export default function MiSenal1() {
                   </a>
                   <span>Arrastralo a tus marcadores para sumar sin copiar/pegar</span>
                 </div>
-              </>
+              </div>
             )}
 
             {curatedActiveDef && (
@@ -9529,6 +9545,39 @@ export default function MiSenal1() {
         .ms-opt-item:disabled {
           opacity: 0.5;
           cursor: wait;
+        }
+        .ms-url-drawer {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+          padding: 10px 10px 12px;
+          margin: 0 2px 6px;
+          border-radius: 14px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(100, 210, 255, 0.25);
+        }
+        @media (max-width: 760px) {
+          .ms-rail-head {
+            flex-direction: column !important;
+            align-items: stretch !important;
+            gap: 8px !important;
+            padding: 0 10px !important;
+          }
+          .ms-rail-head h3 {
+            margin: 0 !important;
+            text-align: left !important;
+            font-size: 13.5px !important;
+            line-height: 1.25 !important;
+          }
+          .ms-rail-head-actions {
+            width: 100%;
+            justify-content: flex-start;
+            flex-wrap: wrap;
+            gap: 6px;
+          }
+          .ms-url-drawer {
+            margin: 0 8px 6px;
+          }
         }
       `}</style>
     </div>

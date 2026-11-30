@@ -7159,21 +7159,36 @@ export default function MiSenal1() {
           .ms-schedule-panel {
             padding: 0;
           }
+          .ms-schedule-panel.is-list-grid .ms-program-list {
+            gap: 2px;
+          }
           .ms-schedule-panel.is-list-grid .ms-program-card {
             flex-direction: row;
-            align-items: center;
-            padding: 8px;
-            gap: 10px;
-            border-radius: 14px;
+            align-items: flex-start;
+            padding: 7px 6px;
+            gap: 11px;
+            border-radius: 10px;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-card.active {
+            background: rgba(10, 132, 255, 0.16);
+            border: 1px solid rgba(100, 210, 255, 0.35);
           }
           .ms-schedule-panel.is-list-grid .ms-program-thumb-wrap {
-            width: 152px;
-            height: 88px;
-            border-radius: 11px;
+            width: 44vw;
+            max-width: 176px;
+            min-width: 156px;
+            height: auto;
+            aspect-ratio: 16 / 9;
+            border-radius: 10px;
+            border: none;
           }
           .ms-schedule-panel.is-list-grid .ms-program-info {
-            padding: 0;
+            padding: 1px 0 0;
             min-width: 0;
+            gap: 4px;
           }
           .ms-schedule-panel.is-cinema-grid .ms-program-card {
             flex-direction: column;
@@ -7197,11 +7212,35 @@ export default function MiSenal1() {
           }
           .ms-program-info h4 {
             font-size: 14px;
-            line-height: 1.3;
+            line-height: 1.28;
           }
         }
-        /* Vista Cine en escritorio: tarjetas verticales 16:9 en grilla */
+        /* Vista Lista limpia sin cajas y Vista Cine en escritorio */
         @media (min-width: 641px) {
+          .ms-schedule-panel.is-list-grid .ms-program-list {
+            gap: 4px;
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-card {
+            background: transparent;
+            border: none;
+            border-radius: 12px;
+            padding: 8px 8px;
+            gap: 14px;
+            align-items: flex-start;
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-card:hover {
+            background: rgba(255, 255, 255, 0.08);
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-card.active {
+            background: rgba(10, 132, 255, 0.18);
+            border: 1px solid rgba(100, 210, 255, 0.4);
+          }
+          .ms-schedule-panel.is-list-grid .ms-program-thumb-wrap {
+            width: 240px;
+            height: 135px;
+            border-radius: 12px;
+            border: none;
+          }
           .ms-schedule-panel.is-cinema-grid .ms-program-list {
             display: grid;
             grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

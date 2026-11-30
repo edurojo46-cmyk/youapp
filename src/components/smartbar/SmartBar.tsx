@@ -727,6 +727,43 @@ export const SmartBar: React.FC<SmartBarProps> = ({
       ) : (
       <div className="bv-compact-row" role="toolbar" aria-label="Acciones rápidas de Barra Viva">
         <div className="bv-compact-scroll">
+          <button
+            type="button"
+            className={`bv-dot bv-dot--bgmusic ${bgTrack ? 'active' : ''}`}
+            style={{ marginRight: 4, flexShrink: 0 }}
+            onClick={() => {
+              const candidateVideoId =
+                backgroundAudioItem?.videoId ||
+                (currentBlock.provider === 'youtube' ? currentBlock.providerContentId : '');
+              const candidateTitle = backgroundAudioItem?.title || content.title || 'Música en segundo plano';
+              const candidateAuthor = backgroundAudioItem?.author || content.channelTitle;
+              if (bgTrack && (!candidateVideoId || bgTrack.videoId === candidateVideoId)) {
+                stopBackgroundAudio();
+                showToast('Música en segundo plano detenida', 'info');
+                return;
+              }
+              if (!candidateVideoId || !/^[A-Za-z0-9_-]{11}$/.test(candidateVideoId)) {
+                showToast('Abrí un video o canción de YouTube para dejarlo como música en segundo plano.', 'info');
+                return;
+              }
+              setBackgroundAudioTrack({
+                videoId: candidateVideoId,
+                title: candidateTitle,
+                author: candidateAuthor
+              });
+              if (isPlaying) {
+                void handlePlayPause();
+              }
+              showToast('⚫ Música en segundo plano activa (22%): ya podés abrir otro video y escuchar ambos', 'success');
+            }}
+            title={
+              bgTrack
+                ? `Música en segundo plano: ${bgTrack.title} (tocar para detener o cambiar)`
+                : 'Música en segundo plano (escuchala mientras mirás otro video)'
+            }
+            aria-label="Música en segundo plano"
+            aria-pressed={Boolean(bgTrack)}
+          />
           {(() => {
             const hasExternalStepper = Boolean(onNextBlock || onPreviousBlock);
             const effTotal = totalItemsProp ?? totalBlocks;

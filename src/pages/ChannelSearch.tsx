@@ -4046,6 +4046,11 @@ export default function ChannelSearch() {
                 onPreviousBlock={filteredResults.length > 1 ? () => handlePreviewStep(-1) : undefined}
                 currentIndex={Math.max(0, filteredResults.findIndex((r) => r.videoId === previewVideo.videoId))}
                 totalItems={filteredResults.length}
+                backgroundAudioItem={{
+                  videoId: previewVideo.videoId,
+                  title: previewVideo.title,
+                  author: previewVideo.channelTitle
+                }}
               />
             </div>
             </PlayerControlsDrawer>

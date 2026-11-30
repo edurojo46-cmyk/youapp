@@ -3765,6 +3765,15 @@ export default function MiSenal1() {
               }}
               isFullscreen={isStageExpanded}
               onToggleFullscreen={() => setIsStageExpanded((v) => !v)}
+              backgroundAudioItem={
+                currentBlock?.contentItem?.provider === 'youtube' && currentBlock?.contentItem?.providerId
+                  ? {
+                      videoId: currentBlock.contentItem.providerId,
+                      title: currentBlock.contentItem.title,
+                      author: currentBlock.contentItem.channelTitle
+                    }
+                  : null
+              }
               moments={moments}
               onSelectMoment={(m, i) => handleMomentClick(m, i)}
               onNextBlock={

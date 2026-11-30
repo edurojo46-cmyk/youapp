@@ -5,6 +5,7 @@ import {
   toggleAtlasQuickSave,
   type AtlasQuickSaveInput
 } from '../../lib/tv/atlasQuickSave';
+import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
 
 export interface PlayerControlsDrawerProps {
   children: React.ReactNode;
@@ -76,6 +77,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
       </div>
+
+      <BackgroundAudioInlineBar />
 
       <style>{`
         .yapp-pcd-root {

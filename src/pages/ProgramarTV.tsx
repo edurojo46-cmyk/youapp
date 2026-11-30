@@ -2439,6 +2439,15 @@ export default function ProgramarTV() {
                 onToggleMuteExternal={handleToggleMute}
                 isFullscreen={isFullscreen}
                 onToggleFullscreen={() => void handleToggleFullscreen()}
+                backgroundAudioItem={
+                  currentItem?.videoId
+                    ? {
+                        videoId: currentItem.videoId,
+                        title: currentItem.title,
+                        author: currentItem.author
+                      }
+                    : null
+                }
                 onNextBlock={
                   items.length > 1
                     ? () => {

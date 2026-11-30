@@ -540,7 +540,7 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
   }
 ];
 
-const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v3';
+const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v4';
 const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
 const PORTALS_CACHE_TTL_MS = 10 * 60 * 1000;
 

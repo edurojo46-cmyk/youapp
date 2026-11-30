@@ -13,15 +13,18 @@ function gnewsPortal(
   domain: string,
   gl: string,
   hl = 'es-419',
-  homeUrl?: string
+  homeUrl?: string,
+  directRssUrl?: string
 ): PortalFeedDef {
   const ceid = `${gl}:${hl === 'pt-BR' ? 'pt-419' : 'es-419'}`;
+  const gnewsUrl = `https://news.google.com/rss/search?q=site:${encodeURIComponent(domain)}&hl=${hl}&gl=${gl}&ceid=${ceid}`;
   return {
     id,
     name,
     domain,
     homeUrl: homeUrl || `https://${domain}/`,
-    rssUrl: `https://news.google.com/rss/search?q=site:${encodeURIComponent(domain)}&hl=${hl}&gl=${gl}&ceid=${ceid}`
+    rssUrl: directRssUrl || gnewsUrl,
+    fallbackRssUrl: directRssUrl ? gnewsUrl : undefined
   };
 }
 
@@ -37,10 +40,10 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Uruguay',
     flag: '🇺🇾',
     portals: [
-      gnewsPortal('uy-elpais', 'El País (UY)', 'elpais.com.uy', 'UY'),
-      gnewsPortal('uy-elobservador', 'El Observador', 'elobservador.com.uy', 'UY'),
+      gnewsPortal('uy-elpais', 'El País (UY)', 'elpais.com.uy', 'UY', 'es-419', undefined, 'https://www.elpais.com.uy/rss/'),
+      gnewsPortal('uy-elobservador', 'El Observador', 'elobservador.com.uy', 'UY', 'es-419', undefined, 'https://www.elobservador.com.uy/rss/pages/home.xml'),
+      gnewsPortal('uy-montevideo', 'Montevideo Portal', 'montevideo.com.uy', 'UY', 'es-419', undefined, 'https://www.montevideo.com.uy/anxml.aspx?59'),
       gnewsPortal('uy-ladiaria', 'la diaria', 'ladiaria.com.uy', 'UY'),
-      gnewsPortal('uy-montevideo', 'Montevideo Portal', 'montevideo.com.uy', 'UY'),
       gnewsPortal('uy-subrayado', 'Subrayado', 'subrayado.com.uy', 'UY')
     ]
   },
@@ -49,10 +52,10 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Chile',
     flag: '🇨🇱',
     portals: [
+      gnewsPortal('cl-cooperativa', 'Cooperativa', 'cooperativa.cl', 'CL', 'es-419', undefined, 'https://www.cooperativa.cl/noticias/site/tax/port/all/rss____1.xml'),
       gnewsPortal('cl-emol', 'Emol', 'emol.com', 'CL'),
       gnewsPortal('cl-latercera', 'La Tercera', 'latercera.com', 'CL'),
       gnewsPortal('cl-biobio', 'BioBioChile', 'biobiochile.cl', 'CL'),
-      gnewsPortal('cl-cooperativa', 'Cooperativa', 'cooperativa.cl', 'CL'),
       gnewsPortal('cl-mostrador', 'El Mostrador', 'elmostrador.cl', 'CL')
     ]
   },
@@ -61,11 +64,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Brasil',
     flag: '🇧🇷',
     portals: [
-      gnewsPortal('br-folha', 'Folha de S.Paulo', 'folha.uol.com.br', 'BR', 'pt-BR'),
-      gnewsPortal('br-oglobo', 'O Globo', 'oglobo.globo.com', 'BR', 'pt-BR'),
-      gnewsPortal('br-estadao', 'Estadão', 'estadao.com.br', 'BR', 'pt-BR'),
-      gnewsPortal('br-g1', 'G1', 'g1.globo.com', 'BR', 'pt-BR'),
-      gnewsPortal('br-uol', 'UOL Notícias', 'noticias.uol.com.br', 'BR', 'pt-BR')
+      gnewsPortal('br-g1', 'G1', 'g1.globo.com', 'BR', 'pt-BR', undefined, 'https://g1.globo.com/rss/g1/'),
+      gnewsPortal('br-oglobo', 'O Globo', 'oglobo.globo.com', 'BR', 'pt-BR', undefined, 'https://oglobo.globo.com/rss/oglobo/'),
+      gnewsPortal('br-uol', 'UOL Notícias', 'noticias.uol.com.br', 'BR', 'pt-BR', undefined, 'https://rss.uol.com.br/feed/noticias.xml'),
+      gnewsPortal('br-folha', 'Folha de S.Paulo', 'folha.uol.com.br', 'BR', 'pt-BR', undefined, 'https://feeds.folha.uol.com.br/emcimadahora/rss091.xml'),
+      gnewsPortal('br-estadao', 'Estadão', 'estadao.com.br', 'BR', 'pt-BR')
     ]
   },
   {
@@ -85,11 +88,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Bolivia',
     flag: '🇧🇴',
     portals: [
+      gnewsPortal('bo-lostiempos', 'Los Tiempos', 'lostiempos.com', 'BO', 'es-419', undefined, 'https://www.lostiempos.com/rss/ultimas'),
       gnewsPortal('bo-eldeber', 'El Deber', 'eldeber.com.bo', 'BO'),
-      gnewsPortal('bo-lostiempos', 'Los Tiempos', 'lostiempos.com', 'BO'),
       gnewsPortal('bo-larazon', 'La Razón (BO)', 'la-razon.com', 'BO'),
       gnewsPortal('bo-correodelsur', 'Correo del Sur', 'correodelsur.com', 'BO'),
-      gnewsPortal('bo-erbol', 'Erbol', 'erbol.com.bo', 'BO')
+      gnewsPortal('bo-erbol', 'Erbol', 'erbol.com.bo', 'BO', 'es-419', undefined, 'https://erbol.com.bo/rss.xml')
     ]
   },
   {
@@ -97,9 +100,9 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Perú',
     flag: '🇵🇪',
     portals: [
+      gnewsPortal('pe-rpp', 'RPP Noticias', 'rpp.pe', 'PE', 'es-419', undefined, 'https://rpp.pe/feed'),
       gnewsPortal('pe-elcomercio', 'El Comercio', 'elcomercio.pe', 'PE'),
       gnewsPortal('pe-larepublica', 'La República', 'larepublica.pe', 'PE'),
-      gnewsPortal('pe-rpp', 'RPP Noticias', 'rpp.pe', 'PE'),
       gnewsPortal('pe-gestion', 'Gestión', 'gestion.pe', 'PE'),
       gnewsPortal('pe-peru21', 'Perú21', 'peru21.pe', 'PE')
     ]
@@ -109,8 +112,8 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Ecuador',
     flag: '🇪🇨',
     portals: [
+      gnewsPortal('ec-elcomercio', 'El Comercio (EC)', 'elcomercio.com', 'EC', 'es-419', undefined, 'https://www.elcomercio.com/feed/'),
       gnewsPortal('ec-eluniverso', 'El Universo', 'eluniverso.com', 'EC'),
-      gnewsPortal('ec-elcomercio', 'El Comercio (EC)', 'elcomercio.com', 'EC'),
       gnewsPortal('ec-primicias', 'Primicias', 'primicias.ec', 'EC'),
       gnewsPortal('ec-expreso', 'Expreso', 'expreso.ec', 'EC'),
       gnewsPortal('ec-ecuavisa', 'Ecuavisa', 'ecuavisa.com', 'EC')
@@ -121,11 +124,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Colombia',
     flag: '🇨🇴',
     portals: [
-      gnewsPortal('co-eltiempo', 'El Tiempo', 'eltiempo.com', 'CO'),
+      gnewsPortal('co-eltiempo', 'El Tiempo', 'eltiempo.com', 'CO', 'es-419', undefined, 'https://www.eltiempo.com/rss/colombia.xml'),
+      gnewsPortal('co-elcolombiano', 'El Colombiano', 'elcolombiano.com', 'CO', 'es-419', undefined, 'https://www.elcolombiano.com/rss/Colombia.xml'),
       gnewsPortal('co-elespectador', 'El Espectador', 'elespectador.com', 'CO'),
       gnewsPortal('co-semana', 'Semana', 'semana.com', 'CO'),
-      gnewsPortal('co-caracol', 'Caracol Radio', 'caracol.com.co', 'CO'),
-      gnewsPortal('co-elcolombiano', 'El Colombiano', 'elcolombiano.com', 'CO')
+      gnewsPortal('co-caracol', 'Caracol Radio', 'caracol.com.co', 'CO')
     ]
   },
   {
@@ -133,11 +136,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Venezuela',
     flag: '🇻🇪',
     portals: [
-      gnewsPortal('ve-elnacional', 'El Nacional', 'elnacional.com', 'VE'),
+      gnewsPortal('ve-talcual', 'TalCual', 'talcualdigital.com', 'VE', 'es-419', undefined, 'https://talcualdigital.com/feed/'),
+      gnewsPortal('ve-ultimasnoticias', 'Últimas Noticias', 'ultimasnoticias.com.ve', 'VE', 'es-419', undefined, 'https://ultimasnoticias.com.ve/feed/'),
+      gnewsPortal('ve-elnacional', 'El Nacional', 'elnacional.com', 'VE', 'es-419', undefined, 'https://www.elnacional.com/feed/'),
       gnewsPortal('ve-efectococuyo', 'Efecto Cocuyo', 'efectococuyo.com', 'VE'),
-      gnewsPortal('ve-talcual', 'TalCual', 'talcualdigital.com', 'VE'),
-      gnewsPortal('ve-elpitazo', 'El Pitazo', 'elpitazo.net', 'VE'),
-      gnewsPortal('ve-ultimasnoticias', 'Últimas Noticias', 'ultimasnoticias.com.ve', 'VE')
+      gnewsPortal('ve-elpitazo', 'El Pitazo', 'elpitazo.net', 'VE')
     ]
   },
   {
@@ -145,10 +148,10 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'México',
     flag: '🇲🇽',
     portals: [
-      gnewsPortal('mx-eluniversal', 'El Universal', 'eluniversal.com.mx', 'MX'),
+      gnewsPortal('mx-eluniversal', 'El Universal', 'eluniversal.com.mx', 'MX', 'es-419', undefined, 'https://www.eluniversal.com.mx/arc/outboundfeeds/rss/'),
+      gnewsPortal('mx-lajornada', 'La Jornada', 'jornada.com.mx', 'MX', 'es-419', undefined, 'https://www.jornada.com.mx/rss/edicion.xml'),
       gnewsPortal('mx-reforma', 'Reforma', 'reforma.com', 'MX'),
       gnewsPortal('mx-milenio', 'Milenio', 'milenio.com', 'MX'),
-      gnewsPortal('mx-lajornada', 'La Jornada', 'jornada.com.mx', 'MX'),
       gnewsPortal('mx-animalpolitico', 'Animal Político', 'animalpolitico.com', 'MX')
     ]
   },
@@ -169,9 +172,9 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Costa Rica',
     flag: '🇨🇷',
     portals: [
+      gnewsPortal('cr-semanario', 'Semanario UCR', 'semanariouniversidad.com', 'CR', 'es-419', undefined, 'https://semanariouniversidad.com/feed/'),
       gnewsPortal('cr-lanacion', 'La Nación (CR)', 'nacion.com', 'CR'),
       gnewsPortal('cr-crhoy', 'CRHoy', 'crhoy.com', 'CR'),
-      gnewsPortal('cr-semanario', 'Semanario UCR', 'semanariouniversidad.com', 'CR'),
       gnewsPortal('cr-teletica', 'Teletica', 'teletica.com', 'CR'),
       gnewsPortal('cr-delfino', 'Delfino', 'delfino.cr', 'CR')
     ]
@@ -181,10 +184,10 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Rep. Dominicana',
     flag: '🇩🇴',
     portals: [
+      gnewsPortal('do-diariolibre', 'Diario Libre', 'diariolibre.com', 'DO', 'es-419', undefined, 'https://www.diariolibre.com/rss/portada.xml'),
+      gnewsPortal('do-elnacional', 'El Nacional (DO)', 'elnacional.com.do', 'DO', 'es-419', undefined, 'https://elnacional.com.do/feed/'),
       gnewsPortal('do-listin', 'Listín Diario', 'listindiario.com', 'DO'),
-      gnewsPortal('do-diariolibre', 'Diario Libre', 'diariolibre.com', 'DO'),
       gnewsPortal('do-hoy', 'Hoy (DO)', 'hoy.com.do', 'DO'),
-      gnewsPortal('do-elnacional', 'El Nacional (DO)', 'elnacional.com.do', 'DO'),
       gnewsPortal('do-cdn', 'CDN', 'cdn.com.do', 'DO')
     ]
   },
@@ -193,10 +196,10 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Guatemala',
     flag: '🇬🇹',
     portals: [
+      gnewsPortal('gt-lahora', 'La Hora', 'lahora.gt', 'GT', 'es-419', undefined, 'https://lahora.gt/feed/'),
       gnewsPortal('gt-prensalibre', 'Prensa Libre', 'prensalibre.com', 'GT'),
       gnewsPortal('gt-republica', 'República (GT)', 'republica.gt', 'GT'),
       gnewsPortal('gt-soy502', 'Soy502', 'soy502.com', 'GT'),
-      gnewsPortal('gt-lahora', 'La Hora', 'lahora.gt', 'GT'),
       gnewsPortal('gt-emisoras', 'Emisoras Unidas', 'emisorasunidas.com', 'GT')
     ]
   },
@@ -217,11 +220,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Honduras',
     flag: '🇭🇳',
     portals: [
+      gnewsPortal('hn-criterio', 'Criterio.hn', 'criterio.hn', 'HN', 'es-419', undefined, 'https://criterio.hn/feed/'),
       gnewsPortal('hn-laprensa', 'La Prensa (HN)', 'laprensa.hn', 'HN'),
       gnewsPortal('hn-elheraldo', 'El Heraldo', 'elheraldo.hn', 'HN'),
       gnewsPortal('hn-latribuna', 'La Tribuna', 'latribuna.hn', 'HN'),
-      gnewsPortal('hn-proceso', 'Proceso Digital', 'proceso.hn', 'HN'),
-      gnewsPortal('hn-criterio', 'Criterio.hn', 'criterio.hn', 'HN')
+      gnewsPortal('hn-proceso', 'Proceso Digital', 'proceso.hn', 'HN')
     ]
   },
   {
@@ -229,7 +232,7 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Nicaragua',
     flag: '🇳🇮',
     portals: [
-      gnewsPortal('ni-confidencial', 'Confidencial', 'confidencial.digital', 'NI'),
+      gnewsPortal('ni-confidencial', 'Confidencial', 'confidencial.digital', 'NI', 'es-419', undefined, 'https://confidencial.digital/feed/'),
       gnewsPortal('ni-laprensa', 'La Prensa (NI)', 'laprensani.com', 'NI'),
       gnewsPortal('ni-100noticias', '100% Noticias', '100noticias.com.ni', 'NI'),
       gnewsPortal('ni-despacho505', 'Despacho 505', 'despacho505.com', 'NI'),
@@ -241,9 +244,9 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Cuba',
     flag: '🇨🇺',
     portals: [
-      gnewsPortal('cu-14ymedio', '14ymedio', '14ymedio.com', 'CU'),
+      gnewsPortal('cu-14ymedio', '14ymedio', '14ymedio.com', 'CU', 'es-419', undefined, 'https://www.14ymedio.com/rss/'),
+      gnewsPortal('cu-oncuba', 'OnCubaNews', 'oncubanews.com', 'CU', 'es-419', undefined, 'https://oncubanews.com/feed/'),
       gnewsPortal('cu-cibercuba', 'CiberCuba', 'cibercuba.com', 'CU'),
-      gnewsPortal('cu-oncuba', 'OnCubaNews', 'oncubanews.com', 'CU'),
       gnewsPortal('cu-diariodecuba', 'Diario de Cuba', 'diariodecuba.com', 'CU'),
       gnewsPortal('cu-granma', 'Granma', 'granma.cu', 'CU')
     ]
@@ -253,11 +256,11 @@ export const LATAM_COUNTRIES: LecturasCountryDef[] = [
     name: 'Puerto Rico',
     flag: '🇵🇷',
     portals: [
+      gnewsPortal('pr-metro', 'Metro PR', 'metro.pr', 'PR', 'es-419', undefined, 'https://www.metro.pr/arc/outboundfeeds/rss/'),
+      gnewsPortal('pr-noticel', 'NotiCel', 'noticel.com', 'PR', 'es-419', undefined, 'https://www.noticel.com/feed/'),
       gnewsPortal('pr-elnuevodia', 'El Nuevo Día', 'elnuevodia.com', 'PR'),
       gnewsPortal('pr-primerahora', 'Primera Hora', 'primerahora.com', 'PR'),
-      gnewsPortal('pr-metro', 'Metro PR', 'metro.pr', 'PR'),
-      gnewsPortal('pr-elvocero', 'El Vocero', 'elvocero.com', 'PR'),
-      gnewsPortal('pr-noticel', 'NotiCel', 'noticel.com', 'PR')
+      gnewsPortal('pr-elvocero', 'El Vocero', 'elvocero.com', 'PR')
     ]
   },
   {

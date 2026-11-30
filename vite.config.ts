@@ -97,7 +97,11 @@ function massDiscoveryPlugin() {
                 const thumbM =
                   block.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
                   block.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
-                  block.match(/<enclosure[^>]+url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i);
+                  block.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
+                  block.match(/<enclosure[^>]+type=["']image\/[^"']+["'][^>]+url=["']([^"']+)["']/i) ||
+                  block.match(/<enclosure[^>]+url=["']([^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) ||
+                  block.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i) ||
+                  block.match(/&lt;img[^&]*src=(?:&quot;|&#39;|["'])(https?:\/\/[^&"']+)(?:&quot;|&#39;|["'])/i);
                 const title = titleM?.[1] ? decode(titleM[1]) : '';
                 const link = linkM?.[1] ? decode(linkM[1]) : '';
                 if (!title || !/^https?:\/\//i.test(link)) return null;

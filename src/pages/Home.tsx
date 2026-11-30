@@ -39,6 +39,11 @@ import {
   type LecturaItem,
   type PortalLatestGroup
 } from '../lib/tv/youLecturasStore';
+import {
+  fetchFeaturedSpanishEbooks,
+  loadCachedFeaturedEbooks,
+  type FreeEbookItem
+} from '../lib/tv/freeEbooksStore';
 
 const BASE_FEATURED_SIGNALS = [
   ...SIGNALS_100_CATALOG.filter((s) => s.theme === 'cultura').slice(0, 4),
@@ -76,8 +81,32 @@ export default function Home() {
   const [writtenGroups, setWrittenGroups] = useState<PortalLatestGroup[]>(
     () => loadCachedPortalsLatest() || []
   );
+  const [freeEbooks, setFreeEbooks] = useState<FreeEbookItem[]>(
+    () => loadCachedFeaturedEbooks() || []
+  );
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
+  const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (freeEbooks.length > 0) return;
+    fetchFeaturedSpanishEbooks(14)
+      .then((list) => {
+        if (!cancelled && list.length > 0) setFreeEbooks(list);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [freeEbooks.length]);
+
+  const scrollEbooksTrack = (dir: -1 | 1) => {
+    const track = ebooksTrackRef.current;
+    if (!track) return;
+    const step = Math.max(220, Math.round(track.clientWidth * 0.78));
+    track.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -579,6 +608,69 @@ export default function Home() {
                   </button>
                 );
               })}
+            </div>
+          </section>
+        )}
+
+        {/* ── 3C. LIBROS GRATIS EN DOMINIO PÚBLICO (CARRUSEL · US$ 0) ── */}
+        {freeEbooks.length > 0 && (
+          <section className="home-section" aria-label="Libros Gratis">
+            <div className="home-sec-head">
+              <div className="home-sec-title">
+                <BookOpen size={15} color="#34d399" />
+                <h2>Libros Gratis</h2>
+              </div>
+              <div className="home-sec-actions">
+                <button
+                  type="button"
+                  className="home-rail-arrow"
+                  onClick={() => scrollEbooksTrack(-1)}
+                  aria-label="Ver libros anteriores"
+                >
+                  <ChevronLeft size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="home-rail-arrow"
+                  onClick={() => scrollEbooksTrack(1)}
+                  aria-label="Ver más libros"
+                >
+                  <ChevronRight size={16} />
+                </button>
+                <button
+                  type="button"
+                  className="home-sec-link"
+                  onClick={() => navigate('/lecturas?tab=libros')}
+                >
+                  <span>Ver todos</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div className="home-written-track" ref={ebooksTrackRef}>
+              {freeEbooks.map((book) => (
+                <button
+                  key={book.id}
+                  type="button"
+                  className="home-ebook-card"
+                  onClick={() => navigate(`/lecturas?tab=libros&book=${book.id}`)}
+                >
+                  <div className="home-ebook-cover">
+                    <img
+                      src={book.coverUrl}
+                      alt={book.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="home-ebook-badge">GRATIS</span>
+                  </div>
+                  <div className="home-ebook-meta">
+                    <strong>{book.title}</strong>
+                    <span>{book.author}</span>
+                  </div>
+                </button>
+              ))}
             </div>
           </section>
         )}
@@ -1484,6 +1576,81 @@ export default function Home() {
           line-height: 1.35;
           font-weight: 700;
           color: #f8fafc;
+        }
+        /* ── 3C. LIBROS GRATIS (CARRUSEL DE PORTADAS) ── */
+        .home-ebook-card {
+          flex: 0 0 auto;
+          width: 146px;
+          scroll-snap-align: start;
+          display: flex;
+          flex-direction: column;
+          padding: 0;
+          border-radius: 14px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(15, 20, 32, 0.8);
+          color: #f5f5f7;
+          text-align: left;
+          cursor: pointer;
+          transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+        }
+        .home-ebook-card:hover {
+          transform: translateY(-2px);
+          border-color: rgba(52, 211, 153, 0.65);
+          box-shadow: 0 10px 22px rgba(0, 0, 0, 0.36);
+        }
+        .home-ebook-cover {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 2 / 3;
+          background: linear-gradient(145deg, #131b2e, #243454);
+          overflow: hidden;
+        }
+        .home-ebook-cover img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .home-ebook-badge {
+          position: absolute;
+          top: 7px;
+          left: 7px;
+          padding: 2px 6px;
+          border-radius: 999px;
+          background: rgba(16, 185, 129, 0.92);
+          color: #03150e;
+          font-size: 9px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+        }
+        .home-ebook-meta {
+          padding: 8px 9px 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        .home-ebook-meta strong {
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          font-size: 12px;
+          line-height: 1.28;
+          font-weight: 720;
+          color: #f8fafc;
+        }
+        .home-ebook-meta span {
+          font-size: 10.5px;
+          color: rgba(203, 213, 225, 0.72);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        @media (max-width: 640px) {
+          .home-ebook-card {
+            width: 128px;
+          }
         }
       `}</style>
     </div>

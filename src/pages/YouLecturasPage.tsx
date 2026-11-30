@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Circle,
+  Download,
   ExternalLink,
   Heart,
   Plus,
@@ -57,6 +58,14 @@ import {
   type ReaderArticleContent
 } from '../lib/tv/youLecturasStore';
 import { getLatamCountryByCode, LATAM_COUNTRIES } from '../lib/tv/latamPortalsCatalog';
+import {
+  ebookToLecturaItem,
+  fetchFeaturedSpanishEbooks,
+  fetchFreeEbookById,
+  loadCachedFeaturedEbooks,
+  searchFreeEbooks,
+  type FreeEbookItem
+} from '../lib/tv/freeEbooksStore';
 
 function formatShortDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -94,6 +103,9 @@ export default function YouLecturasPage() {
   const [topicLiveLoading, setTopicLiveLoading] = useState<boolean>(false);
   const [readingSignalDraft, setReadingSignalDraft] = useState('');
   const [isBulletinSpeaking, setIsBulletinSpeaking] = useState(false);
+  const [ebooks, setEbooks] = useState<FreeEbookItem[]>(() => loadCachedFeaturedEbooks() || []);
+  const [ebooksLoading, setEbooksLoading] = useState<boolean>(false);
+  const [ebookQuery, setEbookQuery] = useState('');
   const [customPortals, setCustomPortals] = useState<PortalFeedDef[]>(() => loadCustomPortals());
   const [showAddPortalBox, setShowAddPortalBox] = useState(false);
   const [newPortalInput, setNewPortalInput] = useState('');
@@ -340,7 +352,7 @@ export default function YouLecturasPage() {
   };
 
   useEffect(() => {
-    if (selectedTopic === 'Portales' || selectedTopic === 'Todas') {
+    if (selectedTopic === 'Portales' || selectedTopic === 'Todas' || selectedTopic === 'Libros') {
       setTopicLiveItems([]);
       setTopicLiveLoading(false);
       return;
@@ -374,14 +386,70 @@ export default function YouLecturasPage() {
     }
   };
 
-  // Recepción automática de señal de lecturas compartida: /lecturas?senal=<Tema>
+  // Recepción automática de señal de lecturas compartida (?senal=<Tema>) o Libros Gratis (?tab=libros&book=<id>)
   useEffect(() => {
     const senalParam = searchParams.get('senal')?.trim();
-    if (!senalParam) return;
-    setSelectedTopic(senalParam);
-    setReadingSignalDraft(senalParam);
+    const tabParam = searchParams.get('tab')?.trim().toLowerCase();
+    const bookParam = searchParams.get('book')?.trim();
+    if (!senalParam && tabParam !== 'libros' && !bookParam) return;
+    if (senalParam) {
+      setSelectedTopic(senalParam);
+      setReadingSignalDraft(senalParam);
+    } else if (tabParam === 'libros' || bookParam) {
+      setSelectedTopic('Libros');
+      if (bookParam) {
+        const bookId = Number(bookParam);
+        if (Number.isFinite(bookId) && bookId > 0) {
+          void fetchFreeEbookById(bookId).then((book) => {
+            if (book) setActiveReaderItem(ebookToLecturaItem(book));
+          });
+        }
+      }
+    }
     setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
+
+  // Carga el catálogo de Libros Gratis (Project Gutenberg · US$ 0) cuando se abre la pestaña Libros
+  useEffect(() => {
+    if (selectedTopic !== 'Libros') return;
+    if (ebooks.length > 0 && !ebookQuery.trim()) return;
+    let cancelled = false;
+    setEbooksLoading(true);
+    fetchFeaturedSpanishEbooks(24)
+      .then((list) => {
+        if (!cancelled && list.length > 0) setEbooks(list);
+      })
+      .finally(() => {
+        if (!cancelled) setEbooksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedTopic, ebooks.length, ebookQuery]);
+
+  const handleSearchEbooks = async (qRaw: string) => {
+    const q = qRaw.trim();
+    setEbookQuery(q);
+    setEbooksLoading(true);
+    try {
+      const list = q ? await searchFreeEbooks(q, 24) : await fetchFeaturedSpanishEbooks(24);
+      setEbooks(list);
+    } finally {
+      setEbooksLoading(false);
+    }
+  };
+
+  const handleShareEbook = async (book: FreeEbookItem) => {
+    const url = `https://youapptv.com/lecturas?tab=libros&book=${book.id}`;
+    await shareContentUniversal({
+      title: `${book.title} (${book.author}) · YOUAPPTV`,
+      text: `📚 Libro gratis completo: «${book.title}» de ${book.author} · Leelo en YOUAPPTV`,
+      url,
+      thumbnailUrl: book.coverUrl,
+      subtitle: `${book.author} · Libros Gratis en YOUAPPTV`,
+      badge: 'YOUAPPTV · LIBROS GRATIS'
+    });
+  };
 
   // Detiene el boletín hablado si el usuario cambia de señal o cierra la página
   useEffect(() => {
@@ -1146,6 +1214,15 @@ export default function YouLecturasPage() {
             <button
               type="button"
               role="tab"
+              aria-selected={selectedTopic === 'Libros'}
+              className={`yl-topic-chip ${selectedTopic === 'Libros' ? 'active' : ''}`}
+              onClick={() => setSelectedTopic('Libros')}
+            >
+              📚 Libros Gratis
+            </button>
+            <button
+              type="button"
+              role="tab"
               aria-selected={selectedTopic === 'Todas'}
               className={`yl-topic-chip ${selectedTopic === 'Todas' ? 'active' : ''}`}
               onClick={() => setSelectedTopic('Todas')}
@@ -1388,6 +1465,150 @@ export default function YouLecturasPage() {
               ))}
             </div>
           )
+        ) : selectedTopic === 'Libros' ? (
+          <section className="yl-portal-section" aria-label="Libros Gratis en dominio público">
+            <div className="yl-portal-head yl-signal-head">
+              <div className="yl-portal-head-left">
+                <BookOpen size={15} color="#64d2ff" />
+                <h2>Libros Gratis · Biblioteca Abierta</h2>
+              </div>
+              <span className="yl-ebooks-badge">Dominio público · 100% legal · US$ 0</span>
+            </div>
+
+            <form
+              className="yl-signal-builder"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSearchEbooks(ebookQuery);
+              }}
+            >
+              <span className="yl-signal-builder-ico" aria-hidden="true">
+                <Search size={14} color="#64d2ff" />
+              </span>
+              <input
+                type="text"
+                value={ebookQuery}
+                onChange={(e) => setEbookQuery(e.target.value)}
+                placeholder="Buscar libro o autor gratis… ej. Don Quijote, Julio Verne, Poe, Borges, Filosofía"
+                aria-label="Buscar libros gratis"
+              />
+              <button type="submit" className="yl-signal-builder-btn" disabled={ebooksLoading}>
+                <span>{ebooksLoading ? 'Buscando…' : 'Buscar'}</span>
+              </button>
+            </form>
+
+            <div className="yl-quick-portals" style={{ marginTop: 8 }}>
+              {[
+                { label: 'Destacados ES', q: '' },
+                { label: 'Cervantes', q: 'Cervantes' },
+                { label: 'Julio Verne', q: 'Verne' },
+                { label: 'Dostoyevsky', q: 'Dostoyevsky' },
+                { label: 'Poe', q: 'Poe' },
+                { label: 'Filosofía', q: 'Filosofía' },
+                { label: 'Historia', q: 'Historia' },
+                { label: 'Poesía', q: 'Poesía' }
+              ].map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  className={`yl-portal-chip ${ebookQuery.toLowerCase() === chip.q.toLowerCase() ? 'active' : ''}`}
+                  onClick={() => void handleSearchEbooks(chip.q)}
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+
+            {ebooksLoading && ebooks.length === 0 ? (
+              <div className="yl-card yl-empty" style={{ marginTop: 12 }}>
+                <RefreshCw size={24} color="#64d2ff" className="yl-spin" />
+                <strong>Cargando biblioteca de libros gratis…</strong>
+              </div>
+            ) : ebooks.length === 0 ? (
+              <div className="yl-card yl-empty" style={{ marginTop: 12 }}>
+                <BookOpen size={28} color="#64d2ff" />
+                <strong>No encontramos libros para «{ebookQuery}».</strong>
+                <button
+                  type="button"
+                  className="yl-btn-primary"
+                  onClick={() => void handleSearchEbooks('')}
+                >
+                  <span>Ver destacados en español</span>
+                </button>
+              </div>
+            ) : (
+              <div className="yl-ebooks-grid">
+                {ebooks.map((book) => {
+                  const lecturaItem = ebookToLecturaItem(book);
+                  const isSaved = savedUrlSet.has(lecturaItem.url);
+                  return (
+                    <article key={book.id} className="yl-ebook-card">
+                      <button
+                        type="button"
+                        className="yl-ebook-cover"
+                        onClick={() => setActiveReaderItem(lecturaItem)}
+                        aria-label={`Leer ${book.title}`}
+                      >
+                        <img
+                          src={book.coverUrl}
+                          alt={book.title}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                        />
+                        <span className="yl-ebook-pill">GRATIS</span>
+                      </button>
+                      <div className="yl-ebook-body">
+                        <button
+                          type="button"
+                          className="yl-ebook-title"
+                          onClick={() => setActiveReaderItem(lecturaItem)}
+                        >
+                          {book.title}
+                        </button>
+                        <span className="yl-ebook-author">{book.author}</span>
+                        <div className="yl-ebook-actions">
+                          <button
+                            type="button"
+                            className="yl-open-btn"
+                            onClick={() => setActiveReaderItem(lecturaItem)}
+                          >
+                            <span>Leer</span>
+                          </button>
+                          <div className="yl-card-actions">
+                            <button
+                              type="button"
+                              className={`yl-ico-btn ${isSaved ? 'active-read' : ''}`}
+                              onClick={() => handleSavePortalItem(lecturaItem)}
+                              title={isSaved ? 'Ya guardado en Mis Lecturas' : 'Guardar en Mis Lecturas'}
+                            >
+                              <Bookmark size={13} fill={isSaved ? '#34c759' : 'none'} />
+                            </button>
+                            <button
+                              type="button"
+                              className="yl-ico-btn"
+                              onClick={() => void handleShareEbook(book)}
+                              title="Compartir libro con YOUAPPTV"
+                            >
+                              <Share2 size={13} />
+                            </button>
+                            <a
+                              href={book.epubUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="yl-ico-btn"
+                              title="Descargar EPUB gratis"
+                            >
+                              <Download size={13} />
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         ) : selectedTopic !== 'Todas' ? (
           <div className="yl-portals-stack">
             {filteredItems.length > 0 && (
@@ -3614,6 +3835,103 @@ export default function YouLecturasPage() {
           border-color: #64d2ff;
           background: rgba(10, 132, 255, 0.34);
           color: #ffffff;
+        }
+        .yl-ebooks-badge {
+          font-size: 11px;
+          font-weight: 680;
+          color: #7dd3fc;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.32);
+          background: rgba(10, 132, 255, 0.14);
+        }
+        .yl-ebooks-grid {
+          margin-top: 12px;
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+          gap: 14px;
+        }
+        .yl-ebook-card {
+          border-radius: 16px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(18, 22, 32, 0.8);
+          display: flex;
+          flex-direction: column;
+        }
+        .yl-ebook-cover {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 2 / 3;
+          border: none;
+          padding: 0;
+          background: linear-gradient(145deg, #131b2e, #243454);
+          cursor: pointer;
+          overflow: hidden;
+        }
+        .yl-ebook-cover img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .yl-ebook-pill {
+          position: absolute;
+          top: 8px;
+          left: 8px;
+          padding: 2px 7px;
+          border-radius: 999px;
+          background: rgba(16, 185, 129, 0.9);
+          color: #03150e;
+          font-size: 9.5px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+        }
+        .yl-ebook-body {
+          padding: 10px;
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          flex: 1;
+        }
+        .yl-ebook-title {
+          border: none;
+          background: transparent;
+          padding: 0;
+          text-align: left;
+          color: #f8fafc;
+          font-size: 13px;
+          font-weight: 740;
+          line-height: 1.3;
+          cursor: pointer;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .yl-ebook-title:hover {
+          color: #64d2ff;
+        }
+        .yl-ebook-author {
+          font-size: 11px;
+          color: rgba(203, 213, 225, 0.72);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .yl-ebook-actions {
+          margin-top: auto;
+          padding-top: 6px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+        }
+        @media (max-width: 640px) {
+          .yl-ebooks-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+          }
         }
       `}</style>
     </div>

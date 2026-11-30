@@ -145,7 +145,6 @@ export default function MyLists() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<VaultFilter>('all');
   const [isToolsOpen, setIsToolsOpen] = useState(false);
-  const [manualBuilderOpen, setManualBuilderOpen] = useState(false);
   const [manualSignalName, setManualSignalName] = useState('');
   const [manualVideos, setManualVideos] = useState<ManualSignalVideo[]>([]);
   const [manualReadings, setManualReadings] = useState<ManualSignalReading[]>([]);
@@ -816,7 +815,6 @@ export default function MyLists() {
       });
     }
 
-    setManualBuilderOpen(false);
     setManualVideos([]);
     setManualReadings([]);
     setManualSignalName('');
@@ -908,141 +906,176 @@ export default function MyLists() {
           )}
         </section>
 
-        {/* 1B. ARMADOR VISUAL DE SEÑAL MANUAL (Videos + Noticias + Libros) */}
-        <section className={`ml-manual-bar ${manualBuilderOpen ? 'is-open' : ''}`} aria-label="Armador manual de señal">
-          <div className="ml-manual-top">
-            <button
-              type="button"
-              className={`ml-manual-toggle-btn ${manualBuilderOpen ? 'active' : ''}`}
-              onClick={() => {
-                setManualBuilderOpen((v) => !v);
-                if (!manualBuilderOpen && (filter === 'senales' || filter === 'siguiendo')) {
-                  setFilter('all');
-                }
-              }}
-            >
-              <Sparkles size={14} />
-              <span>{manualBuilderOpen ? 'Salir del armador manual' : 'Armar señal manual (Videos + Lecturas)'}</span>
-            </button>
-            {manualBuilderOpen && (
-              <span className="ml-manual-hint">
-                Tocá videos de tu lista para numerarlos (1, 2, 3…) o sumá noticias y libros abajo
+        {/* 1B. CREAR SEÑAL MANUAL ARRIBA (Nombre + Crear señal + Sumar videos, noticias y libros) */}
+        <section className="ml-manual-bar is-open" aria-label="Crear señal manual">
+          <form
+            className="ml-manual-dock-submit"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleEmitManualSignal();
+            }}
+          >
+            <input
+              type="text"
+              value={manualSignalName}
+              onChange={(e) => setManualSignalName(e.target.value)}
+              placeholder="Nombre de tu señal… (y tocá + abajo en cada video, noticia o libro)"
+              aria-label="Nombre de tu señal"
+            />
+            <button type="submit" className="ml-manual-emit-btn">
+              <Sparkles size={13} />
+              <span>
+                Crear señal
+                {manualVideos.length + manualReadings.length > 0
+                  ? ` (${manualVideos.length + manualReadings.length})`
+                  : ''}
               </span>
-            )}
-          </div>
+            </button>
+          </form>
 
           {manualNotice && <div className="ml-manual-notice">{manualNotice}</div>}
 
-          {manualBuilderOpen && (
-            <>
-              <div className="ml-manual-quick-row">
-                <button
-                  type="button"
-                  className="ml-manual-chip"
-                  onClick={() => navigate('/search')}
-                >
-                  <Search size={12} />
-                  <span>+ Buscar videos</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ml-manual-chip ${manualPickerTab === 'youtube' ? 'active' : ''}`}
-                  onClick={() => setManualPickerTab((t) => (t === 'youtube' ? 'none' : 'youtube'))}
-                >
-                  <Link2 size={12} />
-                  <span>+ Pegar YouTube</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ml-manual-chip ${manualPickerTab === 'noticias' ? 'active' : ''}`}
-                  onClick={() => setManualPickerTab((t) => (t === 'noticias' ? 'none' : 'noticias'))}
-                >
-                  <BookOpen size={12} />
-                  <span>+ Sumar noticia ({manualReadings.filter((r) => r.kind === 'noticia').length})</span>
-                </button>
-                <button
-                  type="button"
-                  className={`ml-manual-chip is-book ${manualPickerTab === 'libros' ? 'active' : ''}`}
-                  onClick={() => setManualPickerTab((t) => (t === 'libros' ? 'none' : 'libros'))}
-                >
-                  <Bookmark size={12} />
-                  <span>+ Sumar libro ({manualReadings.filter((r) => r.kind === 'libro').length})</span>
-                </button>
-              </div>
+          <div className="ml-manual-quick-row">
+            <button
+              type="button"
+              className="ml-manual-chip"
+              onClick={() => navigate('/search')}
+            >
+              <Search size={12} />
+              <span>+ Buscar videos</span>
+            </button>
+            <button
+              type="button"
+              className={`ml-manual-chip ${manualPickerTab === 'youtube' ? 'active' : ''}`}
+              onClick={() => setManualPickerTab((t) => (t === 'youtube' ? 'none' : 'youtube'))}
+            >
+              <Link2 size={12} />
+              <span>+ Pegar YouTube</span>
+            </button>
+            <button
+              type="button"
+              className={`ml-manual-chip ${manualPickerTab === 'noticias' ? 'active' : ''}`}
+              onClick={() => setManualPickerTab((t) => (t === 'noticias' ? 'none' : 'noticias'))}
+            >
+              <BookOpen size={12} />
+              <span>+ Sumar noticia ({manualReadings.filter((r) => r.kind === 'noticia').length})</span>
+            </button>
+            <button
+              type="button"
+              className={`ml-manual-chip is-book ${manualPickerTab === 'libros' ? 'active' : ''}`}
+              onClick={() => setManualPickerTab((t) => (t === 'libros' ? 'none' : 'libros'))}
+            >
+              <Bookmark size={12} />
+              <span>+ Sumar libro ({manualReadings.filter((r) => r.kind === 'libro').length})</span>
+            </button>
+          </div>
 
-              {manualPickerTab === 'youtube' && (
-                <form className="ml-manual-yt-form" onSubmit={handleAddManualYoutubeLink}>
-                  <input
-                    type="text"
-                    value={manualYtInput}
-                    onChange={(e) => setManualYtInput(e.target.value)}
-                    placeholder="Pegá un enlace de YouTube (ej. https://youtu.be/...)"
-                    aria-label="Enlace de YouTube para sumar a tu señal"
-                  />
-                  <button type="submit">Sumar</button>
-                </form>
-              )}
+          {manualPickerTab === 'youtube' && (
+            <form className="ml-manual-yt-form" onSubmit={handleAddManualYoutubeLink}>
+              <input
+                type="text"
+                value={manualYtInput}
+                onChange={(e) => setManualYtInput(e.target.value)}
+                placeholder="Pegá un enlace de YouTube (ej. https://youtu.be/...)"
+                aria-label="Enlace de YouTube para sumar a tu señal"
+              />
+              <button type="submit">+ Sumar</button>
+            </form>
+          )}
 
-              {manualPickerTab === 'noticias' && (
-                <div className="ml-manual-picker-list">
-                  {manualNewsCandidates.length === 0 ? (
-                    <span className="ml-manual-empty-txt">
-                      Entrá a Lecturas para cargar noticias recientes de los portales.
-                    </span>
-                  ) : (
-                    manualNewsCandidates.map((n) => {
-                      const picked = manualReadings.some((r) => r.url === n.url);
-                      return (
-                        <button
-                          key={n.id}
-                          type="button"
-                          className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
-                          onClick={() => toggleManualReading(n)}
-                        >
-                          <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
-                          <div className="ml-manual-pick-meta">
-                            <strong>{n.title}</strong>
-                            <span>📰 {n.sourceName}</span>
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
+          {manualPickerTab === 'noticias' && (
+            <div className="ml-manual-picker-list">
+              {manualNewsCandidates.length === 0 ? (
+                <span className="ml-manual-empty-txt">
+                  Entrá a Lecturas para cargar noticias recientes de los portales.
+                </span>
+              ) : (
+                manualNewsCandidates.map((n) => {
+                  const picked = manualReadings.some((r) => r.url === n.url);
+                  return (
+                    <button
+                      key={n.id}
+                      type="button"
+                      className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
+                      onClick={() => toggleManualReading(n)}
+                    >
+                      <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
+                      <div className="ml-manual-pick-meta">
+                        <strong>{n.title}</strong>
+                        <span>📰 {n.sourceName}</span>
+                      </div>
+                    </button>
+                  );
+                })
               )}
+            </div>
+          )}
 
-              {manualPickerTab === 'libros' && (
-                <div className="ml-manual-picker-list">
-                  {manualBookCandidates.map((book) => {
-                    const bookUrl = `${window.location.origin}/lecturas?tab=libros&book=${encodeURIComponent(book.id)}`;
-                    const picked = manualReadings.some((r) => r.url === bookUrl || r.url === book.readUrl);
-                    return (
-                      <button
-                        key={book.id}
-                        type="button"
-                        className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
-                        onClick={() =>
-                          toggleManualReading({
-                            id: `book-${book.id}`,
-                            kind: 'libro',
-                            title: `${book.title} — ${book.author}`,
-                            sourceName: `YouBooks · ${book.sourceName}`,
-                            url: bookUrl,
-                            thumb: book.coverUrl || undefined
-                          })
-                        }
-                      >
-                        <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
-                        <div className="ml-manual-pick-meta">
-                          <strong>{book.title}</strong>
-                          <span>📚 {book.author} · {book.sourceName}</span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </>
+          {manualPickerTab === 'libros' && (
+            <div className="ml-manual-picker-list">
+              {manualBookCandidates.map((book) => {
+                const bookUrl = `${window.location.origin}/lecturas?tab=libros&book=${encodeURIComponent(book.id)}`;
+                const picked = manualReadings.some((r) => r.url === bookUrl || r.url === book.readUrl);
+                return (
+                  <button
+                    key={book.id}
+                    type="button"
+                    className={`ml-manual-pick-item ${picked ? 'is-picked' : ''}`}
+                    onClick={() =>
+                      toggleManualReading({
+                        id: `book-${book.id}`,
+                        kind: 'libro',
+                        title: `${book.title} — ${book.author}`,
+                        sourceName: `YouBooks · ${book.sourceName}`,
+                        url: bookUrl,
+                        thumb: book.coverUrl || undefined
+                      })
+                    }
+                  >
+                    <span className="ml-manual-pick-check">{picked ? <Check size={12} /> : <Plus size={12} />}</span>
+                    <div className="ml-manual-pick-meta">
+                      <strong>{book.title}</strong>
+                      <span>📚 {book.author} · {book.sourceName}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {(manualVideos.length > 0 || manualReadings.length > 0) && (
+            <div className="ml-manual-dock-pills">
+              {manualVideos.map((v, idx) => (
+                <span key={v.videoId} className="ml-manual-dock-pill">
+                  <em>{idx + 1}</em>
+                  <span>{v.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar ${v.title}`}
+                    onClick={() =>
+                      setManualVideos((prev) => prev.filter((x) => x.videoId !== v.videoId))
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+              {manualReadings.map((r) => (
+                <span key={r.url} className={`ml-manual-dock-pill is-${r.kind}`}>
+                  <em>{r.kind === 'libro' ? '📚' : '📰'}</em>
+                  <span>{r.title}</span>
+                  <button
+                    type="button"
+                    aria-label={`Quitar ${r.title}`}
+                    onClick={() =>
+                      setManualReadings((prev) => prev.filter((x) => x.url !== r.url))
+                    }
+                  >
+                    <X size={11} />
+                  </button>
+                </span>
+              ))}
+            </div>
           )}
         </section>
 
@@ -1688,27 +1721,20 @@ export default function MyLists() {
                   const readingPicked =
                     entry.kind === 'lectura' && manualReadings.some((r) => r.url === entry.shareUrl);
                   const isPicked = videoOrderIdx >= 0 || readingPicked;
-                  const handleRowTap = () => {
-                    if (manualBuilderOpen) {
-                      toggleManualVaultEntry(entry);
-                    } else {
-                      entry.onOpen();
-                    }
-                  };
                   return (
                   <article
                     key={entry.id}
-                    className={`ml-vault-row ${manualBuilderOpen ? 'is-selecting' : ''} ${isPicked ? 'is-picked' : ''}`}
+                    className={`ml-vault-row ${isPicked ? 'is-picked' : ''}`}
                   >
                     <button
                       type="button"
                       className="ml-thumb-wrap"
-                      onClick={handleRowTap}
-                      aria-label={manualBuilderOpen ? `Elegir ${entry.title}` : `Abrir ${entry.title}`}
+                      onClick={entry.onOpen}
+                      aria-label={`Abrir ${entry.title}`}
                     >
-                      {manualBuilderOpen && (
-                        <span className={`ml-order-badge ${isPicked ? 'is-picked' : ''}`}>
-                          {videoOrderIdx >= 0 ? videoOrderIdx + 1 : readingPicked ? <Check size={11} /> : '+'}
+                      {isPicked && (
+                        <span className="ml-order-badge is-picked">
+                          {videoOrderIdx >= 0 ? videoOrderIdx + 1 : <Check size={11} />}
                         </span>
                       )}
                       {entry.thumb ? (
@@ -1733,7 +1759,7 @@ export default function MyLists() {
                       )}
                     </button>
 
-                    <button type="button" className="ml-row-click" onClick={handleRowTap}>
+                    <button type="button" className="ml-row-click" onClick={entry.onOpen}>
                       <div className="ml-meta-line">
                         <span className={`ml-kind-badge is-${entry.kind}`}>{entry.badge}</span>
                         <span className="ml-subtitle-inline">{entry.subtitle}</span>
@@ -1742,6 +1768,21 @@ export default function MyLists() {
                     </button>
 
                     <div className="ml-row-actions">
+                      <button
+                        type="button"
+                        className={`ml-icon-action ml-add-signal-btn ${isPicked ? 'is-picked' : ''}`}
+                        title={isPicked ? 'Quitar de la señal que estás armando' : 'Sumar a tu señal'}
+                        aria-label={isPicked ? `Quitar ${entry.title}` : `Sumar ${entry.title} a tu señal`}
+                        onClick={() => toggleManualVaultEntry(entry)}
+                      >
+                        {videoOrderIdx >= 0 ? (
+                          <span style={{ fontSize: 11.5, fontWeight: 800 }}>{videoOrderIdx + 1}</span>
+                        ) : readingPicked ? (
+                          <Check size={14} />
+                        ) : (
+                          <Plus size={15} />
+                        )}
+                      </button>
                       <button
                         type="button"
                         className="ml-icon-action play"
@@ -1785,8 +1826,8 @@ export default function MyLists() {
           </section>
         )}
 
-        {/* BARRA FIJA INFERIOR DEL ARMADOR MANUAL (Videos + Noticias + Libros -> Crear y Emitir) */}
-        {manualBuilderOpen && (manualVideos.length > 0 || manualReadings.length > 0) && (
+        {/* BARRA FIJA INFERIOR AL BAJAR POR LA LISTA (cuando ya sumaste al menos 1 elemento) */}
+        {(manualVideos.length > 0 || manualReadings.length > 0) && (
           <div className="ml-manual-dock" role="region" aria-label="Resumen de tu señal manual">
             <div className="ml-manual-dock-head">
               <strong>
@@ -2747,6 +2788,17 @@ export default function MyLists() {
           background: #0a84ff;
           border-color: #ffffff;
           box-shadow: 0 2px 8px rgba(10, 132, 255, 0.6);
+        }
+        .ml-add-signal-btn {
+          border-color: rgba(100, 210, 255, 0.45);
+          background: rgba(10, 132, 255, 0.18);
+          color: #7dd3fc;
+        }
+        .ml-add-signal-btn.is-picked {
+          background: #0a84ff;
+          border-color: #ffffff;
+          color: #ffffff;
+          box-shadow: 0 2px 10px rgba(10, 132, 255, 0.55);
         }
         .ml-manual-dock {
           position: fixed;

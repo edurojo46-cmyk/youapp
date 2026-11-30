@@ -6216,26 +6216,21 @@ export default function MiSenal1() {
           flex-shrink: 0;
         }
         .ms-bottom-section {
-          max-width: 1480px;
+          max-width: 100%;
           width: 100%;
           margin: 0 auto;
-          padding: 8px 32px 38px;
+          padding: 6px 10px 34px;
           box-sizing: border-box;
           display: flex;
           flex-direction: column;
-          gap: 18px;
+          gap: 14px;
         }
         .ms-schedule-panel {
-          background: rgba(255, 255, 255, 0.78);
-          backdrop-filter: saturate(190%) blur(28px);
-          -webkit-backdrop-filter: saturate(190%) blur(28px);
-          border: 1px solid rgba(0, 0, 0, 0.07);
-          border-radius: 24px;
-          padding: 18px;
-          box-shadow:
-            inset 0 1px 0 rgba(255, 255, 255, 0.92),
-            0 2px 6px rgba(0, 0, 0, 0.03),
-            0 18px 40px -14px rgba(15, 23, 42, 0.08);
+          background: transparent;
+          border: none;
+          border-radius: 0;
+          padding: 0;
+          box-shadow: none;
           display: flex;
           flex-direction: column;
           gap: 12px;
@@ -6836,8 +6831,8 @@ export default function MiSenal1() {
         }
         .ms-program-thumb-wrap {
           position: relative;
-          width: 196px;
-          height: 112px;
+          width: 240px;
+          height: 135px;
           border-radius: 14px;
           overflow: hidden;
           flex-shrink: 0;
@@ -7095,8 +7090,8 @@ export default function MiSenal1() {
             box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
           }
           .ms-bottom-section {
-            padding: 4px 16px 28px;
-            gap: 12px;
+            padding: 4px 4px 24px;
+            gap: 10px;
           }
           .mobile-hide {
             display: none !important;
@@ -7124,13 +7119,14 @@ export default function MiSenal1() {
             font-size: 11px;
           }
           .ms-schedule-panel {
-            padding: 10px;
+            padding: 0;
           }
           .ms-program-card {
             flex-direction: column;
             align-items: stretch;
             padding: 0;
             gap: 0;
+            border-radius: 14px;
             overflow: hidden;
           }
           .ms-program-thumb-wrap {
@@ -7144,6 +7140,10 @@ export default function MiSenal1() {
             padding: 10px 12px 12px;
             width: 100%;
             box-sizing: border-box;
+          }
+          .ms-program-info h4 {
+            font-size: 14.5px;
+            line-height: 1.32;
           }
         }
 
@@ -7262,8 +7262,7 @@ export default function MiSenal1() {
 
         /* Tarjetas principales Apple Glass (solo contenedores de primer nivel) */
         .ms-hero-card,
-        .ms-now-playing-header,
-        .ms-schedule-panel {
+        .ms-now-playing-header {
           background: linear-gradient(
             155deg,
             rgba(255, 255, 255, 0.15) 0%,
@@ -7275,6 +7274,15 @@ export default function MiSenal1() {
           box-shadow:
             inset 0 1px 0 rgba(255, 255, 255, 0.24),
             0 12px 32px rgba(0, 0, 0, 0.26);
+          color: #f5f5f7;
+        }
+        .ms-schedule-panel {
+          background: transparent;
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+          border: none;
+          box-shadow: none;
+          padding: 0;
           color: #f5f5f7;
         }
         .ms-hero-avatar-btn,

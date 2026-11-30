@@ -756,6 +756,8 @@ export default function MiSenal1() {
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
   const [swipeIndicator, setSwipeIndicator] = useState<'next' | 'prev' | null>(null);
+  const [swipeDragX, setSwipeDragX] = useState<number>(0);
+  const [pageTurnAnim, setPageTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
   const swipeStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
@@ -3269,7 +3271,25 @@ export default function MiSenal1() {
                   />
                 </div>
               ) : (
-                <div style={{ position: 'absolute', inset: 0 }}>
+                <div
+                  key={`stage-turn-${pageTurnAnim?.nonce || 0}`}
+                  className={`ms-page-turn-stage ${
+                    pageTurnAnim?.dir === 'next'
+                      ? 'is-turn-next'
+                      : pageTurnAnim?.dir === 'prev'
+                        ? 'is-turn-prev'
+                        : ''
+                  }`}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    transform:
+                      swipeDragX !== 0
+                        ? `perspective(1100px) translateX(${(swipeDragX * 0.42).toFixed(1)}px) rotateY(${(-swipeDragX * 0.14).toFixed(1)}deg) scale(${(1 - Math.min(0.05, Math.abs(swipeDragX) / 1400)).toFixed(3)})`
+                        : undefined,
+                    transition: swipeDragX !== 0 ? 'none' : undefined
+                  }}
+                >
                   {currentBlock.contentItem.provider === 'dailymotion' ||
                   Boolean(extractDailymotionVideoId(currentBlock.contentItem.videoUrl || '')) ? (
                     <DailymotionOfficialPlayer
@@ -3318,7 +3338,7 @@ export default function MiSenal1() {
                     />
                   )}
 
-                  {/* Capa de gesto horizontal (deslizar al costado = siguiente/anterior video; deja libre barra inferior de YouTube) */}
+                  {/* Capa de gesto horizontal (deslizar al costado = pasar página al siguiente/anterior video) */}
                   {effectiveSchedule.length > 1 && (
                     <div
                       className="ms-swipe-layer"
@@ -3326,16 +3346,29 @@ export default function MiSenal1() {
                       onPointerDown={(e) => {
                         if (e.button !== 0 && e.pointerType === 'mouse') return;
                         swipeStartRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+                        setSwipeDragX(0);
+                      }}
+                      onPointerMove={(e) => {
+                        const start = swipeStartRef.current;
+                        if (!start) return;
+                        const dx = e.clientX - start.x;
+                        const dy = e.clientY - start.y;
+                        if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+                          setSwipeDragX(Math.max(-90, Math.min(90, dx)));
+                        }
                       }}
                       onPointerUp={(e) => {
                         const start = swipeStartRef.current;
                         swipeStartRef.current = null;
+                        setSwipeDragX(0);
                         if (!start) return;
                         const dx = e.clientX - start.x;
                         const dy = e.clientY - start.y;
                         const dt = Date.now() - start.t;
                         if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-                          if (dx < 0) {
+                          const dir: 'next' | 'prev' = dx < 0 ? 'next' : 'prev';
+                          setPageTurnAnim((prev) => ({ dir, nonce: (prev?.nonce || 0) + 1 }));
+                          if (dir === 'next') {
                             handleNext();
                             setSwipeIndicator('next');
                           } else {
@@ -3343,13 +3376,23 @@ export default function MiSenal1() {
                             setSwipeIndicator('prev');
                           }
                           window.setTimeout(() => setSwipeIndicator(null), 900);
+                          window.setTimeout(() => setPageTurnAnim(null), 480);
                         } else if (Math.abs(dx) < 12 && Math.abs(dy) < 12 && dt < 360) {
                           handlePlayPause();
                         }
                       }}
                       onPointerCancel={() => {
                         swipeStartRef.current = null;
+                        setSwipeDragX(0);
                       }}
+                    />
+                  )}
+
+                  {pageTurnAnim && (
+                    <div
+                      key={`sheen-${pageTurnAnim.nonce}`}
+                      className={`ms-page-turn-sheen is-${pageTurnAnim.dir}`}
+                      aria-hidden="true"
                     />
                   )}
 
@@ -9751,6 +9794,67 @@ export default function MiSenal1() {
           -webkit-backdrop-filter: blur(12px);
           pointer-events: none;
           box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+        }
+        /* --- Animación 3D tipo cambio de página al deslizar --- */
+        .ms-page-turn-stage {
+          transform-style: preserve-3d;
+          will-change: transform, opacity;
+          transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .ms-page-turn-stage.is-turn-next {
+          transform-origin: left center;
+          animation: msPageTurnNext 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .ms-page-turn-stage.is-turn-prev {
+          transform-origin: right center;
+          animation: msPageTurnPrev 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes msPageTurnNext {
+          0% {
+            opacity: 0.38;
+            transform: perspective(1100px) translateX(26%) rotateY(-22deg) scale(0.94);
+          }
+          100% {
+            opacity: 1;
+            transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
+          }
+        }
+        @keyframes msPageTurnPrev {
+          0% {
+            opacity: 0.38;
+            transform: perspective(1100px) translateX(-26%) rotateY(22deg) scale(0.94);
+          }
+          100% {
+            opacity: 1;
+            transform: perspective(1100px) translateX(0) rotateY(0deg) scale(1);
+          }
+        }
+        .ms-page-turn-sheen {
+          position: absolute;
+          inset: 0;
+          z-index: 14;
+          pointer-events: none;
+          background: linear-gradient(
+            90deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.22) 45%,
+            rgba(0, 0, 0, 0.32) 55%,
+            transparent 100%
+          );
+        }
+        .ms-page-turn-sheen.is-next {
+          animation: msPageSheenNext 0.44s ease-out forwards;
+        }
+        .ms-page-turn-sheen.is-prev {
+          animation: msPageSheenPrev 0.44s ease-out forwards;
+        }
+        @keyframes msPageSheenNext {
+          0% { transform: translateX(100%); opacity: 0.9; }
+          100% { transform: translateX(-100%); opacity: 0; }
+        }
+        @keyframes msPageSheenPrev {
+          0% { transform: translateX(-100%); opacity: 0.9; }
+          100% { transform: translateX(100%); opacity: 0; }
         }
       `}</style>
     </div>

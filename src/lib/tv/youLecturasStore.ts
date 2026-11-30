@@ -6,6 +6,7 @@
 // ============================================================================
 
 import { supabase } from '../supabase';
+import { getLatamCountryByCode } from './latamPortalsCatalog';
 
 const STORAGE_KEY = 'youapp_lecturas_v1';
 
@@ -934,6 +935,71 @@ export async function fetchPortalsLatest(perPortal = 9, forceRefresh = false): P
   }
   if (groups.some((g) => g.items.length > 0)) {
     saveCachedPortalsLatest(groups);
+  }
+  return groups;
+}
+
+export function loadCachedCountryPortals(countryCode: string): PortalLatestGroup[] | null {
+  if (!countryCode || countryCode === 'AR') return loadCachedPortalsLatest();
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(`${PORTALS_CACHE_KEY}_${countryCode}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || !Array.isArray(parsed.groups)) return null;
+    if (typeof parsed.expiresAt === 'number' && parsed.expiresAt > Date.now()) {
+      return parsed.groups as PortalLatestGroup[];
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedCountryPortals(countryCode: string, groups: PortalLatestGroup[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(
+      `${PORTALS_CACHE_KEY}_${countryCode}`,
+      JSON.stringify({
+        groups,
+        expiresAt: Date.now() + PORTALS_CACHE_TTL_MS
+      })
+    );
+  } catch {
+    // ignore quota
+  }
+}
+
+/** Carga los diarios más importantes del país seleccionado (Argentina = 15 + custom, resto LATAM = 5 por país · caché 10 min · US$ 0) */
+export async function fetchCountryPortalsLatest(
+  countryCode: string,
+  perPortal = 9,
+  forceRefresh = false
+): Promise<PortalLatestGroup[]> {
+  if (!countryCode || countryCode === 'AR') {
+    return fetchPortalsLatest(perPortal, forceRefresh);
+  }
+  if (!forceRefresh) {
+    const cached = loadCachedCountryPortals(countryCode);
+    if (cached && cached.some((g) => g.items.length > 0)) {
+      return cached;
+    }
+  }
+  const country = getLatamCountryByCode(countryCode);
+  const defs = country.portals;
+  if (defs.length === 0) return fetchPortalsLatest(perPortal, forceRefresh);
+
+  const groups: PortalLatestGroup[] = [];
+  for (let i = 0; i < defs.length; i += 2) {
+    const batch = defs.slice(i, i + 2);
+    const results = await Promise.all(
+      batch.map((def) => fetchSinglePortalLatest(def, perPortal))
+    );
+    groups.push(...results);
+  }
+  if (groups.some((g) => g.items.length > 0)) {
+    saveCachedCountryPortals(countryCode, groups);
   }
   return groups;
 }

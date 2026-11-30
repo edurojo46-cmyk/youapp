@@ -28,11 +28,12 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { addSignalNewsSource } from '../lib/tv/signalMediaSourcesStore';
 import {
-  fetchArticleReaderContent,
   addCustomPortal,
-  fetchPortalsLatest,
+  fetchArticleReaderContent,
+  fetchCountryPortalsLatest,
   fetchSinglePortalLatest,
   fetchTopicLatestNews,
+  loadCachedCountryPortals,
   loadCachedPortalsLatest,
   loadCustomPortals,
   loadLecturasFromCloud,
@@ -49,6 +50,7 @@ import {
   type PortalLatestGroup,
   type ReaderArticleContent
 } from '../lib/tv/youLecturasStore';
+import { getLatamCountryByCode, LATAM_COUNTRIES } from '../lib/tv/latamPortalsCatalog';
 
 function formatShortDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -80,6 +82,7 @@ export default function YouLecturasPage() {
   const [workspace, setWorkspace] = useState<LecturasWorkspace>(() => loadLecturasWorkspace());
   const [portalGroups, setPortalGroups] = useState<PortalLatestGroup[]>(() => loadCachedPortalsLatest() || []);
   const [portalsLoading, setPortalsLoading] = useState<boolean>(() => !loadCachedPortalsLatest());
+  const [selectedCountry, setSelectedCountry] = useState<string>('AR');
   const [selectedPortalId, setSelectedPortalId] = useState<string>('all');
   const [topicLiveItems, setTopicLiveItems] = useState<LecturaItem[]>([]);
   const [topicLiveLoading, setTopicLiveLoading] = useState<boolean>(false);
@@ -251,14 +254,15 @@ export default function YouLecturasPage() {
 
   useEffect(() => {
     let cancelled = false;
-    const cached = loadCachedPortalsLatest();
+    const cached = loadCachedCountryPortals(selectedCountry);
     if (cached && cached.some((g) => g.items.length > 0)) {
       setPortalGroups(cached);
       setPortalsLoading(false);
       return;
     }
+    setPortalGroups([]);
     setPortalsLoading(true);
-    fetchPortalsLatest(9)
+    fetchCountryPortalsLatest(selectedCountry, 9)
       .then((groups) => {
         if (!cancelled) setPortalGroups(groups);
       })
@@ -269,14 +273,15 @@ export default function YouLecturasPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [selectedCountry]);
 
   const handleRefreshPortals = async () => {
     setPortalsLoading(true);
     try {
-      const fresh = await fetchPortalsLatest(9, true);
+      const fresh = await fetchCountryPortalsLatest(selectedCountry, 9, true);
       setPortalGroups(fresh);
-      setToast('Últimas 9 noticias por portal actualizadas.');
+      const c = getLatamCountryByCode(selectedCountry);
+      setToast(`Últimas 9 noticias de ${c.name} actualizadas.`);
     } finally {
       setPortalsLoading(false);
     }
@@ -830,8 +835,25 @@ export default function YouLecturasPage() {
           )}
         </section>
 
-        {/* 2. CARRUSELES HORIZONTALES DE 1 FILA (Portales en vivo + Temas) */}
+        {/* 2. CARRUSELES HORIZONTALES DE 1 FILA (Países LATAM + Portales en vivo + Temas) */}
         <section className="yl-carousels-stack">
+          <div className="yl-quick-portals" aria-label="Países de Latinoamérica">
+            {LATAM_COUNTRIES.map((country) => (
+              <button
+                key={country.code}
+                type="button"
+                className={`yl-portal-chip ${selectedCountry === country.code && selectedTopic === 'Portales' ? 'active' : ''}`}
+                onClick={() => {
+                  setSelectedCountry(country.code);
+                  setSelectedTopic('Portales');
+                  setSelectedPortalId('all');
+                }}
+              >
+                {country.flag} {country.name}
+              </button>
+            ))}
+          </div>
+
           <div className="yl-quick-portals" aria-label="Portales de noticias rápidos">
             <button
               type="button"
@@ -843,7 +865,10 @@ export default function YouLecturasPage() {
             >
               Todos (9 c/u)
             </button>
-            {[...customPortals, ...PORTAL_FEED_DEFS].map((portal) => (
+            {(selectedCountry === 'AR'
+              ? [...customPortals, ...PORTAL_FEED_DEFS]
+              : getLatamCountryByCode(selectedCountry).portals
+            ).map((portal) => (
               <span key={portal.id} className="yl-portal-chip-wrap">
                 <button
                   type="button"
@@ -1004,10 +1029,17 @@ export default function YouLecturasPage() {
           portalsLoading && visiblePortalGroups.length === 0 ? (
             <section className="yl-card yl-empty">
               <RefreshCw size={28} color="#64d2ff" className="yl-spin" />
-              <strong>Cargando las últimas noticias de cada portal…</strong>
+              <strong>
+                Cargando las últimas noticias de {getLatamCountryByCode(selectedCountry).flag}{' '}
+                {getLatamCountryByCode(selectedCountry).name}…
+              </strong>
               <span>
-                Infobae · Clarín · La Nación · TN · C5N · El Destape · Página/12 · Ámbito · El
-                Cronista · Perfil · Olé · BBC Mundo · El País · DW Español · CNN en Español
+                {(selectedCountry === 'AR'
+                  ? PORTAL_FEED_DEFS
+                  : getLatamCountryByCode(selectedCountry).portals
+                )
+                  .map((p) => p.name)
+                  .join(' · ')}
               </span>
             </section>
           ) : visiblePortalGroups.length === 0 ? (

@@ -221,7 +221,7 @@ export default function YouAppChannelPage() {
   );
 
   const allInPersonal =
-    allVideos.length > 0 && allVideos.slice(0, 2).every((v) => personalVideoIds.has(v.videoId));
+    allVideos.length > 0 && allVideos.slice(0, 10).every((v) => personalVideoIds.has(v.videoId));
 
   const buildBlockFromVideo = (v: ChannelVideoItem, position: number): ScheduleBlock => ({
     id: `ch-${profile.slug}-${v.videoId}-${Date.now()}`,
@@ -419,10 +419,15 @@ export default function YouAppChannelPage() {
               <button
                 type="button"
                 className={`ych-btn-secondary ${allInPersonal ? 'added' : ''}`}
-                onClick={() => handleAddVideosToPersonalSignal(allVideos.slice(0, 2))}
+                onClick={() => handleAddVideosToPersonalSignal(allVideos.slice(0, 10))}
+                title="Suma hasta 10 videos recientes de este canal a tu señal personal"
               >
                 {allInPersonal ? <Check size={14} /> : <Plus size={14} />}
-                <span>{allInPersonal ? 'En Mi Señal' : 'Agregar a Mi Señal'}</span>
+                <span>
+                  {allInPersonal
+                    ? 'Canal en Mi Señal'
+                    : `Sumar canal a Mi Señal${allVideos.length > 0 ? ` (${Math.min(10, allVideos.length)})` : ''}`}
+                </span>
               </button>
 
               <button

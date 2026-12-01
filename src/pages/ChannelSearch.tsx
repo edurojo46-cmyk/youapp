@@ -1988,6 +1988,37 @@ export default function ChannelSearch() {
     async (rawQuery: string, categoryOverride?: string) => {
       const trimmed = rawQuery.trim();
       if (!trimmed) return;
+
+      // Si el usuario pega una URL de canal de YouTube (youtube.com/@handle o /channel/UC...) o escribe @handle, abrir directo su Página Espejo
+      const ytHandleUrlM = trimmed.match(/(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(@[A-Za-z0-9_.-]+)/i);
+      const ytChannelIdUrlM = trimmed.match(/(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/channel\/(UC[A-Za-z0-9_-]{20,})/i);
+      const ytCustomUrlM = trimmed.match(/(?:https?:\/\/)?(?:www\.|m\.)?youtube\.com\/(?:c|user)\/([A-Za-z0-9_.-]+)/i);
+      const bareHandleM = trimmed.match(/^@([A-Za-z0-9_.-]{2,})$/);
+      if (ytHandleUrlM || ytChannelIdUrlM || ytCustomUrlM || bareHandleM) {
+        const handleOrId =
+          ytHandleUrlM?.[1] ||
+          ytChannelIdUrlM?.[1] ||
+          ytCustomUrlM?.[1] ||
+          `@${bareHandleM?.[1]}`;
+        const originUrl = ytChannelIdUrlM?.[1]
+          ? `https://www.youtube.com/channel/${ytChannelIdUrlM[1]}`
+          : handleOrId.startsWith('@')
+            ? `https://www.youtube.com/${handleOrId}`
+            : `https://www.youtube.com/@${handleOrId}`;
+        const slug = encodeURIComponent(
+          handleOrId.replace(/^@/, '').toLowerCase().replace(/[^a-z0-9_-]+/g, '-') || 'canal'
+        );
+        setShowDrop(false);
+        navigate(`/canal/${slug}`, {
+          state: {
+            name: handleOrId.replace(/^@/, ''),
+            channelId: ytChannelIdUrlM?.[1] || undefined,
+            originUrl
+          }
+        });
+        return;
+      }
+
       const catId = categoryOverride ?? activeCategory;
       const catObj = QUICK_CATEGORIES.find((c) => c.id === catId);
       const categoryTag = catObj?.tag ?? null;

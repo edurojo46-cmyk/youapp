@@ -12,7 +12,7 @@ const COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 horas
 interface ReelsFeedChannel {
   channelId: string;
   name: string;
-  topic: "deportes" | "streaming" | "noticias" | "musica" | "tech";
+  topic: "deportes" | "streaming" | "noticias" | "musica" | "tech" | "religioso" | "autoayuda";
 }
 
 // Canales oficiales ya verificados con RSS activo HTTP 200 (US$ 0)
@@ -50,7 +50,21 @@ const OFFICIAL_REELS_FEEDS: ReelsFeedChannel[] = [
   // CIENCIA / TECH
   { channelId: "UCLA_DiR1FfKNvjuUpBHmylQ", name: "NASA", topic: "tech" },
   { channelId: "UCHc3el42hXKKhjs_1vzWk9A", name: "Telefe", topic: "streaming" },
-  { channelId: "UC0DM_mHV2u6dj8ig51GkQwg", name: "eltrece", topic: "streaming" }
+  { channelId: "UC0DM_mHV2u6dj8ig51GkQwg", name: "eltrece", topic: "streaming" },
+
+  // RELIGIOSO
+  { channelId: "UCOW5HPEpO7oFtOUTQDjbfMw", name: "Padre Luis Toro", topic: "religioso" },
+  { channelId: "UCYBvW57DuPrWwGdEe-BkMSg", name: "EWTN News Español", topic: "religioso" },
+  { channelId: "UC5IhMW3nYXyBODozNVFwtOg", name: "EWTN Español", topic: "religioso" },
+  { channelId: "UCnB5vfb9FMMNTnC6-kAT3fQ", name: "Vatican News Español", topic: "religioso" },
+  { channelId: "UC9ZuezXHTQu3y8Qi39tr10Q", name: "Dante Gebel", topic: "religioso" },
+
+  // AUTOAYUDA
+  { channelId: "UCMXmX01zKV7Ffp_zBUTwJcA", name: "Walter Riso", topic: "autoayuda" },
+  { channelId: "UCI0pkMo-pDjVurZWJQu3bLg", name: "Mario Alonso Puig", topic: "autoayuda" },
+  { channelId: "UCjz8dmJ0bl7OJhQCVw9lv9w", name: "Marian Rojas-Estapé", topic: "autoayuda" },
+  { channelId: "UCaJn62OsuN8uVEDop1-e4ZA", name: "Bernardo Stamateas", topic: "autoayuda" },
+  { channelId: "UCbmUbkkAB8BWgRgTKDdKANQ", name: "Gabriel Rolón", topic: "autoayuda" }
 ];
 
 function decodeXmlEntities(str: string): string {

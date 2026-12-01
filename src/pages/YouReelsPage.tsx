@@ -63,13 +63,15 @@ const PROVIDER_LABELS: Record<string, string> = {
 
 const SHORTS_TOPICS = [
   { id: 'all', label: 'Para vos', tag: null },
-  { id: 'noticias', label: 'Noticias', tag: 'noticias' },
   { id: 'deportes', label: 'Deportes', tag: 'deportes' },
   { id: 'streaming', label: 'Streaming', tag: 'streaming' },
+  { id: 'noticias', label: 'Noticias', tag: 'noticias' },
+  { id: 'religioso', label: 'Religioso', tag: 'religioso' },
+  { id: 'autoayuda', label: 'Autoayuda', tag: 'autoayuda' },
   { id: 'musica', label: 'Música', tag: 'musica' },
+  { id: 'tech', label: 'Tech', tag: 'tech' },
   { id: 'documentales', label: 'Documentales', tag: 'documentales' },
-  { id: 'cocina', label: 'Cocina', tag: 'cocina' },
-  { id: 'tech', label: 'Tech', tag: 'tech' }
+  { id: 'cocina', label: 'Cocina', tag: 'cocina' }
 ] as const;
 
 export default function YouReelsPage() {
@@ -87,6 +89,9 @@ export default function YouReelsPage() {
   const [discoverOffset, setDiscoverOffset] = useState<number>(0);
   const [loadingShorts, setLoadingShorts] = useState<boolean>(false);
   const [syncingShorts, setSyncingShorts] = useState<boolean>(false);
+  const [topicCounts, setTopicCounts] = useState<Record<string, number>>({});
+  const [isFullscreenReel, setIsFullscreenReel] = useState<boolean>(false);
+  const stageRef = useRef<HTMLElement | null>(null);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [urlInput, setUrlInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -310,9 +315,11 @@ export default function YouReelsPage() {
         if (data && typeof data === 'object' && typeof data.inserted === 'number' && data.inserted > 0) {
           setToast(`+${data.inserted} Reels nuevos de hoy`);
           void fetchDiscoverShortsBatch(shortsTopic, 0, false);
+          void loadTopicCounts();
         } else if (force) {
           setToast('Reels al día con los canales oficiales');
           void fetchDiscoverShortsBatch(shortsTopic, 0, false);
+          void loadTopicCounts();
         }
       } catch {
         // silencioso
@@ -322,6 +329,78 @@ export default function YouReelsPage() {
     },
     [syncingShorts, shortsTopic, fetchDiscoverShortsBatch]
   );
+
+  // Cargar conteo exacto de videos por cada filtro (HEAD + Content-Range -> 0 filas transferidas, US$ 0)
+  const loadTopicCounts = useCallback(async () => {
+    try {
+      const entries = await Promise.all(
+        SHORTS_TOPICS.map(async (t) => {
+          const tags = t.tag ? `reels-short,${t.tag}` : 'reels-short';
+          const qs = new URLSearchParams({
+            select: 'video_id',
+            provider: 'eq.youtube',
+            embeddable: 'eq.true',
+            tags: `cs.{${tags}}`
+          });
+          const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+            method: 'HEAD',
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`,
+              Prefer: 'count=exact'
+            }
+          });
+          const cr = res.headers.get('content-range') || '';
+          const m = cr.match(/\/(\d+)$/);
+          return [t.id, m ? Number(m[1]) : 0] as const;
+        })
+      );
+      const map: Record<string, number> = {};
+      for (const [id, n] of entries) map[id] = n;
+      setTopicCounts(map);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadTopicCounts();
+  }, [loadTopicCounts]);
+
+  const toggleFullscreenReel = useCallback(() => {
+    setIsFullscreenReel((prev) => {
+      const next = !prev;
+      try {
+        if (next && stageRef.current && stageRef.current.requestFullscreen) {
+          void stageRef.current.requestFullscreen().catch(() => {});
+        } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+          void document.exitFullscreen().catch(() => {});
+        }
+      } catch {
+        // fallback CSS fixed fullscreen
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement) {
+        setIsFullscreenReel(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isFullscreenReel) {
+        setIsFullscreenReel(false);
+      }
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isFullscreenReel]);
 
   // Auto-sincronización silenciosa cada 2 horas al abrir Reels (US$ 0)
   useEffect(() => {
@@ -1093,18 +1172,37 @@ export default function YouReelsPage() {
         {/* 2. CARRUSEL HORIZONTAL DE 1 SOLA FILA (Para vos · Noticias · Deportes · Música...) */}
         {feedMode === 'discover' && (
           <div className="yr-topic-row" role="tablist" aria-label="Temas de Shorts">
-            {SHORTS_TOPICS.map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                aria-selected={shortsTopic === t.id}
-                className={`yr-topic-pill ${shortsTopic === t.id ? 'active' : ''}`}
-                onClick={() => setShortsTopic(t.id)}
-              >
-                {t.label}
-              </button>
-            ))}
+            {SHORTS_TOPICS.map((t) => {
+              const cnt = topicCounts[t.id];
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={shortsTopic === t.id}
+                  className={`yr-topic-pill ${shortsTopic === t.id ? 'active' : ''}`}
+                  onClick={() => setShortsTopic(t.id)}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+                >
+                  <span>{t.label}</span>
+                  {typeof cnt === 'number' && cnt > 0 && (
+                    <em
+                      style={{
+                        fontStyle: 'normal',
+                        fontSize: 10,
+                        fontWeight: 800,
+                        padding: '1px 5px',
+                        borderRadius: 999,
+                        background: 'rgba(0,0,0,0.28)',
+                        color: shortsTopic === t.id ? '#fff' : '#7dd3fc'
+                      }}
+                    >
+                      {cnt.toLocaleString('es-AR')}
+                    </em>
+                  )}
+                </button>
+              );
+            })}
             <button
               type="button"
               className="yr-topic-pill"
@@ -1354,18 +1452,29 @@ export default function YouReelsPage() {
               </section>
             );
           })() : (
-          <section className={`yr-stage-wrap ${isHorizontalMode ? 'is-horizontal' : ''}`}>
-            <div className={`yr-card yr-reel-frame ${isHorizontalMode ? 'is-horizontal' : ''}`}>
+          <section
+            ref={stageRef}
+            className={`yr-stage-wrap ${isHorizontalMode ? 'is-horizontal' : ''} ${
+              isFullscreenReel ? 'is-fullscreen' : ''
+            }`}
+          >
+            <div
+              className={`yr-card yr-reel-frame ${isHorizontalMode ? 'is-horizontal' : ''} ${
+                isFullscreenReel ? 'is-fullscreen' : ''
+              }`}
+            >
               <div
                 key={`vp-${currentItem.id}-${safeIndex}-${singleReplayKey}`}
-                className={`yr-reel-viewport ${isHorizontalMode ? 'is-horizontal' : ''}`}
+                className={`yr-reel-viewport ${isHorizontalMode ? 'is-horizontal' : ''} ${
+                  isFullscreenReel ? 'is-fullscreen' : ''
+                }`}
               >
                 {currentItem.provider === 'youtube' && (
                   <iframe
                     key={`yt-${currentItem.providerId}-${safeIndex}`}
                     title={currentItem.title}
-                    src={`https://www.youtube.com/embed/${encodeURIComponent(currentItem.providerId)}?autoplay=1&mute=1&controls=1&rel=0&playsinline=1&loop=1&playlist=${encodeURIComponent(currentItem.providerId)}`}
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    src={`https://www.youtube.com/embed/${encodeURIComponent(currentItem.providerId)}?autoplay=1&mute=0&controls=1&rel=0&playsinline=1&enablejsapi=1&loop=1&playlist=${encodeURIComponent(currentItem.providerId)}`}
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     allowFullScreen
                   />
                 )}
@@ -1373,7 +1482,7 @@ export default function YouReelsPage() {
                   <iframe
                     key={`tt-${currentItem.providerId}-${safeIndex}`}
                     title={currentItem.title}
-                    src={`https://www.tiktok.com/player/v1/${encodeURIComponent(currentItem.providerId)}?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=1`}
+                    src={`https://www.tiktok.com/player/v1/${encodeURIComponent(currentItem.providerId)}?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=0`}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                     allowFullScreen
                   />
@@ -1393,7 +1502,7 @@ export default function YouReelsPage() {
                     url={currentItem.sourceUrl}
                     title={currentItem.title}
                     width={isHorizontalMode ? 640 : 360}
-                    muted={true}
+                    muted={false}
                     autoplay
                   />
                 )}
@@ -1405,7 +1514,7 @@ export default function YouReelsPage() {
                   />
                 )}
                 {currentItem.provider === 'direct' && (
-                  <video src={currentItem.sourceUrl} controls autoPlay muted loop playsInline />
+                  <video src={currentItem.sourceUrl} controls autoPlay loop playsInline />
                 )}
               </div>
 
@@ -1422,6 +1531,15 @@ export default function YouReelsPage() {
 
             {/* Riel lateral de acciones rápidas (estilo Reels vertical) */}
             <div className="yr-side-rail">
+              <button
+                type="button"
+                className="yr-rail-btn"
+                onClick={toggleFullscreenReel}
+                title={isFullscreenReel ? 'Salir de pantalla grande (Esc)' : 'Pantalla grande'}
+                aria-label={isFullscreenReel ? 'Salir de pantalla grande' : 'Pantalla grande'}
+              >
+                {isFullscreenReel ? <X size={19} /> : <Maximize2 size={18} />}
+              </button>
               <button
                 type="button"
                 className="yr-rail-btn"
@@ -2477,6 +2595,42 @@ export default function YouReelsPage() {
           font-size: 11.5px;
           color: #8ee0ff;
           margin-left: 6px;
+        }
+        .yr-stage-wrap.is-fullscreen {
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+          width: 100vw;
+          height: 100dvh;
+          max-width: none;
+          margin: 0;
+          padding: 12px;
+          background: #02040a;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 12px;
+        }
+        .yr-reel-frame.is-fullscreen {
+          width: min(94vw, 520px);
+          height: calc(100dvh - 24px);
+          max-height: none;
+          display: flex;
+          flex-direction: column;
+        }
+        .yr-reel-frame.is-fullscreen.is-horizontal {
+          width: min(92vw, 1180px);
+        }
+        .yr-reel-viewport.is-fullscreen {
+          flex: 1;
+          min-height: 0;
+          height: 100%;
+          aspect-ratio: auto;
+        }
+        .yr-reel-viewport.is-fullscreen iframe,
+        .yr-reel-viewport.is-fullscreen video {
+          width: 100%;
+          height: 100%;
         }
         @media (max-width: 1024px) {
           .yr-you4-grid {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, Play, Radio, Search, Share2, Trophy, X } from 'lucide-react';
+import { ChevronDown, Play, Radio, RefreshCw, Search, Share2, Trophy, X } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { isVideoMarkedUnplayable } from '../../lib/player/videoResilience';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
@@ -28,6 +28,9 @@ export function FutbolTvCatalogSection() {
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [launchingChannelId, setLaunchingChannelId] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<boolean>(false);
+  const [syncBadge, setSyncBadge] = useState<string>('Auto-actualizable (cada 2 h)');
+  const [refreshTick, setRefreshTick] = useState<number>(0);
 
   // Cargar conteos exactos de categorías y canales oficiales en paralelo (head: true -> US$ 0)
   useEffect(() => {
@@ -72,6 +75,37 @@ export function FutbolTvCatalogSection() {
     return () => {
       alive = false;
     };
+  }, [refreshTick]);
+
+  // Sincronización automática en segundo plano (caché 2 horas en servidor, US$ 0)
+  const triggerRssSync = async (force: boolean) => {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const { data } = await supabase.functions.invoke('futbol-rss-sync', {
+        body: { force }
+      });
+      if (data && typeof data === 'object') {
+        const inserted = typeof data.inserted === 'number' ? data.inserted : 0;
+        if (inserted > 0) {
+          setSyncBadge(`+${inserted} nuevos de hoy`);
+          setRefreshTick((t) => t + 1);
+        } else if (data.status === 'synced') {
+          setSyncBadge('Al día · RSS oficial');
+        } else if (data.status === 'cached') {
+          setSyncBadge('Al día · Auto cada 2 h');
+        }
+      }
+    } catch {
+      // Silencioso para no interrumpir la navegación
+    } finally {
+      setSyncing(false);
+    }
+  };
+
+  useEffect(() => {
+    void triggerRssSync(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchVideosPage = async (offset: number, append: boolean) => {
@@ -123,7 +157,7 @@ export function FutbolTvCatalogSection() {
   useEffect(() => {
     void fetchVideosPage(0, false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catId, selectedChannel?.id, query]);
+  }, [catId, selectedChannel?.id, query, refreshTick]);
 
   const launchContinuousSignal = async (
     signalId: string,
@@ -182,12 +216,23 @@ export function FutbolTvCatalogSection() {
               )}
             </div>
             <span>
-              Mostrando {videos.length} de {totalForActive.toLocaleString('es-AR')} videos verificados de fútbol real
+              Mostrando {videos.length} de {totalForActive.toLocaleString('es-AR')} videos verificados · {syncBadge}
             </span>
           </div>
         </div>
 
         <div className="futv-head-actions">
+          <button
+            type="button"
+            className="futv-sync-btn"
+            disabled={syncing}
+            onClick={() => void triggerRssSync(true)}
+            title="Buscar últimos goles y programas en los 20 canales oficiales"
+            aria-label="Actualizar canales de fútbol"
+          >
+            <RefreshCw size={12} className={syncing ? 'futv-spin' : ''} />
+            <span>{syncing ? 'Actualizando…' : 'Actualizar'}</span>
+          </button>
           {videos.length > 0 && (
             <button
               type="button"
@@ -481,6 +526,35 @@ export function FutbolTvCatalogSection() {
         .futv-play-all-btn:hover {
           transform: translateY(-1px);
           filter: brightness(1.1);
+        }
+        .futv-sync-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 7px 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.06);
+          color: #d1fae5;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.14s ease, border-color 0.14s ease;
+        }
+        .futv-sync-btn:hover:not(:disabled) {
+          background: rgba(52, 211, 153, 0.18);
+          border-color: rgba(52, 211, 153, 0.45);
+        }
+        .futv-sync-btn:disabled {
+          opacity: 0.65;
+          cursor: default;
+        }
+        .futv-spin {
+          animation: futvSpin 0.9s linear infinite;
+        }
+        @keyframes futvSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
         }
         .futv-search-wrap {
           display: flex;

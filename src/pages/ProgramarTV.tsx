@@ -7,7 +7,6 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
-  Circle,
   ExternalLink,
   Film,
   Heart,
@@ -2755,29 +2754,6 @@ export default function ProgramarTV() {
                     ) : (
                       !sharedChannel && (
                         <div className="mitv-row-actions">
-                          <button
-                            type="button"
-                            className="mitv-icon-btn"
-                            onClick={() => handleToggleWatched(item.id)}
-                            title={item.watched ? 'Marcar como pendiente' : 'Marcar como visto'}
-                          >
-                            {item.watched ? (
-                              <CheckCircle2 size={15} color="#30d158" />
-                            ) : (
-                              <Circle size={15} />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            className="mitv-icon-btn"
-                            onClick={() => {
-                              setEditingItemId(item.id);
-                              setEditingItemDraft(item.title);
-                            }}
-                            title="Renombrar"
-                          >
-                            <Pencil size={13} />
-                          </button>
                           <button
                             type="button"
                             className="mitv-icon-btn"

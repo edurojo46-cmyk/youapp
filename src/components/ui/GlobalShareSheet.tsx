@@ -119,6 +119,24 @@ function buildCleanShortShareUrl(rawUrl: string): string {
  * con vista previa visual, WhatsApp, Telegram, X, QR, descarga de Tarjeta PNG
  * y botón "Más apps" conectado al diálogo nativo del teléfono / APK.
  */
+function dataUrlToImageFile(dataUrl: string, fileName = 'evento-youapp.jpg'): File | null {
+  try {
+    const parts = dataUrl.split(',');
+    if (parts.length < 2) return null;
+    const mimeMatch = parts[0].match(/data:([^;]+);base64/i);
+    const mime = mimeMatch?.[1] || 'image/jpeg';
+    const bin = atob(parts[1]);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) {
+      bytes[i] = bin.charCodeAt(i);
+    }
+    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+    return new File([bytes], fileName.replace(/\.[a-z]+$/i, `.${ext}`), { type: mime });
+  } catch {
+    return null;
+  }
+}
+
 export async function shareContentUniversal(payload: ShareSheetPayload): Promise<void> {
   pendingPayload = payload;
   if (typeof window !== 'undefined') {
@@ -571,7 +589,36 @@ export const GlobalShareSheet: React.FC = () => {
     window.setTimeout(() => setCopied(false), 2200);
   };
 
+  const tryShareWithUploadedPhoto = async (): Promise<boolean> => {
+    const thumb = String(payload.thumbnailUrl || '').trim();
+    if (!thumb.startsWith('data:image/')) return false;
+    const file = dataUrlToImageFile(thumb, 'evento-youapp.jpg');
+    if (!file) return false;
+    if (
+      typeof navigator !== 'undefined' &&
+      typeof navigator.canShare === 'function' &&
+      navigator.canShare({ files: [file] }) &&
+      typeof navigator.share === 'function'
+    ) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: shareTitle,
+          text: `${cleanLabel}\n${richShareUrl}`
+        });
+        setPayload(null);
+        return true;
+      } catch (err: unknown) {
+        if ((err as { name?: string })?.name === 'AbortError') return true;
+      }
+    }
+    return false;
+  };
+
   const handleNativeMore = async () => {
+    const sharedPhoto = await tryShareWithUploadedPhoto();
+    if (sharedPhoto) return;
+
     const androidBridge = (window as unknown as {
       YouAppAndroidPiP?: { share?: (t: string, body: string, u: string) => void };
     }).YouAppAndroidPiP;
@@ -849,7 +896,7 @@ export const GlobalShareSheet: React.FC = () => {
 
         {/* CÁPSULA DE ENLACE + COPIAR */}
         <div className="ya-share-link-pill">
-          <span className="ya-share-url-text">{payload.url.replace(/^https?:\/\//, '')}</span>
+          <span className="ya-share-url-text">{richShareUrl.replace(/^https?:\/\//, '')}</span>
           <button
             type="button"
             className={`ya-share-copy-chip ${copied ? 'is-copied' : ''}`}
@@ -867,7 +914,25 @@ export const GlobalShareSheet: React.FC = () => {
             target="_blank"
             rel="noopener noreferrer"
             className="ya-share-circle-item"
-            onClick={() => setPayload(null)}
+            onClick={(e) => {
+              const thumb = String(payload.thumbnailUrl || '').trim();
+              if (
+                thumb.startsWith('data:image/') &&
+                typeof navigator !== 'undefined' &&
+                typeof navigator.canShare === 'function' &&
+                typeof navigator.share === 'function'
+              ) {
+                e.preventDefault();
+                void tryShareWithUploadedPhoto().then((ok) => {
+                  if (!ok) {
+                    window.open(waHref, '_blank', 'noopener,noreferrer');
+                    setPayload(null);
+                  }
+                });
+                return;
+              }
+              setPayload(null);
+            }}
           >
             <span className="ya-share-circle ya-share-circle--wa">
               <MessageCircle size={19} />

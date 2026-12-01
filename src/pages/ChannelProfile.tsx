@@ -63,7 +63,6 @@ import {
 } from '../lib/geo/userCountry';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
-import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -1034,7 +1033,6 @@ export default function ChannelProfile() {
                   <Share2 size={13} />
                   <span>Compartir</span>
                 </button>
-                <CountrySelectorPill />
               </div>
             </div>
 

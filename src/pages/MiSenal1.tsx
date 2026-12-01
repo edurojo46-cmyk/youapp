@@ -3867,33 +3867,6 @@ export default function MiSenal1() {
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
-          {/* LÍNEA CON FLECHITA: despliega todas las funciones de la grilla (Armá tu señal hasta Opciones) */}
-          <div className="ms-white-dot-bar">
-            <button
-              type="button"
-              className={`ms-grid-drawer-pill ${signalToolsHubOpen ? 'is-open' : ''}`}
-              onClick={() => setSignalToolsHubOpen((v) => !v)}
-              aria-expanded={signalToolsHubOpen}
-              aria-label={
-                signalToolsHubOpen
-                  ? 'Ocultar funciones de la grilla'
-                  : 'Desplegar Armá tu señal, Compartir, Guardar, Geo, URL y Opciones'
-              }
-              title={
-                signalToolsHubOpen
-                  ? 'Ocultar funciones de la grilla'
-                  : 'Desplegar funciones de la grilla'
-              }
-            >
-              <span className="ms-grid-grip" aria-hidden="true" />
-              {signalToolsHubOpen ? (
-                <ChevronUp size={14} strokeWidth={2.5} />
-              ) : (
-                <ChevronDown size={14} strokeWidth={2.5} />
-              )}
-            </button>
-          </div>
-
           {signalToolsHubOpen && (
             <>
               {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
@@ -4027,12 +4000,28 @@ export default function MiSenal1() {
         >
           <section className="ms-schedule-panel is-list-grid">
             <div className="ms-signal-display-banner">
-              <span className="ms-signal-display-icon" aria-hidden="true">
-                <Radio size={19} color="#7dd3fc" />
-              </span>
-              <h2 className="ms-signal-display-title">
-                {activeSignal?.name || 'Mi Señal'}
-              </h2>
+              <div className="ms-signal-display-left">
+                <span className="ms-signal-display-icon" aria-hidden="true">
+                  <Radio size={19} color="#7dd3fc" />
+                </span>
+                <h2 className="ms-signal-display-title">
+                  {activeSignal?.name || 'Mi Señal'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className={`ms-signal-display-chev-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
+                onClick={() => setSignalToolsHubOpen((v) => !v)}
+                aria-expanded={signalToolsHubOpen}
+                aria-label={
+                  signalToolsHubOpen
+                    ? 'Ocultar funciones de la señal'
+                    : 'Desplegar funciones de la señal'
+                }
+                title={signalToolsHubOpen ? 'Ocultar funciones' : 'Desplegar funciones'}
+              >
+                <ChevronDown size={18} strokeWidth={2.4} />
+              </button>
             </div>
 
             {signalToolsHubOpen && (
@@ -6072,7 +6061,8 @@ export default function MiSenal1() {
         .ms-signal-display-banner {
           display: flex;
           align-items: center;
-          gap: 11px;
+          justify-content: space-between;
+          gap: 10px;
           padding: 10px 14px;
           margin: 2px 2px 6px;
           border-radius: 16px;
@@ -6088,6 +6078,36 @@ export default function MiSenal1() {
           box-shadow:
             inset 0 1px 0 rgba(255, 255, 255, 0.26),
             0 8px 20px rgba(0, 0, 0, 0.22);
+        }
+        .ms-signal-display-left {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          min-width: 0;
+          flex: 1;
+        }
+        .ms-signal-display-chev-btn {
+          width: 32px;
+          height: 32px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.1);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: transform 0.2s ease, background 0.16s ease, border-color 0.16s ease;
+        }
+        .ms-signal-display-chev-btn:hover {
+          background: rgba(10, 132, 255, 0.34);
+          border-color: rgba(125, 211, 252, 0.68);
+        }
+        .ms-signal-display-chev-btn.is-open {
+          transform: rotate(180deg);
+          background: rgba(10, 132, 255, 0.38);
+          border-color: rgba(125, 211, 252, 0.72);
         }
         .ms-signal-display-icon {
           width: 34px;

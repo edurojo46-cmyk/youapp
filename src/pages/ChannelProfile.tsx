@@ -9,6 +9,9 @@ import {
   Check,
   ChevronRight,
   Clock,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Film,
   Link2,
   Lock,
@@ -17,8 +20,10 @@ import {
   MessageSquare,
   Music,
   Pencil,
+  Pin,
   Play,
   Radio,
+  Repeat2,
   Search,
   Send,
   Share2,
@@ -29,7 +34,8 @@ import {
   ThumbsUp,
   Trash2,
   Tv,
-  Wand2
+  Wand2,
+  X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
@@ -79,6 +85,43 @@ interface SignalPostInteraction {
 
 const OWNER_NOTES_KEY = 'youapp_profile_owner_notes_v1';
 const SIGNAL_POSTS_KEY = 'youapp_profile_signal_posts_v1';
+const PINNED_SIGNAL_KEY = 'youapp_profile_pinned_signal_v1';
+const OWNER_MOOD_KEY = 'youapp_profile_mood_v1';
+
+type OwnerMoodKind = 'mirando' | 'escuchando' | 'leyendo';
+
+interface OwnerMoodState {
+  kind: OwnerMoodKind;
+  text: string;
+  url?: string;
+}
+
+function loadOwnerMood(): OwnerMoodState | null {
+  try {
+    const raw = localStorage.getItem(OWNER_MOOD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.text !== 'string' || !parsed.text.trim()) return null;
+    const kind: OwnerMoodKind =
+      parsed.kind === 'escuchando' || parsed.kind === 'leyendo' ? parsed.kind : 'mirando';
+    const url = typeof parsed.url === 'string' && /^https?:\/\//i.test(parsed.url.trim()) ? parsed.url.trim() : undefined;
+    return { kind, text: parsed.text.trim().slice(0, 120), url };
+  } catch {
+    return null;
+  }
+}
+
+function saveOwnerMood(mood: OwnerMoodState | null): void {
+  try {
+    if (!mood) {
+      localStorage.removeItem(OWNER_MOOD_KEY);
+    } else {
+      localStorage.setItem(OWNER_MOOD_KEY, JSON.stringify(mood));
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function loadSignalPosts(): Record<string, SignalPostInteraction> {
   try {
@@ -179,7 +222,68 @@ export default function ChannelProfile() {
   const [commentDraftBySig, setCommentDraftBySig] = useState<Record<string, string>>({});
 
   // En /perfil el usuario actual es el dueño (si llega con ?view=public queda en modo solo lectura)
-  const isOwner = new URLSearchParams(location.search).get('view') !== 'public';
+  const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
+  const [isVisitorPreview, setIsVisitorPreview] = useState(false);
+  const isOwner = isRealOwner && !isVisitorPreview;
+
+  const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
+  const [ownerMood, setOwnerMood] = useState<OwnerMoodState | null>(() => loadOwnerMood());
+  const [isEditingMood, setIsEditingMood] = useState(false);
+  const [moodKindDraft, setMoodKindDraft] = useState<OwnerMoodKind>('mirando');
+  const [moodTextDraft, setMoodTextDraft] = useState('');
+  const [moodUrlDraft, setMoodUrlDraft] = useState('');
+
+  const handleToggleVisitorPreview = () => {
+    setIsVisitorPreview((prev) => {
+      const next = !prev;
+      if (next && (activeTab === 'armar' || activeTab === 'seguir')) {
+        setActiveTab('senales');
+      }
+      if (next) {
+        setIsEditingBio(false);
+        setIsEditingMood(false);
+      }
+      return next;
+    });
+  };
+
+  const handlePinSignal = (sigId: string) => {
+    if (!isOwner) return;
+    setPinnedSignalId(sigId);
+    try {
+      localStorage.setItem(PINNED_SIGNAL_KEY, sigId);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenMoodEditor = () => {
+    if (!isOwner) return;
+    setMoodKindDraft(ownerMood?.kind || 'mirando');
+    setMoodTextDraft(ownerMood?.text || '');
+    setMoodUrlDraft(ownerMood?.url || '');
+    setIsEditingMood(true);
+  };
+
+  const handleSaveMood = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isOwner) return;
+    const cleanedText = moodTextDraft.trim().slice(0, 120);
+    if (!cleanedText) return;
+    const rawUrl = moodUrlDraft.trim();
+    const cleanedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
+    const next: OwnerMoodState = { kind: moodKindDraft, text: cleanedText, url: cleanedUrl };
+    setOwnerMood(next);
+    saveOwnerMood(next);
+    setIsEditingMood(false);
+  };
+
+  const handleClearMood = () => {
+    if (!isOwner) return;
+    setOwnerMood(null);
+    saveOwnerMood(null);
+    setIsEditingMood(false);
+  };
 
   const handleToggleSignalLike = (sigId: string) => {
     setSignalPosts((prev) => {
@@ -545,6 +649,15 @@ export default function ChannelProfile() {
     [profileSignals]
   );
 
+  const pinnedSignal = useMemo(() => {
+    if (profileSignals.length === 0) return null;
+    if (pinnedSignalId) {
+      const found = profileSignals.find((s) => s.id === pinnedSignalId);
+      if (found) return found;
+    }
+    return profileSignals[0];
+  }, [profileSignals, pinnedSignalId]);
+
   const isGuest = !user || Boolean(user.isAnonymous || !user.email);
   const displayName = isGuest
     ? user?.name || 'Invitado YOUAPP'
@@ -601,6 +714,25 @@ export default function ChannelProfile() {
       </header>
 
       <main className="fbp-shell">
+        {isVisitorPreview && (
+          <div className="fbp-visitor-banner" role="status">
+            <div className="fbp-visitor-banner-left">
+              <Eye size={14} color="#64d2ff" />
+              <span>
+                <strong>Vista como visitante</strong> · Así ven tu perfil otras personas (tus controles privados están ocultos)
+              </span>
+            </div>
+            <button
+              type="button"
+              className="fbp-visitor-exit-btn"
+              onClick={handleToggleVisitorPreview}
+            >
+              <EyeOff size={13} />
+              <span>Volver a Vista Dueño</span>
+            </button>
+          </div>
+        )}
+
         {/* ENCABEZADO TIPO FACEBOOK (PORTADA PANORÁMICA + AVATAR SUPERPUESTO + ACCIONES + PESTAÑAS) */}
         <section className="fbp-hero-card">
           <div
@@ -608,21 +740,25 @@ export default function ChannelProfile() {
             style={profileCoverUrl ? { backgroundImage: `url(${profileCoverUrl})` } : undefined}
           >
             <div className="fbp-cover-scrim" />
-            <button
-              type="button"
-              className="fbp-cover-edit"
-              onClick={() => coverInputRef.current?.click()}
-            >
-              <Camera size={13} />
-              <span>{profileCoverUrl ? 'Editar portada' : 'Agregar portada'}</span>
-            </button>
-            <input
-              ref={coverInputRef}
-              type="file"
-              accept="image/*"
-              style={{ display: 'none' }}
-              onChange={(e) => handleImageUpload('cover', e)}
-            />
+            {isOwner && (
+              <>
+                <button
+                  type="button"
+                  className="fbp-cover-edit"
+                  onClick={() => coverInputRef.current?.click()}
+                >
+                  <Camera size={13} />
+                  <span>{profileCoverUrl ? 'Editar portada' : 'Agregar portada'}</span>
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  style={{ display: 'none' }}
+                  onChange={(e) => handleImageUpload('cover', e)}
+                />
+              </>
+            )}
           </div>
 
           <div className="fbp-header-body">
@@ -633,22 +769,26 @@ export default function ChannelProfile() {
                 ) : (
                   <div className="fbp-avatar fbp-avatar-initials">{initials}</div>
                 )}
-                <button
-                  type="button"
-                  className="fbp-avatar-cam"
-                  onClick={() => avatarInputRef.current?.click()}
-                  title="Cambiar foto de perfil"
-                  aria-label="Cambiar foto de perfil"
-                >
-                  <Camera size={13} />
-                </button>
-                <input
-                  ref={avatarInputRef}
-                  type="file"
-                  accept="image/*"
-                  style={{ display: 'none' }}
-                  onChange={(e) => handleImageUpload('avatar', e)}
-                />
+                {isOwner && (
+                  <>
+                    <button
+                      type="button"
+                      className="fbp-avatar-cam"
+                      onClick={() => avatarInputRef.current?.click()}
+                      title="Cambiar foto de perfil"
+                      aria-label="Cambiar foto de perfil"
+                    >
+                      <Camera size={13} />
+                    </button>
+                    <input
+                      ref={avatarInputRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: 'none' }}
+                      onChange={(e) => handleImageUpload('avatar', e)}
+                    />
+                  </>
+                )}
               </div>
 
               <div className="fbp-name-block">
@@ -659,7 +799,7 @@ export default function ChannelProfile() {
                   </span>
                 </div>
 
-                {isEditingBio ? (
+                {isEditingBio && isOwner ? (
                   <form className="fbp-bio-form" onSubmit={handleSaveBio}>
                     <input
                       type="text"
@@ -681,18 +821,20 @@ export default function ChannelProfile() {
                           ? 'Tu estudio personal de señales en YOUAPP TV.'
                           : user?.email || 'Creador de señales temáticas en YOUAPP TV.')}
                     </p>
-                    <button
-                      type="button"
-                      className="fbp-bio-edit-btn"
-                      onClick={() => {
-                        setBioDraft(profileBio);
-                        setIsEditingBio(true);
-                      }}
-                      title="Editar presentación"
-                      aria-label="Editar presentación"
-                    >
-                      <Pencil size={12} />
-                    </button>
+                    {isOwner && (
+                      <button
+                        type="button"
+                        className="fbp-bio-edit-btn"
+                        onClick={() => {
+                          setBioDraft(profileBio);
+                          setIsEditingBio(true);
+                        }}
+                        title="Editar presentación"
+                        aria-label="Editar presentación"
+                      >
+                        <Pencil size={12} />
+                      </button>
+                    )}
                   </div>
                 )}
 
@@ -713,11 +855,22 @@ export default function ChannelProfile() {
               </div>
 
               <div className="fbp-cta-bar">
+                {isRealOwner && (
+                  <button
+                    type="button"
+                    className={`fbp-btn-secondary ${isVisitorPreview ? 'is-visitor-active' : ''}`}
+                    onClick={handleToggleVisitorPreview}
+                    title={isVisitorPreview ? 'Volver a Vista Dueño' : 'Ver tu perfil como lo ven tus visitantes'}
+                  >
+                    {isVisitorPreview ? <EyeOff size={13} /> : <Eye size={13} />}
+                    <span>{isVisitorPreview ? 'Vista Dueño' : 'Ver como visitante'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="fbp-btn-secondary"
                   onClick={() => {
-                    const primarySig = profileSignals[0];
+                    const primarySig = pinnedSignal || profileSignals[0];
                     const shareUrl = primarySig?.shareUrl || `${window.location.origin}/senales`;
                     void shareContentUniversal({
                       title: `${displayName} · Señales en YOUAPP TV`,
@@ -746,30 +899,34 @@ export default function ChannelProfile() {
                 onClick={() => setActiveTab('senales')}
               >
                 <Radio size={14} />
-                <span>Mis Señales</span>
+                <span>{isOwner ? 'Mis Señales' : 'Señales'}</span>
                 <em>{profileSignals.length}</em>
               </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'armar'}
-                className={`fbp-tab ${activeTab === 'armar' ? 'active' : ''}`}
-                onClick={() => setActiveTab('armar')}
-              >
-                <Sparkles size={14} />
-                <span>Armar con ATLAS</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'seguir'}
-                className={`fbp-tab ${activeTab === 'seguir' ? 'active' : ''}`}
-                onClick={() => setActiveTab('seguir')}
-              >
-                <Clock size={14} />
-                <span>Seguir viendo</span>
-                {recentCheckpoints.length > 0 && <em>{recentCheckpoints.length}</em>}
-              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'armar'}
+                  className={`fbp-tab ${activeTab === 'armar' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('armar')}
+                >
+                  <Sparkles size={14} />
+                  <span>Armar con ATLAS</span>
+                </button>
+              )}
+              {isOwner && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'seguir'}
+                  className={`fbp-tab ${activeTab === 'seguir' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('seguir')}
+                >
+                  <Clock size={14} />
+                  <span>Seguir viendo</span>
+                  {recentCheckpoints.length > 0 && <em>{recentCheckpoints.length}</em>}
+                </button>
+              )}
               <button
                 type="button"
                 role="tab"
@@ -795,6 +952,56 @@ export default function ChannelProfile() {
           </div>
         </section>
 
+        {/* FRANJA PRIVADA DEL DUEÑO (SOLO VISIBLE EN MODO DUEÑO) */}
+        {isOwner && (
+          <section className="fbp-owner-studio-bar" aria-label="Panel privado del dueño">
+            <div className="fbp-studio-left">
+              <span className="fbp-studio-badge">
+                <Lock size={10} /> Solo vos ves esto
+              </span>
+              <div className="fbp-studio-metrics">
+                <span>
+                  <strong>{profileSignals.length}</strong> {profileSignals.length === 1 ? 'señal' : 'señales'}
+                </span>
+                <em>·</em>
+                <span>
+                  <strong>{favoriteIds.length}</strong> favoritas
+                </span>
+                <em>·</em>
+                <span>
+                  <strong>{followedCount}</strong> seguidos
+                </span>
+                {recentCheckpoints.length > 0 && (
+                  <>
+                    <em>·</em>
+                    <span>
+                      <strong>{recentCheckpoints.length}</strong> en pausa
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="fbp-studio-actions">
+              <button
+                type="button"
+                className="fbp-studio-btn"
+                onClick={() => navigate('/repetidoras')}
+              >
+                <Repeat2 size={13} />
+                <span>Repetidoras</span>
+              </button>
+              <button
+                type="button"
+                className="fbp-studio-btn is-accent"
+                onClick={() => setActiveTab('armar')}
+              >
+                <Wand2 size={13} />
+                <span>Armar señal</span>
+              </button>
+            </div>
+          </section>
+        )}
+
         {/* HISTORIAS CON SEÑAL EN MI PERFIL */}
         <SignalStoriesRail
           signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
@@ -803,9 +1010,220 @@ export default function ChannelProfile() {
         {/* CONTENIDO DE LA PESTAÑA ACTIVA */}
         {activeTab === 'senales' && (
           <section className="fbp-panel">
+            {(pinnedSignal || ownerMood || isOwner) && (
+              <div
+                className={`fbp-featured-grid ${
+                  !pinnedSignal || (!ownerMood && !isOwner) ? 'is-single' : ''
+                }`}
+              >
+                {pinnedSignal && (
+                  <article className="fbp-pinned-card">
+                    <div
+                      className="fbp-pinned-media"
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => navigate(pinnedSignal.route)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          navigate(pinnedSignal.route);
+                        }
+                      }}
+                    >
+                      {pinnedSignal.thumb ? (
+                        <img
+                          src={pinnedSignal.thumb}
+                          alt={pinnedSignal.name}
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="fbp-sig-fallback">
+                          <Radio size={30} color="#7dd3fc" />
+                        </div>
+                      )}
+                      <div className="fbp-pinned-scrim" />
+                      <span className="fbp-pinned-badge">
+                        <Pin size={10} />
+                        <span>Señal principal</span>
+                      </span>
+                      <div className="fbp-pinned-overlay">
+                        <div className="fbp-pinned-copy">
+                          <h3>{pinnedSignal.name}</h3>
+                          <p>{pinnedSignal.subtitle}</p>
+                        </div>
+                        <div className="fbp-pinned-actions">
+                          <button
+                            type="button"
+                            className="fbp-btn-primary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              navigate(pinnedSignal.route);
+                            }}
+                          >
+                            <Play size={13} fill="#fff" color="#fff" />
+                            <span>Emitir ahora</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="fbp-btn-secondary"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void shareContentUniversal({
+                                title: `${pinnedSignal.name} · YOUAPP`,
+                                text: pinnedSignal.subtitle,
+                                url: pinnedSignal.shareUrl,
+                                thumbnailUrl: pinnedSignal.thumb,
+                                subtitle: `${displayName} · Señal principal`,
+                                badge: 'SEÑAL PRINCIPAL YOUAPP'
+                              });
+                            }}
+                          >
+                            <Share2 size={13} />
+                            <span>Compartir</span>
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                )}
+
+                {(ownerMood || isOwner) && (
+                  <aside className="fbp-mood-card" aria-label="Mi momento hoy">
+                    <div className="fbp-mood-head">
+                      <span className="fbp-mood-eyebrow">
+                        <Sparkles size={11} color="#64d2ff" />
+                        <span>Mi momento hoy</span>
+                      </span>
+                      {isOwner && ownerMood && !isEditingMood && (
+                        <div className="fbp-mood-head-actions">
+                          <button
+                            type="button"
+                            className="fbp-mood-icon-btn"
+                            onClick={handleOpenMoodEditor}
+                            title="Editar mi momento"
+                            aria-label="Editar mi momento"
+                          >
+                            <Pencil size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            className="fbp-mood-icon-btn"
+                            onClick={handleClearMood}
+                            title="Quitar"
+                            aria-label="Quitar mi momento"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {isEditingMood && isOwner ? (
+                      <form className="fbp-mood-form" onSubmit={handleSaveMood}>
+                        <div className="fbp-mood-kinds">
+                          {(
+                            [
+                              { id: 'mirando', label: 'Mirando', Icon: Tv },
+                              { id: 'escuchando', label: 'Escuchando', Icon: Music },
+                              { id: 'leyendo', label: 'Leyendo', Icon: BookOpen }
+                            ] as const
+                          ).map(({ id, label, Icon }) => (
+                            <button
+                              key={id}
+                              type="button"
+                              className={`fbp-mood-kind-pill ${moodKindDraft === id ? 'active' : ''}`}
+                              onClick={() => setMoodKindDraft(id)}
+                            >
+                              <Icon size={11} />
+                              <span>{label}</span>
+                            </button>
+                          ))}
+                        </div>
+                        <input
+                          type="text"
+                          value={moodTextDraft}
+                          onChange={(e) => setMoodTextDraft(e.target.value)}
+                          placeholder="Ej: Documental de Piazzolla en vivo…"
+                          maxLength={120}
+                          autoFocus
+                        />
+                        <input
+                          type="url"
+                          value={moodUrlDraft}
+                          onChange={(e) => setMoodUrlDraft(e.target.value)}
+                          placeholder="Link opcional (https://…)"
+                          maxLength={300}
+                        />
+                        <div className="fbp-mood-form-btns">
+                          <button
+                            type="submit"
+                            className="fbp-btn-primary"
+                            disabled={!moodTextDraft.trim()}
+                          >
+                            <Check size={12} />
+                            <span>Guardar</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="fbp-btn-secondary"
+                            onClick={() => setIsEditingMood(false)}
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </form>
+                    ) : ownerMood ? (
+                      <div className="fbp-mood-body">
+                        <span className="fbp-mood-kind-tag">
+                          {ownerMood.kind === 'escuchando' ? (
+                            <Music size={12} color="#64d2ff" />
+                          ) : ownerMood.kind === 'leyendo' ? (
+                            <BookOpen size={12} color="#64d2ff" />
+                          ) : (
+                            <Tv size={12} color="#64d2ff" />
+                          )}
+                          <span>
+                            {ownerMood.kind === 'escuchando'
+                              ? 'Escuchando'
+                              : ownerMood.kind === 'leyendo'
+                                ? 'Leyendo'
+                                : 'Mirando'}
+                          </span>
+                        </span>
+                        <p className="fbp-mood-text">{ownerMood.text}</p>
+                        {ownerMood.url && (
+                          <a
+                            href={ownerMood.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="fbp-mood-link"
+                          >
+                            <ExternalLink size={12} />
+                            <span>Abrir enlace</span>
+                          </a>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="fbp-mood-empty">
+                        <p>Contá en una línea qué estás mirando, leyendo o escuchando hoy.</p>
+                        <button
+                          type="button"
+                          className="fbp-btn-secondary"
+                          onClick={handleOpenMoodEditor}
+                        >
+                          <Sparkles size={12} />
+                          <span>Definir mi momento</span>
+                        </button>
+                      </div>
+                    )}
+                  </aside>
+                )}
+              </div>
+            )}
+
             <div className="fbp-panel-head">
               <div>
-                <h2>Tus señales ({profileSignals.length})</h2>
+                <h2>{isOwner ? `Tus señales (${profileSignals.length})` : `Señales (${profileSignals.length})`}</h2>
                 <span>Señales propias y favoritas listas para emitir y compartir</span>
               </div>
               <button type="button" className="fbp-link-pill" onClick={() => navigate('/senales')}>
@@ -877,6 +1295,29 @@ export default function ChannelProfile() {
                                     )}
                                     <span>{grp.label}</span>
                                   </span>
+                                  {isOwner && (
+                                    <button
+                                      type="button"
+                                      className={`fbp-sig-pin-btn ${pinnedSignal?.id === sig.id ? 'is-pinned' : ''}`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handlePinSignal(sig.id);
+                                      }}
+                                      title={
+                                        pinnedSignal?.id === sig.id
+                                          ? 'Señal principal fijada'
+                                          : 'Fijar como Señal principal'
+                                      }
+                                      aria-label={
+                                        pinnedSignal?.id === sig.id
+                                          ? 'Señal principal fijada'
+                                          : `Fijar ${sig.name} como Señal principal`
+                                      }
+                                    >
+                                      <Pin size={11} />
+                                      {pinnedSignal?.id === sig.id && <span>Principal</span>}
+                                    </button>
+                                  )}
                                   <div className="fbp-sig-footer">
                                     <div className="fbp-sig-info">
                                       <strong>{sig.name}</strong>
@@ -2634,6 +3075,420 @@ export default function ChannelProfile() {
           font-size: 11px;
           line-height: 1.45;
           color: rgba(226, 232, 240, 0.62);
+        }
+
+        /* ====== OWNER PROFILE V1: VISITOR BANNER, STUDIO BAR, PINNED SIGNAL & MI MOMENTO HOY ====== */
+        .fbp-visitor-banner {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 10px 14px;
+          margin-bottom: 12px;
+          border-radius: 16px;
+          border: 1px solid rgba(100, 210, 255, 0.34);
+          background: linear-gradient(135deg, rgba(10, 132, 255, 0.22), rgba(15, 23, 42, 0.78));
+          backdrop-filter: blur(18px);
+          color: #e0f2fe;
+          font-size: 12.5px;
+        }
+        .fbp-visitor-banner-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          line-height: 1.35;
+        }
+        .fbp-visitor-exit-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: rgba(255, 255, 255, 0.12);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.16s ease, transform 0.16s ease;
+        }
+        .fbp-visitor-exit-btn:hover {
+          background: rgba(255, 255, 255, 0.22);
+          transform: translateY(-1px);
+        }
+        .fbp-btn-secondary.is-visitor-active {
+          border-color: rgba(100, 210, 255, 0.55);
+          background: rgba(10, 132, 255, 0.26);
+          color: #e0f2fe;
+        }
+
+        .fbp-owner-studio-bar {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+          padding: 11px 16px;
+          margin-top: 12px;
+          border-radius: 18px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          background: linear-gradient(135deg, rgba(20, 28, 46, 0.78), rgba(12, 16, 26, 0.84));
+          backdrop-filter: blur(18px);
+        }
+        .fbp-studio-left {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .fbp-studio-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: rgba(100, 210, 255, 0.14);
+          border: 1px solid rgba(100, 210, 255, 0.28);
+          color: #7dd3fc;
+          font-size: 11px;
+          font-weight: 740;
+          letter-spacing: 0.01em;
+        }
+        .fbp-studio-metrics {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          font-size: 12.5px;
+          color: rgba(241, 245, 249, 0.82);
+        }
+        .fbp-studio-metrics strong {
+          color: #ffffff;
+          font-weight: 760;
+        }
+        .fbp-studio-metrics em {
+          font-style: normal;
+          opacity: 0.45;
+        }
+        .fbp-studio-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .fbp-studio-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(248, 250, 252, 0.92);
+          font-size: 12px;
+          font-weight: 680;
+          cursor: pointer;
+          transition: background 0.16s ease, border-color 0.16s ease;
+        }
+        .fbp-studio-btn:hover {
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(255, 255, 255, 0.24);
+        }
+        .fbp-studio-btn.is-accent {
+          border-color: rgba(56, 189, 248, 0.42);
+          background: rgba(10, 132, 255, 0.22);
+          color: #e0f2fe;
+        }
+        .fbp-studio-btn.is-accent:hover {
+          background: rgba(10, 132, 255, 0.34);
+        }
+
+        .fbp-featured-grid {
+          display: grid;
+          grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+          gap: 14px;
+          margin-bottom: 18px;
+        }
+        .fbp-featured-grid.is-single {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .fbp-pinned-card {
+          border-radius: 18px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(15, 23, 42, 0.72);
+        }
+        .fbp-pinned-media {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          cursor: pointer;
+          overflow: hidden;
+          background: #0b1120;
+        }
+        .fbp-pinned-media img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+          transition: transform 0.35s ease;
+        }
+        .fbp-pinned-media:hover img {
+          transform: scale(1.03);
+        }
+        .fbp-pinned-scrim {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(
+            180deg,
+            rgba(7, 10, 19, 0.18) 0%,
+            rgba(7, 10, 19, 0.28) 42%,
+            rgba(7, 10, 19, 0.9) 100%
+          );
+        }
+        .fbp-pinned-badge {
+          position: absolute;
+          top: 12px;
+          left: 12px;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: rgba(10, 132, 255, 0.86);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 760;
+          backdrop-filter: blur(8px);
+          box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+        }
+        .fbp-pinned-overlay {
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 14px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .fbp-pinned-copy {
+          min-width: 0;
+          flex: 1 1 200px;
+        }
+        .fbp-pinned-copy h3 {
+          margin: 0 0 3px;
+          font-size: 18px;
+          font-weight: 820;
+          color: #ffffff;
+          line-height: 1.2;
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+        }
+        .fbp-pinned-copy p {
+          margin: 0;
+          font-size: 12.5px;
+          color: rgba(241, 245, 249, 0.85);
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .fbp-pinned-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+        }
+
+        .fbp-mood-card {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 12px;
+          padding: 16px;
+          border-radius: 18px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: linear-gradient(155deg, rgba(22, 30, 48, 0.78), rgba(11, 15, 26, 0.86));
+          backdrop-filter: blur(18px);
+        }
+        .fbp-mood-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
+        .fbp-mood-eyebrow {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 11.5px;
+          font-weight: 760;
+          letter-spacing: 0.03em;
+          text-transform: uppercase;
+          color: #7dd3fc;
+        }
+        .fbp-mood-head-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
+        .fbp-mood-icon-btn {
+          width: 26px;
+          height: 26px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(241, 245, 249, 0.82);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+        .fbp-mood-icon-btn:hover {
+          background: rgba(255, 255, 255, 0.15);
+          color: #ffffff;
+        }
+        .fbp-mood-body {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          flex: 1;
+          justify-content: center;
+        }
+        .fbp-mood-kind-tag {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          align-self: flex-start;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: rgba(100, 210, 255, 0.13);
+          border: 1px solid rgba(100, 210, 255, 0.25);
+          color: #e0f2fe;
+          font-size: 11.5px;
+          font-weight: 720;
+        }
+        .fbp-mood-text {
+          margin: 0;
+          font-size: 15px;
+          font-weight: 680;
+          line-height: 1.42;
+          color: #f8fafc;
+        }
+        .fbp-mood-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          align-self: flex-start;
+          font-size: 12px;
+          font-weight: 680;
+          color: #64d2ff;
+          text-decoration: none;
+        }
+        .fbp-mood-link:hover {
+          text-decoration: underline;
+        }
+        .fbp-mood-empty {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          justify-content: center;
+          gap: 12px;
+          flex: 1;
+        }
+        .fbp-mood-empty p {
+          margin: 0;
+          font-size: 13px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.72);
+        }
+        .fbp-mood-form {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .fbp-mood-kinds {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .fbp-mood-kind-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(226, 232, 240, 0.8);
+          font-size: 11.5px;
+          font-weight: 660;
+          cursor: pointer;
+        }
+        .fbp-mood-kind-pill.active {
+          border-color: rgba(56, 189, 248, 0.55);
+          background: rgba(10, 132, 255, 0.28);
+          color: #ffffff;
+        }
+        .fbp-mood-form input {
+          width: 100%;
+          box-sizing: border-box;
+          padding: 8px 11px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(2, 6, 23, 0.55);
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .fbp-mood-form input:focus {
+          border-color: rgba(56, 189, 248, 0.6);
+        }
+        .fbp-mood-form-btns {
+          display: flex;
+          gap: 8px;
+          align-items: center;
+        }
+
+        .fbp-sig-pin-btn {
+          position: absolute;
+          top: 9px;
+          right: 9px;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 5px 8px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(7, 10, 19, 0.62);
+          backdrop-filter: blur(8px);
+          color: rgba(248, 250, 252, 0.86);
+          font-size: 10.5px;
+          font-weight: 720;
+          cursor: pointer;
+          z-index: 2;
+          transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+        }
+        .fbp-sig-pin-btn:hover {
+          background: rgba(10, 132, 255, 0.78);
+          border-color: rgba(125, 211, 252, 0.7);
+          color: #ffffff;
+          transform: translateY(-1px);
+        }
+        .fbp-sig-pin-btn.is-pinned {
+          background: rgba(10, 132, 255, 0.88);
+          border-color: rgba(125, 211, 252, 0.75);
+          color: #ffffff;
+        }
+
+        @media (max-width: 820px) {
+          .fbp-featured-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+          .fbp-pinned-copy h3 {
+            font-size: 16px;
+          }
         }
       `}</style>
     </div>

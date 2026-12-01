@@ -329,36 +329,66 @@ Deno.serve(async (req: Request) => {
     const urlObj = new URL(req.url);
     const mode = (urlObj.searchParams.get('mode') || 'rss').trim().toLowerCase();
 
-    // mode=ytmeta&ids=id1,id2,... -> devuelve duración real (durationSec) y fecha real (publishedAt) de YouTube (US$ 0)
+    // mode=ytmeta&ids=id1,id2,... -> devuelve duración real (durationSec + durationText) y fecha real (publishedText) vía InnerTube search (0 cuotas · 100% confiable desde datacenter)
     if (mode === 'ytmeta') {
       const rawIds = (urlObj.searchParams.get('ids') || '')
         .split(',')
         .map((s) => s.trim())
         .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s))
-        .slice(0, 20);
-      const items: Record<string, { durationSec?: number; publishedAt?: string; isLive?: boolean }> = {};
+        .slice(0, 15);
+      const parseDurationText = (txt: string): number | undefined => {
+        const parts = txt.split(':').map((n) => Number(n));
+        if (parts.some((n) => !Number.isFinite(n))) return undefined;
+        if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+        if (parts.length === 2) return parts[0] * 60 + parts[1];
+        return undefined;
+      };
+      const items: Record<
+        string,
+        { durationSec?: number; durationText?: string; publishedText?: string; isLive?: boolean }
+      > = {};
       await Promise.all(
         rawIds.map(async (vid) => {
           try {
             const c = new AbortController();
-            const t = setTimeout(() => c.abort(), 7000);
-            const r = await fetch(`https://www.youtube.com/watch?v=${vid}`, {
+            const t = setTimeout(() => c.abort(), 7500);
+            const r = await fetch('https://www.youtube.com/youtubei/v1/search', {
+              method: 'POST',
               signal: c.signal,
-              headers: { 'User-Agent': BROWSER_UA, 'Accept-Language': 'es-AR,es;q=0.9' }
+              headers: {
+                'Content-Type': 'application/json',
+                'User-Agent': BROWSER_UA
+              },
+              body: JSON.stringify({
+                context: {
+                  client: {
+                    clientName: 'WEB',
+                    clientVersion: '2.20240501.01.00',
+                    hl: 'es',
+                    gl: 'AR'
+                  }
+                },
+                query: vid
+              })
             });
             clearTimeout(t);
             if (!r.ok) return;
-            const html = await r.text();
-            const durM = html.match(/"lengthSeconds":"(\d+)"/);
-            const pubM = html.match(/"publishDate":"([^"]+)"/) || html.match(/"uploadDate":"([^"]+)"/);
-            const liveM = html.match(/"isLiveNow":true|"isLive":true/);
-            const durationSec = durM?.[1] ? Number(durM[1]) : undefined;
-            const publishedAt = pubM?.[1] || undefined;
-            if ((durationSec && durationSec > 0) || publishedAt || liveM) {
+            const rawJson = JSON.stringify(await r.json());
+            const idx = rawJson.indexOf(`"videoId":"${vid}"`);
+            if (idx < 0) return;
+            const slice = rawJson.slice(idx, idx + 4500);
+            const durM = slice.match(/"lengthText":\{[\s\S]{0,300}?"simpleText":"([\d:]+)"/);
+            const pubM = slice.match(/"publishedTimeText":\{"simpleText":"([^"]+)"\}/);
+            const liveM = /"style":"BADGE_STYLE_TYPE_LIVE_NOW"|"label":"EN DIRECTO"|"label":"LIVE"/i.test(slice);
+            const durationText = durM?.[1] || undefined;
+            const durationSec = durationText ? parseDurationText(durationText) : undefined;
+            const publishedText = pubM?.[1] || undefined;
+            if (durationText || publishedText || liveM) {
               items[vid] = {
-                durationSec: durationSec && durationSec > 0 ? durationSec : undefined,
-                publishedAt,
-                isLive: Boolean(liveM)
+                durationSec,
+                durationText,
+                publishedText,
+                isLive: liveM
               };
             }
           } catch {

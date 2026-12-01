@@ -443,7 +443,10 @@ export default function MiSenal1() {
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
-    Record<string, { durationSec?: number; publishedAt?: string; isLive?: boolean }>
+    Record<
+      string,
+      { durationSec?: number; durationText?: string; publishedAt?: string; publishedText?: string; isLive?: boolean }
+    >
   >({});
 
   useEffect(() => {
@@ -4872,20 +4875,23 @@ export default function MiSenal1() {
                               : 0;
                         const formattedDur = hydratedMeta?.isLive
                           ? 'EN VIVO'
-                          : realSec > 0
-                            ? (() => {
-                                const hh = Math.floor(realSec / 3600);
-                                const mm = String(Math.floor((realSec % 3600) / 60)).padStart(hh > 0 ? 2 : 1, '0');
-                                const ss = String(realSec % 60).padStart(2, '0');
-                                return hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
-                              })()
-                            : '';
+                          : hydratedMeta?.durationText
+                            ? hydratedMeta.durationText
+                            : realSec > 0
+                              ? (() => {
+                                  const hh = Math.floor(realSec / 3600);
+                                  const mm = String(Math.floor((realSec % 3600) / 60)).padStart(hh > 0 ? 2 : 1, '0');
+                                  const ss = String(realSec % 60).padStart(2, '0');
+                                  return hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+                                })()
+                              : '';
                         const createdRaw =
                           hydratedMeta?.publishedAt ||
                           (block.contentItem as any).publishedAt ||
                           (block.contentItem as any).createdAt ||
                           '';
-                        const createdDateLabel = formatPublishedDateEs(createdRaw);
+                        const createdDateLabel =
+                          hydratedMeta?.publishedText || formatPublishedDateEs(createdRaw);
 
                         const previewYtId = (() => {
                           const cands = [block.contentItem.providerId, block.contentItem.id];

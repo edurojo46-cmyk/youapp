@@ -71,96 +71,46 @@ function isSignalSharePayload(payload: ShareSheetPayload): boolean {
 }
 
 const SHARE_SHEET_EVENT = 'youapp:open-share-sheet';
-const DYNAMIC_OG_SHARE_BASE = 'https://fancy-snow-28a0youapp-share.edurojo46.workers.dev/';
+const CANONICAL_SHARE_ORIGIN = 'https://youapptv.com';
 let pendingPayload: ShareSheetPayload | null = null;
 
-function extractYtIdFromThumbOrUrl(thumb?: string, url?: string): string | null {
-  const thumbMatch = thumb?.match(/\/vi\/([A-Za-z0-9_-]{11})\//);
-  if (thumbMatch?.[1]) return thumbMatch[1];
-  const urlMatch = url?.match(/(?:v=|youtu\.be\/|embed\/)([A-Za-z0-9_-]{11})/);
-  if (urlMatch?.[1]) return urlMatch[1];
-  return null;
-}
-
-function withSignalAttribution(
-  rawUrl: string,
-  src: string,
-  isSignal: boolean,
-  netIds?: { repOutId?: string; repInId?: string }
-): string {
-  if (!isSignal) return rawUrl;
+/**
+ * Devuelve una URL corta, limpia y oficial de youapptv.com sin dominios personales
+ * ni parámetros innecesarios de rastreo.
+ */
+function buildCleanShortShareUrl(rawUrl: string): string {
   try {
     const parsed = new URL(
       rawUrl,
-      typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com'
+      typeof window !== 'undefined' ? window.location.origin : CANONICAL_SHARE_ORIGIN
     );
-    if (!parsed.searchParams.has('follow')) {
-      parsed.searchParams.set('follow', '1');
-    }
-    if (src) {
-      parsed.searchParams.set('src', src);
-    }
-    if (netIds?.repOutId) {
-      parsed.searchParams.set('rep_out', netIds.repOutId);
-    }
-    if (netIds?.repInId) {
-      parsed.searchParams.set('rep_in', netIds.repInId);
-    }
-    return parsed.toString();
-  } catch {
-    return rawUrl;
-  }
-}
-
-/**
- * Construye el enlace dinámico con Open Graph real (Cloudflare Worker text/html)
- * para que WhatsApp, Telegram y X muestren la miniatura y el título exactos del video/señal
- * y al tocarlo abran directo youapptv.com.
- */
-function buildDynamicPreviewShareUrl(
-  payload: ShareSheetPayload,
-  opts?: { preserveFullSignalUrl?: boolean; targetUrl?: string }
-): string {
-  const effectiveUrl = opts?.targetUrl || payload.url;
-  try {
-    const parsed = new URL(effectiveUrl);
-    const isYouAppHost =
+    const isLocalOrYouApp =
       parsed.hostname === 'youapptv.com' ||
       parsed.hostname === 'www.youapptv.com' ||
-      parsed.hostname === 'youapp.tv';
-    if (!isYouAppHost) return effectiveUrl;
+      parsed.hostname === 'youapp.tv' ||
+      parsed.hostname === 'localhost' ||
+      parsed.hostname === '127.0.0.1';
 
-    const ytId = opts?.preserveFullSignalUrl
-      ? null
-      : extractYtIdFromThumbOrUrl(payload.thumbnailUrl, effectiveUrl);
-    // Enlace ultra-corto y limpio (/v/<ID>, /m/<ID>, /y/<ID>) para videos individuales
-    if (ytId) {
-      const mode = parsed.pathname.startsWith('/mitv') || parsed.pathname.startsWith('/misenal1')
-        ? 'm'
-        : parsed.pathname.startsWith('/youmusic')
-        ? 'y'
-        : 'v';
-      return `${DYNAMIC_OG_SHARE_BASE}${mode}/${ytId}`;
+    if (!isLocalOrYouApp) {
+      return parsed.toString();
     }
 
-    const sp = new URLSearchParams();
-    sp.set('to', effectiveUrl);
-    const cleanTitle = payload.title
-      .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
-      .trim();
-    if (cleanTitle) sp.set('t', `${cleanTitle.slice(0, 95)} · YOUAPPTV`);
-    const isLectura = parsed.pathname.startsWith('/lecturas');
-    const actionVerb = isLectura ? 'Leelo gratis en YOUAPPTV' : 'Miralo gratis en YOUAPPTV';
-    const desc = payload.subtitle
-      ? `${payload.subtitle.slice(0, 70)} · ${actionVerb}`
-      : actionVerb;
-    sp.set('d', desc);
-    if (payload.thumbnailUrl && /^https?:\/\//i.test(payload.thumbnailUrl)) {
-      sp.set('img', payload.thumbnailUrl);
+    const clean = new URL(parsed.pathname || '/', CANONICAL_SHARE_ORIGIN);
+    const keepParams = ['signal', 'v', 'add', 'canal', 'tab', 'senal', 'q'];
+    for (const key of keepParams) {
+      const val = parsed.searchParams.get(key);
+      if (val) clean.searchParams.set(key, val);
     }
-    return `${DYNAMIC_OG_SHARE_BASE}?${sp.toString()}`;
+    // Si no hay ?signal= pero sí ?ids= (señal temporal), conservar ids para que abra bien
+    if (!clean.searchParams.has('signal')) {
+      const ids = parsed.searchParams.get('ids');
+      const name = parsed.searchParams.get('name');
+      if (ids) clean.searchParams.set('ids', ids);
+      if (name) clean.searchParams.set('name', name);
+    }
+    return clean.toString();
   } catch {
-    return effectiveUrl;
+    return rawUrl;
   }
 }
 
@@ -591,28 +541,13 @@ export const GlobalShareSheet: React.FC = () => {
         activeNetNodes.repetidora?.thumbnailUrl || baseRailThumbs[3] || baseRailThumbs[0] || ''
       ]
     : baseRailThumbs;
-  const netUrlIds = useNetwork
-    ? {
-        repOutId: activeNetNodes.repetidor?.id,
-        repInId: activeNetNodes.repetidora?.id
-      }
-    : undefined;
   const isAndroidWebView =
     typeof window !== 'undefined' &&
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
-  const richShareUrl = buildDynamicPreviewShareUrl(payload, {
-    preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'direct', signalShare, netUrlIds)
-  });
-  const waShareUrl = buildDynamicPreviewShareUrl(payload, {
-    preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'whatsapp', signalShare, netUrlIds)
-  });
-  const xShareUrl = buildDynamicPreviewShareUrl(payload, {
-    preserveFullSignalUrl: signalShare,
-    targetUrl: withSignalAttribution(payload.url, 'x', signalShare, netUrlIds)
-  });
+  const richShareUrl = buildCleanShortShareUrl(payload.url);
+  const waShareUrl = richShareUrl;
+  const xShareUrl = richShareUrl;
   const rawLabel = payload.text?.trim() || payload.title?.trim() || 'YOUAPPTV';
   const cleanLabel = /youapp\s*tv/i.test(rawLabel) ? rawLabel : `${rawLabel} · YOUAPPTV`;
   const shareTitle = /youapp\s*tv/i.test(payload.title || '')
@@ -623,7 +558,7 @@ export const GlobalShareSheet: React.FC = () => {
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(cleanLabel)}`;
   const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanLabel)}&url=${encodeURIComponent(xShareUrl)}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
-    withSignalAttribution(payload.url, 'direct', signalShare, netUrlIds)
+    richShareUrl
   )}`;
 
   const handleCopy = async () => {

@@ -178,7 +178,7 @@ async function syncPromoToCloud(promo: SignalPromoItem): Promise<void> {
     if (!user || user.is_anonymous) return;
 
     const organizerName =
-      String(user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || '')
+      String(user.user_metadata?.full_name || user.user_metadata?.name || '')
         .trim()
         .slice(0, 60);
 

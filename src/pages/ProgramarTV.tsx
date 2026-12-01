@@ -4221,18 +4221,11 @@ export default function ProgramarTV() {
         }
         .mitv-grid-filters {
           display: flex;
-          flex-wrap: nowrap;
+          flex-wrap: wrap;
           align-items: center;
-          gap: 5px;
+          gap: 6px;
           width: 100%;
-          overflow-x: auto;
-          overflow-y: hidden;
-          -webkit-overflow-scrolling: touch;
-          scrollbar-width: none;
-          padding: 1px 0 2px;
-        }
-        .mitv-grid-filters::-webkit-scrollbar {
-          display: none;
+          padding: 2px 0 3px;
         }
         .mitv-filter-btn {
           padding: 4px 9px;

@@ -1100,6 +1100,10 @@ export async function buildAtlasDraftSignal(opts: {
   const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
   const arLocalIds = new Set<string>();
   const intlNewsIds = new Set<string>();
+  const musicHitsIds = new Set<string>();
+  const musicRecentIds = new Set<string>();
+  const musicConcertIds = new Set<string>();
+  const musicPopularIds = new Set<string>();
 
   // 2. Búsqueda pública YouTube (0 cuota): SIEMPRE traer actualidad ("hoy") para garantizar
   // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
@@ -1130,44 +1134,56 @@ export async function buildAtlasDraftSignal(opts: {
               : 'Buscando lo más actual y relevante para tu señal…'
   );
   try {
-    const recentQuery =
-      effectiveStyle === 'musica'
-        ? `${cleanTopic} ${new Date().getFullYear()}`
-        : isArgentinaNews
-          ? `${cleanTopic} argentina`
-          : cleanTopic;
+    const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
-    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos de hoy/horas atrás incluso en modo General
-    const recentPromise = searchYouTubeVideos(recentQuery, 24, {
-      sortByDate: effectiveStyle !== 'musica'
+    const recentQuery = isMusicMode
+      ? `${cleanTopic} actualidad noticias entrevista ${new Date().getFullYear()}`
+      : isArgentinaNews
+        ? `${cleanTopic} argentina`
+        : cleanTopic;
+    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales
+    const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 18 : 24, {
+      sortByDate: true
     });
     const shouldFetchMain =
-      strongStyleCount < targetCount + 4 || effectiveStyle === 'musica' || isNewsMode;
-    const ytQuery = styleQuerySuffix ? `${cleanTopic} ${styleQuerySuffix}` : cleanTopic;
+      strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode;
+    const ytQuery = isMusicMode
+      ? `${cleanTopic} grandes exitos official video`
+      : styleQuerySuffix
+        ? `${cleanTopic} ${styleQuerySuffix}`
+        : cleanTopic;
     const primaryPromise = shouldFetchMain
       ? searchYouTubeVideos(ytQuery, 30, { sortByDate: isNewsMode })
       : Promise.resolve([]);
-    const secondaryPromise =
-      effectiveStyle === 'musica'
-        ? searchYouTubeVideos(`${cleanTopic} live concert`, 20)
-        : isArgentinaNews
-          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
-          : Promise.resolve([]);
-    const outletsPromise = isArgentinaNews
-      ? Promise.all([
-          searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
-          searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
-          searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
-          searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
-          searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
-        ]).then((groups) => groups.flat())
-      : Promise.resolve([]);
+    const secondaryPromise = isMusicMode
+      ? searchYouTubeVideos(`${cleanTopic} concierto en vivo recital completo`, 20)
+      : isArgentinaNews
+        ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
+        : Promise.resolve([]);
+    const outletsPromise = isMusicMode
+      ? searchYouTubeVideos(`${cleanTopic} lo mas visto greatest hits`, 20)
+      : isArgentinaNews
+        ? Promise.all([
+            searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
+            searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
+            searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
+            searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
+            searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
+          ]).then((groups) => groups.flat())
+        : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
       recentPromise,
       primaryPromise,
       secondaryPromise,
       outletsPromise
     ]);
+
+    if (isMusicMode) {
+      for (const v of webItems) if (v?.videoId) musicHitsIds.add(v.videoId);
+      for (const v of recentItems) if (v?.videoId) musicRecentIds.add(v.videoId);
+      for (const v of secondaryItems) if (v?.videoId) musicConcertIds.add(v.videoId);
+      for (const v of outletItems) if (v?.videoId) musicPopularIds.add(v.videoId);
+    }
 
     if (isArgentinaNews) {
       for (const v of [...recentItems, ...webItems, ...outletItems]) {
@@ -1399,6 +1415,84 @@ export async function buildAtlasDraftSignal(opts: {
       .map((e) => e.video)
       .filter((v) => !pickedIds.has(v.videoId));
     orderedFinal = [...pickedAr, ...pickedIntl, ...restReserve];
+  } else if (effectiveStyle === 'musica') {
+    // Fórmula musical editorial para cualquier artista:
+    // 50 % Grandes éxitos + 20 % Actualidad + 30 % Conciertos en vivo y lo más visto
+    const hitsTarget = Math.max(1, Math.round(targetCount * 0.5));
+    const recentTarget = targetCount >= 3 ? Math.max(1, Math.round(targetCount * 0.2)) : 0;
+    const restTarget = Math.max(0, targetCount - hitsTarget - recentTarget);
+    const concertTarget = restTarget >= 2 ? Math.max(1, Math.round(restTarget * 0.5)) : restTarget;
+    const popularTarget = Math.max(0, restTarget - concertTarget);
+
+    const CONCERT_RE = /\b(concierto|recital|en vivo|live at|live in|live from|unplugged|ac[uú]stico|mtv|festival|teatro|estadio|show completo)\b/i;
+    const NEWS_RE = /\b(actualidad|noticia|entrevista|reportaje|homenaje|hoy|nuevo|reciente|2025|2026|2024)\b/i;
+
+    const pickedIds = new Set<string>();
+    const pickFrom = (
+      candidates: typeof sortedScored,
+      limit: number,
+      sortFn: (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) => number
+    ): AtlasDraftVideo[] => {
+      const out: AtlasDraftVideo[] = [];
+      const ranked = [...candidates]
+        .filter((e) => !pickedIds.has(e.video.videoId))
+        .sort(sortFn);
+      for (const e of ranked) {
+        if (out.length >= limit) break;
+        pickedIds.add(e.video.videoId);
+        out.push(e.video);
+      }
+      return out;
+    };
+
+    const byHitsRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) =>
+      (b.video.viewsCount || 0) - (a.video.viewsCount || 0) ||
+      b.score + b.styleScore - (a.score + a.styleScore);
+
+    const byNewestRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) =>
+      (b.video.publishedTs || 0) - (a.video.publishedTs || 0) ||
+      b.score - a.score;
+
+    // 1) 50 % Grandes éxitos
+    const hitsCandidates = sortedScored.filter(
+      (e) =>
+        (musicHitsIds.has(e.video.videoId) || MUSIC_POSITIVE_RE.test(`${e.video.title} ${e.video.channelName}`)) &&
+        !NEWS_RE.test(e.video.title)
+    );
+    const pickedHits = pickFrom(hitsCandidates.length > 0 ? hitsCandidates : sortedScored, hitsTarget, byHitsRank);
+
+    // 2) 20 % Actualidad del artista
+    const recentCandidates = sortedScored.filter(
+      (e) => musicRecentIds.has(e.video.videoId) || NEWS_RE.test(e.video.title)
+    );
+    const pickedRecent = pickFrom(
+      recentCandidates.length > 0 ? recentCandidates : sortedScored,
+      recentTarget,
+      byNewestRank
+    );
+
+    // 3) Conciertos en vivo
+    const concertCandidates = sortedScored.filter(
+      (e) => musicConcertIds.has(e.video.videoId) || CONCERT_RE.test(e.video.title)
+    );
+    const pickedConcerts = pickFrom(
+      concertCandidates.length > 0 ? concertCandidates : sortedScored,
+      concertTarget,
+      byHitsRank
+    );
+
+    // 4) Lo más visto
+    const popularCandidates = sortedScored.filter(
+      (e) => musicPopularIds.has(e.video.videoId) || (e.video.viewsCount || 0) > 0
+    );
+    const pickedPopular = pickFrom(
+      popularCandidates.length > 0 ? popularCandidates : sortedScored,
+      popularTarget,
+      byHitsRank
+    );
+
+    const restReserve = sorted.filter((v) => !pickedIds.has(v.videoId));
+    orderedFinal = [...pickedHits, ...pickedRecent, ...pickedConcerts, ...pickedPopular, ...restReserve];
   } else {
     const recentCount = effectiveStyle === 'noticias' ? targetCount : Math.min(3, targetCount);
     // En General/Documental/Tutorial/Música: para los 3 primeros más actuales, preferir canales
@@ -1446,7 +1540,7 @@ export async function buildAtlasDraftSignal(opts: {
         : effectiveStyle === 'general'
           ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
           : effectiveStyle === 'musica'
-            ? `Sesión musical y escenas en vivo de ${formattedTopic}, curada por ATLAS.`
+            ? `Grandes éxitos (50 %), actualidad (20 %), conciertos en vivo y lo más visto de ${formattedTopic}, curada por ATLAS.`
             : effectiveStyle === 'tutorial'
               ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
               : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;

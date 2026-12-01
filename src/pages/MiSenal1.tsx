@@ -442,6 +442,9 @@ export default function MiSenal1() {
   const isSharedSignalView = searchParams.get('sharedSignal') === '1';
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
+  const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
+    Record<string, { durationSec?: number; publishedAt?: string }>
+  >({});
 
   useEffect(() => {
     loadSocialGraphFromCloud()
@@ -1428,6 +1431,48 @@ export default function MiSenal1() {
       cancelled = true;
     };
   }, [currentBlock?.id, currentBlock?.contentItem]);
+
+  // Hidrata duración real y fecha de creación de todos los videos de la grilla (1 sola consulta US$ 0)
+  useEffect(() => {
+    const ids = Array.from(
+      new Set(
+        (activeSignal?.schedule || [])
+          .map((b) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
+          .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id))
+      )
+    );
+    const missing = ids.filter((id) => !gridVideoMetaMap[id]);
+    if (missing.length === 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const { data } = await supabase
+          .from('youapp_index')
+          .select('video_id, duration_sec, published_at')
+          .in('video_id', missing.slice(0, 60));
+        if (cancelled || !Array.isArray(data) || data.length === 0) return;
+        const next: Record<string, { durationSec?: number; publishedAt?: string }> = {};
+        for (const row of data as any[]) {
+          const vid = String(row?.video_id || '').trim();
+          if (!vid) continue;
+          next[vid] = {
+            durationSec: typeof row.duration_sec === 'number' && row.duration_sec > 0 ? row.duration_sec : undefined,
+            publishedAt: typeof row.published_at === 'string' && row.published_at.trim() ? row.published_at : undefined
+          };
+        }
+        if (Object.keys(next).length > 0) {
+          setGridVideoMetaMap((prev) => ({ ...prev, ...next }));
+        }
+      } catch {
+        // silent
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSignal?.id, activeSignal?.schedule?.length]);
   const currentBlockIdRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -4815,10 +4860,24 @@ export default function MiSenal1() {
                           block.contentItem.thumbnail ||
                           (block.contentItem as any).thumbnailUrl ||
                           activeBlockThumb;
-                        const totalSec = Math.max(1, Math.round(block.durationSec || 60));
-                        const mm = String(Math.floor(totalSec / 60)).padStart(2, '0');
+                        const metaVidKey = String(block.contentItem.providerId || block.contentItem.id || '').trim();
+                        const hydratedMeta = gridVideoMetaMap[metaVidKey];
+                        const totalSec = Math.max(
+                          1,
+                          Math.round(hydratedMeta?.durationSec || block.durationSec || 60)
+                        );
+                        const hh = Math.floor(totalSec / 3600);
+                        const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(hh > 0 ? 2 : 1, '0');
                         const ss = String(totalSec % 60).padStart(2, '0');
-                        const formattedDur = `${mm}:${ss}`;
+                        const formattedDur = hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+                        const createdRaw =
+                          hydratedMeta?.publishedAt ||
+                          (block.contentItem as any).publishedAt ||
+                          (block.contentItem as any).createdAt ||
+                          (activeSignal as any)?.createdAt ||
+                          (activeSignal as any)?.created_at ||
+                          '';
+                        const createdDateLabel = formatPublishedDateEs(createdRaw);
 
                         const previewYtId = (() => {
                           const cands = [block.contentItem.providerId, block.contentItem.id];
@@ -4886,6 +4945,11 @@ export default function MiSenal1() {
                                   </span>
                                 </div>
                               )}
+                              {!isPreviewing && (
+                                <span className="ms-thumb-dur-badge" aria-label={`Duración ${formattedDur}`}>
+                                  {formattedDur}
+                                </span>
+                              )}
                             </div>
 
                             {/* Columna editorial limpia */}
@@ -4930,7 +4994,10 @@ export default function MiSenal1() {
                               <h4>{block.contentItem.title}</h4>
 
                               <div className="ms-program-meta-line">
-                                <span className="ms-program-topic">{block.topic}</span>
+                                <span className="ms-program-topic">
+                                  {block.topic}
+                                  {createdDateLabel ? ` · ${createdDateLabel}` : ''}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -4940,9 +5007,13 @@ export default function MiSenal1() {
                       {/* Segundo último video real cuando el canal solo tenía 1 bloque en la grilla */}
                       {supplementalVideos.map((sv) => {
                         const sec = Math.max(1, Math.round(sv.durationSec || 60));
-                        const durLabel = `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(
-                          sec % 60
-                        ).padStart(2, '0')}`;
+                        const sHh = Math.floor(sec / 3600);
+                        const sMm = String(Math.floor((sec % 3600) / 60)).padStart(sHh > 0 ? 2 : 1, '0');
+                        const sSs = String(sec % 60).padStart(2, '0');
+                        const durLabel = sHh > 0 ? `${sHh}:${sMm}:${sSs}` : `${sMm}:${sSs}`;
+                        const svDateLabel = formatPublishedDateEs(
+                          (sv as any).publishedAt || (sv as any).createdAt || ''
+                        );
                         return (
                           <div
                             key={`supp-${sv.videoId}`}
@@ -4959,6 +5030,9 @@ export default function MiSenal1() {
                           >
                             <div className="ms-program-thumb-wrap">
                               <img src={sv.thumbnailUrl} alt={sv.title} />
+                              <span className="ms-thumb-dur-badge" aria-label={`Duración ${durLabel}`}>
+                                {durLabel}
+                              </span>
                             </div>
                             <div className="ms-program-info">
                               <div className="ms-program-status-row">
@@ -4975,7 +5049,10 @@ export default function MiSenal1() {
                               </div>
                               <h4>{sv.title}</h4>
                               <div className="ms-program-meta-line">
-                                <span className="ms-program-topic">{sv.topic}</span>
+                                <span className="ms-program-topic">
+                                  {sv.topic}
+                                  {svDateLabel ? ` · ${svDateLabel}` : ''}
+                                </span>
                               </div>
                             </div>
                           </div>
@@ -9779,6 +9856,23 @@ export default function MiSenal1() {
         @keyframes msPageSheenPrev {
           0% { transform: translateX(-100%); opacity: 0.9; }
           100% { transform: translateX(100%); opacity: 0; }
+        }
+        /* --- Badge de duración (H:MM:SS) en la esquina inferior derecha de cada miniatura --- */
+        .ms-thumb-dur-badge {
+          position: absolute;
+          right: 6px;
+          bottom: 6px;
+          z-index: 4;
+          padding: 2px 6px;
+          border-radius: 5px;
+          background: rgba(8, 10, 16, 0.86);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 760;
+          font-variant-numeric: tabular-nums;
+          line-height: 1.2;
+          letter-spacing: 0.01em;
+          pointer-events: none;
         }
       `}</style>
     </div>

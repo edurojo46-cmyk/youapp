@@ -644,8 +644,8 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
     name: 'TN',
     domain: 'tn.com.ar',
     homeUrl: 'https://tn.com.ar/',
-    rssUrl: 'https://news.google.com/rss/search?q=site:tn.com.ar&hl=es-419&gl=AR&ceid=AR:es-419',
-    fallbackRssUrl: 'https://tn.com.ar/arc/outboundfeeds/rss/'
+    rssUrl: 'https://tn.com.ar/arc/outboundfeeds/rss/?outputType=xml',
+    fallbackRssUrl: 'https://news.google.com/rss/search?q=site:tn.com.ar&hl=es-419&gl=AR&ceid=AR:es-419'
   },
   {
     id: 'c5n',
@@ -666,7 +666,7 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
     name: 'Página/12',
     domain: 'pagina12.com.ar',
     homeUrl: 'https://www.pagina12.com.ar/',
-    rssUrl: 'https://www.pagina12.com.ar/rss/portada',
+    rssUrl: 'https://www.pagina12.com.ar/arc/outboundfeeds/rss/portada',
     fallbackRssUrl: 'https://news.google.com/rss/search?q=site:pagina12.com.ar&hl=es-419&gl=AR&ceid=AR:es-419'
   },
   {
@@ -730,7 +730,7 @@ export const PORTAL_FEED_DEFS: PortalFeedDef[] = [
   }
 ];
 
-const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v4';
+const PORTALS_CACHE_KEY = 'youapp_lecturas_portals_v5';
 const CUSTOM_PORTALS_KEY = 'youapp_lecturas_custom_portals_v1';
 const PORTALS_CACHE_TTL_MS = 10 * 60 * 1000;
 

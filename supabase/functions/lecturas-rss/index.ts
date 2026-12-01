@@ -1,8 +1,12 @@
 // ============================================================================
-// YOUAPP LECTURAS RSS + ARTICLE READER V2 — Edge Function directa (US$ 0)
+// YOUAPP LECTURAS RSS + ARTICLE READER V3 — Edge Function directa (US$ 0)
 // - mode=rss (default): lee cualquier feed RSS/Atom público sin rate-limit.
-// - mode=article: extrae el texto completo limpio de una nota periodística
-//   (JSON-LD articleBody + <article>/<main> párrafos) para el Modo Lectura.
+// - mode=article: resuelve enlaces news.google.com a su URL real y extrae el
+//   texto completo limpio usando 4 estrategias combinadas:
+//   1) JSON-LD articleBody
+//   2) Arc Publishing Fusion.globalContent (TN, Infobae, La Nación, El País…)
+//   3) Todos los <article>/<main> (eligiendo el de mayor contenido real)
+//   4) Fallback al <body> limpio sin nav/header/footer/aside
 // ============================================================================
 
 const corsHeaders = {
@@ -10,6 +14,9 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
   'Access-Control-Allow-Methods': 'GET, OPTIONS'
 };
+
+const BROWSER_UA =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36';
 
 function decodeEntities(raw: string): string {
   return raw
@@ -88,26 +95,89 @@ function parseRssXml(xml: string, limit: number): ParsedItem[] {
     .slice(0, limit);
 }
 
+/** Resuelve enlaces news.google.com/rss/articles/... a la URL real del medio */
+async function resolveGoogleNewsUrl(url: string): Promise<string> {
+  if (!/^https?:\/\/news\.google\.com\/(?:rss\/)?articles\//i.test(url)) return url;
+  try {
+    const idMatch = url.match(/\/articles\/([^?/#]+)/i);
+    const articleId = idMatch?.[1];
+    if (!articleId) return url;
+
+    // 1. Obtener data-n-a-sg y data-n-a-ts de la página pública de Google News
+    const pageRes = await fetch(`https://news.google.com/articles/${articleId}`, {
+      headers: { 'User-Agent': BROWSER_UA, 'Accept-Language': 'es-AR,es;q=0.9' }
+    });
+    if (!pageRes.ok) return url;
+    const html = await pageRes.text();
+    const sg = html.match(/data-n-a-sg="([^"]+)"/)?.[1];
+    const ts = html.match(/data-n-a-ts="([^"]+)"/)?.[1];
+    if (!sg || !ts) return url;
+
+    // 2. Resolver URL canónica vía batchexecute público de Google News
+    const payload = [
+      'garturlreq',
+      [
+        ['X', 'X', ['X', 'X'], null, null, 1, 1, 'US:en', null, 1, null, null, null, null, null, 0, 1],
+        'X',
+        'X',
+        1,
+        [1, 1, 1],
+        1,
+        1,
+        null,
+        0,
+        0,
+        null,
+        0
+      ],
+      articleId,
+      Number(ts),
+      sg
+    ];
+    const body = `f.req=${encodeURIComponent(JSON.stringify([[['Fbv4je', JSON.stringify(payload)]]]))}`;
+    const decRes = await fetch('https://news.google.com/_/DotsSplashUi/data/batchexecute', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'User-Agent': BROWSER_UA
+      },
+      body
+    });
+    if (!decRes.ok) return url;
+    const text = await decRes.text();
+    const urlMatch = text.match(/garturlres\\",\\"(https?:\/\/[^\\"]+)\\"/);
+    if (urlMatch?.[1]) {
+      return urlMatch[1].replace(/\\u003d/g, '=').replace(/\\u0026/g, '&');
+    }
+  } catch {
+    // fallback to original url
+  }
+  return url;
+}
+
 const NOISE_LINE_RE =
-  /^(suscrib|iniciar sesi|registr|ingres|compartir|seguir|aceptar cookies|pol[ií]tica de privacidad|t[eé]rminos|publicidad|copyright|todos los derechos|ver m[aá]s|leer tambi[eé]n|te puede interesar|men[uú]|buscar|últimas noticias|newsletter|descarg[aá] la app|seguinos en|segu[ií] leyendo)/i;
+  /^(suscrib|iniciar sesi|registr|ingres|compartir|seguir|aceptar cookies|pol[ií]tica de privacidad|t[eé]rminos|publicidad|copyright|todos los derechos|ver m[aá]s|leer tambi[eé]n|le[eé] tambi[eé]n|te puede interesar|men[uú]|buscar|últimas noticias|newsletter|descarg[aá] la app|seguinos en|segu[ií] leyendo|temas relacionados|notas relacionadas|m[aá]s sobre)/i;
 
-function splitCleanParagraphs(rawText: string): string[] {
-  const chunks = rawText
-    .replace(/\r\n/g, '\n')
-    .split(/\n+/)
-    .map((s) => decodeEntities(s))
-    .filter((s) => s.length >= 30 && !NOISE_LINE_RE.test(s) && !/^https?:\/\//i.test(s));
-
+function dedupeParagraphs(rawList: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
-  for (const c of chunks) {
-    const k = c.slice(0, 80).toLowerCase();
+  for (const raw of rawList) {
+    const p = decodeEntities(raw);
+    if (p.length < 30) continue;
+    if (NOISE_LINE_RE.test(p)) continue;
+    if (/^https?:\/\//i.test(p)) continue;
+    if ((p.match(/[|•]/g) || []).length >= 3) continue;
+    const k = p.slice(0, 80).toLowerCase();
     if (seen.has(k)) continue;
     seen.add(k);
-    out.push(c);
+    out.push(p);
     if (out.length >= 120) break;
   }
   return out;
+}
+
+function splitCleanParagraphs(rawText: string): string[] {
+  return dedupeParagraphs(rawText.replace(/\r\n/g, '\n').split(/\n+/));
 }
 
 function extractJsonLdArticle(html: string): { title?: string; paragraphs: string[] } {
@@ -141,8 +211,7 @@ function extractJsonLdArticle(html: string): { title?: string; paragraphs: strin
     }
   }
 
-  if (bestBody.length < 180) return { title: bestTitle, paragraphs: [] };
-  // Si articleBody viene en un solo bloque largo sin saltos, dividir por oraciones cada ~2-3 frases
+  if (bestBody.length < 160) return { title: bestTitle, paragraphs: [] };
   let paragraphs = splitCleanParagraphs(bestBody);
   if (paragraphs.length <= 2 && bestBody.length > 420) {
     const decoded = decodeEntities(bestBody);
@@ -163,16 +232,46 @@ function extractJsonLdArticle(html: string): { title?: string; paragraphs: strin
   return { title: bestTitle, paragraphs };
 }
 
-function extractHtmlArticle(html: string): { title?: string; paragraphs: string[] } {
-  const ogTitle =
-    html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
-    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
-  const title = ogTitle ? decodeEntities(ogTitle) : undefined;
+/** Extrae texto completo de Arc Publishing Fusion.globalContent (TN, Infobae, La Nación, El País, etc.) */
+function extractArcFusionArticle(html: string): { title?: string; paragraphs: string[] } {
+  const m = html.match(/Fusion\.globalContent\s*=\s*(\{[\s\S]*?\});\s*(?:Fusion\.|window\.|<\/script>)/);
+  if (!m?.[1]) return { paragraphs: [] };
+  try {
+    const obj = JSON.parse(m[1]);
+    const title =
+      typeof obj?.headlines?.basic === 'string' ? decodeEntities(obj.headlines.basic) : undefined;
+    const raw: string[] = [];
+    if (typeof obj?.subheadlines?.basic === 'string' && obj.subheadlines.basic.trim()) {
+      raw.push(obj.subheadlines.basic);
+    }
+    const collectElements = (els: any[]) => {
+      for (const el of els) {
+        if (!el || typeof el !== 'object') continue;
+        if (
+          (el.type === 'text' || el.type === 'header' || el.type === 'raw_html') &&
+          typeof el.content === 'string'
+        ) {
+          raw.push(el.content);
+        } else if (el.type === 'list' && Array.isArray(el.items)) {
+          for (const it of el.items) {
+            if (typeof it?.content === 'string') raw.push(it.content);
+          }
+        } else if (el.type === 'quote' && Array.isArray(el.content_elements)) {
+          collectElements(el.content_elements);
+        }
+      }
+    };
+    if (Array.isArray(obj?.content_elements)) {
+      collectElements(obj.content_elements);
+    }
+    return { title, paragraphs: dedupeParagraphs(raw) };
+  } catch {
+    return { paragraphs: [] };
+  }
+}
 
-  // Priorizar bloque <article> o <main> si existe
-  const articleMatch = html.match(/<article\b[\s\S]*?<\/article>/i)?.[0];
-  const mainMatch = !articleMatch ? html.match(/<main\b[\s\S]*?<\/main>/i)?.[0] : null;
-  const scope = (articleMatch || mainMatch || html)
+function extractParagraphsFromHtmlChunk(chunk: string): string[] {
+  const cleaned = chunk
     .replace(/<script[\s\S]*?<\/script>/gi, '')
     .replace(/<style[\s\S]*?<\/style>/gi, '')
     .replace(/<noscript[\s\S]*?<\/noscript>/gi, '')
@@ -182,21 +281,43 @@ function extractHtmlArticle(html: string): { title?: string; paragraphs: string[
     .replace(/<aside[\s\S]*?<\/aside>/gi, '')
     .replace(/<form[\s\S]*?<\/form>/gi, '');
 
-  const pMatches = scope.match(/<(?:p|h2|h3)\b[^>]*>([\s\S]*?)<\/(?:p|h2|h3)>/gi) || [];
-  const rawParagraphs = pMatches
-    .map((tag) => decodeEntities(tag))
-    .filter((txt) => txt.length >= 32 && !NOISE_LINE_RE.test(txt) && (txt.match(/[|•]/g) || []).length < 3);
+  const pMatches = cleaned.match(/<(?:p|h2|h3|li)\b[^>]*>([\s\S]*?)<\/(?:p|h2|h3|li)>/gi) || [];
+  return dedupeParagraphs(pMatches);
+}
 
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const p of rawParagraphs) {
-    const k = p.slice(0, 80).toLowerCase();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(p);
-    if (out.length >= 120) break;
+function extractHtmlArticle(html: string): { title?: string; paragraphs: string[] } {
+  const ogTitle =
+    html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1] ||
+    html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1];
+  const title = ogTitle ? decodeEntities(ogTitle) : undefined;
+
+  // Evaluar TODOS los bloques <article> y <main> y elegir el que tenga más texto real (no solo el primero!)
+  const candidates: string[] = [
+    ...(html.match(/<article\b[\s\S]*?<\/article>/gi) || []),
+    ...(html.match(/<main\b[\s\S]*?<\/main>/gi) || [])
+  ];
+
+  let best: string[] = [];
+  let bestChars = 0;
+  for (const cand of candidates) {
+    const ps = extractParagraphsFromHtmlChunk(cand);
+    const chars = ps.join(' ').length;
+    if (chars > bestChars) {
+      bestChars = chars;
+      best = ps;
+    }
   }
-  return { title, paragraphs: out };
+
+  // Si ningún <article>/<main> superó 350 caracteres, extraer del <body> limpio completo
+  if (bestChars < 350) {
+    const bodyMatch = html.match(/<body\b[\s\S]*?<\/body>/i)?.[0] || html;
+    const bodyPs = extractParagraphsFromHtmlChunk(bodyMatch);
+    if (bodyPs.join(' ').length > bestChars) {
+      best = bodyPs;
+    }
+  }
+
+  return { title, paragraphs: best };
 }
 
 Deno.serve(async (req: Request) => {
@@ -206,16 +327,18 @@ Deno.serve(async (req: Request) => {
 
   try {
     const urlObj = new URL(req.url);
-    const targetUrl = (urlObj.searchParams.get('url') || '').trim();
+    const rawUrl = (urlObj.searchParams.get('url') || '').trim();
     const mode = (urlObj.searchParams.get('mode') || 'rss').trim().toLowerCase();
     const limit = Math.max(1, Math.min(24, Number(urlObj.searchParams.get('limit') || 9) || 9));
 
-    if (!/^https?:\/\/.+/i.test(targetUrl)) {
+    if (!/^https?:\/\/.+/i.test(rawUrl)) {
       return new Response(JSON.stringify({ ok: false, items: [], paragraphs: [], error: 'invalid url' }), {
         status: 400,
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
+
+    const targetUrl = mode === 'article' ? await resolveGoogleNewsUrl(rawUrl) : rawUrl;
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 14000);
@@ -223,10 +346,7 @@ Deno.serve(async (req: Request) => {
       signal: controller.signal,
       redirect: 'follow',
       headers: {
-        'User-Agent':
-          mode === 'article'
-            ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
-            : 'Mozilla/5.0 (compatible; YOUAPPTV-Lecturas/1.0)',
+        'User-Agent': mode === 'article' ? BROWSER_UA : 'Mozilla/5.0 (compatible; YOUAPPTV-Lecturas/1.0)',
         Accept:
           mode === 'article'
             ? 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
@@ -238,7 +358,7 @@ Deno.serve(async (req: Request) => {
 
     if (!res.ok) {
       return new Response(
-        JSON.stringify({ ok: false, items: [], paragraphs: [], status: res.status }),
+        JSON.stringify({ ok: false, items: [], paragraphs: [], resolvedUrl: targetUrl, status: res.status }),
         { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -247,20 +367,25 @@ Deno.serve(async (req: Request) => {
 
     if (mode === 'article') {
       const ld = extractJsonLdArticle(bodyText);
+      const fusion = extractArcFusionArticle(bodyText);
       const htmlParsed = extractHtmlArticle(bodyText);
-      // Elegir la extracción con más contenido real
-      const ldChars = ld.paragraphs.join(' ').length;
-      const htmlChars = htmlParsed.paragraphs.join(' ').length;
-      const useLd = ldChars >= htmlChars && ld.paragraphs.length > 0;
-      const paragraphs = useLd ? ld.paragraphs : htmlParsed.paragraphs;
-      const title = ld.title || htmlParsed.title;
+
+      const scored = [
+        { source: 'json-ld', ...ld, chars: ld.paragraphs.join(' ').length },
+        { source: 'arc-fusion', ...fusion, chars: fusion.paragraphs.join(' ').length },
+        { source: 'html', ...htmlParsed, chars: htmlParsed.paragraphs.join(' ').length }
+      ].sort((a, b) => b.chars - a.chars);
+
+      const winner = scored[0];
+      const title = winner.title || ld.title || fusion.title || htmlParsed.title;
 
       return new Response(
         JSON.stringify({
-          ok: paragraphs.length > 0,
+          ok: winner.paragraphs.length > 0,
           title,
-          paragraphs,
-          source: useLd ? 'json-ld' : 'html'
+          paragraphs: winner.paragraphs,
+          source: winner.source,
+          resolvedUrl: targetUrl
         }),
         {
           status: 200,

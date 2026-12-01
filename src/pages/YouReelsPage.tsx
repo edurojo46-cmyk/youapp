@@ -14,8 +14,10 @@ import {
   Play,
   Plus,
   Radio,
+  RefreshCw,
   Search,
   Sparkles,
+  Tv,
   RotateCcw,
   Share2,
   Trash2,
@@ -29,7 +31,7 @@ import { FacebookSdkVideoPlayer } from '../components/player/FacebookSdkVideoPla
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { persistSignal } from '../lib/tv/signalPersistence';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import type { ScheduleBlock } from '../lib/tv/signalTypes';
 import {
   loadYouReelsFromCloud,
@@ -84,6 +86,7 @@ export default function YouReelsPage() {
   const [discoverTotalCount, setDiscoverTotalCount] = useState<number>(0);
   const [discoverOffset, setDiscoverOffset] = useState<number>(0);
   const [loadingShorts, setLoadingShorts] = useState<boolean>(false);
+  const [syncingShorts, setSyncingShorts] = useState<boolean>(false);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [urlInput, setUrlInput] = useState('');
   const [isAdding, setIsAdding] = useState(false);
@@ -203,41 +206,67 @@ export default function YouReelsPage() {
     async (topicId: string, offset: number, append: boolean) => {
       setLoadingShorts(true);
       const topicObj = SHORTS_TOPICS.find((t) => t.id === topicId);
-      const tagFilter = topicObj?.tag
-        ? ['atlas-pointer-compact', 'shorts', topicObj.tag]
-        : ['atlas-pointer-compact', 'shorts'];
+
+      // Helper público directo (anon key) para que nunca falle en celulares por JWT vencido
+      const queryPublicShorts = async (tagsList: string[], sourceFilter?: string, limitNum = 120) => {
+        try {
+          const qs = new URLSearchParams({
+            select: 'video_id,title,creator_name,thumbnail_url,thumbnail,views,published_at,created_at,language',
+            provider: 'eq.youtube',
+            embeddable: 'eq.true',
+            tags: `cs.{${tagsList.join(',')}}`,
+            order: sourceFilter ? 'created_at.desc' : 'published_at.desc',
+            limit: String(limitNum),
+            offset: String(sourceFilter ? 0 : offset)
+          });
+          if (sourceFilter) qs.set('source', `eq.${sourceFilter}`);
+          const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`,
+              Accept: 'application/json'
+            }
+          });
+          if (!res.ok) return [];
+          const rows = await res.json();
+          return Array.isArray(rows) ? rows : [];
+        } catch {
+          return [];
+        }
+      };
 
       try {
-        const { data, count } = await supabase
-          .from('youapp_index')
-          .select('video_id,title,creator_name,thumbnail_url,thumbnail,views,published_at,language', {
-            count: 'exact'
-          })
-          .eq('provider', 'youtube')
-          .contains('tags', tagFilter)
-          .order('published_at', { ascending: false })
-          .range(offset, offset + 149);
+        const freshTags = topicObj?.tag ? ['reels-short', topicObj.tag] : ['reels-short'];
+        const legacyTags = topicObj?.tag
+          ? ['atlas-pointer-compact', 'shorts', topicObj.tag]
+          : ['atlas-pointer-compact', 'shorts'];
 
-        if (typeof count === 'number') setDiscoverTotalCount(count);
-        if (!Array.isArray(data)) return;
+        const [freshRows, legacyRows] = await Promise.all([
+          offset === 0 ? queryPublicShorts(freshTags, 'reels_rss_sync', 120) : Promise.resolve([]),
+          queryPublicShorts(legacyTags, undefined, 100)
+        ]);
 
-        // Español primero + variedad por canal (máx 4 por tanda)
-        const sorted = [...data].sort((a: any, b: any) => {
+        // Primero los Shorts frescos de HOY (ordenados por fecha real de publicación en YouTube),
+        // luego el archivo histórico variado en español
+        const sortedLegacy = [...legacyRows].sort((a: any, b: any) => {
           const aEs = a?.language === 'es' ? 1 : 0;
           const bEs = b?.language === 'es' ? 1 : 0;
           if (aEs !== bEs) return bEs - aEs;
           return Number(b?.views || 0) - Number(a?.views || 0);
         });
 
+        const combined = [...freshRows, ...sortedLegacy];
         const creatorCount = new Map<string, number>();
+        const seenVids = new Set<string>();
         const mapped: ReelItem[] = [];
-        for (const r of sorted) {
+        for (const r of combined) {
           const vid = String(r?.video_id || '').trim();
-          if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+          if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenVids.has(vid)) continue;
           const creator = String(r?.creator_name || 'YouTube');
           const cKey = creator.toLowerCase();
           const used = creatorCount.get(cKey) || 0;
           if (used >= 4) continue;
+          seenVids.add(vid);
           creatorCount.set(cKey, used + 1);
           mapped.push({
             id: `short-${vid}`,
@@ -248,7 +277,7 @@ export default function YouReelsPage() {
             sourceUrl: `https://www.youtube.com/shorts/${vid}`,
             embedUrl: `https://www.youtube.com/embed/${vid}?autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1`,
             thumbnailUrl: String(r?.thumbnail_url || r?.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
-            addedAt: String(r?.published_at || new Date().toISOString())
+            addedAt: String(r?.created_at || r?.published_at || new Date().toISOString())
           });
         }
 
@@ -259,15 +288,46 @@ export default function YouReelsPage() {
           });
         } else {
           setDiscoverShorts(mapped);
+          setDiscoverTotalCount(mapped.length);
           setCurrentIndex(0);
         }
-        setDiscoverOffset(offset + 150);
+        setDiscoverOffset(offset + 100);
       } finally {
         setLoadingShorts(false);
       }
     },
     []
   );
+
+  const triggerReelsSync = useCallback(
+    async (force: boolean) => {
+      if (syncingShorts) return;
+      setSyncingShorts(true);
+      try {
+        const { data } = await supabase.functions.invoke('reels-rss-sync', {
+          body: { force }
+        });
+        if (data && typeof data === 'object' && typeof data.inserted === 'number' && data.inserted > 0) {
+          setToast(`+${data.inserted} Reels nuevos de hoy`);
+          void fetchDiscoverShortsBatch(shortsTopic, 0, false);
+        } else if (force) {
+          setToast('Reels al día con los canales oficiales');
+          void fetchDiscoverShortsBatch(shortsTopic, 0, false);
+        }
+      } catch {
+        // silencioso
+      } finally {
+        setSyncingShorts(false);
+      }
+    },
+    [syncingShorts, shortsTopic, fetchDiscoverShortsBatch]
+  );
+
+  // Auto-sincronización silenciosa cada 2 horas al abrir Reels (US$ 0)
+  useEffect(() => {
+    void triggerReelsSync(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Cargar feed real de YouTube Shorts desde youapp_index (0 cuota API)
   useEffect(() => {
@@ -825,23 +885,43 @@ export default function YouReelsPage() {
                 </div>
 
                 {feedMode === 'discover' && currentItem && (
-                  <button
-                    type="button"
-                    className="yr-save-short-btn"
-                    onClick={() => {
-                      updateWorkspace((prev) => ({
-                        ...prev,
-                        collections: prev.collections.map((col) => {
-                          if (col.id !== activeCollection?.id) return col;
-                          if (col.items.some((it) => it.providerId === currentItem.providerId)) return col;
-                          return { ...col, items: [currentItem, ...col.items] };
-                        })
-                      }));
-                      setToast(`Guardado en «${activeCollection?.name || 'Mis Reels'}»`);
-                    }}
-                  >
-                    <Plus size={13} /> Guardar en mi colección
-                  </button>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="yr-save-short-btn"
+                      onClick={() => {
+                        updateWorkspace((prev) => ({
+                          ...prev,
+                          collections: prev.collections.map((col) => {
+                            if (col.id !== activeCollection?.id) return col;
+                            if (col.items.some((it) => it.providerId === currentItem.providerId)) return col;
+                            return { ...col, items: [currentItem, ...col.items] };
+                          })
+                        }));
+                        setToast(`Guardado en «${activeCollection?.name || 'Mis Reels'}»`);
+                      }}
+                    >
+                      <Plus size={13} /> Guardar
+                    </button>
+                    <button
+                      type="button"
+                      className="yr-save-short-btn"
+                      onClick={() => navigate(`/mitv?add=${encodeURIComponent(currentItem.sourceUrl)}`)}
+                      title="Enviar este Reel a tu programación de MiTV"
+                    >
+                      <Tv size={13} /> Enviar a MiTV
+                    </button>
+                    <button
+                      type="button"
+                      className="yr-save-short-btn"
+                      onClick={() =>
+                        navigate(`/search?q=${encodeURIComponent(currentItem.author || currentItem.title)}`)
+                      }
+                      title="Explorar más videos y armar señal sobre este canal o tema"
+                    >
+                      <Sparkles size={13} /> Más de {currentItem.author?.slice(0, 16) || 'este tema'}
+                    </button>
+                  </div>
                 )}
               </div>
 
@@ -1025,6 +1105,17 @@ export default function YouReelsPage() {
                 {t.label}
               </button>
             ))}
+            <button
+              type="button"
+              className="yr-topic-pill"
+              disabled={syncingShorts}
+              onClick={() => void triggerReelsSync(true)}
+              title="Buscar últimos Reels y Shorts publicados hoy"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
+            >
+              <RefreshCw size={11} />
+              <span>{syncingShorts ? 'Actualizando…' : 'Actualizar hoy'}</span>
+            </button>
             {loadingShorts && <span className="yr-topic-loading">Cargando…</span>}
           </div>
         )}

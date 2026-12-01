@@ -523,61 +523,11 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
     addedAt: '2026-11-22T00:00:00.000Z'
-  },
-
-  // ── DEPORTES EN VIVO (CANALES OFICIALES) ─────────────────────────────────
-  {
-    id: 'live-tyc-sports',
-    provider: 'youtube_live',
-    providerId: 'UC72ZaBKI-Bo5fjmWEYonhJw',
-    title: 'TyC Sports · En Vivo',
-    author: 'TyC Sports',
-    thumbnailUrl: '',
-    sourceUrl: 'https://www.youtube.com/@TyCSports/live',
-    slot: 'En vivo',
-    liveCategory: 'Deportes',
-    addedAt: '2026-12-01T00:00:00.000Z'
-  },
-  {
-    id: 'live-azz',
-    provider: 'youtube_live',
-    providerId: 'UCgLBmUFPO8JtZ1nPIBQGMlQ',
-    title: 'AZZ Fútbol · En Vivo',
-    author: 'AZZ',
-    thumbnailUrl: '',
-    sourceUrl: 'https://www.youtube.com/channel/UCgLBmUFPO8JtZ1nPIBQGMlQ/live',
-    slot: 'En vivo',
-    liveCategory: 'Deportes',
-    addedAt: '2026-12-01T00:00:00.000Z'
-  },
-  {
-    id: 'live-deportv',
-    provider: 'youtube_live',
-    providerId: 'UCSmh3DFxBwFurMttT60PQ1g',
-    title: 'DEPORTV · En Vivo',
-    author: 'DEPORTV',
-    thumbnailUrl: '',
-    sourceUrl: 'https://www.youtube.com/channel/UCSmh3DFxBwFurMttT60PQ1g/live',
-    slot: 'En vivo',
-    liveCategory: 'Deportes',
-    addedAt: '2026-12-01T00:00:00.000Z'
-  },
-  {
-    id: 'live-chiringuito',
-    provider: 'youtube_live',
-    providerId: 'UCznSLkPhcORf0JhonB7Aegg',
-    title: 'El Chiringuito · En Vivo',
-    author: 'El Chiringuito',
-    thumbnailUrl: '',
-    sourceUrl: 'https://www.youtube.com/channel/UCznSLkPhcORf0JhonB7Aegg/live',
-    slot: 'En vivo',
-    liveCategory: 'Deportes',
-    addedAt: '2026-12-01T00:00:00.000Z'
   }
 ];
 
-const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string }> = [
-  { tag: 'ch-tyc-sports', label: 'TyC Sports' },
+const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string; liveChannelId?: string }> = [
+  { tag: 'ch-tyc-sports', label: 'TyC Sports', liveChannelId: 'UC72ZaBKI-Bo5fjmWEYonhJw' },
   { tag: 'ch-espn', label: 'ESPN Fútbol' },
   { tag: 'ch-tnt-sports', label: 'TNT Sports' },
   { tag: 'ch-dsports', label: 'DSports' },
@@ -592,18 +542,40 @@ const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string }> = [
   { tag: 'ch-boca', label: 'Boca Juniors' },
   { tag: 'ch-real-madrid', label: 'Real Madrid' },
   { tag: 'ch-barcelona', label: 'FC Barcelona' },
-  { tag: 'ch-chiringuito', label: 'El Chiringuito' },
-  { tag: 'ch-azz', label: 'AZZ' },
-  { tag: 'ch-deportv', label: 'DEPORTV' }
+  { tag: 'ch-chiringuito', label: 'El Chiringuito', liveChannelId: 'UCznSLkPhcORf0JhonB7Aegg' },
+  { tag: 'ch-azz', label: 'AZZ', liveChannelId: 'UCgLBmUFPO8JtZ1nPIBQGMlQ' },
+  { tag: 'ch-deportv', label: 'DEPORTV', liveChannelId: 'UCSmh3DFxBwFurMttT60PQ1g' }
 ];
 
+async function checkSportsChannelLiveNow(channelId: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch(`/api/mitv/resolve-live?channel=${encodeURIComponent(channelId)}`, {
+        signal: controller.signal
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return typeof data?.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(data.videoId)
+        ? data.videoId
+        : null;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Carga exactamente los 2 videos más actualizados por cada canal principal oficial de deportes
- * desde public.youapp_index (sincronizado automáticamente cada 2h vía futbol-rss-sync, US$ 0).
+ * Carga Deportes para TV en Vivo:
+ * - Si un canal principal está transmitiendo EN VIVO ahora, muestra su señal en vivo real.
+ * - Si NO está en vivo, muestra exactamente los últimos 2 videos más actualizados de ese canal.
+ * Sincronizado automáticamente cada 2h vía futbol-rss-sync (US$ 0).
  */
 export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise<MiTvItem[]> {
   try {
-    // Disparar sincronización RSS oficial (caché 2h en servidor; si es forceSync espera el resultado)
     const syncPromise = supabase.functions
       .invoke('futbol-rss-sync', { body: { force: forceSync } })
       .catch(() => null);
@@ -613,30 +585,69 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
       void syncPromise;
     }
 
-    const { data, error } = await supabase
-      .from('youapp_index')
-      .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
-      .eq('provider', 'youtube')
-      .eq('embeddable', true)
-      .contains('tags', ['futbol-verificado'])
-      .order('created_at', { ascending: false })
-      .limit(320);
+    // 1. Verificar en paralelo cuáles canales deportivos están realmente EN VIVO ahora
+    const liveCandidates = MAIN_DEPORTES_CHANNELS.filter((c) => Boolean(c.liveChannelId));
+    const [liveChecks, indexRes] = await Promise.all([
+      Promise.all(
+        liveCandidates.map(async (ch) => ({
+          ch,
+          liveVideoId: await checkSportsChannelLiveNow(ch.liveChannelId!)
+        }))
+      ),
+      supabase
+        .from('youapp_index')
+        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
+        .eq('provider', 'youtube')
+        .eq('embeddable', true)
+        .contains('tags', ['futbol-verificado'])
+        .order('created_at', { ascending: false })
+        .limit(320)
+    ]);
 
-    if (error || !Array.isArray(data)) return [];
+    const liveByTag = new Map<string, string>();
+    for (const entry of liveChecks) {
+      if (entry.liveVideoId) {
+        liveByTag.set(entry.ch.tag, entry.liveVideoId);
+      }
+    }
 
-    const rows = data as Array<{
-      video_id: string;
-      title: string;
-      creator_name: string | null;
-      thumbnail_url: string | null;
-      tags: string[] | null;
-      created_at: string | null;
-    }>;
+    const rows = Array.isArray(indexRes.data)
+      ? (indexRes.data as Array<{
+          video_id: string;
+          title: string;
+          creator_name: string | null;
+          thumbnail_url: string | null;
+          tags: string[] | null;
+          created_at: string | null;
+        }>)
+      : [];
 
-    const result: MiTvItem[] = [];
+    const liveNowItems: MiTvItem[] = [];
+    const vodItems: MiTvItem[] = [];
     const seenVideoIds = new Set<string>();
+    const nowIso = new Date().toISOString();
 
     for (const ch of MAIN_DEPORTES_CHANNELS) {
+      const activeLiveVid = liveByTag.get(ch.tag);
+      if (activeLiveVid && !seenVideoIds.has(activeLiveVid)) {
+        // Canal transmitiendo EN VIVO ahora -> mostrar su vivo real
+        seenVideoIds.add(activeLiveVid);
+        liveNowItems.push({
+          id: `dep-live-${ch.tag}-${activeLiveVid}`,
+          provider: 'youtube',
+          providerId: activeLiveVid,
+          title: `${ch.label} · En Vivo`,
+          author: ch.label,
+          thumbnailUrl: `https://i.ytimg.com/vi/${activeLiveVid}/hqdefault.jpg`,
+          sourceUrl: `https://www.youtube.com/watch?v=${activeLiveVid}`,
+          slot: 'En vivo',
+          liveCategory: 'Deportes',
+          addedAt: nowIso
+        });
+        continue;
+      }
+
+      // No está en vivo -> mostrar los últimos 2 videos más actualizados del canal
       let picked = 0;
       for (const r of rows) {
         if (picked >= 2) break;
@@ -646,7 +657,7 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
 
         seenVideoIds.add(r.video_id);
         picked++;
-        result.push({
+        vodItems.push({
           id: `dep-${ch.tag}-${r.video_id}`,
           provider: 'youtube',
           providerId: r.video_id,
@@ -656,12 +667,12 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
           sourceUrl: `https://www.youtube.com/watch?v=${r.video_id}`,
           slot: 'Ahora',
           liveCategory: 'Deportes',
-          addedAt: r.created_at || new Date().toISOString()
+          addedAt: r.created_at || nowIso
         });
       }
     }
 
-    return result;
+    return [...liveNowItems, ...vodItems];
   } catch {
     return [];
   }

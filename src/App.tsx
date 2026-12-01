@@ -1,6 +1,8 @@
 import YouAppAssociationsPage from '../apps/youapp/pages/YouAppAssociationsPage.tsx';
-import { Routes, Route, Navigate, useSearchParams } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { useEffect } from 'react';
+import { trackPageVisit } from './lib/analytics/pageVisitsTracker';
+import Administrador1Page from './pages/Administrador1Page';
 import Home from './pages/Home';
 import SharedVideoLanding from './pages/SharedVideoLanding';
 import YouAppSocialPresence from '../apps/youapp/pages/YouAppSocialPresence.tsx';
@@ -53,6 +55,14 @@ import { MobileTopBar } from './components/ui/MobileTopBar';
 import { GlobalMiniPlayer } from './components/player/GlobalMiniPlayer';
 import { BackgroundAudioPlayer } from './components/player/BackgroundAudioPlayer';
 import { GlobalShareSheet } from './components/ui/GlobalShareSheet';
+
+function PageVisitTracker() {
+  const location = useLocation();
+  useEffect(() => {
+    trackPageVisit(location.pathname, location.search);
+  }, [location.pathname, location.search]);
+  return null;
+}
 
 // Protected Route Component
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -186,6 +196,7 @@ function App() {
 
   return (
     <div className="app-layout">
+      <PageVisitTracker />
       <Routes>
         {/* PUBLIC MERCADO LIBRE CREATOR HUB (CANONICAL YOUTUBE PROFILE URL) */}
         <Route path="/recomendados" element={<MercadoLibreCreatorHub />} />
@@ -271,6 +282,8 @@ function App() {
         <Route path="/tools/motion-voice" element={<AtlasMotionVoiceStudio />} />
         <Route path="/tools/voice-library" element={<AtlasMotionVoiceStudio />} />
         <Route path="/motion-voice" element={<AtlasMotionVoiceStudio />} />
+        <Route path="/administrador1" element={<Administrador1Page />} />
+        <Route path="/adminstrador1" element={<Administrador1Page />} />
       </Routes>
 
       <style>{`

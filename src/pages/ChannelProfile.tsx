@@ -68,6 +68,10 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
 import { Universe369Panel } from '../components/tv/Universe369Panel';
+import {
+  SignalClipboardBanner,
+  SignalCopyPasteButtons
+} from '../components/tv/SignalCopyPasteOverlay';
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
 type ProfileTab = 'senales' | 'universo369' | 'armar' | 'seguir' | 'actividad' | 'manual';
@@ -1575,6 +1579,10 @@ export default function ChannelProfile() {
               </button>
             </div>
 
+            <SignalClipboardBanner
+              onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
+            />
+
             {profileSignals.length === 0 ? (
               <div className="fbp-empty">
                 <Radio size={28} color="#64d2ff" />
@@ -1646,6 +1654,20 @@ export default function ChannelProfile() {
                                     )}
                                     <span>{grp.label}</span>
                                   </span>
+                                  {(sig.category === 'tv' || sig.category === 'musica') &&
+                                    !sig.id.startsWith('mitv-') &&
+                                    !sig.id.startsWith('ym-') && (
+                                      <SignalCopyPasteButtons
+                                        signalId={sig.id}
+                                        signalName={sig.name}
+                                        canPaste={isOwner}
+                                        style={{
+                                          position: 'absolute',
+                                          top: 9,
+                                          right: isOwner ? 44 : 9
+                                        }}
+                                      />
+                                    )}
                                   {isOwner && (
                                     <button
                                       type="button"

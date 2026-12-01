@@ -17,6 +17,10 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
+import {
+  SignalClipboardBanner,
+  SignalCopyPasteButtons
+} from '../components/tv/SignalCopyPasteOverlay';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -461,6 +465,9 @@ export default function SignalsDirectoryPage() {
         <SignalStoriesRail
           signals={userSignals.map((s) => ({ id: s.id, name: s.name }))}
         />
+        <SignalClipboardBanner
+          onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
+        />
 
         {/* 1B. SEÑALES FAVORITAS FIJADAS */}
         {favoriteSignals.length > 0 && (
@@ -699,6 +706,11 @@ export default function SignalsDirectoryPage() {
                                 >
                                   <Star size={12} fill={isFav ? '#fbbf24' : 'none'} color={isFav ? '#fbbf24' : '#ffffff'} />
                                 </button>
+                                <SignalCopyPasteButtons
+                                  signalId={sig.id}
+                                  signalName={sig.title}
+                                  canPaste={false}
+                                />
                               </div>
                               <div className="sd-card-footer">
                                 <div className="sd-card-info">
@@ -795,6 +807,11 @@ export default function SignalsDirectoryPage() {
                       >
                         <Star size={12} fill={isFav ? '#fbbf24' : 'none'} color={isFav ? '#fbbf24' : '#ffffff'} />
                       </button>
+                      <SignalCopyPasteButtons
+                        signalId={sig.id}
+                        signalName={sig.title}
+                        canPaste={false}
+                      />
                     </div>
                     <div className="sd-card-footer">
                       <div className="sd-card-info">

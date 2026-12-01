@@ -82,6 +82,10 @@ import {
 } from '../components/tv/CompleteSignalShareCard';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import {
+  SignalClipboardBanner,
+  SignalCopyPasteButtons
+} from '../components/tv/SignalCopyPasteOverlay';
+import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
   SIGNALS_100_CATALOG,
   SIGNALS_100_THEMES,
@@ -1351,6 +1355,9 @@ export default function MyLists() {
                     <span>Señales creadas o guardadas en tu cuenta</span>
                   </div>
                 </div>
+                <SignalClipboardBanner
+                  onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
+                />
                 <div className="ml-signals-grid">
                   {userSignals.map((sig) => {
                     const coverSrc = getLocalSignalThumb(sig) || autoSignalThumbs[sig.id] || '';
@@ -1393,6 +1400,16 @@ export default function MyLists() {
                               <Radio size={11} color="#64d2ff" />
                               <span>Señal</span>
                             </span>
+                            <SignalCopyPasteButtons
+                              signalId={sig.id}
+                              signalName={sig.name}
+                              canPaste
+                              style={{
+                                position: 'absolute',
+                                top: 8,
+                                right: 42
+                              }}
+                            />
                             <button
                               type="button"
                               aria-label={`Editar señal ${sig.name}`}
@@ -1441,6 +1458,16 @@ export default function MyLists() {
                               <strong>{sig.name}</strong>
                               <span>Mi Señal</span>
                             </div>
+                            <SignalCopyPasteButtons
+                              signalId={sig.id}
+                              signalName={sig.name}
+                              canPaste
+                              style={{
+                                position: 'absolute',
+                                top: 8,
+                                right: 42
+                              }}
+                            />
                             <button
                               type="button"
                               aria-label={`Editar señal ${sig.name}`}

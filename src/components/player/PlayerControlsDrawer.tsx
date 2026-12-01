@@ -549,16 +549,48 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             <strong>{activePromo.title}</strong>
             {activePromo.message && <p>{activePromo.message}</p>}
           </div>
-          <a
-            href={activePromo.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="yapp-promo-cta"
-            onClick={() => recordSignalPromoClick(activeSignalId)}
-          >
-            <span>{activePromo.ctaLabel}</span>
-            <ExternalLink size={12} />
-          </a>
+          <div className="yapp-promo-actions">
+            <a
+              href={activePromo.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="yapp-promo-cta"
+              onClick={() => recordSignalPromoClick(activeSignalId)}
+            >
+              <span>{activePromo.ctaLabel}</span>
+              <ExternalLink size={12} />
+            </a>
+            <button
+              type="button"
+              className="yapp-promo-mini-btn"
+              onClick={() => {
+                setIsOpen(true);
+                setEditorMode('promocion');
+                setPromoTitleDraft(activePromo.title);
+                setPromoMsgDraft(activePromo.message);
+                setPromoUrlDraft(activePromo.url);
+                setPromoImgDraft(activePromo.imageUrl || '');
+                setPromoCtaDraft(activePromo.ctaLabel || 'Conocer más');
+                setPromoCatDraft(activePromo.categoryTag);
+                setPromoShareRepeaters(activePromo.shareWithRepeaters);
+                setPromoError(null);
+                setIsEditingSubtitle(true);
+              }}
+              title="Editar promoción"
+              aria-label="Editar promoción"
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              type="button"
+              className="yapp-promo-mini-btn danger"
+              onClick={handleDeletePromo}
+              title="Quitar promoción"
+              aria-label="Quitar promoción"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
         </aside>
       )}
 
@@ -903,6 +935,35 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           font-size: 12px;
           color: rgba(226, 232, 240, 0.82);
           line-height: 1.35;
+        }
+        .yapp-promo-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+        .yapp-promo-mini-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.08);
+          color: rgba(226, 232, 240, 0.9);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+        .yapp-promo-mini-btn:hover {
+          background: rgba(10, 132, 255, 0.34);
+          border-color: rgba(100, 210, 255, 0.65);
+          color: #ffffff;
+        }
+        .yapp-promo-mini-btn.danger:hover {
+          background: rgba(239, 68, 68, 0.34);
+          border-color: rgba(248, 113, 113, 0.68);
+          color: #fecaca;
         }
         .yapp-promo-cta {
           display: inline-flex;

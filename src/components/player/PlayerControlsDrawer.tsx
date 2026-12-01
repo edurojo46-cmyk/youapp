@@ -6,10 +6,11 @@ import {
   type AtlasQuickSaveInput
 } from '../../lib/tv/atlasQuickSave';
 import {
-  getVideoSubtitle,
+  getVideoSubtitleEntry,
   resolveVideoSubtitleKey,
   setActiveSubtitleVideoKey,
-  setVideoSubtitle
+  setVideoSubtitle,
+  type VideoSubtitleEntry
 } from '../../lib/tv/videoSubtitleStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
@@ -43,9 +44,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
   const subtitleKey = resolveVideoSubtitleKey(quickSaveItem);
-  const [savedSubtitle, setSavedSubtitle] = useState<string>(() => getVideoSubtitle(subtitleKey));
+  const [savedSubtitleEntry, setSavedSubtitleEntry] = useState<VideoSubtitleEntry | null>(() =>
+    getVideoSubtitleEntry(subtitleKey)
+  );
   const [isEditingSubtitle, setIsEditingSubtitle] = useState(false);
   const [subtitleDraft, setSubtitleDraft] = useState('');
+  const [subtitleUrlDraft, setSubtitleUrlDraft] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
   const turboCursorRef = useRef<number | null>(null);
@@ -55,7 +59,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setSpeedRate(1);
     const key = resolveVideoSubtitleKey(quickSaveItem);
     setActiveSubtitleVideoKey(key);
-    setSavedSubtitle(getVideoSubtitle(key));
+    setSavedSubtitleEntry(getVideoSubtitleEntry(key));
     setIsEditingSubtitle(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl]);
@@ -151,25 +155,27 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
   const handleOpenSubtitleEditor = () => {
     if (!subtitleKey) return;
-    setSubtitleDraft(savedSubtitle);
+    setSubtitleDraft(savedSubtitleEntry?.text || '');
+    setSubtitleUrlDraft(savedSubtitleEntry?.url || '');
     setIsEditingSubtitle((v) => !v);
   };
 
   const handleSaveSubtitle = (e: React.FormEvent) => {
     e.preventDefault();
     if (!subtitleKey) return;
-    const cleaned = subtitleDraft.trim().slice(0, 140);
-    setVideoSubtitle(subtitleKey, cleaned);
-    setSavedSubtitle(cleaned);
+    setVideoSubtitle(subtitleKey, subtitleDraft, subtitleUrlDraft);
+    const nextEntry = getVideoSubtitleEntry(subtitleKey);
+    setSavedSubtitleEntry(nextEntry);
     setIsEditingSubtitle(false);
-    setAtlasToast(cleaned ? '✓ Subtítulo guardado' : 'Subtítulo quitado');
+    setAtlasToast(nextEntry ? '✓ Subtítulo guardado' : 'Subtítulo quitado');
   };
 
   const handleClearSubtitle = () => {
     if (!subtitleKey) return;
-    setVideoSubtitle(subtitleKey, '');
-    setSavedSubtitle('');
+    setVideoSubtitle(subtitleKey, '', '');
+    setSavedSubtitleEntry(null);
     setSubtitleDraft('');
+    setSubtitleUrlDraft('');
     setIsEditingSubtitle(false);
     setAtlasToast('Subtítulo quitado');
   };
@@ -180,39 +186,51 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
       {isOpen && isEditingSubtitle && subtitleKey && (
         <form className="yapp-pcd-sub-editor" onSubmit={handleSaveSubtitle}>
-          <input
-            type="text"
-            value={subtitleDraft}
-            onChange={(e) => setSubtitleDraft(e.target.value)}
-            placeholder="Escribí un mensaje estilo subtítulo sobre este video…"
-            maxLength={140}
-            autoFocus
-            aria-label="Mensaje estilo subtítulo sobre el video"
-          />
-          <button type="submit" className="yapp-pcd-sub-save" title="Guardar mensaje">
-            <Check size={13} />
-            <span>Guardar</span>
-          </button>
-          {savedSubtitle && (
+          <div className="yapp-pcd-sub-fields">
+            <input
+              type="text"
+              value={subtitleDraft}
+              onChange={(e) => setSubtitleDraft(e.target.value)}
+              placeholder="Escribí un mensaje estilo subtítulo sobre este video…"
+              maxLength={140}
+              autoFocus
+              aria-label="Mensaje estilo subtítulo sobre el video"
+            />
+            <input
+              type="text"
+              value={subtitleUrlDraft}
+              onChange={(e) => setSubtitleUrlDraft(e.target.value)}
+              placeholder="Link opcional (https://…)"
+              maxLength={300}
+              aria-label="Enlace opcional del subtítulo"
+            />
+          </div>
+          <div className="yapp-pcd-sub-actions">
+            <button type="submit" className="yapp-pcd-sub-save" title="Guardar mensaje">
+              <Check size={13} />
+              <span>Guardar</span>
+            </button>
+            {savedSubtitleEntry && (
+              <button
+                type="button"
+                className="yapp-pcd-sub-icon danger"
+                onClick={handleClearSubtitle}
+                title="Quitar subtítulo"
+                aria-label="Quitar subtítulo"
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
             <button
               type="button"
-              className="yapp-pcd-sub-icon danger"
-              onClick={handleClearSubtitle}
-              title="Quitar subtítulo"
-              aria-label="Quitar subtítulo"
+              className="yapp-pcd-sub-icon"
+              onClick={() => setIsEditingSubtitle(false)}
+              title="Cerrar editor"
+              aria-label="Cerrar editor"
             >
-              <Trash2 size={13} />
+              <X size={13} />
             </button>
-          )}
-          <button
-            type="button"
-            className="yapp-pcd-sub-icon"
-            onClick={() => setIsEditingSubtitle(false)}
-            title="Cerrar editor"
-            aria-label="Cerrar editor"
-          >
-            <X size={13} />
-          </button>
+          </div>
         </form>
       )}
 
@@ -220,10 +238,14 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         {isOpen && subtitleKey && (
           <button
             type="button"
-            className={`yapp-pcd-edit-btn ${savedSubtitle ? 'has-sub' : ''} ${isEditingSubtitle ? 'is-active' : ''}`}
+            className={`yapp-pcd-edit-btn ${savedSubtitleEntry ? 'has-sub' : ''} ${isEditingSubtitle ? 'is-active' : ''}`}
             onClick={handleOpenSubtitleEditor}
             aria-expanded={isEditingSubtitle}
-            title={savedSubtitle ? 'Editar mensaje sobre este video' : 'Escribir mensaje estilo subtítulo sobre este video'}
+            title={
+              savedSubtitleEntry
+                ? 'Editar mensaje o link sobre este video'
+                : 'Escribir mensaje o link estilo subtítulo sobre este video'
+            }
           >
             <Pencil size={12} />
             <span>Editar</span>
@@ -451,8 +473,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .yapp-pcd-sub-editor {
           display: flex;
           align-items: center;
+          flex-wrap: wrap;
           gap: 6px;
-          padding: 6px 10px;
+          padding: 7px 10px;
           margin: 4px 10px 2px;
           border-radius: 12px;
           border: 1px solid rgba(100, 210, 255, 0.34);
@@ -460,8 +483,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
         }
+        .yapp-pcd-sub-fields {
+          flex: 1 1 240px;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+          min-width: 0;
+        }
+        .yapp-pcd-sub-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
         .yapp-pcd-sub-editor input {
-          flex: 1;
+          flex: 1 1 150px;
           min-width: 0;
           height: 30px;
           padding: 0 10px;

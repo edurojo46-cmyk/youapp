@@ -1,21 +1,48 @@
 const STORAGE_KEY = 'youapp_video_subtitles_v1';
 export const VIDEO_SUBTITLE_CHANGED_EVENT = 'youapp:video-subtitle-changed';
 
+export interface VideoSubtitleEntry {
+  text: string;
+  url?: string;
+}
+
 let activeSubtitleVideoKey = '';
 
-function readMap(): Record<string, string> {
+function normalizeSafeUrl(raw?: string): string | undefined {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return undefined;
+  const candidate = /^https?:\/\//i.test(trimmed)
+    ? trimmed
+    : /^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(trimmed)
+      ? `https://${trimmed}`
+      : '';
+  if (!candidate) return undefined;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+    return undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readMap(): Record<string, string | VideoSubtitleEntry> {
   if (typeof window === 'undefined') return {};
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    return parsed && typeof parsed === 'object'
+      ? (parsed as Record<string, string | VideoSubtitleEntry>)
+      : {};
   } catch {
     return {};
   }
 }
 
-function writeMap(map: Record<string, string>): void {
+function writeMap(map: Record<string, string | VideoSubtitleEntry>): void {
   if (typeof window === 'undefined') return;
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
@@ -42,19 +69,36 @@ export function resolveVideoSubtitleKey(
   return '';
 }
 
-export function getVideoSubtitle(key: string): string {
-  if (!key) return '';
-  return String(readMap()[key] || '').trim();
+export function getVideoSubtitleEntry(key: string): VideoSubtitleEntry | null {
+  if (!key) return null;
+  const raw = readMap()[key];
+  if (!raw) return null;
+  if (typeof raw === 'string') {
+    const t = raw.trim();
+    return t ? { text: t } : null;
+  }
+  const text = String(raw.text || '').trim();
+  const url = normalizeSafeUrl(raw.url);
+  if (!text && !url) return null;
+  return { text: text || url || '', url };
 }
 
-export function setVideoSubtitle(key: string, text: string): void {
+export function getVideoSubtitle(key: string): string {
+  return getVideoSubtitleEntry(key)?.text || '';
+}
+
+export function setVideoSubtitle(key: string, text: string, url?: string): void {
   if (!key) return;
   const map = readMap();
-  const cleaned = text.trim().slice(0, 140);
-  if (!cleaned) {
+  const cleanedText = text.trim().slice(0, 140);
+  const cleanedUrl = normalizeSafeUrl(url);
+  if (!cleanedText && !cleanedUrl) {
     delete map[key];
   } else {
-    map[key] = cleaned;
+    map[key] = {
+      text: cleanedText || cleanedUrl || '',
+      ...(cleanedUrl ? { url: cleanedUrl } : {})
+    };
   }
   writeMap(map);
   emitSubtitleChange();
@@ -66,6 +110,10 @@ export function setActiveSubtitleVideoKey(key: string): void {
   emitSubtitleChange();
 }
 
+export function getActiveSubtitleEntry(): VideoSubtitleEntry | null {
+  return getVideoSubtitleEntry(activeSubtitleVideoKey);
+}
+
 export function getActiveSubtitleText(): string {
-  return getVideoSubtitle(activeSubtitleVideoKey);
+  return getActiveSubtitleEntry()?.text || '';
 }

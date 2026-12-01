@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
-  getActiveSubtitleText,
-  VIDEO_SUBTITLE_CHANGED_EVENT
+  getActiveSubtitleEntry,
+  VIDEO_SUBTITLE_CHANGED_EVENT,
+  type VideoSubtitleEntry
 } from '../../lib/tv/videoSubtitleStore';
 
 export interface SwipePageTurnStageProps {
@@ -39,10 +40,12 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   const [turnAnim, setTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
   const [indicator, setIndicator] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
-  const [subtitleText, setSubtitleText] = useState<string>(() => getActiveSubtitleText());
+  const [subtitleEntry, setSubtitleEntry] = useState<VideoSubtitleEntry | null>(() =>
+    getActiveSubtitleEntry()
+  );
 
   useEffect(() => {
-    const syncSub = () => setSubtitleText(getActiveSubtitleText());
+    const syncSub = () => setSubtitleEntry(getActiveSubtitleEntry());
     syncSub();
     window.addEventListener(VIDEO_SUBTITLE_CHANGED_EVENT, syncSub);
     return () => window.removeEventListener(VIDEO_SUBTITLE_CHANGED_EVENT, syncSub);
@@ -317,9 +320,24 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           />
         )}
 
-        {subtitleText && (
+        {subtitleEntry && (
           <div className="yapp-spts-subtitle" aria-live="polite">
-            <span>{subtitleText}</span>
+            {subtitleEntry.url ? (
+              <a
+                href={subtitleEntry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="yapp-spts-subtitle-link"
+                onClick={(e) => e.stopPropagation()}
+                onTouchStart={(e) => e.stopPropagation()}
+                onMouseDown={(e) => e.stopPropagation()}
+              >
+                <span>{subtitleEntry.text}</span>
+                <em aria-hidden="true">↗</em>
+              </a>
+            ) : (
+              <span>{subtitleEntry.text}</span>
+            )}
           </div>
         )}
 
@@ -452,12 +470,16 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           justify-content: center;
           pointer-events: none;
         }
-        .yapp-spts-subtitle span {
-          display: inline-block;
+        .yapp-spts-subtitle span,
+        .yapp-spts-subtitle-link {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
           max-width: 92%;
           padding: 5px 13px;
           border-radius: 8px;
-          background: rgba(6, 10, 18, 0.72);
+          background: rgba(6, 10, 18, 0.74);
           backdrop-filter: blur(8px);
           -webkit-backdrop-filter: blur(8px);
           color: #ffffff;
@@ -468,6 +490,33 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           letter-spacing: 0.01em;
           text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
           box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+          text-decoration: none;
+        }
+        .yapp-spts-subtitle-link {
+          pointer-events: auto;
+          cursor: pointer;
+          border: 1px solid rgba(100, 210, 255, 0.5);
+          transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+        }
+        .yapp-spts-subtitle-link:hover {
+          background: rgba(10, 132, 255, 0.72);
+          border-color: rgba(186, 230, 253, 0.9);
+          transform: translateY(-1px);
+        }
+        .yapp-spts-subtitle-link em {
+          font-style: normal;
+          font-size: 0.88em;
+          color: #7dd3fc;
+        }
+        .yapp-spts-subtitle-link span {
+          display: inline;
+          padding: 0;
+          background: transparent;
+          backdrop-filter: none;
+          -webkit-backdrop-filter: none;
+          box-shadow: none;
+          border-radius: 0;
+          max-width: none;
         }
         .yapp-spts-toast {
           position: absolute;

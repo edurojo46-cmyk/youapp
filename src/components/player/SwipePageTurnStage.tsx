@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import {
+  getActiveSubtitleText,
+  VIDEO_SUBTITLE_CHANGED_EVENT
+} from '../../lib/tv/videoSubtitleStore';
 
 export interface SwipePageTurnStageProps {
   children: React.ReactNode;
@@ -35,6 +39,14 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   const [turnAnim, setTurnAnim] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
   const [indicator, setIndicator] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
+  const [subtitleText, setSubtitleText] = useState<string>(() => getActiveSubtitleText());
+
+  useEffect(() => {
+    const syncSub = () => setSubtitleText(getActiveSubtitleText());
+    syncSub();
+    window.addEventListener(VIDEO_SUBTITLE_CHANGED_EVENT, syncSub);
+    return () => window.removeEventListener(VIDEO_SUBTITLE_CHANGED_EVENT, syncSub);
+  }, []);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
   const turboCursorRef = useRef<number | null>(null);
@@ -305,6 +317,12 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           />
         )}
 
+        {subtitleText && (
+          <div className="yapp-spts-subtitle" aria-live="polite">
+            <span>{subtitleText}</span>
+          </div>
+        )}
+
         {indicator && (
           <div className="yapp-spts-toast" aria-live="polite">
             {indicator}
@@ -423,6 +441,33 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
         @keyframes yappSptsSheenPrev {
           0% { transform: translateX(-100%); opacity: 0.9; }
           100% { transform: translateX(100%); opacity: 0; }
+        }
+        .yapp-spts-subtitle {
+          position: absolute;
+          left: 14px;
+          right: 14px;
+          bottom: 54px;
+          z-index: 15;
+          display: flex;
+          justify-content: center;
+          pointer-events: none;
+        }
+        .yapp-spts-subtitle span {
+          display: inline-block;
+          max-width: 92%;
+          padding: 5px 13px;
+          border-radius: 8px;
+          background: rgba(6, 10, 18, 0.72);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          color: #ffffff;
+          font-size: clamp(13px, 2.2vw, 17px);
+          font-weight: 700;
+          line-height: 1.35;
+          text-align: center;
+          letter-spacing: 0.01em;
+          text-shadow: 0 2px 6px rgba(0, 0, 0, 0.85);
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
         }
         .yapp-spts-toast {
           position: absolute;

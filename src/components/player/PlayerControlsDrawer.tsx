@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, ChevronDown, ChevronUp } from 'lucide-react';
+import { Bookmark, Check, ChevronDown, ChevronUp, Pencil, Trash2, X } from 'lucide-react';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
   type AtlasQuickSaveInput
 } from '../../lib/tv/atlasQuickSave';
+import {
+  getVideoSubtitle,
+  resolveVideoSubtitleKey,
+  setActiveSubtitleVideoKey,
+  setVideoSubtitle
+} from '../../lib/tv/videoSubtitleStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
 
@@ -36,6 +42,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
+  const subtitleKey = resolveVideoSubtitleKey(quickSaveItem);
+  const [savedSubtitle, setSavedSubtitle] = useState<string>(() => getVideoSubtitle(subtitleKey));
+  const [isEditingSubtitle, setIsEditingSubtitle] = useState(false);
+  const [subtitleDraft, setSubtitleDraft] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
   const turboCursorRef = useRef<number | null>(null);
@@ -43,8 +53,18 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   useEffect(() => {
     setSaved(isAtlasQuickSaved(quickSaveItem));
     setSpeedRate(1);
+    const key = resolveVideoSubtitleKey(quickSaveItem);
+    setActiveSubtitleVideoKey(key);
+    setSavedSubtitle(getVideoSubtitle(key));
+    setIsEditingSubtitle(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl]);
+
+  useEffect(() => {
+    return () => {
+      setActiveSubtitleVideoKey('');
+    };
+  }, []);
 
   useEffect(() => {
     if (!atlasToast) return;
@@ -129,11 +149,87 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setAtlasToast(res.saved ? `✓ ATLAS → ${res.label}` : 'Quitado de Mis Listas');
   };
 
+  const handleOpenSubtitleEditor = () => {
+    if (!subtitleKey) return;
+    setSubtitleDraft(savedSubtitle);
+    setIsEditingSubtitle((v) => !v);
+  };
+
+  const handleSaveSubtitle = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!subtitleKey) return;
+    const cleaned = subtitleDraft.trim().slice(0, 140);
+    setVideoSubtitle(subtitleKey, cleaned);
+    setSavedSubtitle(cleaned);
+    setIsEditingSubtitle(false);
+    setAtlasToast(cleaned ? '✓ Subtítulo guardado' : 'Subtítulo quitado');
+  };
+
+  const handleClearSubtitle = () => {
+    if (!subtitleKey) return;
+    setVideoSubtitle(subtitleKey, '');
+    setSavedSubtitle('');
+    setSubtitleDraft('');
+    setIsEditingSubtitle(false);
+    setAtlasToast('Subtítulo quitado');
+  };
+
   return (
     <div ref={rootRef} className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>
       {isOpen && <div className="yapp-pcd-body">{children}</div>}
 
+      {isOpen && isEditingSubtitle && subtitleKey && (
+        <form className="yapp-pcd-sub-editor" onSubmit={handleSaveSubtitle}>
+          <input
+            type="text"
+            value={subtitleDraft}
+            onChange={(e) => setSubtitleDraft(e.target.value)}
+            placeholder="Escribí un mensaje estilo subtítulo sobre este video…"
+            maxLength={140}
+            autoFocus
+            aria-label="Mensaje estilo subtítulo sobre el video"
+          />
+          <button type="submit" className="yapp-pcd-sub-save" title="Guardar mensaje">
+            <Check size={13} />
+            <span>Guardar</span>
+          </button>
+          {savedSubtitle && (
+            <button
+              type="button"
+              className="yapp-pcd-sub-icon danger"
+              onClick={handleClearSubtitle}
+              title="Quitar subtítulo"
+              aria-label="Quitar subtítulo"
+            >
+              <Trash2 size={13} />
+            </button>
+          )}
+          <button
+            type="button"
+            className="yapp-pcd-sub-icon"
+            onClick={() => setIsEditingSubtitle(false)}
+            title="Cerrar editor"
+            aria-label="Cerrar editor"
+          >
+            <X size={13} />
+          </button>
+        </form>
+      )}
+
       <div className="yapp-pcd-bar">
+        {isOpen && subtitleKey && (
+          <button
+            type="button"
+            className={`yapp-pcd-edit-btn ${savedSubtitle ? 'has-sub' : ''} ${isEditingSubtitle ? 'is-active' : ''}`}
+            onClick={handleOpenSubtitleEditor}
+            aria-expanded={isEditingSubtitle}
+            title={savedSubtitle ? 'Editar mensaje sobre este video' : 'Escribir mensaje estilo subtítulo sobre este video'}
+          >
+            <Pencil size={12} />
+            <span>Editar</span>
+          </button>
+        )}
+
         <button
           type="button"
           className={
@@ -323,6 +419,94 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           font-weight: 700;
           color: #ffffff;
           white-space: nowrap;
+        }
+        .yapp-pcd-edit-btn {
+          position: absolute;
+          left: 12px;
+          z-index: 2;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.08);
+          color: rgba(255, 255, 255, 0.9);
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .yapp-pcd-edit-btn:hover,
+        .yapp-pcd-edit-btn.is-active {
+          background: rgba(10, 132, 255, 0.34);
+          border-color: rgba(100, 210, 255, 0.65);
+          color: #ffffff;
+        }
+        .yapp-pcd-edit-btn.has-sub {
+          border-color: rgba(100, 210, 255, 0.6);
+          color: #bae6fd;
+        }
+        .yapp-pcd-sub-editor {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 10px;
+          margin: 4px 10px 2px;
+          border-radius: 12px;
+          border: 1px solid rgba(100, 210, 255, 0.34);
+          background: rgba(10, 16, 28, 0.88);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+        }
+        .yapp-pcd-sub-editor input {
+          flex: 1;
+          min-width: 0;
+          height: 30px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #ffffff;
+          font-size: 12.5px;
+          outline: none;
+        }
+        .yapp-pcd-sub-editor input:focus {
+          border-color: rgba(100, 210, 255, 0.68);
+        }
+        .yapp-pcd-sub-save {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          height: 30px;
+          padding: 0 11px;
+          border-radius: 8px;
+          border: 0;
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          color: #ffffff;
+          font-size: 11.5px;
+          font-weight: 740;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .yapp-pcd-sub-icon {
+          width: 28px;
+          height: 28px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.07);
+          color: rgba(255, 255, 255, 0.85);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .yapp-pcd-sub-icon.danger:hover {
+          background: rgba(239, 68, 68, 0.3);
+          border-color: rgba(248, 113, 113, 0.6);
+          color: #fecaca;
         }
         .is-expanded .yapp-pcd-root,
         .is-fullscreen .yapp-pcd-root {

@@ -4394,7 +4394,6 @@ export default function ChannelSearch() {
                     const viewsTxt = formatViewsLabel(item.views);
                     const pubTxt = formatPublishedLabel(item.publishedAt);
                     const metaExtra = [viewsTxt, pubTxt].filter(Boolean).join(' · ');
-                    const chInitial = (item.channelName.trim()[0] || 'Y').toUpperCase();
 
                     return (
                       <article
@@ -4503,7 +4502,6 @@ export default function ChannelSearch() {
                           </h3>
 
                           <div className="ys-card-origin-row">
-                            <span className="ys-ch-avatar" aria-hidden="true">{chInitial}</span>
                             <button
                               type="button"
                               className="ys-card-channel ys-card-channel-btn"

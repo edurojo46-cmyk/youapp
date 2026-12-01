@@ -3466,33 +3466,11 @@ export default function MiSenal1() {
                           }
                         })
                       }
-                      title={`Ver perfil del canal ${authorName}`}
+                      title={`Canal original: ${authorName} · Ver página del canal`}
                     >
-                      {channelAvatar ? (
-                        <img
-                          src={channelAvatar}
-                          alt=""
-                          style={{ width: 20, height: 20, borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
-                        />
-                      ) : (
-                        <span
-                          style={{
-                            width: 20,
-                            height: 20,
-                            borderRadius: '50%',
-                            background: 'rgba(10, 132, 255, 0.35)',
-                            color: '#ffffff',
-                            fontSize: 10,
-                            fontWeight: 800,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            flexShrink: 0
-                          }}
-                        >
-                          {(authorName.trim()[0] || 'C').toUpperCase()}
-                        </span>
-                      )}
+                      <span style={{ opacity: 0.65, fontWeight: 600, fontSize: 11, flexShrink: 0 }}>
+                        Canal:
+                      </span>
                       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{authorName}</span>
                     </button>
 
@@ -4713,8 +4691,6 @@ export default function MiSenal1() {
                         .slice(0, 2 - visibleBlocks.length)
                     : [];
 
-                const initial = (group.name.trim()[0] || 'C').toUpperCase();
-
                 const openChannelPage = () => {
                   navigate(`/canal/${slugifyChannelName(group.name)}`, {
                     state: {
@@ -4729,7 +4705,7 @@ export default function MiSenal1() {
 
                 return (
                   <div key={group.key} className="ms-channel-group">
-                    {/* Portada completa del canal + Foto de perfil circular (clic abre página interna del canal en YOUAPP) */}
+                    {/* Portada del canal externo (clic abre página espejo del canal en YOUAPP) */}
                     <div
                       className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}
                       onClick={openChannelPage}
@@ -4764,13 +4740,6 @@ export default function MiSenal1() {
                         onClick={openChannelPage}
                         title={`Abrir página de ${group.name} en YOUAPP`}
                       >
-                        <span className="ms-channel-avatar" aria-hidden="true">
-                          {group.avatarUrl ? (
-                            <img src={group.avatarUrl} alt={group.name} />
-                          ) : (
-                            <span>{initial}</span>
-                          )}
-                        </span>
                         <div className="ms-channel-name-col">
                           <span className="ms-channel-name">{group.name}</span>
                           <span className="ms-channel-latest-tag">
@@ -4780,10 +4749,10 @@ export default function MiSenal1() {
                               </span>
                             )}
                             {visibleBlocks.length + supplementalVideos.length === 1
-                              ? 'Último video · Ver canal'
+                              ? 'Canal original · Último video'
                               : isExpanded
-                              ? `${nonLiveScheduleBlocks.length} videos · Ver canal`
-                              : 'Últimos 2 videos · Ver canal'}
+                              ? `Canal original · ${nonLiveScheduleBlocks.length} videos`
+                              : 'Canal original · Últimos 2 videos'}
                           </span>
                         </div>
                       </button>

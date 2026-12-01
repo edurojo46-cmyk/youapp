@@ -443,7 +443,7 @@ export default function MiSenal1() {
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
-    Record<string, { durationSec?: number; publishedAt?: string }>
+    Record<string, { durationSec?: number; publishedAt?: string; isLive?: boolean }>
   >({});
 
   useEffect(() => {
@@ -1432,7 +1432,7 @@ export default function MiSenal1() {
     };
   }, [currentBlock?.id, currentBlock?.contentItem]);
 
-  // Hidrata duración real y fecha de creación de todos los videos de la grilla (1 sola consulta US$ 0)
+  // Hidrata duración real y fecha de publicación real de YouTube para todos los videos de la grilla (US$ 0)
   useEffect(() => {
     const ids = Array.from(
       new Set(
@@ -1445,27 +1445,27 @@ export default function MiSenal1() {
     if (missing.length === 0) return;
 
     let cancelled = false;
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+    const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+    if (!supabaseUrl) return;
+
     void (async () => {
-      try {
-        const { data } = await supabase
-          .from('youapp_index')
-          .select('video_id, duration_sec, published_at')
-          .in('video_id', missing.slice(0, 60));
-        if (cancelled || !Array.isArray(data) || data.length === 0) return;
-        const next: Record<string, { durationSec?: number; publishedAt?: string }> = {};
-        for (const row of data as any[]) {
-          const vid = String(row?.video_id || '').trim();
-          if (!vid) continue;
-          next[vid] = {
-            durationSec: typeof row.duration_sec === 'number' && row.duration_sec > 0 ? row.duration_sec : undefined,
-            publishedAt: typeof row.published_at === 'string' && row.published_at.trim() ? row.published_at : undefined
-          };
+      for (let i = 0; i < Math.min(missing.length, 45); i += 15) {
+        if (cancelled) return;
+        const chunk = missing.slice(i, i + 15);
+        try {
+          const res = await fetch(
+            `${supabaseUrl}/functions/v1/lecturas-rss?mode=ytmeta&ids=${encodeURIComponent(chunk.join(','))}`,
+            { headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined }
+          );
+          if (!res.ok || cancelled) continue;
+          const json = await res.json();
+          if (json?.ok && json.items && typeof json.items === 'object') {
+            setGridVideoMetaMap((prev) => ({ ...prev, ...json.items }));
+          }
+        } catch {
+          // silent
         }
-        if (Object.keys(next).length > 0) {
-          setGridVideoMetaMap((prev) => ({ ...prev, ...next }));
-        }
-      } catch {
-        // silent
       }
     })();
     return () => {
@@ -4862,20 +4862,28 @@ export default function MiSenal1() {
                           activeBlockThumb;
                         const metaVidKey = String(block.contentItem.providerId || block.contentItem.id || '').trim();
                         const hydratedMeta = gridVideoMetaMap[metaVidKey];
-                        const totalSec = Math.max(
-                          1,
-                          Math.round(hydratedMeta?.durationSec || block.durationSec || 60)
-                        );
-                        const hh = Math.floor(totalSec / 3600);
-                        const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(hh > 0 ? 2 : 1, '0');
-                        const ss = String(totalSec % 60).padStart(2, '0');
-                        const formattedDur = hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+                        const rawBlockDur = typeof block.durationSec === 'number' ? Math.round(block.durationSec) : 0;
+                        const isPlaceholderDur = rawBlockDur === 480 || rawBlockDur === 600 || rawBlockDur === 60 || rawBlockDur <= 0;
+                        const realSec =
+                          hydratedMeta?.durationSec && hydratedMeta.durationSec > 0
+                            ? Math.round(hydratedMeta.durationSec)
+                            : !isPlaceholderDur
+                              ? rawBlockDur
+                              : 0;
+                        const formattedDur = hydratedMeta?.isLive
+                          ? 'EN VIVO'
+                          : realSec > 0
+                            ? (() => {
+                                const hh = Math.floor(realSec / 3600);
+                                const mm = String(Math.floor((realSec % 3600) / 60)).padStart(hh > 0 ? 2 : 1, '0');
+                                const ss = String(realSec % 60).padStart(2, '0');
+                                return hh > 0 ? `${hh}:${mm}:${ss}` : `${mm}:${ss}`;
+                              })()
+                            : '';
                         const createdRaw =
                           hydratedMeta?.publishedAt ||
                           (block.contentItem as any).publishedAt ||
                           (block.contentItem as any).createdAt ||
-                          (activeSignal as any)?.createdAt ||
-                          (activeSignal as any)?.created_at ||
                           '';
                         const createdDateLabel = formatPublishedDateEs(createdRaw);
 
@@ -4945,7 +4953,7 @@ export default function MiSenal1() {
                                   </span>
                                 </div>
                               )}
-                              {!isPreviewing && (
+                              {!isPreviewing && formattedDur && (
                                 <span className="ms-thumb-dur-badge" aria-label={`Duración ${formattedDur}`}>
                                   {formattedDur}
                                 </span>
@@ -4963,7 +4971,12 @@ export default function MiSenal1() {
                                         <span className="eq-bar" />
                                         <span className="eq-bar" />
                                       </span>
-                                      <span>Al aire · <strong className="ms-program-mono">{formattedDur}</strong></span>
+                                      <span>
+                                        Al aire
+                                        {formattedDur ? (
+                                          <> · <strong className="ms-program-mono">{formattedDur}</strong></>
+                                        ) : null}
+                                      </span>
                                     </>
                                   ) : (
                                     <span className="ms-badge-inline">
@@ -4971,7 +4984,10 @@ export default function MiSenal1() {
                                         <span className="ms-new-blue-dot" title="Video nuevo sin ver" />
                                       )}
                                       <span>
-                                        {isPast ? 'Emitido' : 'Sigue'} · <strong className="ms-program-mono">{formattedDur}</strong>
+                                        {isPast ? 'Emitido' : 'Sigue'}
+                                        {formattedDur ? (
+                                          <> · <strong className="ms-program-mono">{formattedDur}</strong></>
+                                        ) : null}
                                       </span>
                                     </span>
                                   )}

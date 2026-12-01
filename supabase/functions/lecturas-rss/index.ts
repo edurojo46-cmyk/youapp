@@ -327,8 +327,56 @@ Deno.serve(async (req: Request) => {
 
   try {
     const urlObj = new URL(req.url);
-    const rawUrl = (urlObj.searchParams.get('url') || '').trim();
     const mode = (urlObj.searchParams.get('mode') || 'rss').trim().toLowerCase();
+
+    // mode=ytmeta&ids=id1,id2,... -> devuelve duración real (durationSec) y fecha real (publishedAt) de YouTube (US$ 0)
+    if (mode === 'ytmeta') {
+      const rawIds = (urlObj.searchParams.get('ids') || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s))
+        .slice(0, 20);
+      const items: Record<string, { durationSec?: number; publishedAt?: string; isLive?: boolean }> = {};
+      await Promise.all(
+        rawIds.map(async (vid) => {
+          try {
+            const c = new AbortController();
+            const t = setTimeout(() => c.abort(), 7000);
+            const r = await fetch(`https://www.youtube.com/watch?v=${vid}`, {
+              signal: c.signal,
+              headers: { 'User-Agent': BROWSER_UA, 'Accept-Language': 'es-AR,es;q=0.9' }
+            });
+            clearTimeout(t);
+            if (!r.ok) return;
+            const html = await r.text();
+            const durM = html.match(/"lengthSeconds":"(\d+)"/);
+            const pubM = html.match(/"publishDate":"([^"]+)"/) || html.match(/"uploadDate":"([^"]+)"/);
+            const liveM = html.match(/"isLiveNow":true|"isLive":true/);
+            const durationSec = durM?.[1] ? Number(durM[1]) : undefined;
+            const publishedAt = pubM?.[1] || undefined;
+            if ((durationSec && durationSec > 0) || publishedAt || liveM) {
+              items[vid] = {
+                durationSec: durationSec && durationSec > 0 ? durationSec : undefined,
+                publishedAt,
+                isLive: Boolean(liveM)
+              };
+            }
+          } catch {
+            // silent per video
+          }
+        })
+      );
+      return new Response(JSON.stringify({ ok: true, items }), {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'application/json',
+          'Cache-Control': 'public, max-age=3600'
+        }
+      });
+    }
+
+    const rawUrl = (urlObj.searchParams.get('url') || '').trim();
     const limit = Math.max(1, Math.min(24, Number(urlObj.searchParams.get('limit') || 9) || 9));
 
     if (!/^https?:\/\/.+/i.test(rawUrl)) {

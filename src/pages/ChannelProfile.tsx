@@ -558,7 +558,6 @@ export default function ChannelProfile() {
       const cat100 = findSignal100ById(id) || findSignal100ById(name);
       if (cat100?.theme === 'musica') return 'musica';
       if (/m[uú]sica|musical|rock|jazz|tango|folklore|pop|radio|concierto|recital/i.test(name)) return 'musica';
-      if (/lectura|diario|noticia|libro|art[ií]culo/i.test(name)) return 'lecturas';
       if (/reel|short/i.test(name)) return 'reels';
       return 'tv';
     };
@@ -662,9 +661,11 @@ export default function ChannelProfile() {
       });
     }
 
-    // 5. Lecturas guardadas
+    // 5. Lecturas guardadas (solo artículos/libros, nunca videos)
     const lectWs = loadLecturasWorkspace();
     for (const it of (lectWs.items || []).slice(0, 40)) {
+      const itemUrl = String(it?.url || '');
+      if (/(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|tiktok\.com)/i.test(itemUrl)) continue;
       const key = `lec-${it.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1558,9 +1559,13 @@ export default function ChannelProfile() {
                     return (
                       <div key={grp.id} className="fbp-cat-block">
                         <div className="fbp-cat-head">
-                          <GroupIcon size={14} color="#64d2ff" />
-                          <h3>{grp.label}</h3>
-                          <span>{grp.items.length}</span>
+                          <div className="fbp-cat-head-left">
+                            <span className="fbp-cat-icon">
+                              <GroupIcon size={16} color="#7dd3fc" />
+                            </span>
+                            <h3>{grp.label}</h3>
+                          </div>
+                          <span className="fbp-cat-count">{grp.items.length}</span>
                         </div>
                         <div className="fbp-signals-grid">
                           {visibleItems.map((sig) => {
@@ -2592,21 +2597,56 @@ export default function ChannelProfile() {
         .fbp-cat-head {
           display: flex;
           align-items: center;
-          gap: 7px;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 10px 14px;
+          margin-bottom: 4px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.14) 0%,
+            rgba(100, 210, 255, 0.1) 52%,
+            rgba(255, 255, 255, 0.05) 100%
+          );
+          backdrop-filter: blur(22px) saturate(165%);
+          -webkit-backdrop-filter: blur(22px) saturate(165%);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.28),
+            0 8px 22px rgba(0, 0, 0, 0.22);
+        }
+        .fbp-cat-head-left {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .fbp-cat-icon {
+          width: 30px;
+          height: 30px;
+          border-radius: 10px;
+          background: rgba(100, 210, 255, 0.16);
+          border: 1px solid rgba(125, 211, 252, 0.34);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
         }
         .fbp-cat-head h3 {
           margin: 0;
-          font-size: 13.5px;
-          font-weight: 760;
+          font-size: 16px;
+          font-weight: 820;
+          letter-spacing: -0.015em;
           color: #ffffff;
+          text-shadow: 0 1px 8px rgba(0, 0, 0, 0.35);
         }
-        .fbp-cat-head span {
-          font-size: 10.5px;
-          font-weight: 750;
-          padding: 1px 7px;
+        .fbp-cat-count {
+          font-size: 11.5px;
+          font-weight: 780;
+          padding: 3px 10px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.12);
-          color: rgba(245, 245, 247, 0.85);
+          background: rgba(255, 255, 255, 0.14);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          color: #e0f2fe;
         }
         .fbp-owner-notes {
           margin-top: 8px;

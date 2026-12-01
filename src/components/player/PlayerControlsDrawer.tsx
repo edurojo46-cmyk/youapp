@@ -2,13 +2,16 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bookmark,
+  CalendarPlus,
   Check,
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  MapPin,
   Megaphone,
   Pencil,
   Repeat2,
+  Share2,
   Trash2,
   X
 } from 'lucide-react';
@@ -28,6 +31,9 @@ import {
   PROMO_CATEGORY_TAGS,
   SIGNAL_PROMO_CHANGED_EVENT,
   deleteSignalPromo,
+  downloadEventIcs,
+  fetchCloudSignalPromo,
+  formatEventDateEs,
   getActiveSignalPromo,
   getPromoDaysLeft,
   getRepeaterAcceptsPromos,
@@ -38,6 +44,7 @@ import {
   type PromoCategoryTag,
   type SignalPromoItem
 } from '../../lib/tv/signalPromoStore';
+import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
@@ -89,6 +96,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [promoMsgDraft, setPromoMsgDraft] = useState('');
   const [promoUrlDraft, setPromoUrlDraft] = useState('');
   const [promoImgDraft, setPromoImgDraft] = useState('');
+  const [promoDateDraft, setPromoDateDraft] = useState('');
+  const [promoLocationDraft, setPromoLocationDraft] = useState('');
   const [promoCtaDraft, setPromoCtaDraft] = useState('Conocer más');
   const [promoCatDraft, setPromoCatDraft] = useState<PromoCategoryTag>('Evento cultural');
   const [promoShareRepeaters, setPromoShareRepeaters] = useState(true);
@@ -100,13 +109,22 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const turboCursorRef = useRef<number | null>(null);
 
   useEffect(() => {
+    let alive = true;
     const syncPromo = () => {
       setActivePromo(getActiveSignalPromo(activeSignalId));
       setAcceptsPromos(getRepeaterAcceptsPromos());
     };
     syncPromo();
+    void fetchCloudSignalPromo(activeSignalId).then((cloudPromo) => {
+      if (alive && cloudPromo) {
+        setActivePromo(cloudPromo);
+      }
+    });
     window.addEventListener(SIGNAL_PROMO_CHANGED_EVENT, syncPromo);
-    return () => window.removeEventListener(SIGNAL_PROMO_CHANGED_EVENT, syncPromo);
+    return () => {
+      alive = false;
+      window.removeEventListener(SIGNAL_PROMO_CHANGED_EVENT, syncPromo);
+    };
   }, [activeSignalId]);
 
   useEffect(() => {
@@ -222,6 +240,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setPromoMsgDraft(activePromo?.message || '');
     setPromoUrlDraft(activePromo?.url || '');
     setPromoImgDraft(activePromo?.imageUrl || '');
+    setPromoDateDraft(activePromo?.eventDate || '');
+    setPromoLocationDraft(activePromo?.locationText || '');
     setPromoCtaDraft(activePromo?.ctaLabel || 'Conocer más');
     setPromoCatDraft(
       activePromo?.categoryTag === 'Evento solidario' ? 'Evento solidario' : 'Evento cultural'
@@ -261,6 +281,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       url: promoUrlDraft,
       ctaLabel: promoCtaDraft,
       imageUrl: promoImgDraft,
+      eventDate: promoDateDraft,
+      locationText: promoLocationDraft,
       categoryTag: promoCatDraft,
       shareWithRepeaters: promoShareRepeaters
     });
@@ -402,10 +424,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   required
                 />
                 <input
+                  type="date"
+                  value={promoDateDraft}
+                  onChange={(e) => setPromoDateDraft(e.target.value)}
+                  aria-label="Fecha del evento"
+                  title="Fecha del evento"
+                />
+                <input
+                  type="text"
+                  value={promoLocationDraft}
+                  onChange={(e) => setPromoLocationDraft(e.target.value)}
+                  placeholder="Barrio / Ciudad (ej: Caballito, CABA)"
+                  maxLength={60}
+                />
+                <input
                   type="text"
                   value={promoMsgDraft}
                   onChange={(e) => setPromoMsgDraft(e.target.value)}
-                  placeholder="Fecha, lugar o detalle corto (máx. 150)…"
+                  placeholder="Detalle corto (máx. 150)…"
                   maxLength={150}
                 />
                 <input
@@ -560,6 +596,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               </span>
             </div>
             <strong>{activePromo.title}</strong>
+            {(activePromo.eventDate || activePromo.locationText || activePromo.organizerName) && (
+              <div className="yapp-promo-details">
+                {activePromo.eventDate && (
+                  <span>
+                    <CalendarPlus size={10} /> {formatEventDateEs(activePromo.eventDate)}
+                  </span>
+                )}
+                {activePromo.locationText && (
+                  <span>
+                    <MapPin size={10} /> {activePromo.locationText}
+                  </span>
+                )}
+                {activePromo.organizerName && <span>Por {activePromo.organizerName}</span>}
+              </div>
+            )}
             {activePromo.message && <p>{activePromo.message}</p>}
           </div>
           <div className="yapp-promo-actions">
@@ -575,6 +626,43 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             </a>
             <button
               type="button"
+              className="yapp-promo-action-pill"
+              onClick={() => {
+                downloadEventIcs(activePromo);
+                setAtlasToast('✓ Evento listo para tu calendario (.ics)');
+              }}
+              title="Agendar en tu calendario"
+            >
+              <CalendarPlus size={12} />
+              <span>Agendar</span>
+            </button>
+            <button
+              type="button"
+              className="yapp-promo-action-pill"
+              onClick={() => {
+                const details = [
+                  activePromo.eventDate ? formatEventDateEs(activePromo.eventDate) : '',
+                  activePromo.locationText || '',
+                  activePromo.message || ''
+                ]
+                  .filter(Boolean)
+                  .join(' · ');
+                void shareContentUniversal({
+                  title: `${activePromo.title} · ${activePromo.categoryTag}`,
+                  text: details || `Te comparto este ${activePromo.categoryTag.toLowerCase()} en YOUAPP TV`,
+                  url: typeof window !== 'undefined' ? window.location.href : activePromo.url,
+                  thumbnailUrl: activePromo.imageUrl || '',
+                  subtitle: activePromo.locationText || activePromo.categoryTag,
+                  badge: activePromo.categoryTag.toUpperCase()
+                });
+              }}
+              title="Compartir evento en WhatsApp y redes"
+            >
+              <Share2 size={12} />
+              <span>Compartir</span>
+            </button>
+            <button
+              type="button"
               className="yapp-promo-mini-btn"
               onClick={() => {
                 setIsOpen(true);
@@ -583,8 +671,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                 setPromoMsgDraft(activePromo.message);
                 setPromoUrlDraft(activePromo.url);
                 setPromoImgDraft(activePromo.imageUrl || '');
+                setPromoDateDraft(activePromo.eventDate || '');
+                setPromoLocationDraft(activePromo.locationText || '');
                 setPromoCtaDraft(activePromo.ctaLabel || 'Conocer más');
-                setPromoCatDraft(activePromo.categoryTag);
+                setPromoCatDraft(
+                  activePromo.categoryTag === 'Evento solidario' ? 'Evento solidario' : 'Evento cultural'
+                );
                 setPromoShareRepeaters(activePromo.shareWithRepeaters);
                 setPromoError(null);
                 setIsEditingSubtitle(true);
@@ -890,19 +982,22 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           background: rgba(245, 158, 11, 0.24);
           color: #fef3c7;
         }
-        .yapp-pcd-promo-form input[type="text"] {
+        .yapp-pcd-promo-form input[type="text"],
+        .yapp-pcd-promo-form input[type="date"] {
           width: 100%;
           box-sizing: border-box;
-          height: 31px;
+          height: 32px;
           padding: 0 10px;
           border-radius: 8px;
           border: 1px solid rgba(255, 255, 255, 0.14);
           background: rgba(255, 255, 255, 0.06);
           color: #ffffff;
+          color-scheme: dark;
           font-size: 12px;
           outline: none;
         }
-        .yapp-pcd-promo-form input[type="text"]:focus {
+        .yapp-pcd-promo-form input[type="text"]:focus,
+        .yapp-pcd-promo-form input[type="date"]:focus {
           border-color: rgba(100, 210, 255, 0.68);
         }
         .yapp-pcd-promo-toggles {
@@ -998,11 +1093,46 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           color: rgba(226, 232, 240, 0.82);
           line-height: 1.35;
         }
+        .yapp-promo-details {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+          font-size: 11px;
+          font-weight: 660;
+          color: #bae6fd;
+        }
+        .yapp-promo-details span {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+        }
         .yapp-promo-actions {
           display: inline-flex;
           align-items: center;
+          flex-wrap: wrap;
           gap: 6px;
           flex-shrink: 0;
+        }
+        .yapp-promo-action-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 28px;
+          padding: 0 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #f1f5f9;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .yapp-promo-action-pill:hover {
+          background: rgba(10, 132, 255, 0.34);
+          border-color: rgba(100, 210, 255, 0.65);
+          color: #ffffff;
         }
         .yapp-promo-mini-btn {
           width: 28px;

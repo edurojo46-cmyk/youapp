@@ -7,6 +7,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  ChevronDown,
   ChevronRight,
   Clock,
   ExternalLink,
@@ -242,6 +243,7 @@ export default function ChannelProfile() {
   const isOwner = isRealOwner && !isVisitorPreview;
 
   const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
+  const [showAllSignals, setShowAllSignals] = useState(false);
   const [ownerMood, setOwnerMood] = useState<OwnerMoodState | null>(() => loadOwnerMood());
   const [isEditingMood, setIsEditingMood] = useState(false);
   const [isPickingMoodFromList, setIsPickingMoodFromList] = useState(false);
@@ -554,8 +556,13 @@ export default function ChannelProfile() {
       return 'tv';
     };
 
-    // 1. Señales propias
-    for (const sig of userSignals) {
+    // 1. Señales propias (más recientes primero)
+    const sortedUserSignals = [...userSignals].sort((a, b) => {
+      const ta = Date.parse(String(a?.updatedAt || a?.createdAt || '')) || 0;
+      const tb = Date.parse(String(b?.updatedAt || b?.createdAt || '')) || 0;
+      return tb - ta;
+    });
+    for (const sig of sortedUserSignals) {
       if (!sig?.id || seen.has(sig.id)) continue;
       seen.add(sig.id);
       const b = localBranding[sig.id] || localBranding[sig.clientSignalId] || {};
@@ -687,14 +694,21 @@ export default function ChannelProfile() {
     return out;
   }, [userSignals, savedSignalsById, activeSignal, favoriteIds]);
 
+  const INITIAL_VISIBLE_SIGNALS = 9;
+  const visibleProfileSignals = useMemo(
+    () => (showAllSignals ? profileSignals : profileSignals.slice(0, INITIAL_VISIBLE_SIGNALS)),
+    [profileSignals, showAllSignals]
+  );
+  const hiddenOlderSignalsCount = Math.max(0, profileSignals.length - INITIAL_VISIBLE_SIGNALS);
+
   const groupedByCategory = useMemo(
     () => [
-      { id: 'tv' as const, label: 'TV y Señales', icon: Tv, items: profileSignals.filter((s) => s.category === 'tv') },
-      { id: 'musica' as const, label: 'Música', icon: Music, items: profileSignals.filter((s) => s.category === 'musica') },
-      { id: 'lecturas' as const, label: 'Lecturas', icon: BookOpen, items: profileSignals.filter((s) => s.category === 'lecturas') },
-      { id: 'reels' as const, label: 'Reels', icon: Film, items: profileSignals.filter((s) => s.category === 'reels') }
+      { id: 'tv' as const, label: 'TV y Señales', icon: Tv, items: visibleProfileSignals.filter((s) => s.category === 'tv') },
+      { id: 'musica' as const, label: 'Música', icon: Music, items: visibleProfileSignals.filter((s) => s.category === 'musica') },
+      { id: 'lecturas' as const, label: 'Lecturas', icon: BookOpen, items: visibleProfileSignals.filter((s) => s.category === 'lecturas') },
+      { id: 'reels' as const, label: 'Reels', icon: Film, items: visibleProfileSignals.filter((s) => s.category === 'reels') }
     ],
-    [profileSignals]
+    [visibleProfileSignals]
   );
 
   const pinnedSignal = useMemo(() => {
@@ -1731,6 +1745,26 @@ export default function ChannelProfile() {
                       </div>
                     );
                   })}
+
+                {hiddenOlderSignalsCount > 0 && (
+                  <div className="fbp-show-older-wrap">
+                    <button
+                      type="button"
+                      className={`fbp-show-older-btn ${showAllSignals ? 'is-expanded' : ''}`}
+                      onClick={() => setShowAllSignals((prev) => !prev)}
+                      aria-expanded={showAllSignals}
+                    >
+                      <span>
+                        {showAllSignals
+                          ? 'Mostrar solo las 9 más recientes'
+                          : `Ver ${hiddenOlderSignalsCount} ${
+                              hiddenOlderSignalsCount === 1 ? 'señal más antigua' : 'señales más antiguas'
+                            }`}
+                      </span>
+                      <ChevronDown size={16} className="fbp-show-older-chev" />
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -3903,6 +3937,38 @@ export default function ChannelProfile() {
           background: rgba(10, 132, 255, 0.88);
           border-color: rgba(125, 211, 252, 0.75);
           color: #ffffff;
+        }
+
+        .fbp-show-older-wrap {
+          display: flex;
+          justify-content: center;
+          margin-top: 6px;
+        }
+        .fbp-show-older-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          padding: 9px 18px;
+          border-radius: 999px;
+          border: 1px solid rgba(125, 211, 252, 0.34);
+          background: linear-gradient(135deg, rgba(16, 28, 50, 0.8), rgba(10, 16, 30, 0.86));
+          color: #e0f2fe;
+          font-size: 12.5px;
+          font-weight: 720;
+          cursor: pointer;
+          transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+        }
+        .fbp-show-older-btn:hover {
+          background: rgba(10, 132, 255, 0.26);
+          border-color: rgba(125, 211, 252, 0.62);
+          transform: translateY(-1px);
+        }
+        .fbp-show-older-chev {
+          transition: transform 0.2s ease;
+        }
+        .fbp-show-older-btn.is-expanded .fbp-show-older-chev {
+          transform: rotate(180deg);
         }
 
         @media (max-width: 820px) {

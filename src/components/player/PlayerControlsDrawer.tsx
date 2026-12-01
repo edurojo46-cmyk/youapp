@@ -7,6 +7,7 @@ import {
   ChevronDown,
   ChevronUp,
   ExternalLink,
+  ImagePlus,
   MapPin,
   Megaphone,
   Pencil,
@@ -63,6 +64,44 @@ export interface PlayerControlsDrawerProps {
 type SpeedRate = 1 | 2 | 4 | 16;
 const SPEED_CYCLE: SpeedRate[] = [1, 2, 4, 16];
 
+function compressImageToDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read_failed'));
+    reader.onload = () => {
+      const src = String(reader.result || '');
+      if (!src) {
+        reject(new Error('empty_image'));
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(src);
+      img.onload = () => {
+        try {
+          const maxW = 640;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(src);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', 0.78));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   children,
   className = '',
@@ -103,6 +142,40 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [promoShareRepeaters, setPromoShareRepeaters] = useState(true);
   const [promoError, setPromoError] = useState<string | null>(null);
   const countedPromoViewRef = useRef<string>('');
+  const promoFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handlePromoImageBlob = async (blob: Blob) => {
+    try {
+      const dataUrl = await compressImageToDataUrl(blob);
+      setPromoImgDraft(dataUrl);
+      setPromoError(null);
+    } catch {
+      setPromoError('No pudimos cargar esa imagen. Probá con otra foto.');
+    }
+  };
+
+  const handlePromoImageFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !file.type.startsWith('image/')) return;
+    void handlePromoImageBlob(file);
+  };
+
+  const handlePromoPaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.type && it.type.startsWith('image/')) {
+        const blob = it.getAsFile();
+        if (blob) {
+          e.preventDefault();
+          void handlePromoImageBlob(blob);
+          return;
+        }
+      }
+    }
+  };
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
@@ -393,7 +466,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               </div>
             </form>
           ) : (
-            <form className="yapp-pcd-promo-form" onSubmit={handleSavePromo}>
+            <form
+              className="yapp-pcd-promo-form"
+              onSubmit={handleSavePromo}
+              onPaste={handlePromoPaste}
+            >
               <div className="yapp-pcd-promo-cats">
                 {PROMO_CATEGORY_TAGS.map((cat) => (
                   <button
@@ -444,14 +521,47 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   placeholder="Detalle corto (máx. 150)…"
                   maxLength={150}
                 />
-                <input
-                  type="text"
-                  value={promoImgDraft}
-                  onChange={(e) => setPromoImgDraft(e.target.value)}
-                  placeholder="URL de imagen opcional (https://…)"
-                  maxLength={400}
-                />
+                <div className="yapp-pcd-img-row">
+                  <button
+                    type="button"
+                    className="yapp-pcd-upload-btn"
+                    onClick={() => promoFileInputRef.current?.click()}
+                    title="Subir foto desde tu dispositivo"
+                  >
+                    <ImagePlus size={13} />
+                    <span>Subir foto</span>
+                  </button>
+                  <input
+                    ref={promoFileInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handlePromoImageFileChange}
+                  />
+                  <input
+                    type="text"
+                    value={promoImgDraft.startsWith('data:image/') ? '' : promoImgDraft}
+                    onChange={(e) => setPromoImgDraft(e.target.value)}
+                    placeholder="o pegá imagen (Ctrl+V) / URL"
+                    maxLength={400}
+                  />
+                </div>
               </div>
+              {promoImgDraft && (
+                <div className="yapp-pcd-img-preview">
+                  <img src={promoImgDraft} alt="Vista previa del evento" />
+                  <span>Imagen lista para publicar</span>
+                  <button
+                    type="button"
+                    className="yapp-pcd-sub-icon danger"
+                    onClick={() => setPromoImgDraft('')}
+                    title="Quitar imagen"
+                    aria-label="Quitar imagen"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              )}
               <div className="yapp-pcd-promo-toggles">
                 <label className="yapp-pcd-check">
                   <input
@@ -999,6 +1109,54 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .yapp-pcd-promo-form input[type="text"]:focus,
         .yapp-pcd-promo-form input[type="date"]:focus {
           border-color: rgba(100, 210, 255, 0.68);
+        }
+        .yapp-pcd-img-row {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          min-width: 0;
+        }
+        .yapp-pcd-upload-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 32px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          background: rgba(10, 132, 255, 0.22);
+          color: #e0f2fe;
+          font-size: 11.5px;
+          font-weight: 720;
+          white-space: nowrap;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .yapp-pcd-upload-btn:hover {
+          background: rgba(10, 132, 255, 0.36);
+          color: #ffffff;
+        }
+        .yapp-pcd-img-preview {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 6px 8px;
+          border-radius: 10px;
+          border: 1px solid rgba(100, 210, 255, 0.26);
+          background: rgba(255, 255, 255, 0.05);
+        }
+        .yapp-pcd-img-preview img {
+          width: 54px;
+          height: 38px;
+          border-radius: 7px;
+          object-fit: cover;
+          flex-shrink: 0;
+        }
+        .yapp-pcd-img-preview span {
+          flex: 1;
+          font-size: 11.5px;
+          color: #bae6fd;
+          font-weight: 660;
         }
         .yapp-pcd-promo-toggles {
           display: flex;

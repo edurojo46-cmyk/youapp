@@ -369,6 +369,11 @@ export default function SignalsDirectoryPage() {
                         <span>{dialCode} · AL AIRE</span>
                       </span>
                       <div className="sd-top-actions">
+                        <SignalCopyPasteButtons
+                          signalId={sig.id}
+                          signalName={sig.name}
+                          canPaste
+                        />
                         <button
                           type="button"
                           className="sd-fav-btn"
@@ -447,6 +452,15 @@ export default function SignalsDirectoryPage() {
                     <Radio size={11} color="#64d2ff" />
                     <span>MI SEÑAL PRINCIPAL</span>
                   </span>
+                  {activeSignal?.id && (
+                    <div className="sd-top-actions">
+                      <SignalCopyPasteButtons
+                        signalId={activeSignal.id}
+                        signalName={activeSignal.name || 'Mi Señal en YOUAPP'}
+                        canPaste
+                      />
+                    </div>
+                  )}
                   <div className="sd-card-footer">
                     <div className="sd-card-info">
                       <strong style={{ fontSize: 15 }}>{activeSignal?.name || 'Mi Señal en YOUAPP'}</strong>
@@ -509,18 +523,25 @@ export default function SignalsDirectoryPage() {
                         <Radio size={11} color="#64d2ff" />
                         <span>Favorita</span>
                       </span>
-                      <button
-                        type="button"
-                        className="sd-fav-btn is-fav"
-                        aria-label={`Quitar ${sig.title} de favoritas`}
-                        title="Quitar de favoritas"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
-                        }}
-                      >
-                        <Star size={12} fill="#fbbf24" color="#fbbf24" />
-                      </button>
+                      <div className="sd-top-actions">
+                        <SignalCopyPasteButtons
+                          signalId={sig.id}
+                          signalName={sig.title}
+                          canPaste={false}
+                        />
+                        <button
+                          type="button"
+                          className="sd-fav-btn is-fav"
+                          aria-label={`Quitar ${sig.title} de favoritas`}
+                          title="Quitar de favoritas"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
+                          }}
+                        >
+                          <Star size={12} fill="#fbbf24" color="#fbbf24" />
+                        </button>
+                      </div>
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
                           <strong>{sig.title}</strong>

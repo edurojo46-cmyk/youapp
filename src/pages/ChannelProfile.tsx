@@ -48,15 +48,20 @@ import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
   SIGNALS_100_CATALOG,
   findSignal100ById,
-  loadFavoriteSignalIds
+  loadFavoriteSignalIds,
+  toggleFavoriteSignalId
 } from '../lib/tv/signals100Catalog';
 import { findCuratedSignalById } from '../lib/tv/curatedSignalsCatalog';
 import { buildShareableSignalUrl } from '../lib/tv/atlasSignalBuilder';
 import { SOCIAL_GRAPH_CHANGED_EVENT, loadSocialGraph } from '../lib/tv/youappSocialStore';
-import { loadYouMusicWorkspace } from '../lib/tv/youMusicPlaylistStore';
-import { loadLecturasWorkspace } from '../lib/tv/youLecturasStore';
-import { loadYouReelsWorkspace } from '../lib/tv/youReelsStore';
-import { loadMiTvWorkspace, OFFICIAL_LIVE_TV_CHANNEL_ID } from '../lib/tv/miTvStore';
+import { loadYouMusicWorkspace, saveYouMusicWorkspace } from '../lib/tv/youMusicPlaylistStore';
+import { loadLecturasWorkspace, saveLecturasWorkspace } from '../lib/tv/youLecturasStore';
+import { loadYouReelsWorkspace, saveYouReelsWorkspace } from '../lib/tv/youReelsStore';
+import {
+  loadMiTvWorkspace,
+  OFFICIAL_LIVE_TV_CHANNEL_ID,
+  saveMiTvWorkspace
+} from '../lib/tv/miTvStore';
 import {
   COUNTRY_CHANGED_EVENT,
   getActiveCountryProfile,
@@ -279,6 +284,8 @@ export default function ChannelProfile() {
     });
   };
 
+  const [profileDeleteTick, setProfileDeleteTick] = useState(0);
+
   const handlePinSignal = (sigId: string) => {
     if (!isOwner) return;
     setPinnedSignalId(sigId);
@@ -287,6 +294,70 @@ export default function ChannelProfile() {
     } catch {
       // ignore
     }
+  };
+
+  const handleDeleteProfileSignal = async (sig: { id: string; name: string }) => {
+    if (!isOwner) return;
+    if (!window.confirm(`¿Eliminar "${sig.name}" de tu perfil?`)) return;
+
+    if (sig.id.startsWith('mitv-')) {
+      const chId = sig.id.slice(5);
+      const ws = loadMiTvWorkspace();
+      const nextChannels = (ws.channels || []).filter((c) => c.id !== chId);
+      saveMiTvWorkspace({
+        ...ws,
+        channels: nextChannels,
+        activeChannelId: ws.activeChannelId === chId ? nextChannels[0]?.id || '' : ws.activeChannelId
+      });
+    } else if (sig.id.startsWith('ym-')) {
+      const plId = sig.id.slice(3);
+      const ws = loadYouMusicWorkspace();
+      const nextPlaylists = (ws.playlists || []).filter((p) => p.id !== plId);
+      saveYouMusicWorkspace({
+        ...ws,
+        playlists: nextPlaylists,
+        activePlaylistId:
+          ws.activePlaylistId === plId ? nextPlaylists[0]?.id || '' : ws.activePlaylistId
+      });
+    } else if (sig.id.startsWith('lec-')) {
+      const lecId = sig.id.slice(4);
+      const ws = loadLecturasWorkspace();
+      saveLecturasWorkspace({
+        ...ws,
+        items: (ws.items || []).filter((i) => i.id !== lecId)
+      });
+    } else if (sig.id.startsWith('reel-')) {
+      const reelId = sig.id.slice(5);
+      const ws = loadYouReelsWorkspace();
+      saveYouReelsWorkspace({
+        ...ws,
+        items: (ws.items || []).filter((r) => r.id !== reelId)
+      });
+    } else {
+      useSignalStore.getState().removeSavedSignal(sig.id);
+      if (favoriteIds.includes(sig.id)) {
+        setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
+      }
+      setUserSignals((prev) => prev.filter((s) => s.id !== sig.id && s.clientSignalId !== sig.id));
+      // Si es una señal guardada en Supabase del usuario, eliminarla también en la nube
+      if (currentUser?.id) {
+        void supabase
+          .from('user_tv_signals')
+          .delete()
+          .eq('user_id', currentUser.id)
+          .or(`id.eq.${sig.id},client_signal_id.eq.${sig.id}`);
+      }
+    }
+
+    if (pinnedSignalId === sig.id) {
+      setPinnedSignalId(null);
+      try {
+        localStorage.removeItem(PINNED_SIGNAL_KEY);
+      } catch {
+        // ignore
+      }
+    }
+    setProfileDeleteTick((t) => t + 1);
   };
 
   const handleOpenMoodEditor = () => {
@@ -709,7 +780,7 @@ export default function ChannelProfile() {
     }
 
     return out;
-  }, [userSignals, savedSignalsById, activeSignal, favoriteIds]);
+  }, [userSignals, savedSignalsById, activeSignal, favoriteIds, profileDeleteTick]);
 
   const INITIAL_VISIBLE_PER_CATEGORY = 9;
 
@@ -1654,43 +1725,54 @@ export default function ChannelProfile() {
                                     )}
                                     <span>{grp.label}</span>
                                   </span>
-                                  {(sig.category === 'tv' || sig.category === 'musica') &&
-                                    !sig.id.startsWith('mitv-') &&
-                                    !sig.id.startsWith('ym-') && (
-                                      <SignalCopyPasteButtons
-                                        signalId={sig.id}
-                                        signalName={sig.name}
-                                        canPaste={isOwner}
-                                        style={{
-                                          position: 'absolute',
-                                          top: 9,
-                                          right: isOwner ? 44 : 9
-                                        }}
-                                      />
+                                  <div className="fbp-sig-top-actions">
+                                    {(sig.category === 'tv' || sig.category === 'musica') &&
+                                      !sig.id.startsWith('mitv-') &&
+                                      !sig.id.startsWith('ym-') && (
+                                        <SignalCopyPasteButtons
+                                          signalId={sig.id}
+                                          signalName={sig.name}
+                                          canPaste={isOwner}
+                                        />
+                                      )}
+                                    {isOwner && (
+                                      <>
+                                        <button
+                                          type="button"
+                                          className={`fbp-sig-pin-btn ${pinnedSignal?.id === sig.id ? 'is-pinned' : ''}`}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            handlePinSignal(sig.id);
+                                          }}
+                                          title={
+                                            pinnedSignal?.id === sig.id
+                                              ? 'Señal principal fijada'
+                                              : 'Fijar como Señal principal'
+                                          }
+                                          aria-label={
+                                            pinnedSignal?.id === sig.id
+                                              ? 'Señal principal fijada'
+                                              : `Fijar ${sig.name} como Señal principal`
+                                          }
+                                        >
+                                          <Pin size={11} />
+                                          {pinnedSignal?.id === sig.id && <span>Principal</span>}
+                                        </button>
+                                        <button
+                                          type="button"
+                                          className="fbp-sig-del-btn"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            void handleDeleteProfileSignal(sig);
+                                          }}
+                                          title={`Eliminar ${sig.name}`}
+                                          aria-label={`Eliminar ${sig.name}`}
+                                        >
+                                          <Trash2 size={11} />
+                                        </button>
+                                      </>
                                     )}
-                                  {isOwner && (
-                                    <button
-                                      type="button"
-                                      className={`fbp-sig-pin-btn ${pinnedSignal?.id === sig.id ? 'is-pinned' : ''}`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        handlePinSignal(sig.id);
-                                      }}
-                                      title={
-                                        pinnedSignal?.id === sig.id
-                                          ? 'Señal principal fijada'
-                                          : 'Fijar como Señal principal'
-                                      }
-                                      aria-label={
-                                        pinnedSignal?.id === sig.id
-                                          ? 'Señal principal fijada'
-                                          : `Fijar ${sig.name} como Señal principal`
-                                      }
-                                    >
-                                      <Pin size={11} />
-                                      {pinnedSignal?.id === sig.id && <span>Principal</span>}
-                                    </button>
-                                  )}
+                                  </div>
                                   <div className="fbp-sig-footer">
                                     <div className="fbp-sig-info">
                                       <strong>{sig.name}</strong>
@@ -4062,10 +4144,16 @@ export default function ChannelProfile() {
           color: rgba(226, 232, 240, 0.72);
         }
 
-        .fbp-sig-pin-btn {
+        .fbp-sig-top-actions {
           position: absolute;
           top: 9px;
           right: 9px;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          z-index: 3;
+        }
+        .fbp-sig-pin-btn {
           display: inline-flex;
           align-items: center;
           gap: 4px;
@@ -4078,8 +4166,28 @@ export default function ChannelProfile() {
           font-size: 10.5px;
           font-weight: 720;
           cursor: pointer;
-          z-index: 2;
           transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+        }
+        .fbp-sig-del-btn {
+          width: 26px;
+          height: 26px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          border-radius: 999px;
+          border: 1px solid rgba(248, 113, 113, 0.34);
+          background: rgba(7, 10, 19, 0.68);
+          backdrop-filter: blur(8px);
+          color: #fca5a5;
+          cursor: pointer;
+          transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+        }
+        .fbp-sig-del-btn:hover {
+          background: rgba(220, 38, 38, 0.85);
+          border-color: rgba(252, 165, 165, 0.75);
+          color: #ffffff;
+          transform: translateY(-1px);
         }
         .fbp-sig-pin-btn:hover {
           background: rgba(10, 132, 255, 0.78);

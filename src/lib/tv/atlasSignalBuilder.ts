@@ -14,7 +14,13 @@ import { getActiveCountryProfile } from '../geo/userCountry';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
-export type AtlasSignalStyle = 'general' | 'noticias' | 'documental' | 'tutorial' | 'musica';
+export type AtlasSignalStyle =
+  | 'general'
+  | 'noticias'
+  | 'documental'
+  | 'pelicula'
+  | 'tutorial'
+  | 'musica';
 
 export interface AtlasDraftVideo {
   videoId: string;
@@ -519,6 +525,8 @@ function parseSemanticQuery(
       effectiveStyle = 'documental';
     } else if (/\b(tutoriales?|tutorial|como hacer|cómo hacer|paso a paso|curso de)\b/i.test(cleaned)) {
       effectiveStyle = 'tutorial';
+  } else if (/\b(pel[ií]culas?|largometrajes?|full movie|cine completo)\b/i.test(cleaned)) {
+      effectiveStyle = 'pelicula';
     } else if (/\b(recitales?|recital|conciertos?|concierto|en vivo|album completo|álbum completo)\b/i.test(cleaned)) {
       effectiveStyle = 'musica';
     }
@@ -943,6 +951,18 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
     if (MUSIC_AMATEUR_NOISE_RE.test(hay)) bonus -= 100;
     return bonus;
   }
+  if (style === 'pelicula') {
+    let bonus = popBonus;
+    const MOVIE_POS_RE =
+      /\b(pel[ií]cula completa|full movie|largometraje|cine cl[aá]sico|espa[nñ]ol latino|subtitulada|film completo|cine gratis|movie)\b/i;
+    const MOVIE_NOISE_RE = /\b(tr[aá]iler|trailer|teaser|resumen en \d+|curiosidades|escena eliminada|reacci[oó]n)\b/i;
+    if (MOVIE_POS_RE.test(hay)) bonus += 95;
+    if (video.durationSec >= 2400) bonus += 85;
+    else if (video.durationSec >= 1200) bonus += 35;
+    else if (video.durationSec > 0 && video.durationSec < 420) bonus -= 90;
+    if (MOVIE_NOISE_RE.test(hay)) bonus -= 110;
+    return bonus;
+  }
   return popBonus;
 }
 
@@ -1114,11 +1134,13 @@ export async function buildAtlasDraftSignal(opts: {
         : 'noticias hoy'
       : effectiveStyle === 'documental'
         ? 'documental'
-        : effectiveStyle === 'tutorial'
-          ? 'tutorial paso a paso'
-          : effectiveStyle === 'musica'
-            ? 'official music video'
-            : '';
+        : effectiveStyle === 'pelicula'
+          ? 'pelicula completa español'
+          : effectiveStyle === 'tutorial'
+            ? 'tutorial paso a paso'
+            : effectiveStyle === 'musica'
+              ? 'official music video'
+              : '';
   opts.onProgress?.(
     1,
     isArgentinaNews
@@ -1127,11 +1149,13 @@ export async function buildAtlasDraftSignal(opts: {
         ? 'Buscando noticias de hoy y últimas novedades verificadas…'
         : effectiveStyle === 'documental'
           ? 'Buscando lo más actual y documentales verificados…'
-          : effectiveStyle === 'tutorial'
-            ? 'Buscando tutoriales recientes y guías paso a paso…'
-            : effectiveStyle === 'musica'
-              ? 'Buscando lo último y los videos oficiales más populares…'
-              : 'Buscando lo más actual y relevante para tu señal…'
+          : effectiveStyle === 'pelicula'
+            ? 'Buscando películas completas y cine sobre tu tema…'
+            : effectiveStyle === 'tutorial'
+              ? 'Buscando tutoriales recientes y guías paso a paso…'
+              : effectiveStyle === 'musica'
+                ? 'Buscando lo último y los videos oficiales más populares…'
+                : 'Buscando lo más actual y relevante para tu señal…'
   );
   try {
     const isMusicMode = effectiveStyle === 'musica';
@@ -1541,8 +1565,10 @@ export async function buildAtlasDraftSignal(opts: {
           ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
           : effectiveStyle === 'musica'
             ? `Grandes éxitos (50 %), actualidad (20 %), conciertos en vivo y lo más visto de ${formattedTopic}, curada por ATLAS.`
-            : effectiveStyle === 'tutorial'
-              ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
+            : effectiveStyle === 'pelicula'
+              ? `Películas completas y cine sobre ${formattedTopic}, curada por ATLAS.`
+              : effectiveStyle === 'tutorial'
+                ? `Tutoriales, guías paso a paso y clases prácticas sobre ${formattedTopic}, curada por ATLAS.`
               : `Documentales, análisis y miradas en profundidad sobre ${formattedTopic}, curada por ATLAS.`;
 
   const slug = cleanTopic

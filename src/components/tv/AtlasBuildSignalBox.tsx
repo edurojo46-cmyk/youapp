@@ -43,6 +43,7 @@ const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
   { id: 'general', label: 'General' },
   { id: 'noticias', label: 'Noticias' },
   { id: 'documental', label: 'Documental' },
+  { id: 'pelicula', label: 'Película' },
   { id: 'tutorial', label: 'Tutorial' },
   { id: 'musica', label: 'Música / Vivo' }
 ];

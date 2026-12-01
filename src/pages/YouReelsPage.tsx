@@ -962,10 +962,10 @@ export default function YouReelsPage() {
                             return { ...col, items: [currentItem, ...col.items] };
                           })
                         }));
-                        setToast(`Guardado en «${activeCollection?.name || 'Mis Reels'}»`);
+                        setToast(`Guardado en «${activeCollection?.name || 'Mis Reels'}» y visible en tu Perfil`);
                       }}
                     >
-                      <Plus size={13} /> Guardar
+                      <Plus size={13} /> Guardar en perfil
                     </button>
                     <button
                       type="button"

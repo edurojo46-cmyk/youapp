@@ -331,7 +331,10 @@ export default function ChannelProfile() {
       const ws = loadYouReelsWorkspace();
       saveYouReelsWorkspace({
         ...ws,
-        items: (ws.items || []).filter((r) => r.id !== reelId)
+        collections: (ws.collections || []).map((col) => ({
+          ...col,
+          items: (col.items || []).filter((r) => r.id !== reelId)
+        }))
       });
     } else {
       useSignalStore.getState().removeSavedSignal(sig.id);
@@ -761,9 +764,16 @@ export default function ChannelProfile() {
       });
     }
 
-    // 6. Reels guardados
+    // 6. Reels guardados (más recientes primero, leyendo todas las colecciones de YouReels)
     const reelsWs = loadYouReelsWorkspace();
-    for (const r of (reelsWs.items || []).slice(0, 40)) {
+    const allSavedReels = (reelsWs.collections || [])
+      .flatMap((col) => col.items || [])
+      .sort((a, b) => {
+        const ta = Date.parse(String(a?.addedAt || '')) || 0;
+        const tb = Date.parse(String(b?.addedAt || '')) || 0;
+        return tb - ta;
+      });
+    for (const r of allSavedReels.slice(0, 40)) {
       const key = `reel-${r.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -868,7 +878,7 @@ export default function ChannelProfile() {
 
     // 4. Reels guardados
     const reelsWs = loadYouReelsWorkspace();
-    for (const r of reelsWs.items || []) {
+    for (const r of (reelsWs.collections || []).flatMap((col) => col.items || [])) {
       pushUnique({
         id: `reel-${r.id}`,
         title: r.title || 'Reel guardado',

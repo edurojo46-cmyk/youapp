@@ -18,6 +18,9 @@ const PAGE_SIZE = 100;
 
 const GENRE_FILTERS = [
   { id: 'all', label: 'Todas', tag: null },
+  { id: 'actuales', label: 'Más Actuales', tag: 'actuales' },
+  { id: 'terror', label: 'Terror', tag: 'terror' },
+  { id: 'biograficas', label: 'Biográficas', tag: 'biograficas' },
   { id: 'cine-argentino', label: 'Cine Argentino', tag: 'cine-argentino' },
   { id: 'clasicos', label: 'Clásicos', tag: 'clasicos' },
   { id: 'drama', label: 'Drama', tag: 'drama' },

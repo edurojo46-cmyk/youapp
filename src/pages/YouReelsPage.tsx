@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  Bookmark,
   Check,
   ChevronDown,
   ChevronUp,
@@ -1565,6 +1566,71 @@ export default function YouReelsPage() {
                   </button>
                 );
               })()}
+
+              {(() => {
+                const isSavedInReels = (workspace.collections || []).some((col) =>
+                  (col.items || []).some((it) => it.providerId === currentItem.providerId)
+                );
+                return (
+                  <button
+                    type="button"
+                    className={`yr-rail-btn ${isSavedInReels ? 'liked' : ''}`}
+                    style={
+                      isSavedInReels
+                        ? {
+                            borderColor: 'rgba(52, 211, 153, 0.7)',
+                            background: 'rgba(16, 185, 129, 0.28)',
+                            color: '#a7f3d0'
+                          }
+                        : undefined
+                    }
+                    onClick={() => {
+                      if (isSavedInReels) {
+                        updateWorkspace((prev) => ({
+                          ...prev,
+                          collections: prev.collections.map((col) => ({
+                            ...col,
+                            items: (col.items || []).filter(
+                              (it) => it.providerId !== currentItem.providerId
+                            )
+                          }))
+                        }));
+                        setToast('Quitado de tu Perfil y Mi Lista');
+                      } else {
+                        updateWorkspace((prev) => ({
+                          ...prev,
+                          collections: prev.collections.map((col) => {
+                            if (col.id !== activeCollection?.id) return col;
+                            if (col.items.some((it) => it.providerId === currentItem.providerId)) {
+                              return col;
+                            }
+                            return { ...col, items: [currentItem, ...col.items] };
+                          })
+                        }));
+                        setToast('Guardado en tu Perfil y Mi Lista');
+                      }
+                    }}
+                    title={
+                      isSavedInReels
+                        ? 'Guardado en Perfil y Mi Lista (tocar para quitar)'
+                        : 'Guardar Reel en Perfil y Mi Lista'
+                    }
+                    aria-label={isSavedInReels ? 'Quitar Reel guardado' : 'Guardar Reel en Perfil y Mi Lista'}
+                  >
+                    <Bookmark size={18} fill={isSavedInReels ? '#34d399' : 'none'} />
+                  </button>
+                );
+              })()}
+
+              <button
+                type="button"
+                className="yr-rail-btn"
+                onClick={() => navigate(`/mitv?add=${encodeURIComponent(currentItem.sourceUrl)}`)}
+                title="Enviar este Reel a MiTV"
+                aria-label="Enviar este Reel a MiTV"
+              >
+                <Tv size={17} />
+              </button>
 
               <button
                 type="button"

@@ -4026,6 +4026,15 @@ export default function MiSenal1() {
           className={`ms-schedule-rail ${mobileTab === 'schedule' ? 'mobile-show' : 'mobile-hide'}`}
         >
           <section className="ms-schedule-panel is-list-grid">
+            <div className="ms-signal-display-banner">
+              <span className="ms-signal-display-icon" aria-hidden="true">
+                <Radio size={19} color="#7dd3fc" />
+              </span>
+              <h2 className="ms-signal-display-title">
+                {activeSignal?.name || 'Mi Señal'}
+              </h2>
+            </div>
+
             {signalToolsHubOpen && (
               <>
             <div className="ms-rail-head">
@@ -6059,6 +6068,53 @@ export default function MiSenal1() {
         .ms-hero-switcher-item.current {
           background: rgba(0, 113, 227, 0.08);
           color: #0071e3;
+        }
+        .ms-signal-display-banner {
+          display: flex;
+          align-items: center;
+          gap: 11px;
+          padding: 10px 14px;
+          margin: 2px 2px 6px;
+          border-radius: 16px;
+          border: 1px solid rgba(125, 211, 252, 0.28);
+          background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.12) 0%,
+            rgba(10, 132, 255, 0.14) 55%,
+            rgba(255, 255, 255, 0.05) 100%
+          );
+          backdrop-filter: blur(18px) saturate(165%);
+          -webkit-backdrop-filter: blur(18px) saturate(165%);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.26),
+            0 8px 20px rgba(0, 0, 0, 0.22);
+        }
+        .ms-signal-display-icon {
+          width: 34px;
+          height: 34px;
+          border-radius: 11px;
+          background: rgba(10, 132, 255, 0.24);
+          border: 1px solid rgba(125, 211, 252, 0.45);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+          box-shadow: 0 0 14px rgba(56, 189, 248, 0.28);
+        }
+        .ms-signal-display-title {
+          margin: 0;
+          font-family: 'Fraunces', 'Playfair Display', Georgia, 'Times New Roman', serif;
+          font-size: clamp(20px, 2.5vw, 25px);
+          font-weight: 700;
+          letter-spacing: -0.02em;
+          line-height: 1.15;
+          background: linear-gradient(180deg, #ffffff 15%, #bae6fd 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          color: #ffffff;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
         }
         .ms-rail-head {
           display: flex;
@@ -9758,6 +9814,10 @@ export default function MiSenal1() {
           border: 1px solid rgba(100, 210, 255, 0.25);
         }
         @media (max-width: 760px) {
+          .ms-signal-display-banner {
+            margin: 4px 8px 6px;
+            padding: 9px 12px;
+          }
           .ms-rail-head {
             flex-direction: column !important;
             align-items: stretch !important;

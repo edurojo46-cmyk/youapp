@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
+  Plus,
   Radio,
   RadioTower,
   Play,
@@ -28,6 +30,8 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 interface Props {
   compact?: boolean;
   onSignalLaunched?: (signalId: string) => void;
+  activeSignalName?: string;
+  onAppendVideosToCurrentSignal?: (videos: AtlasDraftSignal['videos']) => void;
 }
 
 const VIDEO_COUNT_OPTIONS = [3, 6, 9, 12, 18] as const;
@@ -64,7 +68,12 @@ function saveBuilderPrefs(style: AtlasSignalStyle, videoCount: number): void {
   }
 }
 
-export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props) {
+export function AtlasBuildSignalBox({
+  compact = false,
+  onSignalLaunched,
+  activeSignalName,
+  onAppendVideosToCurrentSignal
+}: Props) {
   const navigate = useNavigate();
   const setSignal = useSignalStore((s) => s.setSignal);
 
@@ -80,6 +89,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
   const [draft, setDraft] = useState<AtlasDraftSignal | null>(null);
   const [customTitle, setCustomTitle] = useState('');
   const [isLaunching, setIsLaunching] = useState(false);
+  const [addedVideoIds, setAddedVideoIds] = useState<Record<string, boolean>>({});
 
   const runBuild = async (seedTopic?: string, seedStyle?: AtlasSignalStyle, seedCount?: number) => {
     const targetTopic = (seedTopic ?? topic).trim();
@@ -107,6 +117,7 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
       }
       setDraft(built);
       setCustomTitle(built.title);
+      setAddedVideoIds({});
     } catch {
       setErrorMsg('No se pudo armar la señal en este momento. Intentá de nuevo.');
     } finally {
@@ -301,6 +312,22 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
               </label>
               <p>{draft.subtitle}</p>
               <div className="abx-preview-actions">
+                {onAppendVideosToCurrentSignal && (
+                  <button
+                    type="button"
+                    className="abx-append-btn"
+                    onClick={() => {
+                      onAppendVideosToCurrentSignal(draft.videos);
+                      const nextAdded: Record<string, boolean> = {};
+                      for (const v of draft.videos) nextAdded[v.videoId] = true;
+                      setAddedVideoIds((prev) => ({ ...prev, ...nextAdded }));
+                    }}
+                    title={`Agregar todos los resultados al final de ${activeSignalName || 'esta señal'} sin cortar lo que estás escuchando`}
+                  >
+                    <Plus size={14} strokeWidth={2.5} />
+                    <span>Agregar a {activeSignalName ? `«${activeSignalName.slice(0, 22)}»` : 'esta señal'}</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="abx-launch-btn"
@@ -366,6 +393,24 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
                   <strong>{v.title}</strong>
                 </div>
                 <div className="abx-row-btns">
+                  {onAppendVideosToCurrentSignal && (
+                    <button
+                      type="button"
+                      className={`abx-row-add-btn ${addedVideoIds[v.videoId] ? 'is-added' : ''}`}
+                      onClick={() => {
+                        onAppendVideosToCurrentSignal([v]);
+                        setAddedVideoIds((prev) => ({ ...prev, [v.videoId]: true }));
+                      }}
+                      title={
+                        addedVideoIds[v.videoId]
+                          ? 'Agregado al final de la señal en pantalla'
+                          : `Agregar al final de ${activeSignalName || 'la señal en pantalla'}`
+                      }
+                    >
+                      {addedVideoIds[v.videoId] ? <Check size={12} /> : <Plus size={12} strokeWidth={2.5} />}
+                      <span>{addedVideoIds[v.videoId] ? 'Agregado' : 'Agregar'}</span>
+                    </button>
+                  )}
                   {idx > 0 && (
                     <button
                       type="button"
@@ -935,6 +980,49 @@ export function AtlasBuildSignalBox({ compact = false, onSignalLaunched }: Props
             padding: 6px 11px;
             font-size: 11.5px;
           }
+        }
+        .abx-append-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(52, 211, 153, 0.52);
+          background: linear-gradient(135deg, rgba(16, 185, 129, 0.88), rgba(5, 150, 105, 0.92));
+          color: #ffffff;
+          font-size: 12.5px;
+          font-weight: 760;
+          cursor: pointer;
+          box-shadow: 0 6px 18px rgba(16, 185, 129, 0.28);
+          transition: transform 0.16s ease, filter 0.16s ease;
+        }
+        .abx-append-btn:hover {
+          filter: brightness(1.08);
+          transform: translateY(-1px);
+        }
+        .abx-row-add-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(56, 189, 248, 0.5);
+          background: rgba(10, 132, 255, 0.26);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 740;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .abx-row-add-btn:hover {
+          background: rgba(10, 132, 255, 0.45);
+          color: #ffffff;
+        }
+        .abx-row-add-btn.is-added {
+          border-color: rgba(52, 211, 153, 0.55);
+          background: rgba(16, 185, 129, 0.26);
+          color: #a7f3d0;
         }
       `}</style>
     </section>

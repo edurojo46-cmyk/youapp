@@ -3943,7 +3943,75 @@ export default function MiSenal1() {
                   <div className="ms-atlas-drawer-body">
                     <AtlasBuildSignalBox
                       compact
+                      activeSignalName={activeSignal?.name || 'Mi Señal'}
                       onSignalLaunched={() => setShowAtlasBuilderDrawer(false)}
+                      onAppendVideosToCurrentSignal={(videos) => {
+                        const existingIds = new Set(
+                          (activeSignal?.schedule || []).map(
+                            (b: any) => String(b?.contentItem?.providerId || b?.contentItem?.id || '')
+                          )
+                        );
+                        const freshVideos = videos.filter((v) => v?.videoId && !existingIds.has(v.videoId));
+                        if (freshVideos.length === 0) {
+                          setCuratedToast('Esos videos ya están en tu señal actual.');
+                          return;
+                        }
+                        const currentSchedule = activeSignal?.schedule || [];
+                        let offsetSec = currentSchedule.reduce(
+                          (acc: number, b: any) => acc + (Number(b?.durationSec) || 480),
+                          0
+                        );
+                        const newBlocks: ScheduleBlock[] = freshVideos.map((v, idx) => {
+                          const dur = Number(v.durationSec) || 480;
+                          const blk: ScheduleBlock = {
+                            id: `atlas-add-${v.videoId}-${Date.now().toString(36)}-${idx}`,
+                            position: currentSchedule.length + idx,
+                            startOffsetSec: offsetSec,
+                            durationSec: dur,
+                            role: v.role || 'explainer',
+                            contentItem: {
+                              id: v.videoId,
+                              provider: 'youtube',
+                              providerId: v.videoId,
+                              title: v.title,
+                              channelTitle: v.channelName,
+                              thumbnailUrl:
+                                v.thumbnailUrl || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+                              durationSec: dur
+                            }
+                          };
+                          offsetSec += dur;
+                          return blk;
+                        });
+                        if (!activeSignal || currentSchedule.length === 0) {
+                          const created = {
+                            id: activeSignal?.id || 'justicia-social-signal-1',
+                            name: activeSignal?.name || 'Mi Señal Personal',
+                            seedVersion: 5,
+                            prompt: activeSignal?.prompt || 'Mi señal armada con ATLAS',
+                            visibility: 'public',
+                            created_at: activeSignal?.created_at || new Date().toISOString(),
+                            updated_at: new Date().toISOString(),
+                            schedule: newBlocks
+                          } as any;
+                          setSignal(created);
+                          void persistSignal(created);
+                        } else {
+                          newBlocks.forEach((blk, idx) => {
+                            insert(blk, currentSchedule.length - 1 + idx);
+                          });
+                          void persistSignal({
+                            ...activeSignal,
+                            schedule: [...currentSchedule, ...newBlocks],
+                            updated_at: new Date().toISOString()
+                          } as any);
+                        }
+                        setCuratedToast(
+                          newBlocks.length === 1
+                            ? `Agregado al final de «${activeSignal?.name || 'Mi Señal'}»: ${newBlocks[0].contentItem.title}`
+                            : `${newBlocks.length} videos agregados al final de «${activeSignal?.name || 'Mi Señal'}»`
+                        );
+                      }}
                     />
                   </div>
                 )}

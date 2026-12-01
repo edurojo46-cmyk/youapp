@@ -329,6 +329,98 @@ Deno.serve(async (req: Request) => {
     const urlObj = new URL(req.url);
     const mode = (urlObj.searchParams.get('mode') || 'rss').trim().toLowerCase();
 
+    // mode=ytchannel&q=<channelId|@handle|name> -> devuelve avatar, banner, descripción y URL oficial del canal (US$ 0)
+    if (mode === 'ytchannel') {
+      const q = (urlObj.searchParams.get('q') || '').trim();
+      if (!q) {
+        return new Response(JSON.stringify({ ok: false }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      try {
+        const c = new AbortController();
+        const t = setTimeout(() => c.abort(), 8000);
+        const r = await fetch('https://www.youtube.com/youtubei/v1/search', {
+          method: 'POST',
+          signal: c.signal,
+          headers: { 'Content-Type': 'application/json', 'User-Agent': BROWSER_UA },
+          body: JSON.stringify({
+            context: {
+              client: {
+                clientName: 'WEB',
+                clientVersion: '2.20240501.01.00',
+                hl: 'es',
+                gl: 'AR'
+              }
+            },
+            query: q,
+            params: 'EgIQAg%3D%3D' // filter: channels
+          })
+        });
+        clearTimeout(t);
+        if (!r.ok) {
+          return new Response(JSON.stringify({ ok: false }), {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        const rawJson = JSON.stringify(await r.json());
+        const chIdx = rawJson.indexOf('"channelRenderer":{');
+        if (chIdx < 0) {
+          return new Response(JSON.stringify({ ok: false }), {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        const slice = rawJson.slice(chIdx, chIdx + 5500);
+        const channelId = slice.match(/"channelId":"(UC[A-Za-z0-9_-]{20,})"/)?.[1] || '';
+        const title = slice.match(/"title":\{"simpleText":"([^"]+)"\}/)?.[1] || q;
+        const handle = slice.match(/"canonicalBaseUrl":"(\/@[^"]+)"/)?.[1] || '';
+        const desc =
+          slice.match(/"descriptionSnippet":\{"runs":\[([\s\S]{0,600}?)\]/)?.[1]
+            ?.match(/"text":"([^"]+)"/g)
+            ?.map((m) => m.replace(/^"text":"|"$/g, ''))
+            .join('') || '';
+        const avatarMatch = slice.match(/"thumbnail":\{"thumbnails":\[([\s\S]{0,600}?)\]/);
+        const avatarUrls = avatarMatch?.[1]?.match(/"url":"([^"]+)"/g) || [];
+        let avatarUrl = avatarUrls.length > 0 ? avatarUrls[avatarUrls.length - 1].replace(/^"url":"|"$/g, '') : '';
+        if (avatarUrl.startsWith('//')) avatarUrl = `https:${avatarUrl}`;
+        const originUrl = handle
+          ? `https://www.youtube.com${handle}`
+          : channelId
+            ? `https://www.youtube.com/channel/${channelId}`
+            : `https://www.youtube.com/results?search_query=${encodeURIComponent(q)}`;
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            channel: {
+              channelId,
+              title,
+              handle,
+              description: desc,
+              avatarUrl,
+              originUrl
+            }
+          }),
+          {
+            status: 200,
+            headers: {
+              ...corsHeaders,
+              'Content-Type': 'application/json',
+              'Cache-Control': 'public, max-age=3600'
+            }
+          }
+        );
+      } catch {
+        return new Response(JSON.stringify({ ok: false }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     // mode=ytmeta&ids=id1,id2,... -> devuelve duración real (durationSec + durationText) y fecha real (publishedText) vía InnerTube search (0 cuotas · 100% confiable desde datacenter)
     if (mode === 'ytmeta') {
       const rawIds = (urlObj.searchParams.get('ids') || '')

@@ -73,18 +73,57 @@ export default function YouAppChannelPage() {
   const [liveVideos, setLiveVideos] = useState<ChannelVideoItem[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(15);
+  const [activeTab, setActiveTab] = useState<'videos' | 'playlists' | 'signals'>('videos');
+  const [ytChannelInfo, setYtChannelInfo] = useState<{
+    channelId?: string;
+    title?: string;
+    handle?: string;
+    description?: string;
+    avatarUrl?: string;
+    originUrl?: string;
+  } | null>(null);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
 
-  const creatorFollowKey = profile.channelId ? `ch:${profile.channelId}` : `ch:${profile.name}`;
+  // Hidrata avatar real, @handle, descripción y URL oficial del canal de YouTube (US$ 0)
+  useEffect(() => {
+    const query = profile.channelId || profile.name;
+    if (!query) return;
+    const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+    const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+    if (!supabaseUrl) return;
+    let cancelled = false;
+    setYtChannelInfo(null);
+    void fetch(
+      `${supabaseUrl}/functions/v1/lecturas-rss?mode=ytchannel&q=${encodeURIComponent(query)}`,
+      { headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined }
+    )
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (!cancelled && json?.ok && json.channel) {
+          setYtChannelInfo(json.channel);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [profile.channelId, profile.name]);
+
+  const creatorFollowKey = (ytChannelInfo?.channelId || profile.channelId)
+    ? `ch:${ytChannelInfo?.channelId || profile.channelId}`
+    : `ch:${profile.name}`;
   const isFollowingCreator = socialGraph.followedSignalIds.includes(creatorFollowKey);
 
   const officialYoutubeUrl = useMemo(() => {
+    if (ytChannelInfo?.originUrl && /^https?:\/\//i.test(ytChannelInfo.originUrl)) {
+      return ytChannelInfo.originUrl;
+    }
     if (profile.originUrl && /^https?:\/\//i.test(profile.originUrl)) return profile.originUrl;
     if (profile.channelId && /^UC[A-Za-z0-9_-]{20,}$/.test(profile.channelId)) {
       return `https://www.youtube.com/channel/${profile.channelId}`;
     }
     return `https://www.youtube.com/results?search_query=${encodeURIComponent(profile.name)}`;
-  }, [profile.originUrl, profile.channelId, profile.name]);
+  }, [ytChannelInfo?.originUrl, profile.originUrl, profile.channelId, profile.name]);
 
   const recommendingSignals = useMemo(() => {
     const norm = (s: string) =>
@@ -296,14 +335,15 @@ export default function YouAppChannelPage() {
       </nav>
 
       <main className="ych-shell">
-        {/* Tarjeta Hero del Canal: portada completa (o espacio limpio en blanco) + avatar + acciones */}
+        {/* Tarjeta Hero del Canal: portada completa + avatar real + acciones + pestañas estilo YouTube */}
         <section className="ych-hero-card">
-          <div className={`ych-hero-banner ${profile.coverUrl ? 'has-img' : ''}`}>
-            {profile.coverUrl && (
+          <div className={`ych-hero-banner ${profile.coverUrl || allVideos[0]?.thumbnailUrl ? 'has-img' : ''}`}>
+            {(profile.coverUrl || allVideos[0]?.thumbnailUrl) && (
               <img
-                src={profile.coverUrl}
-                alt={`Portada oficial de ${profile.name}`}
+                src={profile.coverUrl || allVideos[0]?.thumbnailUrl}
+                alt={`Portada de ${profile.name}`}
                 className="ych-hero-banner-img"
+                referrerPolicy="no-referrer"
               />
             )}
           </div>
@@ -311,24 +351,33 @@ export default function YouAppChannelPage() {
           <div className="ych-hero-bar">
             <div className="ych-hero-identity">
               <div className="ych-hero-avatar">
-                {profile.avatarUrl ? (
-                  <img src={profile.avatarUrl} alt={profile.name} />
+                {ytChannelInfo?.avatarUrl || profile.avatarUrl ? (
+                  <img
+                    src={ytChannelInfo?.avatarUrl || profile.avatarUrl}
+                    alt={profile.name}
+                    referrerPolicy="no-referrer"
+                  />
                 ) : (
                   <span>{initial}</span>
                 )}
               </div>
               <div className="ych-hero-text">
                 <div className="ych-hero-title-row">
-                  <h1>{profile.name}</h1>
+                  <h1>{ytChannelInfo?.title || profile.name}</h1>
                   <span className="ych-origin-badge" title="Este creador publica originalmente en YouTube">
                     Canal original de YouTube
                   </span>
+                  {ytChannelInfo?.handle && (
+                    <span className="ych-count-pill">{ytChannelInfo.handle.replace(/^\//, '')}</span>
+                  )}
                   <span className="ych-count-pill">
-                    {allVideos.length} {allVideos.length === 1 ? 'video disponible' : 'videos disponibles'}
+                    {allVideos.length} {allVideos.length === 1 ? 'video' : 'videos'}
                   </span>
                 </div>
                 <p>
-                  {profile.subtitle || 'Portal del Creador en YOUAPP · Videos indexados reproducidos en YouTube oficial.'}
+                  {ytChannelInfo?.description ||
+                    profile.subtitle ||
+                    'Portal del Creador en YOUAPP · Videos indexados reproducidos en YouTube oficial.'}
                 </p>
               </div>
             </div>
@@ -476,7 +525,39 @@ export default function YouAppChannelPage() {
           </section>
         )}
 
+        {/* PESTAÑAS ESTILO YOUTUBE: VIDEOS · PLAYLISTS · SEÑALES RELACIONADAS */}
+        <div className="ych-tabs-bar" role="tablist" aria-label="Secciones del canal">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'videos'}
+            className={`ych-tab-btn ${activeTab === 'videos' ? 'active' : ''}`}
+            onClick={() => setActiveTab('videos')}
+          >
+            Videos ({allVideos.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'playlists'}
+            className={`ych-tab-btn ${activeTab === 'playlists' ? 'active' : ''}`}
+            onClick={() => setActiveTab('playlists')}
+          >
+            Playlists
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'signals'}
+            className={`ych-tab-btn ${activeTab === 'signals' ? 'active' : ''}`}
+            onClick={() => setActiveTab('signals')}
+          >
+            Señales relacionadas ({recommendingSignals.length})
+          </button>
+        </div>
+
         {/* Grilla de videos del canal */}
+        {activeTab === 'videos' && (
         <section className="ych-videos-section">
           <div className="ych-section-head">
             <h3>
@@ -574,17 +655,74 @@ export default function YouAppChannelPage() {
             </div>
           )}
         </section>
+        )}
+
+        {/* PLAYLISTS DEL CANAL */}
+        {activeTab === 'playlists' && (
+          <section className="ych-recs-section" aria-label="Playlists del canal">
+            <div className="ych-recs-head">
+              <h3>Playlists de {ytChannelInfo?.title || profile.name}</h3>
+              <span>Agrupaciones automáticas de videos disponibles para sumar en 1 toque a Mi Señal</span>
+            </div>
+            {allVideos.length === 0 ? (
+              <p style={{ fontSize: 13, color: '#6e6e73', margin: 0 }}>
+                Aún no hay suficientes videos indexados para armar listas de este canal.
+              </p>
+            ) : (
+              <div className="ych-recs-grid">
+                {[
+                  {
+                    id: 'pl-latest',
+                    title: `Lo último de ${ytChannelInfo?.title || profile.name}`,
+                    items: allVideos.slice(0, 6)
+                  },
+                  ...(allVideos.length > 6
+                    ? [
+                        {
+                          id: 'pl-more',
+                          title: `Selección extendida (${allVideos.slice(6, 16).length} videos)`,
+                          items: allVideos.slice(6, 16)
+                        }
+                      ]
+                    : [])
+                ].map((pl) => (
+                  <div key={pl.id} className="ych-rec-card" style={{ justifyContent: 'space-between' }}>
+                    {pl.items[0]?.thumbnailUrl && (
+                      <img src={pl.items[0].thumbnailUrl} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    <div className="ych-rec-meta" style={{ flex: 1 }}>
+                      <strong>{pl.title}</strong>
+                      <span>{pl.items.length} videos · YouTube oficial</span>
+                    </div>
+                    <button
+                      type="button"
+                      className="ych-mini-add"
+                      onClick={() => handleAddVideosToPersonalSignal(pl.items)}
+                    >
+                      <Plus size={11} /> Sumar
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* SEÑALES QUE RECOMIENDAN ESTE CREADOR */}
-        {recommendingSignals.length > 0 && (
+        {(activeTab === 'signals' || (activeTab === 'videos' && recommendingSignals.length > 0)) && (
           <section className="ych-recs-section" aria-label="Señales que recomiendan este creador">
             <div className="ych-recs-head">
               <h3>
                 <Radio size={15} color="#0071e3" />
-                <span>Señales que recomiendan a {profile.name}</span>
+                <span>Señales que recomiendan a {ytChannelInfo?.title || profile.name}</span>
               </h3>
               <span>Descubrí comunidades y programaciones que incluyen videos de este canal</span>
             </div>
+            {recommendingSignals.length === 0 ? (
+              <p style={{ fontSize: 13, color: '#6e6e73', margin: 0 }}>
+                Todavía no hay señales vinculadas a este canal. Tocá <strong>Agregar a Mi Señal</strong> arriba para incluirlo en la tuya.
+              </p>
+            ) : (
             <div className="ych-recs-grid">
               {recommendingSignals.map((sig) => (
                 <button
@@ -601,6 +739,7 @@ export default function YouAppChannelPage() {
                 </button>
               ))}
             </div>
+            )}
           </section>
         )}
 
@@ -624,6 +763,35 @@ export default function YouAppChannelPage() {
       </main>
 
       <style>{`
+        .ych-tabs-bar {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          margin: 14px 0 12px;
+          border-bottom: 1px solid rgba(0, 0, 0, 0.1);
+          padding-bottom: 8px;
+          overflow-x: auto;
+        }
+        .ych-tab-btn {
+          height: 34px;
+          padding: 0 14px;
+          border-radius: 999px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: #6e6e73;
+          font-size: 13px;
+          font-weight: 700;
+          cursor: pointer;
+          white-space: nowrap;
+        }
+        .ych-tab-btn:hover {
+          background: rgba(0, 0, 0, 0.05);
+          color: #1d1d1f;
+        }
+        .ych-tab-btn.active {
+          background: #1d1d1f;
+          color: #ffffff;
+        }
         .ych-origin-badge {
           display: inline-flex;
           align-items: center;

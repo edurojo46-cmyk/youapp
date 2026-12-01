@@ -4264,7 +4264,37 @@ export default function ChannelSearch() {
                     <div className="ys-creator-portal-actions">
                       <button
                         type="button"
-                        className={`ys-cp-btn ${isFollowed ? 'is-on' : 'primary'}`}
+                        className="ys-cp-btn primary"
+                        onClick={() => {
+                          const slug = encodeURIComponent(
+                            (chId || chName).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'canal'
+                          );
+                          navigate(`/canal/${slug}`, {
+                            state: {
+                              name: chName,
+                              channelId: chId,
+                              originUrl: ytOfficialUrl,
+                              videos: filteredResults.slice(0, 24).map((v) => ({
+                                id: v.videoId,
+                                videoId: v.videoId,
+                                title: v.title,
+                                thumbnailUrl: v.thumbnail,
+                                videoUrl: v.watchUrl || `https://www.youtube.com/watch?v=${v.videoId}`,
+                                durationSec: v.durationSeconds || 300,
+                                topic: chName,
+                                originUrl: ytOfficialUrl
+                              }))
+                            }
+                          });
+                        }}
+                      >
+                        <Tv size={13} />
+                        <span>Abrir Página del Canal</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`ys-cp-btn ${isFollowed ? 'is-on' : ''}`}
                         onClick={() => {
                           setSocialGraph((prev) =>
                             toggleFollowCreatorWithMeta(prev, {

@@ -18,6 +18,7 @@ import {
   Eye,
   Bookmark,
   Ban,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CalendarClock
@@ -49,6 +50,7 @@ interface SignalOption {
 
 interface SignalStoriesRailProps {
   signals: SignalOption[];
+  defaultOpen?: boolean;
 }
 
 function formatDateEs(iso?: string | null): string {
@@ -64,7 +66,8 @@ function formatDateEs(iso?: string | null): string {
   }
 }
 
-export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
+export function SignalStoriesRail({ signals, defaultOpen = false }: SignalStoriesRailProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
   const [stories, setStories] = useState<SignalStoryItem[]>([]);
   const [mySecretStoryIds, setMySecretStoryIds] = useState<string[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -294,73 +297,90 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
   };
 
   return (
-    <section className="hs-section" aria-label="Historias con Señal">
-      <div className="hs-head">
-        <div>
-          <div className="hs-title-row">
-            <h2>Historias con Señal</h2>
-            <span className="hs-tag">Una señal para vos</span>
-          </div>
-          <p>Una historia para todos. Una señal privada solo para quien tiene la llave.</p>
+    <section className={`hs-section ${isOpen ? 'is-open' : 'is-collapsed'}`} aria-label="Historias con Señal">
+      <button
+        type="button"
+        className="hs-toggle-head"
+        onClick={() => setIsOpen((prev) => !prev)}
+        aria-expanded={isOpen}
+      >
+        <div className="hs-title-row">
+          <Sparkles size={15} color="#7dd3fc" />
+          <h2>Historias con Señal</h2>
+          {stories.length > 0 && <span className="hs-count-pill">{stories.length}</span>}
+          {mySecretStoryIds.length > 0 && (
+            <span className="hs-secret-pill">✨ Señal para vos</span>
+          )}
         </div>
-      </div>
+        <span className={`hs-chevron ${isOpen ? 'is-open' : ''}`} aria-hidden="true">
+          <ChevronDown size={17} />
+        </span>
+      </button>
 
-      {/* CARRUSEL FAMILIAR DE HISTORIAS */}
-      <div className="hs-rail">
-        <button
-          type="button"
-          className="hs-bubble is-create"
-          onClick={() => {
-            setCreateError(null);
-            setCreateOpen(true);
-          }}
-        >
-          <span className="hs-ring is-add">
-            <span className="hs-avatar is-add-inner">
-              <Plus size={24} strokeWidth={2.5} color="#7dd3fc" />
-            </span>
-          </span>
-          <span className="hs-label">Tu historia</span>
-        </button>
+      {isOpen && (
+        <div className="hs-collapsible-body">
+          <p className="hs-subtitle">
+            Una historia para todos. Una señal privada solo para quien tiene la llave.
+          </p>
 
-        {stories.map((st, idx) => {
-          const thumb = getStoryPreviewThumb(st);
-          const hasSecretForMe = mySecretStoryIds.includes(st.id);
-          return (
+          {/* CARRUSEL FAMILIAR DE HISTORIAS */}
+          <div className="hs-rail">
             <button
-              key={st.id}
               type="button"
-              className="hs-bubble"
-              onClick={() => setViewerIndex(idx)}
+              className="hs-bubble is-create"
+              onClick={() => {
+                setCreateError(null);
+                setCreateOpen(true);
+              }}
             >
-              <span className={`hs-ring ${hasSecretForMe ? 'is-secret-for-me' : ''}`}>
-                <span
-                  className="hs-avatar"
-                  style={!thumb ? { background: st.bgGradient || STORY_GRADIENT_PRESETS[0] } : undefined}
-                >
-                  {thumb ? (
-                    <img src={thumb} alt={st.caption || st.authorName} loading="lazy" referrerPolicy="no-referrer" />
-                  ) : (
-                    <span className="hs-avatar-text">
-                      {(st.caption || st.signalName || '✨').slice(0, 18)}
-                    </span>
-                  )}
-                  <span className="hs-dur-badge" title={st.isPermanent ? 'Historia permanente' : 'Dura 24 horas'}>
-                    {st.isPermanent ? '∞' : '24h'}
-                  </span>
+              <span className="hs-ring is-add">
+                <span className="hs-avatar is-add-inner">
+                  <Plus size={24} strokeWidth={2.5} color="#7dd3fc" />
                 </span>
               </span>
-              <span className="hs-label">{st.authorName}</span>
+              <span className="hs-label">Tu historia</span>
             </button>
-          );
-        })}
 
-        {stories.length === 0 && (
-          <div className="hs-empty-hint">
-            Tocá <strong>Tu historia</strong> para compartir una foto, canción o momento — y dejá opcionalmente una señal privada para alguien especial.
+            {stories.map((st, idx) => {
+              const thumb = getStoryPreviewThumb(st);
+              const hasSecretForMe = mySecretStoryIds.includes(st.id);
+              return (
+                <button
+                  key={st.id}
+                  type="button"
+                  className="hs-bubble"
+                  onClick={() => setViewerIndex(idx)}
+                >
+                  <span className={`hs-ring ${hasSecretForMe ? 'is-secret-for-me' : ''}`}>
+                    <span
+                      className="hs-avatar"
+                      style={!thumb ? { background: st.bgGradient || STORY_GRADIENT_PRESETS[0] } : undefined}
+                    >
+                      {thumb ? (
+                        <img src={thumb} alt={st.caption || st.authorName} loading="lazy" referrerPolicy="no-referrer" />
+                      ) : (
+                        <span className="hs-avatar-text">
+                          {(st.caption || st.signalName || '✨').slice(0, 18)}
+                        </span>
+                      )}
+                      <span className="hs-dur-badge" title={st.isPermanent ? 'Historia permanente' : 'Dura 24 horas'}>
+                        {st.isPermanent ? '∞' : '24h'}
+                      </span>
+                    </span>
+                  </span>
+                  <span className="hs-label">{st.authorName}</span>
+                </button>
+              );
+            })}
+
+            {stories.length === 0 && (
+              <div className="hs-empty-hint">
+                Tocá <strong>Tu historia</strong> para compartir una foto, canción o momento — y dejá opcionalmente una señal privada para alguien especial.
+              </div>
+            )}
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       {/* MODAL CREAR HISTORIA EN 3 PASOS (Portal a document.body para quedar siempre por encima) */}
       {createOpen &&
@@ -852,22 +872,59 @@ export function SignalStoriesRail({ signals }: SignalStoriesRailProps) {
 
       <style>{`
         .hs-section {
-          margin-bottom: 18px;
-          padding: 14px 16px 16px;
-          border-radius: 22px;
+          margin: 12px 0 16px;
+          padding: 10px 16px;
+          border-radius: 18px;
           background: linear-gradient(145deg, rgba(16, 26, 46, 0.7), rgba(10, 14, 24, 0.74));
           border: 1px solid rgba(125, 211, 252, 0.24);
           backdrop-filter: blur(20px);
           -webkit-backdrop-filter: blur(20px);
+          transition: border-color 0.18s ease, padding 0.18s ease;
         }
-        .hs-head { margin-bottom: 12px; }
+        .hs-section.is-open {
+          padding: 13px 16px 16px;
+          border-radius: 22px;
+        }
+        .hs-toggle-head {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 2px 0;
+          border: 0;
+          background: transparent;
+          color: #ffffff;
+          cursor: pointer;
+          text-align: left;
+        }
         .hs-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-        .hs-title-row h2 { margin: 0; font-size: 16px; font-weight: 780; color: #ffffff; letter-spacing: -0.02em; }
-        .hs-tag {
-          font-size: 10.5px; font-weight: 760; padding: 2px 9px; border-radius: 999px;
-          background: rgba(125, 211, 252, 0.16); border: 1px solid rgba(125, 211, 252, 0.42); color: #bae6fd;
+        .hs-title-row h2 { margin: 0; font-size: 15px; font-weight: 780; color: #ffffff; letter-spacing: -0.02em; }
+        .hs-count-pill {
+          font-size: 11px; font-weight: 760; padding: 1px 8px; border-radius: 999px;
+          background: rgba(125, 211, 252, 0.16); border: 1px solid rgba(125, 211, 252, 0.36); color: #bae6fd;
         }
-        .hs-head p { margin: 3px 0 0; font-size: 12.2px; color: rgba(226, 232, 240, 0.76); }
+        .hs-secret-pill {
+          font-size: 10.5px; font-weight: 760; padding: 2px 9px; border-radius: 999px;
+          background: linear-gradient(135deg, rgba(244, 114, 182, 0.26), rgba(56, 189, 248, 0.24));
+          border: 1px solid rgba(244, 114, 182, 0.52); color: #fdf2f8;
+        }
+        .hs-chevron {
+          display: inline-flex; align-items: center; justify-content: center;
+          width: 28px; height: 28px; border-radius: 999px;
+          background: rgba(255, 255, 255, 0.07);
+          color: rgba(226, 232, 240, 0.86);
+          transition: transform 0.2s ease, background 0.16s ease;
+          flex-shrink: 0;
+        }
+        .hs-toggle-head:hover .hs-chevron { background: rgba(255, 255, 255, 0.14); color: #ffffff; }
+        .hs-chevron.is-open { transform: rotate(180deg); }
+        .hs-collapsible-body {
+          margin-top: 10px;
+          padding-top: 10px;
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .hs-subtitle { margin: 0 0 12px; font-size: 12.2px; color: rgba(226, 232, 240, 0.76); }
         .hs-rail { display: flex; align-items: center; gap: 13px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
         .hs-rail::-webkit-scrollbar { display: none; }
         .hs-bubble {

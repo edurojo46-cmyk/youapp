@@ -527,7 +527,11 @@ function parseSemanticQuery(
       effectiveStyle = 'tutorial';
   } else if (/\b(pel[ií]culas?|largometrajes?|full movie|cine completo)\b/i.test(cleaned)) {
       effectiveStyle = 'pelicula';
-    } else if (/\b(recitales?|recital|conciertos?|concierto|en vivo|album completo|álbum completo)\b/i.test(cleaned)) {
+    } else if (
+      /\b(m[uú]sica|canciones|grandes\s+[eé]xitos|discograf[ií]a|recitales?|recital|conciertos?|concierto|en vivo|album completo|álbum completo)\b/i.test(
+        cleaned
+      )
+    ) {
       effectiveStyle = 'musica';
     }
   }
@@ -882,6 +886,9 @@ const MUSIC_POSITIVE_RE =
 const MUSIC_AMATEUR_NOISE_RE =
   /\b(cover|karaoke|reaction|reaccion|reacción|guitar lesson|drum cover|piano cover|bass cover|vocal coach|reacts to|lyrics only|instrumental version)\b/i;
 
+const MUSIC_TV_STUDIO_TALK_RE =
+  /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|olga|luzu|blender|gelatina|lam\b|intrusos|bendita|a la tarde|socios del espect[aá]culo|duro de domar|nadie dice nada|perros de la calle|habl[oó] de|opin[oó] de|pol[eé]mica|esc[aá]ndalo|salud de|internado|cumplea[nñ]os de|estudios? de televisi[oó]n|panel|noticiero|programa completo)\b/i;
+
 const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
 
@@ -946,9 +953,11 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
   }
   if (style === 'musica') {
     let bonus = popBonus;
-    if (MUSIC_POSITIVE_RE.test(hay)) bonus += 85;
-    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus -= 90;
-    if (MUSIC_AMATEUR_NOISE_RE.test(hay)) bonus -= 100;
+    if (MUSIC_POSITIVE_RE.test(hay)) bonus += 95;
+    if (/\b(vevo|official|oficial)\b| - topic$/i.test(video.channelName)) bonus += 85;
+    if (MUSIC_TV_STUDIO_TALK_RE.test(hay)) bonus -= 260;
+    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus -= 140;
+    if (MUSIC_AMATEUR_NOISE_RE.test(hay)) bonus -= 120;
     return bonus;
   }
   if (style === 'pelicula') {
@@ -982,7 +991,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v2|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1469,23 +1478,41 @@ export async function buildAtlasDraftSignal(opts: {
       return out;
     };
 
-    const byHitsRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) =>
-      (b.video.viewsCount || 0) - (a.video.viewsCount || 0) ||
-      b.score + b.styleScore - (a.score + a.styleScore);
+    const byHitsRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) => {
+      const aTv = MUSIC_TV_STUDIO_TALK_RE.test(`${a.video.title} ${a.video.channelName}`) ? 1 : 0;
+      const bTv = MUSIC_TV_STUDIO_TALK_RE.test(`${b.video.title} ${b.video.channelName}`) ? 1 : 0;
+      if (aTv !== bTv) return aTv - bTv;
+      const aOfficial = /\b(vevo|official|oficial)\b| - topic$/i.test(a.video.channelName) ? 1 : 0;
+      const bOfficial = /\b(vevo|official|oficial)\b| - topic$/i.test(b.video.channelName) ? 1 : 0;
+      if (aOfficial !== bOfficial) return bOfficial - aOfficial;
+      return (
+        (b.video.viewsCount || 0) - (a.video.viewsCount || 0) ||
+        b.score + b.styleScore - (a.score + a.styleScore)
+      );
+    };
 
     const byNewestRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) =>
       (b.video.publishedTs || 0) - (a.video.publishedTs || 0) ||
       b.score - a.score;
 
-    // 1) 50 % Grandes éxitos
-    const hitsCandidates = sortedScored.filter(
+    const nonTvMusicPool = sortedScored.filter(
       (e) =>
-        (musicHitsIds.has(e.video.videoId) || MUSIC_POSITIVE_RE.test(`${e.video.title} ${e.video.channelName}`)) &&
+        !MUSIC_TV_STUDIO_TALK_RE.test(`${e.video.title} ${e.video.channelName}`) &&
+        !MUSIC_AMATEUR_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
+    );
+    const safeMusicPool = nonTvMusicPool.length >= Math.max(3, hitsTarget) ? nonTvMusicPool : sortedScored;
+
+    // 1) 50 % Grandes éxitos (solo música real del artista, cero paneles de TV)
+    const hitsCandidates = safeMusicPool.filter(
+      (e) =>
+        (musicHitsIds.has(e.video.videoId) ||
+          MUSIC_POSITIVE_RE.test(`${e.video.title} ${e.video.channelName}`) ||
+          /\b(vevo|official|oficial)\b| - topic$/i.test(e.video.channelName)) &&
         !NEWS_RE.test(e.video.title)
     );
-    const pickedHits = pickFrom(hitsCandidates.length > 0 ? hitsCandidates : sortedScored, hitsTarget, byHitsRank);
+    const pickedHits = pickFrom(hitsCandidates.length > 0 ? hitsCandidates : safeMusicPool, hitsTarget, byHitsRank);
 
-    // 2) 20 % Actualidad del artista
+    // 2) 20 % Actualidad del artista (único bloque donde entran notas/entrevistas recientes)
     const recentCandidates = sortedScored.filter(
       (e) => musicRecentIds.has(e.video.videoId) || NEWS_RE.test(e.video.title)
     );
@@ -1495,22 +1522,22 @@ export async function buildAtlasDraftSignal(opts: {
       byNewestRank
     );
 
-    // 3) Conciertos en vivo
-    const concertCandidates = sortedScored.filter(
+    // 3) Conciertos en vivo (cero paneles de TV)
+    const concertCandidates = safeMusicPool.filter(
       (e) => musicConcertIds.has(e.video.videoId) || CONCERT_RE.test(e.video.title)
     );
     const pickedConcerts = pickFrom(
-      concertCandidates.length > 0 ? concertCandidates : sortedScored,
+      concertCandidates.length > 0 ? concertCandidates : safeMusicPool,
       concertTarget,
       byHitsRank
     );
 
-    // 4) Lo más visto
-    const popularCandidates = sortedScored.filter(
+    // 4) Lo más visto del artista (cero paneles de TV)
+    const popularCandidates = safeMusicPool.filter(
       (e) => musicPopularIds.has(e.video.videoId) || (e.video.viewsCount || 0) > 0
     );
     const pickedPopular = pickFrom(
-      popularCandidates.length > 0 ? popularCandidates : sortedScored,
+      popularCandidates.length > 0 ? popularCandidates : safeMusicPool,
       popularTarget,
       byHitsRank
     );

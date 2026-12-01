@@ -1,5 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bookmark, Check, ChevronDown, ChevronUp, Pencil, Trash2, X } from 'lucide-react';
+import {
+  Bookmark,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Megaphone,
+  Pencil,
+  Repeat2,
+  Trash2,
+  X
+} from 'lucide-react';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
@@ -12,6 +23,21 @@ import {
   setVideoSubtitle,
   type VideoSubtitleEntry
 } from '../../lib/tv/videoSubtitleStore';
+import {
+  PROMO_CATEGORY_TAGS,
+  SIGNAL_PROMO_CHANGED_EVENT,
+  deleteSignalPromo,
+  getActiveSignalPromo,
+  getPromoDaysLeft,
+  getRepeaterAcceptsPromos,
+  recordSignalPromoClick,
+  recordSignalPromoView,
+  saveSignalPromo,
+  setRepeaterAcceptsPromos,
+  type PromoCategoryTag,
+  type SignalPromoItem
+} from '../../lib/tv/signalPromoStore';
+import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
 
@@ -43,16 +69,51 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
+  const activeSignalId = useSignalStore((s) => s.activeSignal?.id || 'global');
   const subtitleKey = resolveVideoSubtitleKey(quickSaveItem);
   const [savedSubtitleEntry, setSavedSubtitleEntry] = useState<VideoSubtitleEntry | null>(() =>
     getVideoSubtitleEntry(subtitleKey)
   );
   const [isEditingSubtitle, setIsEditingSubtitle] = useState(false);
+  const [editorMode, setEditorMode] = useState<'nota' | 'promocion'>('nota');
   const [subtitleDraft, setSubtitleDraft] = useState('');
   const [subtitleUrlDraft, setSubtitleUrlDraft] = useState('');
+
+  // Promoción de Mi Señal (tarjeta independiente fuera del reproductor · US$ 0 · 7 días)
+  const [activePromo, setActivePromo] = useState<SignalPromoItem | null>(() =>
+    getActiveSignalPromo(activeSignalId)
+  );
+  const [acceptsPromos, setAcceptsPromos] = useState<boolean>(() => getRepeaterAcceptsPromos());
+  const [promoTitleDraft, setPromoTitleDraft] = useState('');
+  const [promoMsgDraft, setPromoMsgDraft] = useState('');
+  const [promoUrlDraft, setPromoUrlDraft] = useState('');
+  const [promoImgDraft, setPromoImgDraft] = useState('');
+  const [promoCtaDraft, setPromoCtaDraft] = useState('Conocer más');
+  const [promoCatDraft, setPromoCatDraft] = useState<PromoCategoryTag>('Comercio local');
+  const [promoShareRepeaters, setPromoShareRepeaters] = useState(true);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const countedPromoViewRef = useRef<string>('');
+
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
   const turboCursorRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const syncPromo = () => {
+      setActivePromo(getActiveSignalPromo(activeSignalId));
+      setAcceptsPromos(getRepeaterAcceptsPromos());
+    };
+    syncPromo();
+    window.addEventListener(SIGNAL_PROMO_CHANGED_EVENT, syncPromo);
+    return () => window.removeEventListener(SIGNAL_PROMO_CHANGED_EVENT, syncPromo);
+  }, [activeSignalId]);
+
+  useEffect(() => {
+    if (!activePromo || !acceptsPromos) return;
+    if (countedPromoViewRef.current === activePromo.id) return;
+    countedPromoViewRef.current = activePromo.id;
+    recordSignalPromoView(activeSignalId);
+  }, [activePromo, acceptsPromos, activeSignalId]);
 
   useEffect(() => {
     setSaved(isAtlasQuickSaved(quickSaveItem));
@@ -154,9 +215,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   };
 
   const handleOpenSubtitleEditor = () => {
-    if (!subtitleKey) return;
     setSubtitleDraft(savedSubtitleEntry?.text || '');
     setSubtitleUrlDraft(savedSubtitleEntry?.url || '');
+    setPromoTitleDraft(activePromo?.title || '');
+    setPromoMsgDraft(activePromo?.message || '');
+    setPromoUrlDraft(activePromo?.url || '');
+    setPromoImgDraft(activePromo?.imageUrl || '');
+    setPromoCtaDraft(activePromo?.ctaLabel || 'Conocer más');
+    setPromoCatDraft(activePromo?.categoryTag || 'Comercio local');
+    setPromoShareRepeaters(activePromo ? activePromo.shareWithRepeaters : true);
+    setPromoError(null);
     setIsEditingSubtitle((v) => !v);
   };
 
@@ -180,50 +248,68 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setAtlasToast('Subtítulo quitado');
   };
 
+  const handleSavePromo = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPromoError(null);
+    const res = saveSignalPromo({
+      scopeKey: activeSignalId,
+      title: promoTitleDraft,
+      message: promoMsgDraft,
+      url: promoUrlDraft,
+      ctaLabel: promoCtaDraft,
+      imageUrl: promoImgDraft,
+      categoryTag: promoCatDraft,
+      shareWithRepeaters: promoShareRepeaters
+    });
+    if (!res.ok) {
+      setPromoError(res.error);
+      return;
+    }
+    setActivePromo(res.promo);
+    setIsEditingSubtitle(false);
+    setAtlasToast('✓ Promoción activa (7 días · gratis)');
+  };
+
+  const handleDeletePromo = () => {
+    deleteSignalPromo(activeSignalId);
+    setActivePromo(null);
+    setIsEditingSubtitle(false);
+    setAtlasToast('Promoción eliminada');
+  };
+
   return (
     <div ref={rootRef} className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>
       {isOpen && <div className="yapp-pcd-body">{children}</div>}
 
-      {isOpen && isEditingSubtitle && subtitleKey && (
-        <form className="yapp-pcd-sub-editor" onSubmit={handleSaveSubtitle}>
-          <div className="yapp-pcd-sub-fields">
-            <input
-              type="text"
-              value={subtitleDraft}
-              onChange={(e) => setSubtitleDraft(e.target.value)}
-              placeholder="Escribí un mensaje estilo subtítulo sobre este video…"
-              maxLength={140}
-              autoFocus
-              aria-label="Mensaje estilo subtítulo sobre el video"
-            />
-            <input
-              type="text"
-              value={subtitleUrlDraft}
-              onChange={(e) => setSubtitleUrlDraft(e.target.value)}
-              placeholder="Link opcional (https://…)"
-              maxLength={300}
-              aria-label="Enlace opcional del subtítulo"
-            />
-          </div>
-          <div className="yapp-pcd-sub-actions">
-            <button type="submit" className="yapp-pcd-sub-save" title="Guardar mensaje">
-              <Check size={13} />
-              <span>Guardar</span>
-            </button>
-            {savedSubtitleEntry && (
+      {isOpen && isEditingSubtitle && (
+        <div className="yapp-pcd-editor-card">
+          <div className="yapp-pcd-editor-tabs" role="tablist" aria-label="Modo de edición">
+            {subtitleKey && (
               <button
                 type="button"
-                className="yapp-pcd-sub-icon danger"
-                onClick={handleClearSubtitle}
-                title="Quitar subtítulo"
-                aria-label="Quitar subtítulo"
+                role="tab"
+                aria-selected={editorMode === 'nota'}
+                className={`yapp-pcd-etab ${editorMode === 'nota' ? 'active' : ''}`}
+                onClick={() => setEditorMode('nota')}
               >
-                <Trash2 size={13} />
+                <Pencil size={11} />
+                <span>Nota en video</span>
               </button>
             )}
             <button
               type="button"
+              role="tab"
+              aria-selected={editorMode === 'promocion'}
+              className={`yapp-pcd-etab ${editorMode === 'promocion' ? 'active' : ''}`}
+              onClick={() => setEditorMode('promocion')}
+            >
+              <Megaphone size={11} />
+              <span>Crear promoción</span>
+            </button>
+            <button
+              type="button"
               className="yapp-pcd-sub-icon"
+              style={{ marginLeft: 'auto' }}
               onClick={() => setIsEditingSubtitle(false)}
               title="Cerrar editor"
               aria-label="Cerrar editor"
@@ -231,21 +317,151 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               <X size={13} />
             </button>
           </div>
-        </form>
+
+          {editorMode === 'nota' && subtitleKey ? (
+            <form className="yapp-pcd-sub-editor" onSubmit={handleSaveSubtitle}>
+              <div className="yapp-pcd-sub-fields">
+                <input
+                  type="text"
+                  value={subtitleDraft}
+                  onChange={(e) => setSubtitleDraft(e.target.value)}
+                  placeholder="Escribí un mensaje estilo subtítulo sobre este video…"
+                  maxLength={140}
+                  autoFocus
+                  aria-label="Mensaje estilo subtítulo sobre el video"
+                />
+                <input
+                  type="text"
+                  value={subtitleUrlDraft}
+                  onChange={(e) => setSubtitleUrlDraft(e.target.value)}
+                  placeholder="Link opcional (https://…)"
+                  maxLength={300}
+                  aria-label="Enlace opcional del subtítulo"
+                />
+              </div>
+              <div className="yapp-pcd-sub-actions">
+                <button type="submit" className="yapp-pcd-sub-save" title="Guardar mensaje">
+                  <Check size={13} />
+                  <span>Guardar</span>
+                </button>
+                {savedSubtitleEntry && (
+                  <button
+                    type="button"
+                    className="yapp-pcd-sub-icon danger"
+                    onClick={handleClearSubtitle}
+                    title="Quitar subtítulo"
+                    aria-label="Quitar subtítulo"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            </form>
+          ) : (
+            <form className="yapp-pcd-promo-form" onSubmit={handleSavePromo}>
+              <div className="yapp-pcd-promo-cats">
+                {PROMO_CATEGORY_TAGS.map((cat) => (
+                  <button
+                    key={cat}
+                    type="button"
+                    className={`yapp-pcd-cat-pill ${promoCatDraft === cat ? 'active' : ''}`}
+                    onClick={() => setPromoCatDraft(cat)}
+                  >
+                    {cat}
+                  </button>
+                ))}
+              </div>
+              <div className="yapp-pcd-sub-fields">
+                <input
+                  type="text"
+                  value={promoTitleDraft}
+                  onChange={(e) => setPromoTitleDraft(e.target.value)}
+                  placeholder="Título breve (ej: La mejor pizza de Caballito)"
+                  maxLength={64}
+                  autoFocus
+                />
+                <input
+                  type="text"
+                  value={promoUrlDraft}
+                  onChange={(e) => setPromoUrlDraft(e.target.value)}
+                  placeholder="Enlace seguro (https://…)"
+                  maxLength={300}
+                  required
+                />
+              </div>
+              <div className="yapp-pcd-sub-fields">
+                <input
+                  type="text"
+                  value={promoMsgDraft}
+                  onChange={(e) => setPromoMsgDraft(e.target.value)}
+                  placeholder="Mensaje corto (hasta 150 caracteres)…"
+                  maxLength={150}
+                />
+                <input
+                  type="text"
+                  value={promoImgDraft}
+                  onChange={(e) => setPromoImgDraft(e.target.value)}
+                  placeholder="URL de imagen opcional (https://…)"
+                  maxLength={400}
+                />
+              </div>
+              <div className="yapp-pcd-promo-toggles">
+                <label className="yapp-pcd-check">
+                  <input
+                    type="checkbox"
+                    checked={promoShareRepeaters}
+                    onChange={(e) => setPromoShareRepeaters(e.target.checked)}
+                  />
+                  <span>Difundir en repetidoras autorizadas</span>
+                </label>
+                <label className="yapp-pcd-check">
+                  <input
+                    type="checkbox"
+                    checked={acceptsPromos}
+                    onChange={(e) => {
+                      setAcceptsPromos(e.target.checked);
+                      setRepeaterAcceptsPromos(e.target.checked);
+                    }}
+                  />
+                  <span>Aceptar promociones en esta señal</span>
+                </label>
+              </div>
+              {promoError && <div className="yapp-pcd-promo-err">{promoError}</div>}
+              <div className="yapp-pcd-promo-foot">
+                <span className="yapp-pcd-promo-hint">
+                  Tarjeta independiente fuera del video · 7 días · Gratuita
+                </span>
+                <div className="yapp-pcd-sub-actions">
+                  <button type="submit" className="yapp-pcd-sub-save">
+                    <Megaphone size={12} />
+                    <span>Publicar promoción</span>
+                  </button>
+                  {activePromo && (
+                    <button
+                      type="button"
+                      className="yapp-pcd-sub-icon danger"
+                      onClick={handleDeletePromo}
+                      title="Quitar promoción"
+                      aria-label="Quitar promoción"
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
       )}
 
       <div className="yapp-pcd-bar">
-        {isOpen && subtitleKey && (
+        {isOpen && (
           <button
             type="button"
-            className={`yapp-pcd-edit-btn ${savedSubtitleEntry ? 'has-sub' : ''} ${isEditingSubtitle ? 'is-active' : ''}`}
+            className={`yapp-pcd-edit-btn ${savedSubtitleEntry || activePromo ? 'has-sub' : ''} ${isEditingSubtitle ? 'is-active' : ''}`}
             onClick={handleOpenSubtitleEditor}
             aria-expanded={isEditingSubtitle}
-            title={
-              savedSubtitleEntry
-                ? 'Editar mensaje o link sobre este video'
-                : 'Escribir mensaje o link estilo subtítulo sobre este video'
-            }
+            title="Editar nota en video o crear promoción de Mi Señal"
           >
             <Pencil size={12} />
             <span>Editar</span>
@@ -301,6 +517,50 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       </div>
 
       <BackgroundAudioInlineBar />
+
+      {/* TARJETA INDEPENDIENTE «PROMOCIÓN DE MI SEÑAL» (SIEMPRE FUERA DEL REPRODUCTOR DE YOUTUBE) */}
+      {activePromo && acceptsPromos && (
+        <aside className="yapp-promo-card" aria-label="Promoción de Mi Señal">
+          {activePromo.imageUrl && (
+            <img
+              src={activePromo.imageUrl}
+              alt={activePromo.title}
+              className="yapp-promo-img"
+              loading="lazy"
+              referrerPolicy="no-referrer"
+            />
+          )}
+          <div className="yapp-promo-body">
+            <div className="yapp-promo-top">
+              <span className="yapp-promo-badge">
+                <Megaphone size={10} />
+                <span>Promoción · {activePromo.categoryTag}</span>
+              </span>
+              <span className="yapp-promo-meta">
+                {getPromoDaysLeft(activePromo)}d · {activePromo.views} vistas · {activePromo.clicks} clics
+                {activePromo.shareWithRepeaters && (
+                  <>
+                    {' · '}
+                    <Repeat2 size={10} style={{ display: 'inline', verticalAlign: '-1px' }} /> Repetidoras
+                  </>
+                )}
+              </span>
+            </div>
+            <strong>{activePromo.title}</strong>
+            {activePromo.message && <p>{activePromo.message}</p>}
+          </div>
+          <a
+            href={activePromo.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="yapp-promo-cta"
+            onClick={() => recordSignalPromoClick(activeSignalId)}
+          >
+            <span>{activePromo.ctaLabel}</span>
+            <ExternalLink size={12} />
+          </a>
+        </aside>
+      )}
 
       <style>{`
         .yapp-pcd-root {
@@ -470,18 +730,197 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           border-color: rgba(100, 210, 255, 0.6);
           color: #bae6fd;
         }
+        .yapp-pcd-editor-card {
+          margin: 4px 10px 4px;
+          padding: 9px 11px;
+          border-radius: 14px;
+          border: 1px solid rgba(100, 210, 255, 0.34);
+          background: rgba(10, 16, 28, 0.9);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .yapp-pcd-editor-tabs {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .yapp-pcd-etab {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(226, 232, 240, 0.82);
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .yapp-pcd-etab.active {
+          border-color: rgba(100, 210, 255, 0.68);
+          background: rgba(10, 132, 255, 0.28);
+          color: #ffffff;
+        }
         .yapp-pcd-sub-editor {
           display: flex;
           align-items: center;
           flex-wrap: wrap;
           gap: 6px;
-          padding: 7px 10px;
-          margin: 4px 10px 2px;
-          border-radius: 12px;
-          border: 1px solid rgba(100, 210, 255, 0.34);
-          background: rgba(10, 16, 28, 0.88);
-          backdrop-filter: blur(16px);
-          -webkit-backdrop-filter: blur(16px);
+        }
+        .yapp-pcd-promo-form {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+        .yapp-pcd-promo-cats {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 5px;
+        }
+        .yapp-pcd-cat-pill {
+          padding: 3px 9px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.05);
+          color: rgba(226, 232, 240, 0.82);
+          font-size: 10.5px;
+          font-weight: 660;
+          cursor: pointer;
+        }
+        .yapp-pcd-cat-pill.active {
+          border-color: rgba(251, 191, 36, 0.72);
+          background: rgba(245, 158, 11, 0.24);
+          color: #fef3c7;
+        }
+        .yapp-pcd-promo-form input[type="text"] {
+          flex: 1 1 160px;
+          min-width: 0;
+          height: 30px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #ffffff;
+          font-size: 12px;
+          outline: none;
+        }
+        .yapp-pcd-promo-form input[type="text"]:focus {
+          border-color: rgba(100, 210, 255, 0.68);
+        }
+        .yapp-pcd-promo-toggles {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .yapp-pcd-check {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-size: 11.5px;
+          color: rgba(226, 232, 240, 0.88);
+          cursor: pointer;
+        }
+        .yapp-pcd-promo-err {
+          font-size: 11.5px;
+          color: #fecaca;
+          padding: 4px 8px;
+          border-radius: 8px;
+          background: rgba(239, 68, 68, 0.22);
+        }
+        .yapp-pcd-promo-foot {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .yapp-pcd-promo-hint {
+          font-size: 10.5px;
+          color: rgba(186, 230, 253, 0.72);
+        }
+        .yapp-promo-card {
+          margin: 6px 10px 4px;
+          padding: 10px 12px;
+          border-radius: 14px;
+          border: 1px solid rgba(251, 191, 36, 0.34);
+          background: linear-gradient(135deg, rgba(24, 28, 44, 0.86), rgba(12, 16, 28, 0.92));
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .yapp-promo-img {
+          width: 64px;
+          height: 48px;
+          border-radius: 10px;
+          object-fit: cover;
+          flex-shrink: 0;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .yapp-promo-body {
+          flex: 1 1 180px;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 3px;
+        }
+        .yapp-promo-top {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .yapp-promo-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 2px 8px;
+          border-radius: 999px;
+          background: rgba(245, 158, 11, 0.22);
+          border: 1px solid rgba(251, 191, 36, 0.48);
+          color: #fde68a;
+          font-size: 10px;
+          font-weight: 760;
+        }
+        .yapp-promo-meta {
+          font-size: 10px;
+          color: rgba(203, 213, 225, 0.7);
+        }
+        .yapp-promo-body strong {
+          font-size: 13.5px;
+          font-weight: 780;
+          color: #ffffff;
+          line-height: 1.25;
+        }
+        .yapp-promo-body p {
+          margin: 0;
+          font-size: 12px;
+          color: rgba(226, 232, 240, 0.82);
+          line-height: 1.35;
+        }
+        .yapp-promo-cta {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 7px 13px;
+          border-radius: 999px;
+          background: linear-gradient(135deg, #f59e0b, #d97706);
+          color: #0b0f18;
+          font-size: 11.5px;
+          font-weight: 800;
+          text-decoration: none;
+          flex-shrink: 0;
+          transition: filter 0.15s ease, transform 0.15s ease;
+        }
+        .yapp-promo-cta:hover {
+          filter: brightness(1.08);
+          transform: translateY(-1px);
         }
         .yapp-pcd-sub-fields {
           flex: 1 1 240px;

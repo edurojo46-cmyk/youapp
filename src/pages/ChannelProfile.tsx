@@ -835,7 +835,35 @@ export default function ChannelProfile() {
       .map((p) => p[0]?.toUpperCase() || '')
       .join('') || 'TV';
   const resolvedAvatar = profileAvatarUrl || user?.avatarUrl || '';
-  const ambientBackdropUrl = profileCoverUrl || profileSignals[0]?.thumb || '';
+
+  const firstVideoId = useMemo(() => {
+    const extractYtId = (val?: string): string => {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+      const m = s.match(/(?:\/vi\/|[?&]v=|youtu\.be\/|\/embed\/)([A-Za-z0-9_-]{11})/);
+      return m?.[1] || '';
+    };
+    const candidates = [
+      pinnedSignal?.thumb,
+      pinnedSignal?.shareUrl,
+      ...profileSignals.slice(0, 6).flatMap((s) => [s.thumb, s.shareUrl]),
+      ...myListMoodCandidates.slice(0, 4).flatMap((c) => [c.url, c.thumbnailUrl]),
+      SIGNALS_100_CATALOG[0]?.coverVideoId
+    ];
+    for (const c of candidates) {
+      const id = extractYtId(c);
+      if (id) return id;
+    }
+    return '';
+  }, [pinnedSignal, profileSignals, myListMoodCandidates]);
+
+  const ambientBackdropUrl =
+    (firstVideoId ? `https://i.ytimg.com/vi/${firstVideoId}/hqdefault.jpg` : '') ||
+    pinnedSignal?.thumb ||
+    profileSignals[0]?.thumb ||
+    profileCoverUrl ||
+    '';
   const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
 
   return (
@@ -845,6 +873,17 @@ export default function ChannelProfile() {
         aria-hidden="true"
         style={ambientBackdropUrl ? { backgroundImage: `url(${ambientBackdropUrl})` } : undefined}
       />
+      {firstVideoId && (
+        <div className="fbp-bg-video-wrap" aria-hidden="true">
+          <iframe
+            className="fbp-bg-video-iframe"
+            src={`https://www.youtube.com/embed/${firstVideoId}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&loop=1&playlist=${firstVideoId}&playsinline=1&rel=0&modestbranding=1&iv_load_policy=3`}
+            title="Fondo dinámico de video"
+            allow="autoplay; encrypted-media"
+            tabIndex={-1}
+          />
+        </div>
+      )}
       <div className="fbp-bg-veil" aria-hidden="true" />
 
       {/* BARRA SUPERIOR ESCRITORIO */}
@@ -2144,15 +2183,34 @@ export default function ChannelProfile() {
             #0b0f18;
           background-size: cover;
           background-position: center;
-          filter: blur(42px) saturate(165%) brightness(0.42);
+          filter: blur(40px) saturate(165%) brightness(0.45);
           transform: scale(1.08);
+          pointer-events: none;
+        }
+        .fbp-bg-video-wrap {
+          position: fixed;
+          inset: 0;
+          z-index: 0;
+          overflow: hidden;
+          pointer-events: none;
+        }
+        .fbp-bg-video-iframe {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          width: max(120vw, 214vh);
+          height: max(120vh, 68vw);
+          border: 0;
+          transform: translate(-50%, -50%) scale(1.08);
+          filter: blur(22px) saturate(155%) brightness(0.48);
+          opacity: 0.9;
           pointer-events: none;
         }
         .fbp-bg-veil {
           position: fixed;
           inset: 0;
           z-index: 1;
-          background: linear-gradient(180deg, rgba(10, 14, 24, 0.35) 0%, rgba(10, 14, 24, 0.86) 100%);
+          background: linear-gradient(180deg, rgba(10, 14, 24, 0.3) 0%, rgba(10, 14, 24, 0.84) 100%);
           pointer-events: none;
         }
         .fbp-topbar,

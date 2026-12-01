@@ -658,7 +658,11 @@ export default function YouLecturasPage() {
   const handleSavePortalItem = (item: LecturaItem) => {
     const exists = workspace.items.some((x) => x.url === item.url);
     if (exists) {
-      setToast('Esta nota ya está en Mis Guardadas.');
+      updateWorkspace((prev) => ({
+        ...prev,
+        items: prev.items.filter((x) => x.url !== item.url)
+      }));
+      setToast('Quitada de tus Lecturas guardadas.');
       return;
     }
     const savedItem: LecturaItem = {
@@ -670,7 +674,7 @@ export default function YouLecturasPage() {
       ...prev,
       items: [savedItem, ...prev.items]
     }));
-    setToast(`Guardada en Mis Lecturas: ${item.title.slice(0, 48)}…`);
+    setToast(`Guardada en Mis Lecturas y tu Perfil: ${item.title.slice(0, 44)}…`);
   };
 
   useEffect(() => {
@@ -2159,6 +2163,25 @@ export default function YouLecturasPage() {
                     <span>{forceReaderMode ? 'Vista web' : 'Modo lectura'}</span>
                   </button>
                 )}
+                {(() => {
+                  const isReaderSaved = workspace.items.some((x) => x.url === activeReaderItem.url);
+                  return (
+                    <button
+                      type="button"
+                      className={`yl-reader-pill ${isReaderSaved ? 'is-saved' : ''}`}
+                      onClick={() => handleSavePortalItem(activeReaderItem)}
+                      aria-pressed={isReaderSaved}
+                      title={isReaderSaved ? 'Quitar de tus lecturas guardadas' : 'Guardar esta nota en tu perfil'}
+                    >
+                      <Bookmark
+                        size={13}
+                        fill={isReaderSaved ? '#38bdf8' : 'none'}
+                        color={isReaderSaved ? '#38bdf8' : '#64d2ff'}
+                      />
+                      <span>{isReaderSaved ? 'Guardada' : 'Guardar'}</span>
+                    </button>
+                  );
+                })()}
                 <button
                   type="button"
                   className="yl-reader-pill"
@@ -3246,6 +3269,11 @@ export default function YouLecturasPage() {
           background: #0071e3;
           border-color: #0071e3;
           color: #ffffff;
+        }
+        .yl-reader-pill.is-saved {
+          background: rgba(14, 165, 233, 0.14);
+          border-color: #0284c7;
+          color: #0369a1;
         }
         .yl-reader-close {
           width: 32px;

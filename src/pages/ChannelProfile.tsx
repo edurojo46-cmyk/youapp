@@ -661,9 +661,14 @@ export default function ChannelProfile() {
       });
     }
 
-    // 5. Lecturas guardadas (solo artículos/libros, nunca videos)
+    // 5. Lecturas guardadas por el usuario (solo las que guardó explícitamente, más recientes primero, nunca videos)
     const lectWs = loadLecturasWorkspace();
-    for (const it of (lectWs.items || []).slice(0, 40)) {
+    const sortedSavedLecturas = [...(lectWs.items || [])].sort((a, b) => {
+      const ta = Date.parse(String(a?.addedAt || '')) || 0;
+      const tb = Date.parse(String(b?.addedAt || '')) || 0;
+      return tb - ta;
+    });
+    for (const it of sortedSavedLecturas.slice(0, 40)) {
       const itemUrl = String(it?.url || '');
       if (/(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|tiktok\.com)/i.test(itemUrl)) continue;
       const key = `lec-${it.id}`;

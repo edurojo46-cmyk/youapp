@@ -1,5 +1,6 @@
 import { supabase, isSupabaseConfigured } from '../supabase';
 import { getActiveCountryProfile } from '../geo/userCountry';
+import { useAtlasAuthStore } from '../../store/atlas/atlasAuthStore';
 
 const VISITOR_ID_KEY = 'youapp_anon_visitor_v1';
 let lastTrackedKey = '';
@@ -72,6 +73,11 @@ export function trackPageVisit(pathname: string, search = ''): void {
   const country = getActiveCountryProfile();
   const params = new URLSearchParams(search || '');
   const signalId = (params.get('signal') || '').trim().slice(0, 90) || null;
+  const authUser = useAtlasAuthStore.getState().user;
+  const userLabel =
+    authUser && !authUser.isAnonymous && (authUser.name || authUser.email)
+      ? String(authUser.name || authUser.email).trim().slice(0, 80)
+      : null;
 
   void supabase
     .from('page_visits')
@@ -83,7 +89,8 @@ export function trackPageVisit(pathname: string, search = ''): void {
       city_zone: detectCityZone(),
       device_type: detectDeviceType(),
       referrer_source: detectReferrerSource(),
-      visitor_hash: getOrCreateVisitorHash()
+      visitor_hash: getOrCreateVisitorHash(),
+      user_label: userLabel
     })
     .then(() => {});
 }

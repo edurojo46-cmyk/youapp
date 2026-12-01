@@ -25,8 +25,11 @@ interface PageVisitRow {
   device_type: string;
   referrer_source: string;
   visitor_hash: string | null;
+  user_label?: string | null;
   created_at: string;
 }
+
+type DateRangeFilter = '24h' | '7d' | 'all';
 
 const FLAG_BY_CODE: Record<string, string> = {
   AR: '🇦🇷',
@@ -45,6 +48,7 @@ export default function Administrador1Page() {
   const isGuest = !user || Boolean(user.isAnonymous || !user.email);
 
   const [rows, setRows] = useState<PageVisitRow[]>([]);
+  const [range, setRange] = useState<DateRangeFilter>('7d');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -56,7 +60,7 @@ export default function Administrador1Page() {
         .from('page_visits')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(300);
+        .limit(1000);
       if (error) {
         setErrorMsg(error.message || 'No se pudieron cargar las visitas.');
       } else {
@@ -77,18 +81,25 @@ export default function Administrador1Page() {
     }
   }, [isGuest, loadVisits]);
 
+  const filteredRows = useMemo(() => {
+    if (range === 'all') return rows;
+    const cutoff = Date.now() - (range === '24h' ? 86_400_000 : 7 * 86_400_000);
+    return rows.filter((r) => (Date.parse(r.created_at) || 0) >= cutoff);
+  }, [rows, range]);
+
   const stats = useMemo(() => {
     const now = Date.now();
     const last24h = rows.filter((r) => now - (Date.parse(r.created_at) || 0) <= 86_400_000).length;
-    const uniqueVisitors = new Set(rows.map((r) => r.visitor_hash || r.id)).size;
+    const uniqueVisitors = new Set(filteredRows.map((r) => r.user_label || r.visitor_hash || r.id)).size;
 
     const byPlace = new Map<string, { label: string; count: number }>();
     const byPath = new Map<string, number>();
     const byDevice = new Map<string, number>();
     const bySource = new Map<string, number>();
+    const byUser = new Map<string, number>();
     const countries = new Set<string>();
 
-    for (const r of rows) {
+    for (const r of filteredRows) {
       const flag = FLAG_BY_CODE[r.country_code] || '🌎';
       const country = r.country_name || r.country_code || 'Otro';
       countries.add(country);
@@ -105,6 +116,10 @@ export default function Administrador1Page() {
 
       const src = r.referrer_source || 'Directo';
       bySource.set(src, (bySource.get(src) || 0) + 1);
+
+      if (r.user_label) {
+        byUser.set(r.user_label, (byUser.get(r.user_label) || 0) + 1);
+      }
     }
 
     const sortMap = (m: Map<string, number>) =>
@@ -114,7 +129,7 @@ export default function Administrador1Page() {
         .slice(0, 10);
 
     return {
-      total: rows.length,
+      total: filteredRows.length,
       last24h,
       uniqueVisitors,
       countriesCount: countries.size,
@@ -123,9 +138,10 @@ export default function Administrador1Page() {
         .slice(0, 12),
       topPaths: sortMap(byPath),
       topDevices: sortMap(byDevice),
-      topSources: sortMap(bySource)
+      topSources: sortMap(bySource),
+      topUsers: sortMap(byUser)
     };
-  }, [rows]);
+  }, [rows, filteredRows]);
 
   return (
     <div className="adm1-page">
@@ -170,6 +186,27 @@ export default function Administrador1Page() {
           </section>
         ) : (
           <>
+            <div className="adm1-range-bar" role="tablist" aria-label="Período de visitas">
+              {(
+                [
+                  { id: '24h', label: 'Hoy (24 h)' },
+                  { id: '7d', label: 'Últimos 7 días' },
+                  { id: 'all', label: 'Todo el historial' }
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={range === opt.id}
+                  className={`adm1-range-pill ${range === opt.id ? 'active' : ''}`}
+                  onClick={() => setRange(opt.id)}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
             <section className="adm1-kpis">
               <div className="adm1-kpi">
                 <Activity size={16} color="#64d2ff" />
@@ -251,20 +288,33 @@ export default function Administrador1Page() {
                       </span>
                     ))}
                   </div>
+                  {stats.topUsers.length > 0 && (
+                    <>
+                      <h3>Usuarios con sesión iniciada</h3>
+                      <div className="adm1-chips">
+                        {stats.topUsers.map((u) => (
+                          <span key={u.label} className="adm1-chip">
+                            {u.label} <strong>{u.count}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  )}
                 </div>
               </section>
             </div>
 
             <section className="adm1-card">
-              <h2>Últimas aperturas en vivo</h2>
-              {rows.length === 0 ? (
-                <p className="adm1-empty">Sin registros todavía.</p>
+              <h2>Últimas aperturas ({filteredRows.length})</h2>
+              {filteredRows.length === 0 ? (
+                <p className="adm1-empty">Sin registros en este período.</p>
               ) : (
                 <div className="adm1-table-wrap">
                   <table className="adm1-table">
                     <thead>
                       <tr>
                         <th>Fecha y hora</th>
+                        <th>Usuario</th>
                         <th>Lugar</th>
                         <th>Página</th>
                         <th>Dispositivo</th>
@@ -272,7 +322,7 @@ export default function Administrador1Page() {
                       </tr>
                     </thead>
                     <tbody>
-                      {rows.slice(0, 60).map((r) => {
+                      {filteredRows.slice(0, 80).map((r) => {
                         const flag = FLAG_BY_CODE[r.country_code] || '🌎';
                         return (
                           <tr key={r.id}>
@@ -284,6 +334,7 @@ export default function Administrador1Page() {
                                 minute: '2-digit'
                               })}
                             </td>
+                            <td>{r.user_label || 'Invitado'}</td>
                             <td>
                               {flag} {r.country_name || r.country_code}
                               {r.city_zone ? ` · ${r.city_zone}` : ''}
@@ -400,6 +451,27 @@ export default function Administrador1Page() {
           font-weight: 740;
           cursor: pointer;
         }
+        .adm1-range-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .adm1-range-pill {
+          padding: 7px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(226, 232, 240, 0.85);
+          font-size: 12px;
+          font-weight: 720;
+          cursor: pointer;
+        }
+        .adm1-range-pill.active {
+          border-color: rgba(100, 210, 255, 0.72);
+          background: rgba(10, 132, 255, 0.34);
+          color: #ffffff;
+        }
         .adm1-kpis {
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -498,7 +570,28 @@ export default function Administrador1Page() {
           font-size: 12.5px;
         }
         @media (max-width: 760px) {
-          .adm1-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+          .adm1-range-bar {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .adm1-range-pill {
+          padding: 7px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(226, 232, 240, 0.85);
+          font-size: 12px;
+          font-weight: 720;
+          cursor: pointer;
+        }
+        .adm1-range-pill.active {
+          border-color: rgba(100, 210, 255, 0.72);
+          background: rgba(10, 132, 255, 0.34);
+          color: #ffffff;
+        }
+        .adm1-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
           .adm1-grid { grid-template-columns: minmax(0, 1fr); }
         }
       `}</style>

@@ -1038,6 +1038,13 @@ export default function ChannelProfile() {
               </div>
             </div>
 
+            {/* HISTORIAS CON SEÑAL (ARRIBA, DEBAJO DEL MAIL / IDENTIDAD) */}
+            <div className="fbp-header-stories">
+              <SignalStoriesRail
+                signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
+              />
+            </div>
+
             {/* BARRA DE PESTAÑAS ESTILO FACEBOOK */}
             <div className="fbp-tabs" role="tablist" aria-label="Secciones de Mi Perfil">
               <button
@@ -1150,11 +1157,6 @@ export default function ChannelProfile() {
             </div>
           </section>
         )}
-
-        {/* HISTORIAS CON SEÑAL EN MI PERFIL */}
-        <SignalStoriesRail
-          signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
-        />
 
         {/* CONTENIDO DE LA PESTAÑA ACTIVA */}
         {activeTab === 'senales' && (
@@ -3393,6 +3395,12 @@ export default function ChannelProfile() {
           color: #e0f2fe;
         }
 
+        .fbp-header-stories {
+          margin: 12px 0 4px;
+        }
+        .fbp-header-stories .hs-section {
+          margin: 0;
+        }
         .fbp-owner-studio-bar {
           display: flex;
           align-items: center;

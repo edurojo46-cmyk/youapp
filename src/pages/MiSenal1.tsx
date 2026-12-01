@@ -1250,6 +1250,7 @@ export default function MiSenal1() {
   }, [isSharedSignalView, requestedSignalParam, setSignal]);
 
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
+  const saveSignalToOwn = useSignalStore((s) => s.saveSignalToOwn);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const savedSignalsCount = useSignalStore((s) => Object.keys(s.savedSignalsById || {}).length);
 
@@ -4095,7 +4096,7 @@ export default function MiSenal1() {
                           ...activeSignal,
                           updated_at: new Date().toISOString()
                         };
-                        setSignal(toSave as any, { saveToOwn: true });
+                        saveSignalToOwn(toSave as any);
                         void persistSignal(toSave as any);
                         const firstThumb =
                           effectiveSchedule[0]?.contentItem?.thumbnailUrl ||

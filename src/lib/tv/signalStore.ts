@@ -11,7 +11,11 @@ export interface SignalState {
   persistStatus: 'local' | 'saving' | 'saved' | 'failed';
 
   // Actions
-  setSignal: (signal: CustomSignal, options?: { saveToOwn?: boolean }) => void;
+  setSignal: (
+    signal: CustomSignal,
+    options?: { saveToOwn?: boolean; preservePlayback?: boolean }
+  ) => void;
+  saveSignalToOwn: (signal: CustomSignal) => void;
   removeSavedSignal: (signalId: string) => void;
   mergeCloudSignals: (signals: CustomSignal[]) => void;
   renameSignal: (newName: string) => void;
@@ -78,16 +82,55 @@ export const useSignalStore = create<SignalState>()(
 
       setSignal: (signal, options) => {
         const shouldSave = options?.saveToOwn !== false;
-        set((state) => ({
-          activeSignal: signal,
-          savedSignalsById: shouldSave
-            ? {
-                ...(state.savedSignalsById || {}),
-                [signal.id]: signal
+        set((state) => {
+          const isSameSignal = Boolean(
+            state.activeSignal && state.activeSignal.id === signal.id
+          );
+          const shouldPreserve = Boolean(options?.preservePlayback || isSameSignal);
+          let nextBlockId: string | null = signal.schedule[0]?.id || null;
+          let nextBlockIndex = 0;
+
+          if (shouldPreserve && state.currentBlockId) {
+            const matchedIdx = signal.schedule.findIndex((b) => b.id === state.currentBlockId);
+            if (matchedIdx >= 0) {
+              nextBlockId = signal.schedule[matchedIdx].id;
+              nextBlockIndex = matchedIdx;
+            } else {
+              const prevBlock = state.activeSignal?.schedule?.[state.currentBlockIndex];
+              const prevContentId = prevBlock?.contentItem?.providerId || prevBlock?.contentItem?.id;
+              if (prevContentId) {
+                const byContentIdx = signal.schedule.findIndex(
+                  (b) => (b.contentItem?.providerId || b.contentItem?.id) === prevContentId
+                );
+                if (byContentIdx >= 0) {
+                  nextBlockId = signal.schedule[byContentIdx].id;
+                  nextBlockIndex = byContentIdx;
+                }
               }
-            : state.savedSignalsById || {},
-          currentBlockId: signal.schedule[0]?.id || null,
-          currentBlockIndex: 0,
+            }
+          }
+
+          return {
+            activeSignal: signal,
+            savedSignalsById: shouldSave
+              ? {
+                  ...(state.savedSignalsById || {}),
+                  [signal.id]: signal
+                }
+              : state.savedSignalsById || {},
+            currentBlockId: nextBlockId,
+            currentBlockIndex: nextBlockIndex
+          };
+        });
+      },
+
+      saveSignalToOwn: (signal) => {
+        if (!signal?.id) return;
+        set((state) => ({
+          savedSignalsById: {
+            ...(state.savedSignalsById || {}),
+            [signal.id]: signal
+          }
         }));
       },
 

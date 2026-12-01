@@ -39,6 +39,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
+import { useYouAppStreamingStore } from '../store/youapp/youappStreamingStore';
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { listSwitchableSignals, type UserSignalSummary } from '../lib/tv/associationsService';
@@ -94,6 +95,16 @@ interface OwnerMoodState {
   kind: OwnerMoodKind;
   text: string;
   url?: string;
+  thumbnailUrl?: string;
+}
+
+interface MyListMoodCandidate {
+  id: string;
+  title: string;
+  sourceLabel: string;
+  kind: OwnerMoodKind;
+  url?: string;
+  thumbnailUrl?: string;
 }
 
 function loadOwnerMood(): OwnerMoodState | null {
@@ -105,7 +116,11 @@ function loadOwnerMood(): OwnerMoodState | null {
     const kind: OwnerMoodKind =
       parsed.kind === 'escuchando' || parsed.kind === 'leyendo' ? parsed.kind : 'mirando';
     const url = typeof parsed.url === 'string' && /^https?:\/\//i.test(parsed.url.trim()) ? parsed.url.trim() : undefined;
-    return { kind, text: parsed.text.trim().slice(0, 120), url };
+    const thumbnailUrl =
+      typeof parsed.thumbnailUrl === 'string' && /^https?:\/\//i.test(parsed.thumbnailUrl.trim())
+        ? parsed.thumbnailUrl.trim()
+        : undefined;
+    return { kind, text: parsed.text.trim().slice(0, 120), url, thumbnailUrl };
   } catch {
     return null;
   }
@@ -183,6 +198,7 @@ export default function ChannelProfile() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, signOut } = useAtlasAuthStore();
+  const savedContent = useYouAppStreamingStore((s) => s.savedContent);
   const entriesByScope = useWatchContinuityStore((s) => s.entriesByScope);
   const getLatestForUser = useWatchContinuityStore((s) => s.getLatestForUser);
   void entriesByScope;
@@ -229,9 +245,12 @@ export default function ChannelProfile() {
   const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
   const [ownerMood, setOwnerMood] = useState<OwnerMoodState | null>(() => loadOwnerMood());
   const [isEditingMood, setIsEditingMood] = useState(false);
+  const [isPickingMoodFromList, setIsPickingMoodFromList] = useState(false);
+  const [moodPickerQuery, setMoodPickerQuery] = useState('');
   const [moodKindDraft, setMoodKindDraft] = useState<OwnerMoodKind>('mirando');
   const [moodTextDraft, setMoodTextDraft] = useState('');
   const [moodUrlDraft, setMoodUrlDraft] = useState('');
+  const [moodThumbDraft, setMoodThumbDraft] = useState<string | undefined>(undefined);
 
   const handleToggleVisitorPreview = () => {
     setIsVisitorPreview((prev) => {
@@ -242,6 +261,7 @@ export default function ChannelProfile() {
       if (next) {
         setIsEditingBio(false);
         setIsEditingMood(false);
+        setIsPickingMoodFromList(false);
       }
       return next;
     });
@@ -262,7 +282,30 @@ export default function ChannelProfile() {
     setMoodKindDraft(ownerMood?.kind || 'mirando');
     setMoodTextDraft(ownerMood?.text || '');
     setMoodUrlDraft(ownerMood?.url || '');
+    setMoodThumbDraft(ownerMood?.thumbnailUrl);
+    setIsPickingMoodFromList(false);
     setIsEditingMood(true);
+  };
+
+  const handleOpenMoodPicker = () => {
+    if (!isOwner) return;
+    setMoodPickerQuery('');
+    setIsEditingMood(false);
+    setIsPickingMoodFromList(true);
+  };
+
+  const handlePickMoodCandidate = (item: MyListMoodCandidate) => {
+    if (!isOwner) return;
+    const next: OwnerMoodState = {
+      kind: item.kind,
+      text: item.title.slice(0, 120),
+      url: item.url,
+      thumbnailUrl: item.thumbnailUrl
+    };
+    setOwnerMood(next);
+    saveOwnerMood(next);
+    setIsPickingMoodFromList(false);
+    setIsEditingMood(false);
   };
 
   const handleSaveMood = (e: React.FormEvent) => {
@@ -272,7 +315,12 @@ export default function ChannelProfile() {
     if (!cleanedText) return;
     const rawUrl = moodUrlDraft.trim();
     const cleanedUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : undefined;
-    const next: OwnerMoodState = { kind: moodKindDraft, text: cleanedText, url: cleanedUrl };
+    const next: OwnerMoodState = {
+      kind: moodKindDraft,
+      text: cleanedText,
+      url: cleanedUrl,
+      thumbnailUrl: cleanedUrl === ownerMood?.url ? moodThumbDraft : undefined
+    };
     setOwnerMood(next);
     saveOwnerMood(next);
     setIsEditingMood(false);
@@ -283,6 +331,7 @@ export default function ChannelProfile() {
     setOwnerMood(null);
     saveOwnerMood(null);
     setIsEditingMood(false);
+    setIsPickingMoodFromList(false);
   };
 
   const handleToggleSignalLike = (sigId: string) => {
@@ -657,6 +706,106 @@ export default function ChannelProfile() {
     }
     return profileSignals[0];
   }, [profileSignals, pinnedSignalId]);
+
+  const myListMoodCandidates = useMemo<MyListMoodCandidate[]>(() => {
+    const out: MyListMoodCandidate[] = [];
+    const seen = new Set<string>();
+
+    const pushUnique = (item: MyListMoodCandidate) => {
+      const title = item.title.trim();
+      if (!title) return;
+      const key = `${item.url || ''}|${title.toLowerCase()}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({ ...item, title });
+    };
+
+    // 1. Videos guardados en Mi Lista (savedContent)
+    for (const sc of savedContent || []) {
+      if (!sc || sc.type !== 'video') continue;
+      const rawId = String(sc.id || '').trim();
+      const isYt = /^[A-Za-z0-9_-]{11}$/.test(rawId);
+      pushUnique({
+        id: `sc-${rawId}`,
+        title: sc.title || 'Video guardado',
+        sourceLabel: 'Mi Lista',
+        kind: 'mirando',
+        url: isYt ? `https://www.youtube.com/watch?v=${rawId}` : undefined,
+        thumbnailUrl: isYt ? `https://i.ytimg.com/vi/${rawId}/hqdefault.jpg` : undefined
+      });
+    }
+
+    // 2. Videos en canales de MiTV
+    const mitvWs = loadMiTvWorkspace();
+    for (const ch of mitvWs.channels || []) {
+      if (!ch || ch.id === OFFICIAL_LIVE_TV_CHANNEL_ID) continue;
+      for (const item of ch.items || []) {
+        const vid = String(item.videoId || '').trim();
+        pushUnique({
+          id: `mitv-${item.id || vid}`,
+          title: item.title || 'Video en MiTV',
+          sourceLabel: ch.name || 'MiTV',
+          kind: 'mirando',
+          url: vid ? `https://www.youtube.com/watch?v=${vid}` : undefined,
+          thumbnailUrl:
+            item.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : undefined)
+        });
+      }
+    }
+
+    // 3. Canciones en YouMusic
+    const musicWs = loadYouMusicWorkspace();
+    for (const pl of musicWs.playlists || []) {
+      for (const track of pl.items || []) {
+        const vid = String(track.videoId || '').trim();
+        pushUnique({
+          id: `ym-${track.id || vid}`,
+          title: track.title || 'Canción en YouMusic',
+          sourceLabel: pl.name || 'YouMusic',
+          kind: 'escuchando',
+          url: vid ? `https://www.youtube.com/watch?v=${vid}` : undefined,
+          thumbnailUrl:
+            track.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : undefined)
+        });
+      }
+    }
+
+    // 4. Reels guardados
+    const reelsWs = loadYouReelsWorkspace();
+    for (const r of reelsWs.items || []) {
+      pushUnique({
+        id: `reel-${r.id}`,
+        title: r.title || 'Reel guardado',
+        sourceLabel: 'Reels',
+        kind: 'mirando',
+        url: r.sourceUrl || undefined,
+        thumbnailUrl: r.thumbnailUrl || undefined
+      });
+    }
+
+    // 5. Lecturas guardadas
+    const lectWs = loadLecturasWorkspace();
+    for (const l of lectWs.items || []) {
+      pushUnique({
+        id: `lec-${l.id}`,
+        title: l.title || l.sourceName || 'Lectura guardada',
+        sourceLabel: l.sourceName || 'Lecturas',
+        kind: 'leyendo',
+        url: l.url || undefined,
+        thumbnailUrl: l.thumbnailUrl || l.faviconUrl || undefined
+      });
+    }
+
+    return out.slice(0, 60);
+  }, [savedContent]);
+
+  const filteredMoodCandidates = useMemo(() => {
+    const q = moodPickerQuery.trim().toLowerCase();
+    if (!q) return myListMoodCandidates;
+    return myListMoodCandidates.filter(
+      (c) => c.title.toLowerCase().includes(q) || c.sourceLabel.toLowerCase().includes(q)
+    );
+  }, [myListMoodCandidates, moodPickerQuery]);
 
   const isGuest = !user || Boolean(user.isAnonymous || !user.email);
   const displayName = isGuest
@@ -1094,31 +1243,111 @@ export default function ChannelProfile() {
                         <Sparkles size={11} color="#64d2ff" />
                         <span>Mi momento hoy</span>
                       </span>
-                      {isOwner && ownerMood && !isEditingMood && (
+                      {isOwner && !isEditingMood && !isPickingMoodFromList && (
                         <div className="fbp-mood-head-actions">
                           <button
                             type="button"
-                            className="fbp-mood-icon-btn"
-                            onClick={handleOpenMoodEditor}
-                            title="Editar mi momento"
-                            aria-label="Editar mi momento"
+                            className="fbp-mood-pick-chip"
+                            onClick={handleOpenMoodPicker}
+                            title="Elegir video desde Mi Lista"
                           >
-                            <Pencil size={12} />
+                            <Bookmark size={11} />
+                            <span>De Mi Lista</span>
                           </button>
-                          <button
-                            type="button"
-                            className="fbp-mood-icon-btn"
-                            onClick={handleClearMood}
-                            title="Quitar"
-                            aria-label="Quitar mi momento"
-                          >
-                            <X size={12} />
-                          </button>
+                          {ownerMood && (
+                            <>
+                              <button
+                                type="button"
+                                className="fbp-mood-icon-btn"
+                                onClick={handleOpenMoodEditor}
+                                title="Editar mi momento"
+                                aria-label="Editar mi momento"
+                              >
+                                <Pencil size={12} />
+                              </button>
+                              <button
+                                type="button"
+                                className="fbp-mood-icon-btn"
+                                onClick={handleClearMood}
+                                title="Quitar"
+                                aria-label="Quitar mi momento"
+                              >
+                                <X size={12} />
+                              </button>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
 
-                    {isEditingMood && isOwner ? (
+                    {isPickingMoodFromList && isOwner ? (
+                      <div className="fbp-mood-picker">
+                        <div className="fbp-mood-picker-top">
+                          <input
+                            type="text"
+                            value={moodPickerQuery}
+                            onChange={(e) => setMoodPickerQuery(e.target.value)}
+                            placeholder="Filtrar en Mi Lista…"
+                            autoFocus
+                          />
+                          <button
+                            type="button"
+                            className="fbp-mood-icon-btn"
+                            onClick={() => setIsPickingMoodFromList(false)}
+                            title="Cerrar"
+                            aria-label="Cerrar selector"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+
+                        {filteredMoodCandidates.length === 0 ? (
+                          <div className="fbp-mood-picker-empty">
+                            <span>
+                              {myListMoodCandidates.length === 0
+                                ? 'Todavía no tenés videos guardados en Mi Lista.'
+                                : 'Sin coincidencias para esa búsqueda.'}
+                            </span>
+                            <button
+                              type="button"
+                              className="fbp-btn-secondary"
+                              onClick={handleOpenMoodEditor}
+                            >
+                              Escribir manualmente
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="fbp-mood-picker-list">
+                            {filteredMoodCandidates.map((cand) => (
+                              <button
+                                key={cand.id}
+                                type="button"
+                                className="fbp-mood-picker-item"
+                                onClick={() => handlePickMoodCandidate(cand)}
+                              >
+                                {cand.thumbnailUrl ? (
+                                  <img src={cand.thumbnailUrl} alt={cand.title} loading="lazy" referrerPolicy="no-referrer" />
+                                ) : (
+                                  <span className="fbp-mood-picker-thumb-fallback">
+                                    {cand.kind === 'escuchando' ? (
+                                      <Music size={13} color="#7dd3fc" />
+                                    ) : cand.kind === 'leyendo' ? (
+                                      <BookOpen size={13} color="#7dd3fc" />
+                                    ) : (
+                                      <Play size={13} color="#7dd3fc" />
+                                    )}
+                                  </span>
+                                )}
+                                <div className="fbp-mood-picker-meta">
+                                  <strong>{cand.title}</strong>
+                                  <span>{cand.sourceLabel}</span>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ) : isEditingMood && isOwner ? (
                       <form className="fbp-mood-form" onSubmit={handleSaveMood}>
                         <div className="fbp-mood-kinds">
                           {(
@@ -1166,6 +1395,14 @@ export default function ChannelProfile() {
                           <button
                             type="button"
                             className="fbp-btn-secondary"
+                            onClick={handleOpenMoodPicker}
+                          >
+                            <Bookmark size={12} />
+                            <span>Mi Lista</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="fbp-btn-secondary"
                             onClick={() => setIsEditingMood(false)}
                           >
                             Cancelar
@@ -1190,30 +1427,63 @@ export default function ChannelProfile() {
                                 : 'Mirando'}
                           </span>
                         </span>
-                        <p className="fbp-mood-text">{ownerMood.text}</p>
+                        <div className="fbp-mood-content-row">
+                          {ownerMood.thumbnailUrl && (
+                            <img
+                              src={ownerMood.thumbnailUrl}
+                              alt={ownerMood.text}
+                              className="fbp-mood-thumb"
+                              referrerPolicy="no-referrer"
+                            />
+                          )}
+                          <p className="fbp-mood-text">{ownerMood.text}</p>
+                        </div>
                         {ownerMood.url && (
-                          <a
-                            href={ownerMood.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="fbp-mood-link"
-                          >
-                            <ExternalLink size={12} />
-                            <span>Abrir enlace</span>
-                          </a>
+                          <div className="fbp-mood-link-row">
+                            {/(youtube\.com|youtu\.be)/i.test(ownerMood.url) ? (
+                              <button
+                                type="button"
+                                className="fbp-mood-play-btn"
+                                onClick={() => navigate(`/mitv?add=${encodeURIComponent(ownerMood.url || '')}`)}
+                              >
+                                <Play size={11} fill="#fff" color="#fff" />
+                                <span>Reproducir en YOUAPP</span>
+                              </button>
+                            ) : (
+                              <a
+                                href={ownerMood.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="fbp-mood-link"
+                              >
+                                <ExternalLink size={12} />
+                                <span>Abrir enlace</span>
+                              </a>
+                            )}
+                          </div>
                         )}
                       </div>
                     ) : (
                       <div className="fbp-mood-empty">
                         <p>Contá en una línea qué estás mirando, leyendo o escuchando hoy.</p>
-                        <button
-                          type="button"
-                          className="fbp-btn-secondary"
-                          onClick={handleOpenMoodEditor}
-                        >
-                          <Sparkles size={12} />
-                          <span>Definir mi momento</span>
-                        </button>
+                        <div className="fbp-mood-empty-btns">
+                          <button
+                            type="button"
+                            className="fbp-btn-primary"
+                            onClick={handleOpenMoodPicker}
+                          >
+                            <Bookmark size={12} />
+                            <span>Elegir de Mi Lista</span>
+                          </button>
+                          <button
+                            type="button"
+                            className="fbp-btn-secondary"
+                            onClick={handleOpenMoodEditor}
+                          >
+                            <Sparkles size={12} />
+                            <span>Escribir</span>
+                          </button>
+                        </div>
                       </div>
                     )}
                   </aside>
@@ -3449,6 +3719,153 @@ export default function ChannelProfile() {
           display: flex;
           gap: 8px;
           align-items: center;
+          flex-wrap: wrap;
+        }
+        .fbp-mood-pick-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          background: rgba(10, 132, 255, 0.18);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 720;
+          cursor: pointer;
+          transition: background 0.16s ease;
+        }
+        .fbp-mood-pick-chip:hover {
+          background: rgba(10, 132, 255, 0.32);
+        }
+        .fbp-mood-empty-btns {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .fbp-mood-content-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .fbp-mood-thumb {
+          width: 72px;
+          height: 44px;
+          border-radius: 10px;
+          object-fit: cover;
+          flex-shrink: 0;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+        }
+        .fbp-mood-link-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .fbp-mood-play-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 12px;
+          border-radius: 999px;
+          border: 0;
+          background: linear-gradient(135deg, #0a84ff, #38bdf8);
+          color: #ffffff;
+          font-size: 11.5px;
+          font-weight: 740;
+          cursor: pointer;
+          box-shadow: 0 4px 14px rgba(10, 132, 255, 0.32);
+        }
+        .fbp-mood-play-btn:hover {
+          filter: brightness(1.08);
+        }
+        .fbp-mood-picker {
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .fbp-mood-picker-top {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .fbp-mood-picker-top input {
+          flex: 1;
+          min-width: 0;
+          padding: 7px 10px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(2, 6, 23, 0.6);
+          color: #ffffff;
+          font-size: 12px;
+          outline: none;
+        }
+        .fbp-mood-picker-top input:focus {
+          border-color: rgba(56, 189, 248, 0.6);
+        }
+        .fbp-mood-picker-list {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          max-height: 175px;
+          overflow-y: auto;
+          padding-right: 2px;
+        }
+        .fbp-mood-picker-item {
+          display: flex;
+          align-items: center;
+          gap: 9px;
+          width: 100%;
+          padding: 6px 8px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(255, 255, 255, 0.04);
+          color: #f8fafc;
+          text-align: left;
+          cursor: pointer;
+          transition: background 0.14s ease, border-color 0.14s ease;
+        }
+        .fbp-mood-picker-item:hover {
+          background: rgba(10, 132, 255, 0.22);
+          border-color: rgba(56, 189, 248, 0.45);
+        }
+        .fbp-mood-picker-item img,
+        .fbp-mood-picker-thumb-fallback {
+          width: 48px;
+          height: 30px;
+          border-radius: 6px;
+          object-fit: cover;
+          flex-shrink: 0;
+          background: rgba(15, 23, 42, 0.9);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .fbp-mood-picker-meta {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+        }
+        .fbp-mood-picker-meta strong {
+          font-size: 12px;
+          font-weight: 680;
+          color: #ffffff;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .fbp-mood-picker-meta span {
+          font-size: 10.5px;
+          color: rgba(186, 230, 253, 0.78);
+        }
+        .fbp-mood-picker-empty {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 8px;
+          font-size: 12px;
+          color: rgba(226, 232, 240, 0.72);
         }
 
         .fbp-sig-pin-btn {

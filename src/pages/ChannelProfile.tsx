@@ -67,9 +67,10 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
+import { Universe369Panel } from '../components/tv/Universe369Panel';
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
-type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad' | 'manual';
+type ProfileTab = 'senales' | 'universo369' | 'armar' | 'seguir' | 'actividad' | 'manual';
 type ProfileCardCategory = 'tv' | 'musica' | 'lecturas' | 'reels';
 
 interface OwnerProfileNote {
@@ -209,14 +210,20 @@ export default function ChannelProfile() {
 
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
     const params = new URLSearchParams(location.search);
-    return params.get('tab') === 'manual' ? 'manual' : 'senales';
+    const t = params.get('tab');
+    if (t === 'manual') return 'manual';
+    if (t === '369' || t === 'universo369') return 'universo369';
+    return 'senales';
   });
   const [manualQuery, setManualQuery] = useState('');
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-    if (params.get('tab') === 'manual') {
+    const t = params.get('tab');
+    if (t === 'manual') {
       setActiveTab('manual');
+    } else if (t === '369' || t === 'universo369') {
+      setActiveTab('universo369');
     }
   }, [location.search]);
   const [activeCountry, setActiveCountry] = useState<CountryProfile>(() => getActiveCountryProfile());
@@ -1065,6 +1072,17 @@ export default function ChannelProfile() {
                 <span>{isOwner ? 'Mis Señales' : 'Señales'}</span>
                 <em>{profileSignals.length}</em>
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === 'universo369'}
+                className={`fbp-tab ${activeTab === 'universo369' ? 'active' : ''}`}
+                onClick={() => setActiveTab('universo369')}
+              >
+                <Sparkles size={14} />
+                <span>Mi Universo</span>
+                <em>3-6-9</em>
+              </button>
               {isOwner && (
                 <button
                   type="button"
@@ -1855,6 +1873,10 @@ export default function ChannelProfile() {
               )}
             </div>
           </section>
+        )}
+
+        {activeTab === 'universo369' && (
+          <Universe369Panel isOwner={isOwner} />
         )}
 
         {activeTab === 'armar' && (

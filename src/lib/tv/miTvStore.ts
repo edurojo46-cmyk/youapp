@@ -586,8 +586,9 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
     }
 
     // 1. Verificar en paralelo cuáles canales deportivos están realmente EN VIVO ahora
+    //    y traer primero los videos sincronizados por RSS oficial (created_at = fecha real de YouTube)
     const liveCandidates = MAIN_DEPORTES_CHANNELS.filter((c) => Boolean(c.liveChannelId));
-    const [liveChecks, indexRes] = await Promise.all([
+    const [liveChecks, rssIndexRes, fallbackIndexRes] = await Promise.all([
       Promise.all(
         liveCandidates.map(async (ch) => ({
           ch,
@@ -599,9 +600,18 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
         .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
         .eq('provider', 'youtube')
         .eq('embeddable', true)
+        .eq('source', 'futbol_rss_sync')
         .contains('tags', ['futbol-verificado'])
         .order('created_at', { ascending: false })
-        .limit(320)
+        .limit(240),
+      supabase
+        .from('youapp_index')
+        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
+        .eq('provider', 'youtube')
+        .eq('embeddable', true)
+        .contains('tags', ['futbol-verificado'])
+        .order('created_at', { ascending: false })
+        .limit(200)
     ]);
 
     const liveByTag = new Map<string, string>();
@@ -611,16 +621,20 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
       }
     }
 
-    const rows = Array.isArray(indexRes.data)
-      ? (indexRes.data as Array<{
-          video_id: string;
-          title: string;
-          creator_name: string | null;
-          thumbnail_url: string | null;
-          tags: string[] | null;
-          created_at: string | null;
-        }>)
+    type IndexRow = {
+      video_id: string;
+      title: string;
+      creator_name: string | null;
+      thumbnail_url: string | null;
+      tags: string[] | null;
+      created_at: string | null;
+    };
+    const rssRows: IndexRow[] = Array.isArray(rssIndexRes.data) ? (rssIndexRes.data as IndexRow[]) : [];
+    const fallbackRows: IndexRow[] = Array.isArray(fallbackIndexRes.data)
+      ? (fallbackIndexRes.data as IndexRow[])
       : [];
+    // RSS real primero (ordenado por fecha real de publicación en YouTube), wave1 solo como respaldo
+    const rows: IndexRow[] = [...rssRows, ...fallbackRows];
 
     const liveNowItems: MiTvItem[] = [];
     const vodItems: MiTvItem[] = [];

@@ -223,11 +223,23 @@ export default {
         }
       }
 
-      // Ordenar nuevos por fecha más reciente y limitar a 60 por corrida para respuesta rápida
-      const newCandidates = Array.from(byVideoId.values())
-        .filter((item) => !existingSet.has(item.videoId))
-        .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime())
-        .slice(0, 60);
+      // Garantizar al menos los 3 videos nuevos más recientes POR CANAL (20 canales x 3 = 60 máx)
+      // para que ningún canal hiperactivo tape a los demás.
+      const newCandidates: ParsedEntry[] = [];
+      const seenNew = new Set<string>();
+      for (const list of feedResults) {
+        let pickedForChannel = 0;
+        const sortedList = [...list].sort(
+          (a, b) => new Date(b.published).getTime() - new Date(a.published).getTime()
+        );
+        for (const item of sortedList) {
+          if (pickedForChannel >= 3) break;
+          if (existingSet.has(item.videoId) || seenNew.has(item.videoId)) continue;
+          seenNew.add(item.videoId);
+          newCandidates.push(item);
+          pickedForChannel++;
+        }
+      }
 
       // 4. Auditar oEmbed HTTP 200 en paralelo (lotes de 15)
       const verifiedRows: Record<string, unknown>[] = [];

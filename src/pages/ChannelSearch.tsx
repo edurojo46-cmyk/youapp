@@ -2633,6 +2633,43 @@ export default function ChannelSearch() {
   const [tvTrayOpen, setTvTrayOpen] = useState(false);
   const [tvTrayTitle, setTvTrayTitle] = useState('');
   const [tvTrayNotice, setTvTrayNotice] = useState<string | null>(null);
+  const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
+  const activeSignalInStore = useSignalStore((s) => s.activeSignal);
+
+  const normalizeSigNameKey = (raw: string) =>
+    String(raw || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ');
+
+  const ownSavedSignals = useMemo(() => {
+    const map = new Map<string, any>();
+    for (const s of Object.values(savedSignalsById || {})) {
+      if (s && s.id && s.name && Array.isArray(s.schedule)) {
+        map.set(s.id, s);
+      }
+    }
+    if (
+      activeSignalInStore &&
+      activeSignalInStore.id &&
+      activeSignalInStore.name &&
+      Array.isArray(activeSignalInStore.schedule) &&
+      !map.has(activeSignalInStore.id)
+    ) {
+      map.set(activeSignalInStore.id, activeSignalInStore);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      String(b.updated_at || b.updatedAt || '').localeCompare(String(a.updated_at || a.updatedAt || ''))
+    );
+  }, [savedSignalsById, activeSignalInStore]);
+
+  const matchedOwnSignal = useMemo(() => {
+    const key = normalizeSigNameKey(tvTrayTitle);
+    if (!key) return null;
+    return ownSavedSignals.find((s) => normalizeSigNameKey(s.name) === key) || null;
+  }, [ownSavedSignals, tvTrayTitle]);
 
   useEffect(() => {
     try {
@@ -2642,11 +2679,66 @@ export default function ChannelSearch() {
     }
   }, [tvTrayItems]);
 
-  const buildCustomSignalFromTray = () => {
+  const buildCustomSignalFromTray = (): { signal: any; mergedIntoExisting: boolean; addedCount: number } => {
+    const nowIso = new Date().toISOString();
+
+    if (matchedOwnSignal) {
+      const existingBlocks = Array.isArray(matchedOwnSignal.schedule) ? [...matchedOwnSignal.schedule] : [];
+      const existingVidIds = new Set<string>(
+        existingBlocks
+          .map((b: any) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
+          .filter(Boolean)
+      );
+      let offset = existingBlocks.reduce((acc: number, b: any) => acc + Math.max(60, Number(b?.durationSec) || 300), 0);
+      const newBlocks: any[] = [];
+      for (const it of tvTrayItems) {
+        if (existingVidIds.has(it.videoId)) continue;
+        existingVidIds.add(it.videoId);
+        const dur = Math.max(60, it.durationSeconds || parseDurationToSeconds(it.duration) || 300);
+        const thumb = it.thumbnail || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`;
+        const nextPos = existingBlocks.length + newBlocks.length;
+        newBlocks.push({
+          id: `${matchedOwnSignal.id}-blk-${Date.now().toString(36)}-${nextPos + 1}`,
+          position: nextPos,
+          startOffsetSec: offset,
+          durationSec: dur,
+          topic: `${matchedOwnSignal.name} · #${nextPos + 1}`,
+          role: 'explainer',
+          contentItem: {
+            id: it.videoId,
+            providerId: it.videoId,
+            type: 'video',
+            provider: 'youtube',
+            title: it.title,
+            thumbnailUrl: thumb,
+            thumbnail: thumb,
+            videoUrl: it.watchUrl || `https://www.youtube.com/watch?v=${it.videoId}`,
+            channelName: it.channelName || 'YouTube',
+            channelTitle: it.channelName || 'YouTube',
+            channelId: `yt-${it.videoId}`,
+            durationSec: dur,
+            isLive: false,
+            isVerified: true
+          } as any
+        });
+        offset += dur;
+      }
+      const mergedSchedule = [...existingBlocks, ...newBlocks];
+      return {
+        signal: {
+          ...matchedOwnSignal,
+          updated_at: nowIso,
+          updatedAt: nowIso,
+          schedule: mergedSchedule
+        },
+        mergedIntoExisting: true,
+        addedCount: newBlocks.length
+      };
+    }
+
     const cleanTitle =
       tvTrayTitle.trim() ||
       `Mi Señal (${tvTrayItems.length} ${tvTrayItems.length === 1 ? 'video' : 'videos'})`;
-    const nowIso = new Date().toISOString();
     const id = `custom-tv-${Date.now().toString(36)}`;
     let offset = 0;
     const schedule = tvTrayItems.map((it, idx) => {
@@ -2680,34 +2772,51 @@ export default function ChannelSearch() {
       return blk;
     });
     return {
-      id,
-      name: cleanTitle,
-      seedVersion: 5,
-      prompt: `Armada desde Buscar (${tvTrayItems.length} videos)`,
-      visibility: 'public',
-      created_at: nowIso,
-      updated_at: nowIso,
-      schedule
-    } as any;
+      signal: {
+        id,
+        name: cleanTitle,
+        seedVersion: 5,
+        prompt: `Armada desde Buscar (${tvTrayItems.length} videos)`,
+        visibility: 'public',
+        created_at: nowIso,
+        updated_at: nowIso,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        schedule
+      } as any,
+      mergedIntoExisting: false,
+      addedCount: schedule.length
+    };
   };
 
   const handleSaveTrayToMyLists = () => {
     if (tvTrayItems.length === 0) return;
-    const sig = buildCustomSignalFromTray();
+    const { signal: sig, mergedIntoExisting, addedCount } = buildCustomSignalFromTray();
     useSignalStore.getState().setSignal(sig, { saveToOwn: true });
     void persistSignal(sig);
     setTvTrayItems([]);
     setTvTrayTitle('');
     setTvTrayOpen(false);
-    setTvTrayNotice(`✓ «${sig.name}» guardada en Mis Listas y Señales.`);
+    setTvTrayNotice(
+      mergedIntoExisting
+        ? addedCount > 0
+          ? `✓ Se agregaron ${addedCount} ${addedCount === 1 ? 'video' : 'videos'} a tu señal «${sig.name}» (${sig.schedule.length} en total).`
+          : `Esos videos ya estaban en tu señal «${sig.name}».`
+        : `✓ «${sig.name}» guardada en Mis Listas y Señales.`
+    );
     window.setTimeout(() => setTvTrayNotice(null), 5000);
   };
 
   const handleLaunchTrayNow = () => {
     if (tvTrayItems.length === 0) return;
-    const sig = buildCustomSignalFromTray();
+    const { signal: sig, mergedIntoExisting } = buildCustomSignalFromTray();
     usePlayerStore.getState().setIsMuted(false, true);
-    useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+    useSignalStore.getState().setSignal(sig, { saveToOwn: mergedIntoExisting });
+    if (mergedIntoExisting) {
+      void persistSignal(sig);
+      setTvTrayItems([]);
+      setTvTrayTitle('');
+    }
     setTvTrayOpen(false);
     navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
   };
@@ -4453,12 +4562,67 @@ export default function ChannelSearch() {
               <>
                 <input
                   type="text"
+                  list="ys-own-signals-list"
                   className="ys-tv-tray-name"
                   value={tvTrayTitle}
                   onChange={(e) => setTvTrayTitle(e.target.value)}
-                  placeholder={`Nombre de tu señal (ej. Mi Mix · ${tvTrayItems.length} videos)`}
+                  placeholder={`Nombre de tu señal (o escribí una tuya para sumar)`}
                   aria-label="Nombre de tu señal"
                 />
+                <datalist id="ys-own-signals-list">
+                  {ownSavedSignals.map((s) => (
+                    <option key={s.id} value={s.name} />
+                  ))}
+                </datalist>
+
+                {matchedOwnSignal ? (
+                  <div
+                    style={{
+                      fontSize: 11.5,
+                      fontWeight: 700,
+                      color: '#6ee7b7',
+                      background: 'rgba(16, 185, 129, 0.16)',
+                      border: '1px solid rgba(52, 211, 153, 0.42)',
+                      borderRadius: 10,
+                      padding: '6px 10px'
+                    }}
+                  >
+                    ✓ Coincide con tu señal «{matchedOwnSignal.name}» ({matchedOwnSignal.schedule.length} videos) — se agregarán ahí sin duplicar.
+                  </div>
+                ) : ownSavedSignals.length > 0 ? (
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 6,
+                      overflowX: 'auto',
+                      paddingBottom: 2
+                    }}
+                    aria-label="Tus señales existentes"
+                  >
+                    {ownSavedSignals.slice(0, 8).map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => setTvTrayTitle(s.name)}
+                        style={{
+                          flexShrink: 0,
+                          height: 26,
+                          padding: '0 10px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(100, 210, 255, 0.35)',
+                          background: 'rgba(10, 132, 255, 0.16)',
+                          color: '#bae6fd',
+                          fontSize: 11,
+                          fontWeight: 680,
+                          cursor: 'pointer'
+                        }}
+                        title={`Agregar a tu señal existente «${s.name}»`}
+                      >
+                        + {s.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
 
                 <div className="ys-tv-tray-list">
                   {tvTrayItems.map((it, idx) => (
@@ -4494,7 +4658,9 @@ export default function ChannelSearch() {
                     onClick={handleSaveTrayToMyLists}
                   >
                     <BookmarkPlus size={14} />
-                    <span>Guardar en Mis Listas</span>
+                    <span>
+                      {matchedOwnSignal ? `Agregar a «${matchedOwnSignal.name}»` : 'Guardar en Mis Listas'}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -4502,7 +4668,7 @@ export default function ChannelSearch() {
                     onClick={handleLaunchTrayNow}
                   >
                     <Play size={13} fill="#ffffff" />
-                    <span>Emitir ahora</span>
+                    <span>{matchedOwnSignal ? 'Sumar y emitir' : 'Emitir ahora'}</span>
                   </button>
                 </div>
               </>

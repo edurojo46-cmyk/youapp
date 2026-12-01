@@ -21,6 +21,7 @@ import {
   SignalClipboardBanner,
   SignalCopyPasteButtons
 } from '../components/tv/SignalCopyPasteOverlay';
+import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -468,6 +469,7 @@ export default function SignalsDirectoryPage() {
         <SignalClipboardBanner
           onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
         />
+        <SpanishMoviesCatalogSection />
 
         {/* 1B. SEÑALES FAVORITAS FIJADAS */}
         {favoriteSignals.length > 0 && (

@@ -56,6 +56,7 @@ import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { getActiveCountryProfile } from '../lib/geo/userCountry';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { persistSignal } from '../lib/tv/signalPersistence';
+import { SIGNALS_100_CATALOG } from '../lib/tv/signals100Catalog';
 import {
   SOCIAL_GRAPH_CHANGED_EVENT,
   buildYouTubeSubscribeUrl,
@@ -4204,23 +4205,114 @@ export default function ChannelSearch() {
         {/* RESULTADOS TIPO YOUTUBE */}
         {status === 'done' && (
           <section className="ys-results-wrap">
-            {activeChannelFilter && (
-              <div className="ys-channel-banner">
-                <button
-                  type="button"
-                  className="ys-channel-back"
-                  onClick={() => {
-                    setActiveChannelFilter(null);
-                    void doSearch(query || 'Todos', activeCategory);
-                  }}
-                >
-                  <ArrowLeft size={14} /> Volver
-                </button>
-                <span className="ys-channel-banner-title">
-                  Canal: <strong>{activeChannelFilter.name}</strong>
-                </span>
-              </div>
-            )}
+            {activeChannelFilter && (() => {
+              const chName = activeChannelFilter.name;
+              const chId = activeChannelFilter.channelId;
+              const followKey = chId ? `ch:${chId}` : `ch:${chName}`;
+              const isFollowed = socialGraph.followedSignalIds.includes(followKey);
+              const ytOfficialUrl =
+                chId && /^UC[A-Za-z0-9_-]{20,}$/.test(chId)
+                  ? `https://www.youtube.com/channel/${chId}`
+                  : `https://www.youtube.com/results?search_query=${encodeURIComponent(chName)}`;
+              const norm = (s: string) =>
+                String(s || '')
+                  .toLowerCase()
+                  .normalize('NFD')
+                  .replace(/[\u0300-\u036f]/g, '')
+                  .trim();
+              const targetNorm = norm(chName);
+              const relatedSignals = [
+                ...ownSavedSignals
+                  .filter((sig) =>
+                    Array.isArray(sig.schedule) &&
+                    sig.schedule.some((b: any) =>
+                      targetNorm.length >= 3 &&
+                      norm(b?.contentItem?.channelTitle || b?.contentItem?.channelName || '').includes(targetNorm)
+                    )
+                  )
+                  .map((sig) => ({ id: sig.id, title: sig.name })),
+                ...SIGNALS_100_CATALOG.filter((sig) =>
+                  sig.videos.some((v) => targetNorm.length >= 3 && norm(v.channel).includes(targetNorm))
+                ).map((sig) => ({ id: sig.id, title: sig.title }))
+              ].slice(0, 6);
+
+              return (
+                <div className="ys-creator-portal-card" role="region" aria-label={`Portal del creador ${chName}`}>
+                  <div className="ys-creator-portal-top">
+                    <button
+                      type="button"
+                      className="ys-channel-back"
+                      onClick={() => {
+                        setActiveChannelFilter(null);
+                        void doSearch(query || 'Todos', activeCategory);
+                      }}
+                    >
+                      <ArrowLeft size={14} /> Volver
+                    </button>
+
+                    <div className="ys-creator-portal-id">
+                      <div className="ys-creator-portal-row">
+                        <strong>{chName}</strong>
+                        <span className="ys-creator-origin-pill">Canal original de YouTube</span>
+                      </div>
+                      <span className="ys-creator-portal-sub">
+                        Portal del Creador en YOUAPP · {filteredResults.length}{' '}
+                        {filteredResults.length === 1 ? 'video disponible' : 'videos disponibles'}
+                      </span>
+                    </div>
+
+                    <div className="ys-creator-portal-actions">
+                      <button
+                        type="button"
+                        className={`ys-cp-btn ${isFollowed ? 'is-on' : 'primary'}`}
+                        onClick={() => {
+                          setSocialGraph((prev) =>
+                            toggleFollowCreatorWithMeta(prev, {
+                              key: followKey,
+                              name: chName,
+                              provider: 'youtube',
+                              sourceUrl: ytOfficialUrl
+                            }).graph
+                          );
+                        }}
+                      >
+                        {isFollowed ? <UserCheck size={13} /> : <UserPlus size={13} />}
+                        <span>{isFollowed ? 'Siguiendo en YOUAPP' : 'Seguir en YOUAPP'}</span>
+                      </button>
+
+                      <a
+                        href={ytOfficialUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ys-cp-btn yt"
+                        title={`Abrir canal oficial de ${chName} en YouTube`}
+                      >
+                        <span>Ir a YouTube</span>
+                        <ExternalLink size={12} />
+                      </a>
+                    </div>
+                  </div>
+
+                  {relatedSignals.length > 0 && (
+                    <div className="ys-creator-portal-recs">
+                      <span>Señales que recomiendan este creador:</span>
+                      <div className="ys-creator-portal-rec-chips">
+                        {relatedSignals.map((sig) => (
+                          <button
+                            key={sig.id}
+                            type="button"
+                            onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                          >
+                            <Radio size={11} color="#64d2ff" />
+                            <span>{sig.title}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {filteredResults.length === 0 ? (
               <div className="ys-empty">
@@ -6712,6 +6804,124 @@ export default function ChannelSearch() {
           background: linear-gradient(135deg, #0071e3, #0a84ff);
           border: 1px solid #64d2ff;
           color: #ffffff;
+        }
+        /* --- Portal del Creador en Buscar (atribución YouTube + señales relacionadas) --- */
+        .ys-creator-portal-card {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          padding: 12px 14px;
+          margin-bottom: 14px;
+          border-radius: 18px;
+          background: rgba(16, 22, 36, 0.78);
+          border: 1px solid rgba(125, 211, 252, 0.28);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+        }
+        .ys-creator-portal-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .ys-creator-portal-id {
+          flex: 1;
+          min-width: 180px;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .ys-creator-portal-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .ys-creator-portal-row strong {
+          font-size: 15.5px;
+          font-weight: 780;
+          color: #ffffff;
+        }
+        .ys-creator-origin-pill {
+          font-size: 10.5px;
+          font-weight: 760;
+          padding: 2px 8px;
+          border-radius: 999px;
+          background: rgba(239, 68, 68, 0.22);
+          border: 1px solid rgba(248, 113, 113, 0.55);
+          color: #fecaca;
+          white-space: nowrap;
+        }
+        .ys-creator-portal-sub {
+          font-size: 11.5px;
+          color: rgba(203, 213, 225, 0.76);
+        }
+        .ys-creator-portal-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          flex-wrap: wrap;
+        }
+        .ys-cp-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 32px;
+          padding: 0 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 11.8px;
+          font-weight: 720;
+          text-decoration: none;
+          cursor: pointer;
+        }
+        .ys-cp-btn.primary {
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border-color: rgba(100, 210, 255, 0.65);
+        }
+        .ys-cp-btn.is-on {
+          background: rgba(16, 185, 129, 0.22);
+          border-color: rgba(52, 211, 153, 0.55);
+          color: #a7f3d0;
+        }
+        .ys-cp-btn.yt {
+          background: #ff0000;
+          border-color: rgba(255, 120, 120, 0.5);
+          color: #ffffff;
+        }
+        .ys-creator-portal-recs {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding-top: 8px;
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .ys-creator-portal-recs > span {
+          font-size: 11px;
+          font-weight: 700;
+          color: rgba(203, 213, 225, 0.78);
+        }
+        .ys-creator-portal-rec-chips {
+          display: flex;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .ys-creator-portal-rec-chips button {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 27px;
+          padding: 0 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.35);
+          background: rgba(10, 132, 255, 0.16);
+          color: #e0f2fe;
+          font-size: 11.2px;
+          font-weight: 680;
+          cursor: pointer;
         }
       `}</style>
     </div>

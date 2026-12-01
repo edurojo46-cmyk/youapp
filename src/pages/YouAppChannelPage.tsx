@@ -1,6 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Check, ExternalLink, Play, Plus, Share2, SlidersHorizontal, Tv } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  ExternalLink,
+  Play,
+  Plus,
+  Radio,
+  Share2,
+  SlidersHorizontal,
+  Tv,
+  UserCheck,
+  UserPlus
+} from 'lucide-react';
 import { shareYouAppVideo } from '../lib/tv/youappShareHelper';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
@@ -8,6 +20,12 @@ import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouA
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { useSignalStore } from '../lib/tv/signalStore';
+import { SIGNALS_100_CATALOG } from '../lib/tv/signals100Catalog';
+import {
+  loadSocialGraph,
+  toggleFollowCreatorWithMeta,
+  type YouAppSocialGraph
+} from '../lib/tv/youappSocialStore';
 import {
   fetchChannelLiveVideos,
   resolveChannelProfile,
@@ -55,6 +73,70 @@ export default function YouAppChannelPage() {
   const [liveVideos, setLiveVideos] = useState<ChannelVideoItem[]>([]);
   const [isLoadingLive, setIsLoadingLive] = useState(false);
   const [visibleLimit, setVisibleLimit] = useState(15);
+  const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
+
+  const creatorFollowKey = profile.channelId ? `ch:${profile.channelId}` : `ch:${profile.name}`;
+  const isFollowingCreator = socialGraph.followedSignalIds.includes(creatorFollowKey);
+
+  const officialYoutubeUrl = useMemo(() => {
+    if (profile.originUrl && /^https?:\/\//i.test(profile.originUrl)) return profile.originUrl;
+    if (profile.channelId && /^UC[A-Za-z0-9_-]{20,}$/.test(profile.channelId)) {
+      return `https://www.youtube.com/channel/${profile.channelId}`;
+    }
+    return `https://www.youtube.com/results?search_query=${encodeURIComponent(profile.name)}`;
+  }, [profile.originUrl, profile.channelId, profile.name]);
+
+  const recommendingSignals = useMemo(() => {
+    const norm = (s: string) =>
+      String(s || '')
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .trim();
+    const targetName = norm(profile.name);
+    const knownVideoIds = new Set(profile.videos.map((v) => v.videoId));
+    const out: Array<{ id: string; title: string; subtitle: string; cover: string; isOwn?: boolean }> = [];
+    const seen = new Set<string>();
+
+    for (const sig of Object.values(savedSignalsById || {})) {
+      if (!sig?.id || !Array.isArray(sig.schedule)) continue;
+      const matches = sig.schedule.some((b: any) => {
+        const vid = String(b?.contentItem?.providerId || b?.contentItem?.id || '');
+        const ch = norm(b?.contentItem?.channelTitle || b?.contentItem?.channelName || '');
+        return (vid && knownVideoIds.has(vid)) || (targetName.length >= 3 && ch.includes(targetName));
+      });
+      if (matches && !seen.has(sig.id)) {
+        seen.add(sig.id);
+        const firstVid = sig.schedule[0]?.contentItem as any;
+        out.push({
+          id: sig.id,
+          title: sig.name || 'Mi Señal',
+          subtitle: `Señal propia · ${sig.schedule.length} videos`,
+          cover: firstVid?.thumbnailUrl || firstVid?.thumbnail || '',
+          isOwn: true
+        });
+      }
+    }
+
+    for (const sig of SIGNALS_100_CATALOG) {
+      if (seen.has(sig.id)) continue;
+      const matches = sig.videos.some(
+        (v) =>
+          knownVideoIds.has(v.videoId) ||
+          (targetName.length >= 3 && norm(v.channel).includes(targetName))
+      );
+      if (matches) {
+        seen.add(sig.id);
+        out.push({
+          id: sig.id,
+          title: sig.title,
+          subtitle: sig.subtitle,
+          cover: sig.coverVideoId ? `https://i.ytimg.com/vi/${sig.coverVideoId}/hqdefault.jpg` : ''
+        });
+      }
+    }
+    return out.slice(0, 8);
+  }, [profile.name, profile.videos, savedSignalsById]);
 
   useEffect(() => {
     setSelectedVideoIdx(0);
@@ -238,22 +320,60 @@ export default function YouAppChannelPage() {
               <div className="ych-hero-text">
                 <div className="ych-hero-title-row">
                   <h1>{profile.name}</h1>
+                  <span className="ych-origin-badge" title="Este creador publica originalmente en YouTube">
+                    Canal original de YouTube
+                  </span>
                   <span className="ych-count-pill">
-                    {allVideos.length} {allVideos.length === 1 ? 'video' : 'videos'}
+                    {allVideos.length} {allVideos.length === 1 ? 'video disponible' : 'videos disponibles'}
                   </span>
                 </div>
-                <p>{profile.subtitle}</p>
+                <p>
+                  {profile.subtitle || 'Portal del Creador en YOUAPP · Videos indexados reproducidos en YouTube oficial.'}
+                </p>
               </div>
             </div>
 
             <div className="ych-hero-actions">
               <button
                 type="button"
-                className={`ych-btn-primary ${allInPersonal ? 'added' : ''}`}
+                className={`ych-btn-primary ${isFollowingCreator ? 'added' : ''}`}
+                onClick={() => {
+                  const res = toggleFollowCreatorWithMeta(socialGraph, {
+                    key: creatorFollowKey,
+                    name: profile.name,
+                    provider: 'youtube',
+                    sourceUrl: officialYoutubeUrl
+                  });
+                  setSocialGraph(res.graph);
+                  setToastMsg(
+                    res.active
+                      ? `✓ Ahora seguís a «${profile.name}» en YOUAPP.`
+                      : `Dejaste de seguir a «${profile.name}» en YOUAPP.`
+                  );
+                }}
+              >
+                {isFollowingCreator ? <UserCheck size={14} /> : <UserPlus size={14} />}
+                <span>{isFollowingCreator ? 'Siguiendo en YOUAPP' : 'Seguir en YOUAPP'}</span>
+              </button>
+
+              <a
+                href={officialYoutubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ych-btn-yt"
+                title={`Suscribirse o visitar el canal oficial de ${profile.name} en YouTube`}
+              >
+                <span>Ir a YouTube</span>
+                <ExternalLink size={13} />
+              </a>
+
+              <button
+                type="button"
+                className={`ych-btn-secondary ${allInPersonal ? 'added' : ''}`}
                 onClick={() => handleAddVideosToPersonalSignal(allVideos.slice(0, 2))}
               >
                 {allInPersonal ? <Check size={14} /> : <Plus size={14} />}
-                <span>{allInPersonal ? 'En Mi Señal' : 'Sumar a Mi Señal'}</span>
+                <span>{allInPersonal ? 'En Mi Señal' : 'Agregar a Mi Señal'}</span>
               </button>
 
               <button
@@ -272,24 +392,11 @@ export default function YouAppChannelPage() {
                     setToastMsg('Enlace del video en YOUAPP copiado al portapapeles.');
                   }
                 }}
-                title="Compartir este video desde el inicio de YOUAPP"
+                title="Compartir este video desde YOUAPP"
               >
                 <Share2 size={13} />
                 <span>Compartir</span>
               </button>
-
-              {profile.originUrl && (
-                <a
-                  href={profile.originUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ych-btn-secondary"
-                  title={`Abrir canal oficial de ${profile.name} en YouTube`}
-                >
-                  <span>Ver en YouTube</span>
-                  <ExternalLink size={13} />
-                </a>
-              )}
             </div>
           </div>
 
@@ -467,9 +574,164 @@ export default function YouAppChannelPage() {
             </div>
           )}
         </section>
+
+        {/* SEÑALES QUE RECOMIENDAN ESTE CREADOR */}
+        {recommendingSignals.length > 0 && (
+          <section className="ych-recs-section" aria-label="Señales que recomiendan este creador">
+            <div className="ych-recs-head">
+              <h3>
+                <Radio size={15} color="#0071e3" />
+                <span>Señales que recomiendan a {profile.name}</span>
+              </h3>
+              <span>Descubrí comunidades y programaciones que incluyen videos de este canal</span>
+            </div>
+            <div className="ych-recs-grid">
+              {recommendingSignals.map((sig) => (
+                <button
+                  key={sig.id}
+                  type="button"
+                  className="ych-rec-card"
+                  onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`)}
+                >
+                  {sig.cover && <img src={sig.cover} alt="" loading="lazy" referrerPolicy="no-referrer" />}
+                  <div className="ych-rec-meta">
+                    <strong>{sig.title}</strong>
+                    <span>{sig.subtitle}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* ATRIBUCIÓN HONESTA + INVITACIÓN A RECLAMAR PORTAL */}
+        <footer className="ych-attribution-foot">
+          <span>
+            Portal informativo en YOUAPP · Los videos pertenecen a <strong>{profile.name}</strong> y se reproducen desde el reproductor oficial de YouTube.
+          </span>
+          <button
+            type="button"
+            className="ych-claim-link"
+            onClick={() =>
+              setToastMsg(
+                `¿Administrás «${profile.name}»? Iniciá sesión en YOUAPP y creá tu señal oficial desde Mi Perfil.`
+              )
+            }
+          >
+            ¿Sos el creador? Reclamá tu portal en YOUAPP →
+          </button>
+        </footer>
       </main>
 
       <style>{`
+        .ych-origin-badge {
+          display: inline-flex;
+          align-items: center;
+          padding: 3px 9px;
+          border-radius: 999px;
+          background: rgba(255, 0, 0, 0.1);
+          border: 1px solid rgba(255, 0, 0, 0.28);
+          color: #c81e1e;
+          font-size: 11px;
+          font-weight: 740;
+          white-space: nowrap;
+        }
+        .ych-btn-yt {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          height: 36px;
+          padding: 0 14px;
+          border-radius: 999px;
+          background: #ff0000;
+          color: #ffffff;
+          font-size: 12.5px;
+          font-weight: 740;
+          text-decoration: none;
+          border: none;
+          cursor: pointer;
+          transition: opacity 0.15s ease;
+        }
+        .ych-btn-yt:hover { opacity: 0.9; }
+        .ych-recs-section {
+          margin-top: 22px;
+          padding: 16px 18px;
+          border-radius: 18px;
+          background: #ffffff;
+          border: 1px solid rgba(0, 0, 0, 0.08);
+        }
+        .ych-recs-head { margin-bottom: 12px; }
+        .ych-recs-head h3 {
+          margin: 0;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          font-size: 15px;
+          font-weight: 760;
+          color: #1d1d1f;
+        }
+        .ych-recs-head > span { font-size: 12px; color: #6e6e73; }
+        .ych-recs-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+          gap: 10px;
+        }
+        .ych-rec-card {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 8px;
+          border-radius: 12px;
+          border: 1px solid rgba(0, 0, 0, 0.08);
+          background: #f5f5f7;
+          text-align: left;
+          cursor: pointer;
+        }
+        .ych-rec-card:hover { border-color: #0071e3; background: #eef6ff; }
+        .ych-rec-card img {
+          width: 56px;
+          height: 40px;
+          border-radius: 8px;
+          object-fit: cover;
+          flex-shrink: 0;
+        }
+        .ych-rec-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+        .ych-rec-meta strong {
+          font-size: 12.5px;
+          color: #1d1d1f;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ych-rec-meta span {
+          font-size: 11px;
+          color: #6e6e73;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ych-attribution-foot {
+          margin-top: 18px;
+          padding: 12px 16px;
+          border-radius: 14px;
+          background: rgba(0, 0, 0, 0.04);
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          font-size: 11.5px;
+          color: #6e6e73;
+        }
+        .ych-claim-link {
+          border: 0;
+          background: transparent;
+          color: #0071e3;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          padding: 0;
+        }
         .ych-page {
           min-height: 100dvh;
           background: #f5f5f7;

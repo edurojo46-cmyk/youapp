@@ -54,8 +54,8 @@ interface PlayerState {
 export const usePlayerStore = create<PlayerState>((set) => ({
   playbackState: 'idle',
   isPlaying: false,
-  isMuted: true,
-  userAudioUnlocked: false,
+  isMuted: false,
+  userAudioUnlocked: true,
   currentTime: 0,
   duration: 0,
   currentBlock: null,

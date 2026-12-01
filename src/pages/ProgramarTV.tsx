@@ -941,32 +941,12 @@ export default function ProgramarTV() {
             const p = ev.target;
             ytPlayerRef.current = p;
             const { volume } = volumeStateRef.current;
-            const shouldBeMuted = userExplicitlyMutedRef.current || volume === 0;
             try {
-              if (shouldBeMuted) {
-                p.mute();
-                setIsMuted(true);
-              } else {
-                p.unMute();
-                p.setVolume(volume > 0 ? volume : 100);
-                setIsMuted(false);
-              }
+              userExplicitlyMutedRef.current = false;
+              p.unMute();
+              p.setVolume(volume > 0 ? volume : 100);
+              setIsMuted(false);
               p.playVideo();
-              // Solo si Chrome bloquea autoplay inicial antes del primer clic, reintenta silenciado
-              // sin marcar mute permanente para los cambios de canal siguientes
-              window.setTimeout(() => {
-                if (cancelled || ytPlayerRef.current !== p) return;
-                try {
-                  const st = p.getPlayerState?.();
-                  if (st === -1 || st === 5) {
-                    p.mute();
-                    setIsMuted(true);
-                    p.playVideo();
-                  }
-                } catch {
-                  // ignore
-                }
-              }, 1500);
             } catch {
               // ignore
             }

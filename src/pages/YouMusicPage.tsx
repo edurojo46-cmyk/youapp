@@ -1023,6 +1023,7 @@ function YouMusicPageInner() {
 
     const params = new URLSearchParams({
       autoplay: '1',
+      mute: '0',
       controls: '0',
       iv_load_policy: '3',
       rel: '0',

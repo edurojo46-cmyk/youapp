@@ -104,7 +104,7 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
 
       const playerVars: any = {
         autoplay: item.autoplay ? 1 : 0,
-        mute: item.muted ? 1 : 0,
+        mute: 0,
         controls: 0,
         iv_load_policy: 3,
         rel: 0,
@@ -128,6 +128,12 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
         events: {
           onReady: (e: any) => {
             if (this.isDestroyed || currentGen !== this.generation) return;
+            try {
+              e.target?.unMute?.();
+              e.target?.setVolume?.(100);
+            } catch {
+              // ignore
+            }
             const st = e.target?.getPlayerState?.();
             const vd = e.target?.getVideoData?.();
             const dur = e.target?.getDuration?.() || 0;

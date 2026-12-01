@@ -3347,7 +3347,7 @@ export default function MiSenal1() {
                         title: currentBlock.contentItem.title,
                         durationSec: currentBlock.durationSec,
                         autoplay: true,
-                        muted: !userAudioUnlocked
+                        muted: false
                       }}
                       onEnded={handleVideoEndedWithContinuousMode}
                       onError={(err) => {

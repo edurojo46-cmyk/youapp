@@ -2,14 +2,11 @@ const PROMOS_KEY = 'youapp_signal_promos_v1';
 const REPEATER_PROMOS_PREF_KEY = 'youapp_repeater_accepts_promos_v1';
 export const SIGNAL_PROMO_CHANGED_EVENT = 'youapp:signal-promo-changed';
 
-export type PromoCategoryTag = 'Comercio local' | 'Evento' | 'Proyecto' | 'Música' | 'Comunidad';
+export type PromoCategoryTag = 'Evento cultural' | 'Evento solidario';
 
 export const PROMO_CATEGORY_TAGS: PromoCategoryTag[] = [
-  'Comercio local',
-  'Evento',
-  'Proyecto',
-  'Música',
-  'Comunidad'
+  'Evento cultural',
+  'Evento solidario'
 ];
 
 export interface SignalPromoItem {
@@ -136,7 +133,8 @@ export function saveSignalPromo(input: {
     url: safeUrl,
     ctaLabel: (input.ctaLabel || 'Conocer más').trim().slice(0, 28) || 'Conocer más',
     imageUrl: normalizeSafeImageUrl(input.imageUrl),
-    categoryTag: input.categoryTag || 'Comercio local',
+    categoryTag:
+      input.categoryTag === 'Evento solidario' ? 'Evento solidario' : 'Evento cultural',
     shareWithRepeaters: input.shareWithRepeaters !== false,
     createdAt: now.toISOString(),
     expiresAt: expires.toISOString(),

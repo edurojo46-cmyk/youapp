@@ -89,7 +89,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [promoUrlDraft, setPromoUrlDraft] = useState('');
   const [promoImgDraft, setPromoImgDraft] = useState('');
   const [promoCtaDraft, setPromoCtaDraft] = useState('Conocer más');
-  const [promoCatDraft, setPromoCatDraft] = useState<PromoCategoryTag>('Comercio local');
+  const [promoCatDraft, setPromoCatDraft] = useState<PromoCategoryTag>('Evento cultural');
   const [promoShareRepeaters, setPromoShareRepeaters] = useState(true);
   const [promoError, setPromoError] = useState<string | null>(null);
   const countedPromoViewRef = useRef<string>('');
@@ -222,7 +222,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setPromoUrlDraft(activePromo?.url || '');
     setPromoImgDraft(activePromo?.imageUrl || '');
     setPromoCtaDraft(activePromo?.ctaLabel || 'Conocer más');
-    setPromoCatDraft(activePromo?.categoryTag || 'Comercio local');
+    setPromoCatDraft(
+      activePromo?.categoryTag === 'Evento solidario' ? 'Evento solidario' : 'Evento cultural'
+    );
     setPromoShareRepeaters(activePromo ? activePromo.shareWithRepeaters : true);
     setPromoError(null);
     setIsEditingSubtitle((v) => !v);
@@ -371,12 +373,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   </button>
                 ))}
               </div>
-              <div className="yapp-pcd-sub-fields">
+              <div className="yapp-pcd-promo-grid">
                 <input
                   type="text"
                   value={promoTitleDraft}
                   onChange={(e) => setPromoTitleDraft(e.target.value)}
-                  placeholder="Título breve (ej: La mejor pizza de Caballito)"
+                  placeholder="Nombre del evento (ej: Ciclo de cine barrial)"
                   maxLength={64}
                   autoFocus
                 />
@@ -384,17 +386,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   type="text"
                   value={promoUrlDraft}
                   onChange={(e) => setPromoUrlDraft(e.target.value)}
-                  placeholder="Enlace seguro (https://…)"
+                  placeholder="Enlace del evento (https://…)"
                   maxLength={300}
                   required
                 />
-              </div>
-              <div className="yapp-pcd-sub-fields">
                 <input
                   type="text"
                   value={promoMsgDraft}
                   onChange={(e) => setPromoMsgDraft(e.target.value)}
-                  placeholder="Mensaje corto (hasta 150 caracteres)…"
+                  placeholder="Fecha, lugar o detalle corto (máx. 150)…"
                   maxLength={150}
                 />
                 <input
@@ -808,19 +808,29 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           flex-direction: column;
           gap: 7px;
         }
+        .yapp-pcd-promo-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+        }
+        @media (max-width: 520px) {
+          .yapp-pcd-promo-grid {
+            grid-template-columns: minmax(0, 1fr);
+          }
+        }
         .yapp-pcd-promo-cats {
           display: flex;
           flex-wrap: wrap;
-          gap: 5px;
+          gap: 6px;
         }
         .yapp-pcd-cat-pill {
-          padding: 3px 9px;
+          padding: 4px 11px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.14);
           background: rgba(255, 255, 255, 0.05);
-          color: rgba(226, 232, 240, 0.82);
-          font-size: 10.5px;
-          font-weight: 660;
+          color: rgba(226, 232, 240, 0.84);
+          font-size: 11px;
+          font-weight: 700;
           cursor: pointer;
         }
         .yapp-pcd-cat-pill.active {
@@ -829,9 +839,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           color: #fef3c7;
         }
         .yapp-pcd-promo-form input[type="text"] {
-          flex: 1 1 160px;
-          min-width: 0;
-          height: 30px;
+          width: 100%;
+          box-sizing: border-box;
+          height: 31px;
           padding: 0 10px;
           border-radius: 8px;
           border: 1px solid rgba(255, 255, 255, 0.14);

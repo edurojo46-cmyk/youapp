@@ -32,6 +32,8 @@ interface Props {
   onSignalLaunched?: (signalId: string) => void;
   activeSignalName?: string;
   onAppendVideosToCurrentSignal?: (videos: AtlasDraftSignal['videos']) => void;
+  launchButtonLabel?: string;
+  onSubmitDraft?: (draft: AtlasDraftSignal, customTitle: string) => void;
 }
 
 const VIDEO_COUNT_OPTIONS = [3, 6, 9, 12, 18] as const;
@@ -72,7 +74,9 @@ export function AtlasBuildSignalBox({
   compact = false,
   onSignalLaunched,
   activeSignalName,
-  onAppendVideosToCurrentSignal
+  onAppendVideosToCurrentSignal,
+  launchButtonLabel,
+  onSubmitDraft
 }: Props) {
   const navigate = useNavigate();
   const setSignal = useSignalStore((s) => s.setSignal);
@@ -175,6 +179,11 @@ export function AtlasBuildSignalBox({
     try {
       for (const v of draft.videos.slice(0, 3)) {
         recordBuilderChannelFeedback(v.channelName, 1);
+      }
+      if (onSubmitDraft) {
+        onSubmitDraft(draft, customTitle);
+        setDraft(null);
+        return;
       }
       const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle);
       usePlayerStore.getState().setIsMuted(false, true);
@@ -335,7 +344,11 @@ export function AtlasBuildSignalBox({
                   disabled={isLaunching}
                 >
                   <Play size={14} fill="#ffffff" color="#ffffff" />
-                  <span>{isLaunching ? 'Sintonizando…' : 'Estrenar mi señal ahora'}</span>
+                  <span>
+                    {isLaunching
+                      ? 'Sintonizando…'
+                      : launchButtonLabel || 'Estrenar mi señal ahora'}
+                  </span>
                 </button>
                 <button
                   type="button"

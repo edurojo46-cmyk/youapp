@@ -28,10 +28,12 @@ import {
   UserPlus,
   Volume2,
   VolumeX,
+  Wand2,
   X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
@@ -97,6 +99,7 @@ export default function ProgramarTV() {
   const [resolvedLiveIds, setResolvedLiveIds] = useState<Record<string, string | null>>({});
   const [resolvingLiveChannelId, setResolvingLiveChannelId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'pending'>('all');
+  const [showAtlasBuilder, setShowAtlasBuilder] = useState(false);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [currentVideoMeta, setCurrentVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [isCreatingChannel, setIsCreatingChannel] = useState(false);
@@ -2592,21 +2595,107 @@ export default function ProgramarTV() {
                 <>
                   <button
                     type="button"
-                    className={`mitv-filter-btn ${filterMode === 'all' ? 'active' : ''}`}
-                    onClick={() => setFilterMode('all')}
+                    className={`mitv-filter-btn ${filterMode === 'all' && !showAtlasBuilder ? 'active' : ''}`}
+                    onClick={() => {
+                      setFilterMode('all');
+                      setShowAtlasBuilder(false);
+                    }}
                   >
                     Todos ({items.length})
                   </button>
                   <button
                     type="button"
-                    className={`mitv-filter-btn ${filterMode === 'pending' ? 'active' : ''}`}
-                    onClick={() => setFilterMode('pending')}
+                    className={`mitv-filter-btn ${showAtlasBuilder ? 'active' : ''}`}
+                    onClick={() => setShowAtlasBuilder((v) => !v)}
+                    aria-expanded={showAtlasBuilder}
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}
                   >
-                    Pendientes ({pendingCount})
+                    <Wand2 size={12} />
+                    <span>Armar señal</span>
                   </button>
                 </>
               )}
             </div>
+
+            {showAtlasBuilder && !isViewingOfficialLive && (
+              <div className="mitv-atlas-builder-wrap">
+                <AtlasBuildSignalBox
+                  compact
+                  launchButtonLabel="Enviar a MiTV"
+                  activeSignalName={displayedChannel?.name || 'MiTV'}
+                  onSubmitDraft={(draft, titleDraft) => {
+                    const cleanName = (titleDraft || draft.title || 'Mi señal en MiTV').trim();
+                    const nowIso = new Date().toISOString();
+                    const newItems: MiTvItem[] = draft.videos.map((v, idx) => ({
+                      id: `mitv-atlas-${v.videoId}-${Date.now().toString(36)}-${idx}`,
+                      provider: 'youtube',
+                      providerId: v.videoId,
+                      title: v.title,
+                      author: v.channelName || 'YouTube',
+                      thumbnailUrl:
+                        v.thumbnailUrl || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+                      sourceUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
+                      slot: 'Ahora',
+                      addedAt: nowIso
+                    }));
+                    const newChannelId = `mitv-ch-${Date.now().toString(36)}`;
+                    updateWorkspace((prev) => ({
+                      ...prev,
+                      activeChannelId: newChannelId,
+                      channels: [
+                        {
+                          id: newChannelId,
+                          name: cleanName,
+                          items: newItems,
+                          createdAt: nowIso
+                        },
+                        ...prev.channels
+                      ]
+                    }));
+                    setFilterMode('all');
+                    setCurrentIndex(0);
+                    setIsPlaying(true);
+                    setShowAtlasBuilder(false);
+                    setToast(`✓ «${cleanName}» cargada en MiTV (${newItems.length} videos)`);
+                  }}
+                  onAppendVideosToCurrentSignal={(videos) => {
+                    const nowIso = new Date().toISOString();
+                    const existingIds = new Set(items.map((it) => it.providerId));
+                    const fresh: MiTvItem[] = videos
+                      .filter((v) => v?.videoId && !existingIds.has(v.videoId))
+                      .map((v, idx) => ({
+                        id: `mitv-add-${v.videoId}-${Date.now().toString(36)}-${idx}`,
+                        provider: 'youtube',
+                        providerId: v.videoId,
+                        title: v.title,
+                        author: v.channelName || 'YouTube',
+                        thumbnailUrl:
+                          v.thumbnailUrl || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+                        sourceUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
+                        slot: 'Ahora',
+                        addedAt: nowIso
+                      }));
+                    if (fresh.length === 0) {
+                      setToast('Esos videos ya están en este canal de MiTV.');
+                      return;
+                    }
+                    updateWorkspace((prev) => ({
+                      ...prev,
+                      channels: prev.channels.map((ch) =>
+                        ch.id === prev.activeChannelId
+                          ? { ...ch, items: [...ch.items, ...fresh] }
+                          : ch
+                      )
+                    }));
+                    setToast(
+                      fresh.length === 1
+                        ? `Sumado al final de MiTV: ${fresh[0].title}`
+                        : `${fresh.length} videos sumados al final de MiTV`
+                    );
+                  }}
+                />
+              </div>
+            )}
 
             {/* BARRA PARA SUMAR VIDEO POR URL */}
             <div className="mitv-add-card" aria-label="Agregar video por URL">

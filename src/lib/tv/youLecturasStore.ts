@@ -275,7 +275,7 @@ function cleanMarkdownToParagraphs(markdown: string): string[] {
     // Descartar líneas que son solo listas de links/secciones separadas por | o •
     if ((line.match(/[|•]/g) || []).length >= 3) continue;
     out.push(line);
-    if (out.length >= 28) break;
+    if (out.length >= 120) break;
   }
   return out;
 }
@@ -412,27 +412,85 @@ export async function fetchArticleReaderContent(url: string): Promise<ReaderArti
     }
   }
 
+  // 1) Extractor directo vía Edge Function propia lecturas-rss?mode=article (US$ 0 · JSON-LD + <article>, sin rate-limit)
+  const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
+  const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  let bestDirect: ReaderArticleContent | null = null;
+  if (supabaseUrl) {
+    try {
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), 11000);
+      const res = await fetch(
+        `${supabaseUrl}/functions/v1/lecturas-rss?mode=article&url=${encodeURIComponent(cleanUrl)}`,
+        {
+          headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
+          signal: controller.signal
+        }
+      );
+      window.clearTimeout(timer);
+      if (res.ok) {
+        const json = await res.json();
+        const paragraphs: string[] = Array.isArray(json?.paragraphs)
+          ? json.paragraphs.filter((p: unknown): p is string => typeof p === 'string' && p.trim().length > 0)
+          : [];
+        if (paragraphs.length >= 3) {
+          const result: ReaderArticleContent = {
+            title: typeof json?.title === 'string' && json.title.trim() ? json.title.trim() : undefined,
+            paragraphs
+          };
+          readerCache.set(cleanUrl, result);
+          return result;
+        }
+        if (paragraphs.length > 0) {
+          bestDirect = {
+            title: typeof json?.title === 'string' && json.title.trim() ? json.title.trim() : undefined,
+            paragraphs
+          };
+        }
+      }
+    } catch {
+      // sigue al fallback r.jina.ai
+    }
+  }
+
+  // 2) Fallback: r.jina.ai para sitios renderizados 100 % en JS del cliente
   try {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 9000);
+    const timer = window.setTimeout(() => controller.abort(), 10000);
     const res = await fetch(`https://r.jina.ai/${cleanUrl}`, {
       headers: { Accept: 'application/json' },
       signal: controller.signal
     });
     window.clearTimeout(timer);
-    if (!res.ok) return null;
+    if (!res.ok) {
+      if (bestDirect) {
+        readerCache.set(cleanUrl, bestDirect);
+        return bestDirect;
+      }
+      return null;
+    }
     const json = await res.json();
     const data = json?.data;
     const contentText = typeof data?.content === 'string' ? data.content : '';
     const paragraphs = cleanMarkdownToParagraphs(contentText);
-    if (paragraphs.length === 0) return null;
+    if (paragraphs.length === 0) {
+      if (bestDirect) {
+        readerCache.set(cleanUrl, bestDirect);
+        return bestDirect;
+      }
+      return null;
+    }
     const result: ReaderArticleContent = {
-      title: typeof data?.title === 'string' && data.title.trim() ? data.title.trim() : undefined,
+      title: typeof data?.title === 'string' && data.title.trim() ? data.title.trim() : bestDirect?.title,
       paragraphs
     };
     readerCache.set(cleanUrl, result);
     return result;
   } catch {
+    if (bestDirect) {
+      readerCache.set(cleanUrl, bestDirect);
+      return bestDirect;
+    }
     return null;
   }
 }

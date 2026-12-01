@@ -30,6 +30,7 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import {
+  loadYouReelsFromCloud,
   loadYouReelsWorkspace,
   saveYouReelsWorkspace,
   type YouReelsWorkspace
@@ -268,6 +269,21 @@ export default function MyLists() {
   const [autoSignalThumbs, setAutoSignalThumbs] = useState<Record<string, string>>({});
 
   const [reelsWorkspace, setReelsWorkspace] = useState<YouReelsWorkspace>(() => loadYouReelsWorkspace());
+
+  // Sincronizar Reels guardados desde la nube para que aparezcan en Mi Lista entre celular y PC
+  useEffect(() => {
+    let alive = true;
+    void loadYouReelsFromCloud().then((cloud) => {
+      if (!alive || !cloud) return;
+      const totalCloud = (cloud.collections || []).reduce((acc, c) => acc + (c.items?.length || 0), 0);
+      if (totalCloud > 0) {
+        setReelsWorkspace(cloud);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [musicWorkspace, setMusicWorkspace] = useState<YouMusicWorkspace>(() => loadYouMusicWorkspace());
   const [lecturasWorkspace, setLecturasWorkspace] = useState<LecturasWorkspace>(() => loadLecturasWorkspace());
   const [mitvWorkspace, setMitvWorkspace] = useState<MiTvWorkspace>(() => loadMiTvWorkspace());
@@ -566,7 +582,7 @@ export default function MyLists() {
           thumb,
           timestamp: Date.parse(anyIt.addedAt || '') || 0,
           shareUrl: anyIt.sourceUrl || `${window.location.origin}/reels`,
-          onOpen: () => navigate('/reels'),
+          onOpen: () => navigate('/reels?tab=collections'),
           onDelete: () => {
             setReelsWorkspace((prev) =>
               saveYouReelsWorkspace({

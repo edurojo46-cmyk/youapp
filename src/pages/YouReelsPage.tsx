@@ -81,7 +81,7 @@ export default function YouReelsPage() {
 
   const [workspace, setWorkspace] = useState<YouReelsWorkspace>(() => loadYouReelsWorkspace());
   const [feedMode, setFeedMode] = useState<'discover' | 'collections'>(() =>
-    searchParams.get('add') ? 'collections' : 'discover'
+    searchParams.get('add') || searchParams.get('tab') === 'collections' ? 'collections' : 'discover'
   );
   const [shortsTopic, setShortsTopic] = useState<string>('all');
   const [discoverShorts, setDiscoverShorts] = useState<ReelItem[]>([]);
@@ -962,10 +962,12 @@ export default function YouReelsPage() {
                             return { ...col, items: [currentItem, ...col.items] };
                           })
                         }));
-                        setToast(`Guardado en «${activeCollection?.name || 'Mis Reels'}» y visible en tu Perfil`);
+                        setToast(
+                          `Guardado en «${activeCollection?.name || 'Mis Reels'}» · Visible en tu Perfil y Mi Lista`
+                        );
                       }}
                     >
-                      <Plus size={13} /> Guardar en perfil
+                      <Plus size={13} /> Guardar en Perfil y Mi Lista
                     </button>
                     <button
                       type="button"

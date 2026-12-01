@@ -784,7 +784,7 @@ export default function ChannelProfile() {
         subtitle: r.author || 'YouReels',
         thumb: r.thumbnailUrl || '',
         isFav: false,
-        route: '/reels',
+        route: '/reels?tab=collections',
         shareUrl: r.sourceUrl || `${window.location.origin}/reels`
       });
     }

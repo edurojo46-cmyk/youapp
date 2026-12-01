@@ -738,7 +738,9 @@ export default function ProgramarTV() {
           category === 'Deportes'
             ? await loadLiveDeportesTop2PerChannel(forceSync)
             : await loadLiveCategorySmart(category, forceSync);
-        setSmartLiveByCategory((prev) => ({ ...prev, [category]: fresh }));
+        if (fresh.length > 0) {
+          setSmartLiveByCategory((prev) => ({ ...prev, [category]: fresh }));
+        }
       } finally {
         setLoadingLiveCategory(false);
       }
@@ -747,14 +749,15 @@ export default function ProgramarTV() {
   );
 
   useEffect(() => {
-    if (!isViewingOfficialLive || liveCategoryFilter === 'Todos' || loadingLiveCategory) {
+    if (!isViewingOfficialLive || liveCategoryFilter === 'Todos') {
       return;
     }
-    if (Object.prototype.hasOwnProperty.call(smartLiveByCategory, liveCategoryFilter)) {
+    const existing = smartLiveByCategory[liveCategoryFilter];
+    if (Array.isArray(existing) && existing.length > 0) {
       return;
     }
     void refreshLiveCategory(liveCategoryFilter, false);
-  }, [isViewingOfficialLive, liveCategoryFilter, smartLiveByCategory, loadingLiveCategory, refreshLiveCategory]);
+  }, [isViewingOfficialLive, liveCategoryFilter, smartLiveByCategory, refreshLiveCategory]);
 
   const officialLiveWithDeportes = useMemo<MiTvChannel>(() => {
     if (liveCategoryFilter !== 'Todos') {
@@ -2622,7 +2625,10 @@ export default function ProgramarTV() {
                       key={cat}
                       type="button"
                       className={`mitv-filter-btn ${liveCategoryFilter === cat ? 'active' : ''}`}
-                      onClick={() => setLiveCategoryFilter(cat)}
+                      onClick={() => {
+                        setLiveCategoryFilter(cat);
+                        setCurrentIndex(0);
+                      }}
                     >
                       {cat}
                     </button>
@@ -2788,9 +2794,19 @@ export default function ProgramarTV() {
             </div>
           ) : visibleGridItems.length === 0 ? (
             <div className="mitv-empty">
-              <CheckCircle2 size={28} color="#30d158" />
-              <strong>¡Ya viste toda tu programación!</strong>
-              <span>Tocá «Todos» para repasar lo que viste o pegá un nuevo enlace arriba.</span>
+              {isViewingOfficialLive && loadingLiveCategory ? (
+                <>
+                  <Radio size={28} color="#34d399" />
+                  <strong>Cargando {liveCategoryFilter}…</strong>
+                  <span>Trayendo los canales y últimos 2 videos actualizados de hoy.</span>
+                </>
+              ) : (
+                <>
+                  <CheckCircle2 size={28} color="#30d158" />
+                  <strong>¡Ya viste toda tu programación!</strong>
+                  <span>Tocá «Todos» para repasar lo que viste o pegá un nuevo enlace arriba.</span>
+                </>
+              )}
             </div>
           ) : (
             <div className="mitv-list">

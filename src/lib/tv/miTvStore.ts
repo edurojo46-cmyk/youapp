@@ -6,7 +6,7 @@
 // - Guarda punteros en localStorage y sincroniza con Supabase user_metadata.
 // ============================================================================
 
-import { supabase } from '../supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 
 const STORAGE_KEY = 'youapp_mitv_channels_v1';
 
@@ -547,15 +547,71 @@ const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string; liveChannelId?
   { tag: 'ch-deportv', label: 'DEPORTV', liveChannelId: 'UCSmh3DFxBwFurMttT60PQ1g' }
 ];
 
+type PublicIndexRow = {
+  video_id: string;
+  title: string;
+  creator_name: string | null;
+  thumbnail_url: string | null;
+  tags: string[] | null;
+  created_at: string | null;
+};
+
+/**
+ * Consulta pública directa (anon key) a public.youapp_index para que nunca falle
+ * en celulares si el usuario tiene un JWT de sesión vencido o refrescándose.
+ */
+async function fetchPublicYouAppIndex(params: {
+  source?: string;
+  tag: string;
+  limit: number;
+}): Promise<PublicIndexRow[]> {
+  try {
+    const qs = new URLSearchParams({
+      select: 'video_id,title,creator_name,thumbnail_url,tags,created_at',
+      provider: 'eq.youtube',
+      embeddable: 'eq.true',
+      tags: `cs.{${params.tag}}`,
+      order: 'created_at.desc',
+      limit: String(params.limit)
+    });
+    if (params.source) {
+      qs.set('source', `eq.${params.source}`);
+    }
+    const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        Accept: 'application/json'
+      }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? (data as PublicIndexRow[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 async function checkSportsChannelLiveNow(channelId: string): Promise<string | null> {
+  // En producción estática (youapptv.com) /api/mitv/resolve-live no existe;
+  // evitar 404s y demoras de 2.5s que traban celulares.
+  if (
+    typeof window !== 'undefined' &&
+    window.location.hostname !== 'localhost' &&
+    window.location.hostname !== '127.0.0.1'
+  ) {
+    return null;
+  }
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 1200);
     try {
       const res = await fetch(`/api/mitv/resolve-live?channel=${encodeURIComponent(channelId)}`, {
         signal: controller.signal
       });
       if (!res.ok) return null;
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) return null;
       const data = await res.json();
       return typeof data?.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(data.videoId)
         ? data.videoId
@@ -585,33 +641,17 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
       void syncPromise;
     }
 
-    // 1. Verificar en paralelo cuáles canales deportivos están realmente EN VIVO ahora
-    //    y traer primero los videos sincronizados por RSS oficial (created_at = fecha real de YouTube)
+    // 1. Verificar vivos locales (si aplica) y traer primero RSS oficial (fecha real de YouTube)
     const liveCandidates = MAIN_DEPORTES_CHANNELS.filter((c) => Boolean(c.liveChannelId));
-    const [liveChecks, rssIndexRes, fallbackIndexRes] = await Promise.all([
+    const [liveChecks, rssRows, fallbackRows] = await Promise.all([
       Promise.all(
         liveCandidates.map(async (ch) => ({
           ch,
           liveVideoId: await checkSportsChannelLiveNow(ch.liveChannelId!)
         }))
       ),
-      supabase
-        .from('youapp_index')
-        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
-        .eq('provider', 'youtube')
-        .eq('embeddable', true)
-        .eq('source', 'futbol_rss_sync')
-        .contains('tags', ['futbol-verificado'])
-        .order('created_at', { ascending: false })
-        .limit(240),
-      supabase
-        .from('youapp_index')
-        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
-        .eq('provider', 'youtube')
-        .eq('embeddable', true)
-        .contains('tags', ['futbol-verificado'])
-        .order('created_at', { ascending: false })
-        .limit(200)
+      fetchPublicYouAppIndex({ source: 'futbol_rss_sync', tag: 'futbol-verificado', limit: 240 }),
+      fetchPublicYouAppIndex({ tag: 'futbol-verificado', limit: 200 })
     ]);
 
     const liveByTag = new Map<string, string>();
@@ -621,20 +661,8 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
       }
     }
 
-    type IndexRow = {
-      video_id: string;
-      title: string;
-      creator_name: string | null;
-      thumbnail_url: string | null;
-      tags: string[] | null;
-      created_at: string | null;
-    };
-    const rssRows: IndexRow[] = Array.isArray(rssIndexRes.data) ? (rssIndexRes.data as IndexRow[]) : [];
-    const fallbackRows: IndexRow[] = Array.isArray(fallbackIndexRes.data)
-      ? (fallbackIndexRes.data as IndexRow[])
-      : [];
     // RSS real primero (ordenado por fecha real de publicación en YouTube), wave1 solo como respaldo
-    const rows: IndexRow[] = [...rssRows, ...fallbackRows];
+    const rows: PublicIndexRow[] = [...rssRows, ...fallbackRows];
 
     const liveNowItems: MiTvItem[] = [];
     const vodItems: MiTvItem[] = [];
@@ -727,22 +755,14 @@ export async function loadLiveCategorySmart(
     }
 
     const catTag = `livecat-${liveCategorySlug(category)}`;
-    const [liveChecks, rssIndexRes] = await Promise.all([
+    const [liveChecks, rssRows] = await Promise.all([
       Promise.all(
         categoryChannels.map(async (ch) => ({
           ch,
           liveVideoId: await checkSportsChannelLiveNow(ch.providerId)
         }))
       ),
-      supabase
-        .from('youapp_index')
-        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
-        .eq('provider', 'youtube')
-        .eq('embeddable', true)
-        .eq('source', 'live_tv_rss_sync')
-        .contains('tags', [catTag])
-        .order('created_at', { ascending: false })
-        .limit(200)
+      fetchPublicYouAppIndex({ source: 'live_tv_rss_sync', tag: catTag, limit: 200 })
     ]);
 
     const liveByChId = new Map<string, string>();
@@ -751,16 +771,6 @@ export async function loadLiveCategorySmart(
         liveByChId.set(entry.ch.providerId, entry.liveVideoId);
       }
     }
-
-    type RssRow = {
-      video_id: string;
-      title: string;
-      creator_name: string | null;
-      thumbnail_url: string | null;
-      tags: string[] | null;
-      created_at: string | null;
-    };
-    const rssRows: RssRow[] = Array.isArray(rssIndexRes.data) ? (rssIndexRes.data as RssRow[]) : [];
 
     const liveNowItems: MiTvItem[] = [];
     const vodItems: MiTvItem[] = [];

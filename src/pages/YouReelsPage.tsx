@@ -1625,16 +1625,6 @@ export default function YouReelsPage() {
               <button
                 type="button"
                 className="yr-rail-btn"
-                onClick={() => navigate(`/mitv?add=${encodeURIComponent(currentItem.sourceUrl)}`)}
-                title="Enviar este Reel a MiTV"
-                aria-label="Enviar este Reel a MiTV"
-              >
-                <Tv size={17} />
-              </button>
-
-              <button
-                type="button"
-                className="yr-rail-btn"
                 onClick={() =>
                   setOrientationOverride(isHorizontalMode ? 'vertical' : 'horizontal')
                 }

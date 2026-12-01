@@ -1010,37 +1010,7 @@ export default function YouLecturasPage() {
           </div>
         )}
 
-        {/* 1. BUSCADOR DE LIBROS GRATIS (YouBooks · Open Library + Wikisource · US$ 0) */}
-        <form
-          className="yl-signal-builder yl-book-search-top"
-          onSubmit={(e) => {
-            e.preventDefault();
-            setSelectedTopic('Libros');
-            setYouBooksFilter('Destacados');
-            void handleSearchEbooks(ebookQuery);
-          }}
-          aria-label="Buscar libros gratis en YouBooks"
-        >
-          <span className="yl-signal-builder-ico" aria-hidden="true">
-            <BookOpen size={15} color="#34d399" />
-          </span>
-          <input
-            type="text"
-            value={ebookQuery}
-            onChange={(e) => setEbookQuery(e.target.value)}
-            placeholder="Buscar libros gratis… ej. Julio Verne, Martín Fierro, Borges, filosofía"
-            aria-label="Buscar libros gratis en YouBooks"
-          />
-          <button
-            type="submit"
-            className="yl-signal-builder-btn yl-book-search-btn"
-            disabled={ebooksLoading}
-          >
-            <span>{ebooksLoading ? 'Buscando…' : 'Buscar libro'}</span>
-          </button>
-        </form>
-
-        {/* 1B. ARMÁ TU SEÑAL DE LECTURAS (igual que en TV · US$ 0) */}
+        {/* 1. ARMÁ TU SEÑAL DE LECTURAS (igual que en TV · US$ 0) */}
         <form
           className="yl-signal-builder"
           onSubmit={handleBuildReadingSignal}
@@ -1289,6 +1259,38 @@ export default function YouLecturasPage() {
               </button>
             )}
           </div>
+
+          {/* BUSCADOR DE LIBROS GRATIS (YouBooks · Open Library + Wikisource · US$ 0) */}
+          <form
+            className="yl-signal-builder yl-book-search-top"
+            style={{ marginTop: 4, marginBottom: 0 }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              setSelectedTopic('Libros');
+              setYouBooksFilter('Destacados');
+              setLinksDrawerOpen(false);
+              void handleSearchEbooks(ebookQuery);
+            }}
+            aria-label="Buscar libros gratis en YouBooks"
+          >
+            <span className="yl-signal-builder-ico" aria-hidden="true">
+              <BookOpen size={15} color="#34d399" />
+            </span>
+            <input
+              type="text"
+              value={ebookQuery}
+              onChange={(e) => setEbookQuery(e.target.value)}
+              placeholder="Buscar libros gratis… ej. Julio Verne, Martín Fierro, Borges, filosofía"
+              aria-label="Buscar libros gratis en YouBooks"
+            />
+            <button
+              type="submit"
+              className="yl-signal-builder-btn yl-book-search-btn"
+              disabled={ebooksLoading}
+            >
+              <span>{ebooksLoading ? 'Buscando…' : 'Buscar libro'}</span>
+            </button>
+          </form>
         </section>
         )}
 

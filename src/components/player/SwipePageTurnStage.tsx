@@ -168,7 +168,6 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   return (
     <div ref={rootRef} className={`yapp-spts-root ${className}`}>
       <div
-        key={`spts-${turnAnim?.nonce || 0}`}
         className={`yapp-spts-inner ${
           turnAnim?.dir === 'next'
             ? 'is-turn-next'

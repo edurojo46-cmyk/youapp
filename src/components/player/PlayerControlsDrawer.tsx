@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Bookmark,
   Check,
@@ -283,9 +284,19 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     <div ref={rootRef} className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>
       {isOpen && <div className="yapp-pcd-body">{children}</div>}
 
-      {isOpen && isEditingSubtitle && (
-        <div className="yapp-pcd-editor-card">
-          <div className="yapp-pcd-editor-tabs" role="tablist" aria-label="Modo de edición">
+      {isOpen &&
+        isEditingSubtitle &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="yapp-pcd-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Editar nota o promoción"
+            onClick={() => setIsEditingSubtitle(false)}
+          >
+            <div className="yapp-pcd-editor-card" onClick={(e) => e.stopPropagation()}>
+              <div className="yapp-pcd-editor-tabs" role="tablist" aria-label="Modo de edición">
             {subtitleKey && (
               <button
                 type="button"
@@ -432,8 +443,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   Tarjeta independiente fuera del video · 7 días · Gratuita
                 </span>
                 <div className="yapp-pcd-sub-actions">
-                  <button type="submit" className="yapp-pcd-sub-save">
-                    <Megaphone size={12} />
+                  <button type="submit" className="yapp-pcd-sub-save is-promo-submit">
+                    <Megaphone size={13} />
                     <span>Publicar promoción</span>
                   </button>
                   {activePromo && (
@@ -451,8 +462,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               </div>
             </form>
           )}
-        </div>
-      )}
+            </div>
+          </div>,
+          document.body
+        )}
 
       <div className="yapp-pcd-bar">
         {isOpen && (
@@ -762,17 +775,56 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           border-color: rgba(100, 210, 255, 0.6);
           color: #bae6fd;
         }
+        .yapp-pcd-modal-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+          background: rgba(4, 8, 16, 0.72);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 14px;
+          box-sizing: border-box;
+        }
         .yapp-pcd-editor-card {
-          margin: 4px 10px 4px;
-          padding: 9px 11px;
-          border-radius: 14px;
-          border: 1px solid rgba(100, 210, 255, 0.34);
-          background: rgba(10, 16, 28, 0.9);
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
+          width: 100%;
+          max-width: 540px;
+          max-height: 86dvh;
+          overflow-y: auto;
+          padding: 14px 15px 16px;
+          border-radius: 18px;
+          border: 1px solid rgba(100, 210, 255, 0.4);
+          background: rgba(10, 16, 28, 0.96);
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
           display: flex;
           flex-direction: column;
-          gap: 8px;
+          gap: 10px;
+          box-sizing: border-box;
+        }
+        @media (max-width: 560px) {
+          .yapp-pcd-modal-backdrop {
+            align-items: flex-end;
+            padding: 8px;
+          }
+          .yapp-pcd-editor-card {
+            border-radius: 20px 20px 14px 14px;
+            padding: 13px 13px 16px;
+          }
+          .yapp-pcd-promo-foot {
+            flex-direction: column;
+            align-items: stretch;
+          }
+          .yapp-pcd-promo-foot .yapp-pcd-sub-actions {
+            width: 100%;
+          }
+          .yapp-pcd-sub-save.is-promo-submit {
+            flex: 1;
+            justify-content: center;
+            height: 38px;
+            font-size: 13px;
+          }
         }
         .yapp-pcd-editor-tabs {
           display: flex;

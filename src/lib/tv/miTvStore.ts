@@ -22,7 +22,12 @@ export type MiTvProvider =
   | 'x'
   | 'direct';
 export type MiTvSlot = 'Ahora' | 'Mañana' | 'Tarde' | 'Noche' | 'En vivo';
-export type MiTvLiveCategory = 'TV de Aire' | 'Cable & Noticias' | 'Internacional' | 'Streams en Vivo';
+export type MiTvLiveCategory =
+  | 'TV de Aire'
+  | 'Cable & Noticias'
+  | 'Internacional'
+  | 'Streams en Vivo'
+  | 'Deportes';
 
 export const MITV_SLOTS: MiTvSlot[] = ['Ahora', 'Mañana', 'Tarde', 'Noche', 'En vivo'];
 
@@ -518,8 +523,149 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
     addedAt: '2026-11-22T00:00:00.000Z'
+  },
+
+  // ── DEPORTES EN VIVO (CANALES OFICIALES) ─────────────────────────────────
+  {
+    id: 'live-tyc-sports',
+    provider: 'youtube_live',
+    providerId: 'UC72ZaBKI-Bo5fjmWEYonhJw',
+    title: 'TyC Sports · En Vivo',
+    author: 'TyC Sports',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/@TyCSports/live',
+    slot: 'En vivo',
+    liveCategory: 'Deportes',
+    addedAt: '2026-12-01T00:00:00.000Z'
+  },
+  {
+    id: 'live-azz',
+    provider: 'youtube_live',
+    providerId: 'UCgLBmUFPO8JtZ1nPIBQGMlQ',
+    title: 'AZZ Fútbol · En Vivo',
+    author: 'AZZ',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/channel/UCgLBmUFPO8JtZ1nPIBQGMlQ/live',
+    slot: 'En vivo',
+    liveCategory: 'Deportes',
+    addedAt: '2026-12-01T00:00:00.000Z'
+  },
+  {
+    id: 'live-deportv',
+    provider: 'youtube_live',
+    providerId: 'UCSmh3DFxBwFurMttT60PQ1g',
+    title: 'DEPORTV · En Vivo',
+    author: 'DEPORTV',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/channel/UCSmh3DFxBwFurMttT60PQ1g/live',
+    slot: 'En vivo',
+    liveCategory: 'Deportes',
+    addedAt: '2026-12-01T00:00:00.000Z'
+  },
+  {
+    id: 'live-chiringuito',
+    provider: 'youtube_live',
+    providerId: 'UCznSLkPhcORf0JhonB7Aegg',
+    title: 'El Chiringuito · En Vivo',
+    author: 'El Chiringuito',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/channel/UCznSLkPhcORf0JhonB7Aegg/live',
+    slot: 'En vivo',
+    liveCategory: 'Deportes',
+    addedAt: '2026-12-01T00:00:00.000Z'
   }
 ];
+
+const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string }> = [
+  { tag: 'ch-tyc-sports', label: 'TyC Sports' },
+  { tag: 'ch-espn', label: 'ESPN Fútbol' },
+  { tag: 'ch-tnt-sports', label: 'TNT Sports' },
+  { tag: 'ch-dsports', label: 'DSports' },
+  { tag: 'ch-lpf', label: 'Liga Profesional' },
+  { tag: 'ch-copa-argentina', label: 'Copa Argentina' },
+  { tag: 'ch-conmebol-libertadores', label: 'CONMEBOL Libertadores' },
+  { tag: 'ch-afa-seleccion', label: 'Selección Argentina' },
+  { tag: 'ch-fifa', label: 'FIFA' },
+  { tag: 'ch-laliga', label: 'LaLiga' },
+  { tag: 'ch-serie-a', label: 'Serie A' },
+  { tag: 'ch-river', label: 'River Plate' },
+  { tag: 'ch-boca', label: 'Boca Juniors' },
+  { tag: 'ch-real-madrid', label: 'Real Madrid' },
+  { tag: 'ch-barcelona', label: 'FC Barcelona' },
+  { tag: 'ch-chiringuito', label: 'El Chiringuito' },
+  { tag: 'ch-azz', label: 'AZZ' },
+  { tag: 'ch-deportv', label: 'DEPORTV' }
+];
+
+/**
+ * Carga exactamente los 2 videos más actualizados por cada canal principal oficial de deportes
+ * desde public.youapp_index (sincronizado automáticamente cada 2h vía futbol-rss-sync, US$ 0).
+ */
+export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise<MiTvItem[]> {
+  try {
+    // Disparar sincronización RSS oficial (caché 2h en servidor; si es forceSync espera el resultado)
+    const syncPromise = supabase.functions
+      .invoke('futbol-rss-sync', { body: { force: forceSync } })
+      .catch(() => null);
+    if (forceSync) {
+      await syncPromise;
+    } else {
+      void syncPromise;
+    }
+
+    const { data, error } = await supabase
+      .from('youapp_index')
+      .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
+      .eq('provider', 'youtube')
+      .eq('embeddable', true)
+      .contains('tags', ['futbol-verificado'])
+      .order('created_at', { ascending: false })
+      .limit(320);
+
+    if (error || !Array.isArray(data)) return [];
+
+    const rows = data as Array<{
+      video_id: string;
+      title: string;
+      creator_name: string | null;
+      thumbnail_url: string | null;
+      tags: string[] | null;
+      created_at: string | null;
+    }>;
+
+    const result: MiTvItem[] = [];
+    const seenVideoIds = new Set<string>();
+
+    for (const ch of MAIN_DEPORTES_CHANNELS) {
+      let picked = 0;
+      for (const r of rows) {
+        if (picked >= 2) break;
+        if (!r.video_id || seenVideoIds.has(r.video_id)) continue;
+        const rowTags = Array.isArray(r.tags) ? r.tags : [];
+        if (!rowTags.includes(ch.tag)) continue;
+
+        seenVideoIds.add(r.video_id);
+        picked++;
+        result.push({
+          id: `dep-${ch.tag}-${r.video_id}`,
+          provider: 'youtube',
+          providerId: r.video_id,
+          title: r.title,
+          author: r.creator_name || ch.label,
+          thumbnailUrl: r.thumbnail_url || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+          sourceUrl: `https://www.youtube.com/watch?v=${r.video_id}`,
+          slot: 'Ahora',
+          liveCategory: 'Deportes',
+          addedAt: r.created_at || new Date().toISOString()
+        });
+      }
+    }
+
+    return result;
+  } catch {
+    return [];
+  }
+}
 
 export const OFFICIAL_LIVE_TV_CHANNEL: MiTvChannel = {
   id: OFFICIAL_LIVE_TV_CHANNEL_ID,

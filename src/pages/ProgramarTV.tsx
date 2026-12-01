@@ -57,6 +57,7 @@ import {
 import { openWhatsAppMiTvShare } from '../lib/tv/youappShareHelper';
 import {
   buildMiTvShareUrl,
+  loadLiveDeportesTop2PerChannel,
   loadMiTvWorkspace,
   loadMiTvWorkspaceFromCloud,
   OFFICIAL_LIVE_TV_CHANNEL,
@@ -96,6 +97,9 @@ export default function ProgramarTV() {
   const [isPlaying, setIsPlaying] = useState(true);
   const [isViewingOfficialLive, setIsViewingOfficialLive] = useState(false);
   const [liveCategoryFilter, setLiveCategoryFilter] = useState<'Todos' | MiTvLiveCategory>('Todos');
+  const [liveDeportesItems, setLiveDeportesItems] = useState<MiTvItem[]>([]);
+  const [loadingLiveDeportes, setLoadingLiveDeportes] = useState(false);
+  const [liveDeportesLoaded, setLiveDeportesLoaded] = useState(false);
   const [resolvedLiveIds, setResolvedLiveIds] = useState<Record<string, string | null>>({});
   const [resolvingLiveChannelId, setResolvingLiveChannelId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'pending'>('all');
@@ -724,10 +728,36 @@ export default function ProgramarTV() {
     [workspace]
   );
 
+  const refreshLiveDeportes = useCallback(async (forceSync = false) => {
+    setLoadingLiveDeportes(true);
+    try {
+      const fresh = await loadLiveDeportesTop2PerChannel(forceSync);
+      setLiveDeportesItems(fresh);
+      setLiveDeportesLoaded(true);
+    } finally {
+      setLoadingLiveDeportes(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isViewingOfficialLive || liveCategoryFilter !== 'Deportes' || liveDeportesLoaded || loadingLiveDeportes) {
+      return;
+    }
+    void refreshLiveDeportes(false);
+  }, [isViewingOfficialLive, liveCategoryFilter, liveDeportesLoaded, loadingLiveDeportes, refreshLiveDeportes]);
+
+  const officialLiveWithDeportes = useMemo<MiTvChannel>(() => {
+    if (liveDeportesItems.length === 0) return OFFICIAL_LIVE_TV_CHANNEL;
+    return {
+      ...OFFICIAL_LIVE_TV_CHANNEL,
+      items: [...OFFICIAL_LIVE_TV_CHANNEL.items, ...liveDeportesItems]
+    };
+  }, [liveDeportesItems]);
+
   const displayedChannel = sharedChannel
     ? sharedChannel
     : isViewingOfficialLive
-      ? OFFICIAL_LIVE_TV_CHANNEL
+      ? officialLiveWithDeportes
       : activeOwnChannel;
   const isReadOnlyChannel = Boolean(sharedChannel || isViewingOfficialLive);
   const items = useMemo(() => displayedChannel?.items || [], [displayedChannel?.items]);
@@ -769,7 +799,10 @@ export default function ProgramarTV() {
       .map((item, idx) => ({ item, idx }))
       .filter(({ item }) => {
         if (isViewingOfficialLive) {
-          return liveCategoryFilter === 'Todos' || item.liveCategory === liveCategoryFilter;
+          if (liveCategoryFilter === 'Todos') {
+            return item.provider === 'youtube_live';
+          }
+          return item.liveCategory === liveCategoryFilter;
         }
         return filterMode === 'pending' ? !item.watched : true;
       });
@@ -2559,18 +2592,38 @@ export default function ProgramarTV() {
 
             <div className="mitv-grid-filters">
               {isViewingOfficialLive ? (
-                (
-                  ['Todos', 'TV de Aire', 'Cable & Noticias', 'Internacional', 'Streams en Vivo'] as const
-                ).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    className={`mitv-filter-btn ${liveCategoryFilter === cat ? 'active' : ''}`}
-                    onClick={() => setLiveCategoryFilter(cat)}
-                  >
-                    {cat}
-                  </button>
-                ))
+                <>
+                  {(
+                    [
+                      'Todos',
+                      'TV de Aire',
+                      'Cable & Noticias',
+                      'Internacional',
+                      'Streams en Vivo',
+                      'Deportes'
+                    ] as const
+                  ).map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className={`mitv-filter-btn ${liveCategoryFilter === cat ? 'active' : ''}`}
+                      onClick={() => setLiveCategoryFilter(cat)}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                  {liveCategoryFilter === 'Deportes' && (
+                    <button
+                      type="button"
+                      className="mitv-filter-btn"
+                      disabled={loadingLiveDeportes}
+                      onClick={() => void refreshLiveDeportes(true)}
+                      title="Actualizar los 2 videos más recientes por cada canal principal de deportes"
+                    >
+                      {loadingLiveDeportes ? 'Actualizando…' : '↻ Actualizar'}
+                    </button>
+                  )}
+                </>
               ) : (
                 <>
                   <button

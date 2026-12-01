@@ -505,6 +505,15 @@ function extractRequestedOutlets(raw: string): { outlets: NamedNewsOutlet[]; rem
 const AR_NEWS_TOPIC_AUTO_RE =
   /\b(peronismo|kirchnerismo|interna|milei|kicillof|cristina|macri|congreso|senado|diputados|d[oó]lar|inflaci[oó]n|gobierno|elecciones|paro|c5n|destape|todo noticias|ln\+|a24|infobae|clar[ií]n|cr[oó]nica)\b/i;
 
+const FUTBOL_TOPIC_AUTO_RE =
+  /\b(f[uú]tbol|futbol|river plate|boca juniors|racing club|independiente|san lorenzo|selecci[oó]n argentina|libertadores|sudamericana|liga profesional|copa argentina|champions league|laliga|premier league|serie a|bundesliga|supercl[aá]sico|eliminatorias|copa am[eé]rica|tyc sports|espn f90|tnt sports|messi|scaloni|maradona|goles|partido)\b/i;
+
+const TOP_SPORTS_OUTLETS_RE =
+  /\b(tyc sports|espn|tnt sports|dsports|directv sports|liga profesional|copa argentina|conmebol|libertadores|afa estudio|fifa|laliga|serie a|river plate|boca juniors|el canal de boca|racing club|independiente|real madrid|fc barcelona|chiringuito|azz|flavio azzaro|deportv|fox sports|tudn|marca|diario as)\b/i;
+
+const GAMING_FOOTBALL_NOISE_RE =
+  /\b(ea\s*fc|fc\s*2[4-9]|fifa\s*2[0-9]|efootball|pes\s*20[12][0-9]|dream\s*league|dls\s*2[0-9]|football\s*manager|gameplay|modo\s*carrera|ultimate\s*team|pack\s*opening|ps5|xbox|simulaci[oó]n)\b/i;
+
 function parseSemanticQuery(
   rawTopic: string,
   requestedStyle: AtlasSignalStyle,
@@ -991,7 +1000,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v2|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v3|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1127,6 +1136,13 @@ export async function buildAtlasDraftSignal(opts: {
   ).length;
 
   const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
+  const isFreshFootballTopic =
+    FUTBOL_TOPIC_AUTO_RE.test(cleanTopic) &&
+    effectiveStyle !== 'documental' &&
+    effectiveStyle !== 'pelicula' &&
+    !/\b(hist[oó]ric[oa]s?|antigu[oa]s?|retro|cl[aá]sic[oa]s?\s+del\s+[0-9]{2}|19[6789][0-9]|documental)\b/i.test(
+      cleanTopic
+    );
   const arLocalIds = new Set<string>();
   const intlNewsIds = new Set<string>();
   const musicHitsIds = new Set<string>();
@@ -1171,28 +1187,34 @@ export async function buildAtlasDraftSignal(opts: {
     const isNewsMode = effectiveStyle === 'noticias';
     const recentQuery = isMusicMode
       ? `${cleanTopic} actualidad noticias entrevista ${new Date().getFullYear()}`
-      : isArgentinaNews
-        ? `${cleanTopic} argentina`
-        : cleanTopic;
+      : isFreshFootballTopic
+        ? `${cleanTopic} goles resumen hoy`
+        : isArgentinaNews
+          ? `${cleanTopic} argentina`
+          : cleanTopic;
     // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales
     const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 18 : 24, {
       sortByDate: true
     });
     const shouldFetchMain =
-      strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode;
+      strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode || isFreshFootballTopic;
     const ytQuery = isMusicMode
       ? `${cleanTopic} grandes exitos official video`
-      : styleQuerySuffix
-        ? `${cleanTopic} ${styleQuerySuffix}`
-        : cleanTopic;
+      : isFreshFootballTopic
+        ? `${cleanTopic} resumen goles analisis hoy`
+        : styleQuerySuffix
+          ? `${cleanTopic} ${styleQuerySuffix}`
+          : cleanTopic;
     const primaryPromise = shouldFetchMain
-      ? searchYouTubeVideos(ytQuery, 30, { sortByDate: isNewsMode })
+      ? searchYouTubeVideos(ytQuery, 30, { sortByDate: isNewsMode || isFreshFootballTopic })
       : Promise.resolve([]);
     const secondaryPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} concierto en vivo recital completo`, 20)
-      : isArgentinaNews
-        ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
-        : Promise.resolve([]);
+      : isFreshFootballTopic
+        ? searchYouTubeVideos(`${cleanTopic} TyC Sports ESPN TNT Sports`, 18, { sortByDate: true })
+        : isArgentinaNews
+          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
+          : Promise.resolve([]);
     const outletsPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} lo mas visto greatest hits`, 20)
       : isArgentinaNews
@@ -1545,24 +1567,36 @@ export async function buildAtlasDraftSignal(opts: {
     const restReserve = sorted.filter((v) => !pickedIds.has(v.videoId));
     orderedFinal = [...pickedHits, ...pickedRecent, ...pickedConcerts, ...pickedPopular, ...restReserve];
   } else {
-    const recentCount = effectiveStyle === 'noticias' ? targetCount : Math.min(3, targetCount);
-    // En General/Documental/Tutorial/Música: para los 3 primeros más actuales, preferir canales
-    // reconocidos (medios líderes, canales verificados o >= 5.000 vistas) para no subir canales
-    // desconocidos por encima de fuentes serias.
-    const credibleRecent = sortedScored.filter(
+    const workingScored = isFreshFootballTopic
+      ? sortedScored.filter(
+          (e) => !GAMING_FOOTBALL_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
+        )
+      : sortedScored;
+    const effectiveScored = workingScored.length >= Math.min(4, targetCount) ? workingScored : sortedScored;
+    const recentCount =
+      effectiveStyle === 'noticias' || isFreshFootballTopic ? targetCount : Math.min(3, targetCount);
+    // En General/Documental/Tutorial/Música/Fútbol: priorizar canales reconocidos o deportivos oficiales
+    const credibleRecent = effectiveScored.filter(
       (e) =>
         (e.video.publishedTs || 0) > 0 &&
         (TOP_AR_OUTLETS_RE.test(e.video.channelName) ||
           TOP_INTL_OUTLETS_RE.test(e.video.channelName) ||
+          (isFreshFootballTopic && TOP_SPORTS_OUTLETS_RE.test(e.video.channelName)) ||
           e.video.isVerified ||
           (e.video.viewsCount || 0) >= 5000)
     );
-    const recentSource = credibleRecent.length >= recentCount ? credibleRecent : sortedScored.filter((e) => (e.video.publishedTs || 0) > 0);
+    const recentSource =
+      credibleRecent.length >= recentCount
+        ? credibleRecent
+        : effectiveScored.filter((e) => (e.video.publishedTs || 0) > 0);
     const topRecent = sortByNewest(recentSource)
       .slice(0, recentCount)
       .map((e) => e.video);
     const topRecentIds = new Set(topRecent.map((v) => v.videoId));
-    orderedFinal = [...topRecent, ...sorted.filter((v) => !topRecentIds.has(v.videoId))];
+    orderedFinal = [
+      ...topRecent,
+      ...effectiveScored.map((e) => e.video).filter((v) => !topRecentIds.has(v.videoId))
+    ];
   }
 
   // Quitar títulos casi idénticos preservando el mejor rankeado, pero NUNCA reducir por debajo de targetCount

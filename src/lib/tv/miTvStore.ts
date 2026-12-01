@@ -692,6 +692,137 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
   }
 }
 
+function liveCategorySlug(cat: string): string {
+  return cat
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+/**
+ * Carga inteligente para cualquier categoría de TV en Vivo
+ * ('Streams en Vivo', 'TV de Aire', 'Cable & Noticias', 'Internacional'):
+ * - Si el canal está transmitiendo EN VIVO ahora, muestra su vivo real arriba.
+ * - Si NO está en vivo, muestra automáticamente los últimos 2 videos más actualizados de ese canal.
+ */
+export async function loadLiveCategorySmart(
+  category: Exclude<MiTvLiveCategory, 'Deportes'>,
+  forceSync = false
+): Promise<MiTvItem[]> {
+  const categoryChannels = OFFICIAL_LIVE_TV_ITEMS.filter(
+    (it) => it.liveCategory === category && it.provider === 'youtube_live'
+  );
+  if (categoryChannels.length === 0) return [];
+
+  try {
+    const syncPromise = supabase.functions
+      .invoke('live-tv-rss-sync', { body: { force: forceSync, category } })
+      .catch(() => null);
+    if (forceSync) {
+      await syncPromise;
+    } else {
+      void syncPromise;
+    }
+
+    const catTag = `livecat-${liveCategorySlug(category)}`;
+    const [liveChecks, rssIndexRes] = await Promise.all([
+      Promise.all(
+        categoryChannels.map(async (ch) => ({
+          ch,
+          liveVideoId: await checkSportsChannelLiveNow(ch.providerId)
+        }))
+      ),
+      supabase
+        .from('youapp_index')
+        .select('video_id, title, creator_name, thumbnail_url, tags, created_at')
+        .eq('provider', 'youtube')
+        .eq('embeddable', true)
+        .eq('source', 'live_tv_rss_sync')
+        .contains('tags', [catTag])
+        .order('created_at', { ascending: false })
+        .limit(200)
+    ]);
+
+    const liveByChId = new Map<string, string>();
+    for (const entry of liveChecks) {
+      if (entry.liveVideoId) {
+        liveByChId.set(entry.ch.providerId, entry.liveVideoId);
+      }
+    }
+
+    type RssRow = {
+      video_id: string;
+      title: string;
+      creator_name: string | null;
+      thumbnail_url: string | null;
+      tags: string[] | null;
+      created_at: string | null;
+    };
+    const rssRows: RssRow[] = Array.isArray(rssIndexRes.data) ? (rssIndexRes.data as RssRow[]) : [];
+
+    const liveNowItems: MiTvItem[] = [];
+    const vodItems: MiTvItem[] = [];
+    const seenVideoIds = new Set<string>();
+    const nowIso = new Date().toISOString();
+
+    for (const ch of categoryChannels) {
+      const activeLiveVid = liveByChId.get(ch.providerId);
+      if (activeLiveVid && !seenVideoIds.has(activeLiveVid)) {
+        seenVideoIds.add(activeLiveVid);
+        liveNowItems.push({
+          id: `live-now-${ch.id}-${activeLiveVid}`,
+          provider: 'youtube',
+          providerId: activeLiveVid,
+          title: ch.title,
+          author: ch.author,
+          thumbnailUrl: `https://i.ytimg.com/vi/${activeLiveVid}/hqdefault.jpg`,
+          sourceUrl: `https://www.youtube.com/watch?v=${activeLiveVid}`,
+          slot: 'En vivo',
+          liveCategory: category,
+          addedAt: nowIso
+        });
+        continue;
+      }
+
+      // No está en vivo -> mostrar los últimos 2 videos más actualizados del canal
+      const chTag = `ytch-${ch.providerId}`;
+      let picked = 0;
+      for (const r of rssRows) {
+        if (picked >= 2) break;
+        if (!r.video_id || seenVideoIds.has(r.video_id)) continue;
+        const rowTags = Array.isArray(r.tags) ? r.tags : [];
+        if (!rowTags.includes(chTag)) continue;
+
+        seenVideoIds.add(r.video_id);
+        picked++;
+        vodItems.push({
+          id: `rss-${ch.id}-${r.video_id}`,
+          provider: 'youtube',
+          providerId: r.video_id,
+          title: r.title,
+          author: r.creator_name || ch.author,
+          thumbnailUrl: r.thumbnail_url || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+          sourceUrl: `https://www.youtube.com/watch?v=${r.video_id}`,
+          slot: 'Ahora',
+          liveCategory: category,
+          addedAt: r.created_at || nowIso
+        });
+      }
+
+      // Respaldo seguro si todavía no hubiera videos RSS cargados para este canal
+      if (picked === 0) {
+        vodItems.push(ch);
+      }
+    }
+
+    return [...liveNowItems, ...vodItems];
+  } catch {
+    return categoryChannels;
+  }
+}
+
 export const OFFICIAL_LIVE_TV_CHANNEL: MiTvChannel = {
   id: OFFICIAL_LIVE_TV_CHANNEL_ID,
   name: 'TV en Vivo (Oficial)',

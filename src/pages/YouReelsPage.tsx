@@ -213,54 +213,39 @@ export default function YouReelsPage() {
       const topicObj = SHORTS_TOPICS.find((t) => t.id === topicId);
 
       // Helper público directo (anon key) para que nunca falle en celulares por JWT vencido
-      const queryPublicShorts = async (tagsList: string[], sourceFilter?: string, limitNum = 120) => {
+      const queryPublicShorts = async (tagsList: string[], limitNum = 120, offsetNum = 0) => {
         try {
           const qs = new URLSearchParams({
             select: 'video_id,title,creator_name,thumbnail_url,thumbnail,views,published_at,created_at,language',
             provider: 'eq.youtube',
             embeddable: 'eq.true',
             tags: `cs.{${tagsList.join(',')}}`,
-            order: sourceFilter ? 'created_at.desc' : 'published_at.desc',
+            order: 'created_at.desc',
             limit: String(limitNum),
-            offset: String(sourceFilter ? 0 : offset)
+            offset: String(offsetNum)
           });
-          if (sourceFilter) qs.set('source', `eq.${sourceFilter}`);
           const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
             headers: {
               apikey: supabaseAnonKey,
               Authorization: `Bearer ${supabaseAnonKey}`,
-              Accept: 'application/json'
+              Accept: 'application/json',
+              Prefer: 'count=exact'
             }
           });
-          if (!res.ok) return [];
+          if (!res.ok) return { rows: [], total: 0 };
+          const cr = res.headers.get('content-range') || '';
+          const m = cr.match(/\/(\d+)$/);
           const rows = await res.json();
-          return Array.isArray(rows) ? rows : [];
+          return { rows: Array.isArray(rows) ? rows : [], total: m ? Number(m[1]) : 0 };
         } catch {
-          return [];
+          return { rows: [], total: 0 };
         }
       };
 
       try {
         const freshTags = topicObj?.tag ? ['reels-short', topicObj.tag] : ['reels-short'];
-        const legacyTags = topicObj?.tag
-          ? ['atlas-pointer-compact', 'shorts', topicObj.tag]
-          : ['atlas-pointer-compact', 'shorts'];
+        const { rows: combined, total } = await queryPublicShorts(freshTags, 120, offset);
 
-        const [freshRows, legacyRows] = await Promise.all([
-          offset === 0 ? queryPublicShorts(freshTags, 'reels_rss_sync', 120) : Promise.resolve([]),
-          queryPublicShorts(legacyTags, undefined, 100)
-        ]);
-
-        // Primero los Shorts frescos de HOY (ordenados por fecha real de publicación en YouTube),
-        // luego el archivo histórico variado en español
-        const sortedLegacy = [...legacyRows].sort((a: any, b: any) => {
-          const aEs = a?.language === 'es' ? 1 : 0;
-          const bEs = b?.language === 'es' ? 1 : 0;
-          if (aEs !== bEs) return bEs - aEs;
-          return Number(b?.views || 0) - Number(a?.views || 0);
-        });
-
-        const combined = [...freshRows, ...sortedLegacy];
         const creatorCount = new Map<string, number>();
         const seenVids = new Set<string>();
         const mapped: ReelItem[] = [];
@@ -270,7 +255,7 @@ export default function YouReelsPage() {
           const creator = String(r?.creator_name || 'YouTube');
           const cKey = creator.toLowerCase();
           const used = creatorCount.get(cKey) || 0;
-          if (used >= 4) continue;
+          if (used >= 5) continue;
           seenVids.add(vid);
           creatorCount.set(cKey, used + 1);
           mapped.push({
@@ -293,10 +278,10 @@ export default function YouReelsPage() {
           });
         } else {
           setDiscoverShorts(mapped);
-          setDiscoverTotalCount(mapped.length);
           setCurrentIndex(0);
         }
-        setDiscoverOffset(offset + 100);
+        if (total > 0) setDiscoverTotalCount(total);
+        setDiscoverOffset(offset + 120);
       } finally {
         setLoadingShorts(false);
       }

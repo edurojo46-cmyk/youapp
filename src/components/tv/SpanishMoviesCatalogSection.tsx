@@ -14,6 +14,8 @@ interface SpanishMovieRow {
   tags: string[] | null;
 }
 
+const PAGE_SIZE = 100;
+
 const GENRE_FILTERS = [
   { id: 'all', label: 'Todas', tag: null },
   { id: 'cine-argentino', label: 'Cine Argentino', tag: 'cine-argentino' },
@@ -29,56 +31,88 @@ export function SpanishMoviesCatalogSection() {
   const [genreId, setGenreId] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [movies, setMovies] = useState<SpanishMovieRow[]>([]);
-  const [totalCount, setTotalCount] = useState<number>(0);
-  const [visibleLimit, setVisibleLimit] = useState<number>(9);
+  const [genreCounts, setGenreCounts] = useState<Record<string, number>>({});
+  const [totalForActive, setTotalForActive] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(true);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
+  // Cargar el conteo exacto de cada género en paralelo (head: true -> 0 filas transferidas, US$ 0)
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    (async () => {
-      try {
-        const activeGenre = GENRE_FILTERS.find((g) => g.id === genreId);
-        const requiredTags = activeGenre?.tag
-          ? ['pelicula-verificada', activeGenre.tag]
-          : ['pelicula-verificada'];
-
-        let req = supabase
+    void Promise.all(
+      GENRE_FILTERS.map(async (g) => {
+        const requiredTags = g.tag ? ['pelicula-verificada', g.tag] : ['pelicula-verificada'];
+        const { count } = await supabase
           .from('youapp_index')
-          .select('video_id, title, creator_name, thumbnail_url, duration_text, tags', {
-            count: 'exact'
-          })
+          .select('video_id', { count: 'exact', head: true })
           .eq('provider', 'youtube')
           .eq('embeddable', true)
-          .contains('tags', requiredTags)
-          .order('created_at', { ascending: false })
-          .limit(60);
-
-        const qTrim = query.trim();
-        if (qTrim.length >= 2) {
-          req = req.ilike('title', `%${qTrim}%`);
-        }
-
-        const { data, count } = await req;
+          .contains('tags', requiredTags);
+        return [g.id, typeof count === 'number' ? count : 0] as const;
+      })
+    )
+      .then((entries) => {
         if (!alive) return;
-        const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
-          (m) => !isVideoMarkedUnplayable(m.video_id)
-        );
-        setMovies(cleanRows);
-        if (typeof count === 'number') setTotalCount(count);
-      } catch {
-        if (alive) setMovies([]);
-      } finally {
-        if (alive) setLoading(false);
-      }
-    })();
+        const map: Record<string, number> = {};
+        for (const [id, c] of entries) map[id] = c;
+        setGenreCounts(map);
+      })
+      .catch(() => {});
     return () => {
       alive = false;
     };
+  }, []);
+
+  const fetchMoviesPage = async (offset: number, append: boolean) => {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    try {
+      const activeGenre = GENRE_FILTERS.find((g) => g.id === genreId);
+      const requiredTags = activeGenre?.tag
+        ? ['pelicula-verificada', activeGenre.tag]
+        : ['pelicula-verificada'];
+
+      let req = supabase
+        .from('youapp_index')
+        .select('video_id, title, creator_name, thumbnail_url, duration_text, tags', {
+          count: 'exact'
+        })
+        .eq('provider', 'youtube')
+        .eq('embeddable', true)
+        .contains('tags', requiredTags)
+        .order('created_at', { ascending: false })
+        .range(offset, offset + PAGE_SIZE - 1);
+
+      const qTrim = query.trim();
+      if (qTrim.length >= 2) {
+        req = req.ilike('title', `%${qTrim}%`);
+      }
+
+      const { data, count } = await req;
+      const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
+        (m) => !isVideoMarkedUnplayable(m.video_id)
+      );
+      setMovies((prev) => {
+        if (!append) return cleanRows;
+        const seen = new Set(prev.map((p) => p.video_id));
+        return [...prev, ...cleanRows.filter((r) => !seen.has(r.video_id))];
+      });
+      if (typeof count === 'number') setTotalForActive(count);
+    } catch {
+      if (!append) setMovies([]);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  };
+
+  useEffect(() => {
+    void fetchMoviesPage(0, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genreId, query]);
 
-  const visibleMovies = movies.slice(0, visibleLimit);
-  const hasMore = movies.length > visibleLimit;
+  const hasMore = movies.length < totalForActive;
+  const headerTotal = genreCounts.all ?? totalForActive;
 
   return (
     <section className="smov-section" aria-label="Películas Completas en Español">
@@ -90,11 +124,13 @@ export function SpanishMoviesCatalogSection() {
           <div>
             <div className="smov-title-row">
               <h2>Películas Completas en Español</h2>
-              {totalCount > 0 && (
-                <span className="smov-count-pill">{totalCount.toLocaleString('es-AR')}</span>
+              {headerTotal > 0 && (
+                <span className="smov-count-pill">{headerTotal.toLocaleString('es-AR')}</span>
               )}
             </div>
-            <span>Largometrajes completos (+45 min) verificados para ver gratis en YOUAPP</span>
+            <span>
+              Mostrando {movies.length} de {totalForActive.toLocaleString('es-AR')} largometrajes verificados (+65 min)
+            </span>
           </div>
         </div>
 
@@ -103,10 +139,7 @@ export function SpanishMoviesCatalogSection() {
           <input
             type="text"
             value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setVisibleLimit(9);
-            }}
+            onChange={(e) => setQuery(e.target.value)}
             placeholder="Buscar película…"
             aria-label="Buscar película en español"
           />
@@ -114,31 +147,34 @@ export function SpanishMoviesCatalogSection() {
       </div>
 
       <div className="smov-genres" role="tablist" aria-label="Géneros de películas">
-        {GENRE_FILTERS.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            role="tab"
-            aria-selected={genreId === g.id}
-            className={`smov-genre-pill ${genreId === g.id ? 'active' : ''}`}
-            onClick={() => {
-              setGenreId(g.id);
-              setVisibleLimit(9);
-            }}
-          >
-            {g.label}
-          </button>
-        ))}
+        {GENRE_FILTERS.map((g) => {
+          const cnt = genreCounts[g.id];
+          return (
+            <button
+              key={g.id}
+              type="button"
+              role="tab"
+              aria-selected={genreId === g.id}
+              className={`smov-genre-pill ${genreId === g.id ? 'active' : ''}`}
+              onClick={() => setGenreId(g.id)}
+            >
+              <span>{g.label}</span>
+              {typeof cnt === 'number' && (
+                <em className="smov-genre-cnt">{cnt.toLocaleString('es-AR')}</em>
+              )}
+            </button>
+          );
+        })}
       </div>
 
       {loading ? (
         <div className="smov-loading">Cargando películas completas en español…</div>
-      ) : visibleMovies.length === 0 ? (
+      ) : movies.length === 0 ? (
         <div className="smov-loading">No encontramos películas para ese filtro. Probá con otro género.</div>
       ) : (
         <>
           <div className="smov-grid">
-            {visibleMovies.map((m) => {
+            {movies.map((m) => {
               const thumb = m.thumbnail_url || `https://i.ytimg.com/vi/${m.video_id}/hqdefault.jpg`;
               const watchUrl = `https://www.youtube.com/watch?v=${m.video_id}`;
               return (
@@ -196,9 +232,10 @@ export function SpanishMoviesCatalogSection() {
               <button
                 type="button"
                 className="smov-more-btn"
-                onClick={() => setVisibleLimit((v) => v + 18)}
-                aria-label="Ver más películas"
-                title="Ver más películas"
+                disabled={loadingMore}
+                onClick={() => void fetchMoviesPage(movies.length, true)}
+                aria-label="Cargar 100 películas más"
+                title={`Cargar 100 más (${movies.length} de ${totalForActive})`}
               >
                 <ChevronDown size={18} />
               </button>
@@ -294,6 +331,9 @@ export function SpanishMoviesCatalogSection() {
           gap: 6px;
         }
         .smov-genre-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
           padding: 5px 12px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.14);
@@ -307,6 +347,15 @@ export function SpanishMoviesCatalogSection() {
           border-color: rgba(100, 210, 255, 0.68);
           background: rgba(10, 132, 255, 0.32);
           color: #ffffff;
+        }
+        .smov-genre-cnt {
+          font-style: normal;
+          font-size: 10.5px;
+          font-weight: 760;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.12);
+          color: #bae6fd;
         }
         .smov-loading {
           padding: 18px 0;
@@ -414,8 +463,8 @@ export function SpanishMoviesCatalogSection() {
           justify-content: center;
         }
         .smov-more-btn {
-          width: 40px;
-          height: 30px;
+          width: 44px;
+          height: 32px;
           border-radius: 999px;
           border: 1px solid rgba(125, 211, 252, 0.36);
           background: rgba(16, 28, 50, 0.82);
@@ -424,6 +473,10 @@ export function SpanishMoviesCatalogSection() {
           align-items: center;
           justify-content: center;
           cursor: pointer;
+        }
+        .smov-more-btn:disabled {
+          opacity: 0.5;
+          cursor: wait;
         }
         @media (max-width: 820px) {
           .smov-grid {

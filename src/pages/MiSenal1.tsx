@@ -3881,7 +3881,7 @@ export default function MiSenal1() {
                     <span className="ms-atlas-drawer-ico">
                       <Wand2 size={13} color="#64d2ff" />
                     </span>
-                    <strong>Armá tu señal con ATLAS</strong>
+                    <strong>Armá o agregá a tu señal con ATLAS</strong>
                     <span className="ms-atlas-drawer-pill">IA</span>
                   </span>
                   {showAtlasBuilderDrawer ? (

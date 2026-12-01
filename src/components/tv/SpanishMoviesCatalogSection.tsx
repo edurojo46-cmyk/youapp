@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Film, Play, Search, Share2 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { isVideoMarkedUnplayable } from '../../lib/player/videoResilience';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 
 interface SpanishMovieRow {
@@ -39,8 +40,8 @@ export function SpanishMoviesCatalogSection() {
       try {
         const activeGenre = GENRE_FILTERS.find((g) => g.id === genreId);
         const requiredTags = activeGenre?.tag
-          ? ['pelicula-espanol', activeGenre.tag]
-          : ['pelicula-espanol'];
+          ? ['pelicula-verificada', activeGenre.tag]
+          : ['pelicula-verificada'];
 
         let req = supabase
           .from('youapp_index')
@@ -48,6 +49,7 @@ export function SpanishMoviesCatalogSection() {
             count: 'exact'
           })
           .eq('provider', 'youtube')
+          .eq('embeddable', true)
           .contains('tags', requiredTags)
           .order('created_at', { ascending: false })
           .limit(60);
@@ -59,7 +61,10 @@ export function SpanishMoviesCatalogSection() {
 
         const { data, count } = await req;
         if (!alive) return;
-        setMovies(Array.isArray(data) ? (data as SpanishMovieRow[]) : []);
+        const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
+          (m) => !isVideoMarkedUnplayable(m.video_id)
+        );
+        setMovies(cleanRows);
         if (typeof count === 'number') setTotalCount(count);
       } catch {
         if (alive) setMovies([]);

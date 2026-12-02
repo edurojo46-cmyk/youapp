@@ -1130,9 +1130,55 @@ export default function MyLists() {
     navigate(`/misenal1?signal=${encodeURIComponent(signalId)}`);
   };
 
+  const [hoveredAmbientThumb, setHoveredAmbientThumb] = useState<string>('');
+  const [ambientCycleIdx, setAmbientCycleIdx] = useState(0);
+
+  const ambientPool = useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (const e of visibleEntries) {
+      const t = String(e.thumb || '').trim();
+      if (!t || seen.has(t)) continue;
+      seen.add(t);
+      out.push(t);
+      if (out.length >= 12) break;
+    }
+    if (out.length === 0) {
+      for (const pl of musicWorkspace.playlists || []) {
+        const t = String(pl.items?.[0]?.thumbnailUrl || '').trim();
+        if (t && !seen.has(t)) {
+          seen.add(t);
+          out.push(t);
+        }
+      }
+    }
+    return out;
+  }, [visibleEntries, musicWorkspace.playlists]);
+
+  useEffect(() => {
+    if (ambientPool.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setAmbientCycleIdx((idx) => (idx + 1) % ambientPool.length);
+    }, 9000);
+    return () => window.clearInterval(timer);
+  }, [ambientPool.length]);
+
+  const activeAmbientThumb =
+    hoveredAmbientThumb ||
+    ambientPool[ambientCycleIdx % Math.max(1, ambientPool.length)] ||
+    '';
+
   return (
     <div className="ml-page">
-      <div className="ml-stage-bg" aria-hidden="true" />
+      <div
+        className="ml-stage-bg"
+        aria-hidden="true"
+        style={
+          activeAmbientThumb
+            ? { backgroundImage: `url(${activeAmbientThumb})` }
+            : undefined
+        }
+      />
       <div className="ml-stage-veil" aria-hidden="true" />
 
       <header className="ml-topbar">
@@ -2335,6 +2381,12 @@ export default function MyLists() {
                   <article
                     key={entry.id}
                     className={`ml-vault-row ${isPicked ? 'is-picked' : ''}`}
+                    onMouseEnter={() => {
+                      if (entry.thumb) setHoveredAmbientThumb(entry.thumb);
+                    }}
+                    onTouchStart={() => {
+                      if (entry.thumb) setHoveredAmbientThumb(entry.thumb);
+                    }}
                   >
                     <button
                       type="button"
@@ -2521,14 +2573,15 @@ export default function MyLists() {
         }
         .ml-stage-bg {
           position: fixed;
-          inset: -16px;
+          inset: -24px;
           z-index: 0;
-          background-color: #18140d;
+          background-color: #090d16;
           background-image: url('/my-lists-autumn-lake-bg.png');
           background-size: cover;
           background-position: center;
-          filter: blur(10px) brightness(0.82) contrast(1.06);
-          transform: scale(1.04) translateZ(0);
+          filter: blur(28px) saturate(145%) brightness(0.62) contrast(1.08);
+          transform: scale(1.12) translateZ(0);
+          transition: background-image 0.55s ease;
           pointer-events: none;
         }
         .ml-stage-veil {
@@ -2537,9 +2590,9 @@ export default function MyLists() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(18, 14, 8, 0.18) 0%,
-            rgba(16, 14, 10, 0.14) 50%,
-            rgba(12, 10, 8, 0.38) 100%
+            rgba(8, 12, 22, 0.52) 0%,
+            rgba(7, 11, 20, 0.44) 48%,
+            rgba(5, 8, 15, 0.78) 100%
           );
           pointer-events: none;
         }

@@ -95,7 +95,7 @@ import { usePlayerStore } from '../store/usePlayerStore';
 import {
   useStore,
   defaultRules,
-  defaultTopicMix,
+  normalizeTopicMixTo100,
   type AlgorithmProfile,
   type AlgorithmTopicKey
 } from '../store/useStore';
@@ -1260,7 +1260,7 @@ async function fetchMyAlgorithmFeed(
     popularidad: 70
   };
   const rules = { ...defaultRules, ...(profile?.rules || {}) };
-  const topicMix = { ...defaultTopicMix, ...(profile?.topicMix || {}) };
+  const topicMix = normalizeTopicMixTo100(profile?.topicMix);
   const topicSignature = Object.entries(topicMix)
     .map(([k, v]) => `${k}:${v}`)
     .join(',');
@@ -1326,8 +1326,8 @@ async function fetchMyAlgorithmFeed(
     totalTopicSum <= 0 ? true : (topicMix[k] ?? 0) > 0;
   const bucketLimitFor = (k: AlgorithmTopicKey, base: number) => {
     if (!isTopicEnabled(k)) return 0;
-    const share = totalTopicSum > 0 ? (topicMix[k] ?? 0) / totalTopicSum : 0.12;
-    return Math.min(45, Math.max(base, Math.round(share * 65)));
+    const pct = topicMix[k] ?? 0;
+    return Math.min(60, Math.max(base, Math.ceil((pct / 100) * 75)));
   };
 
   const emptyBucket = Promise.resolve({ data: [] as any[] });
@@ -1342,7 +1342,9 @@ async function fetchMyAlgorithmFeed(
     iaRes,
     histRes,
     relRes,
+    relBroadRes,
     autoRes,
+    autoBroadRes,
     affRes
   ] = await Promise.all([
     isTopicEnabled('noticias')
@@ -1373,10 +1375,24 @@ async function fetchMyAlgorithmFeed(
       ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: bucketLimitFor('historia', 20), offset: rotOffset % 80 })
       : emptyBucket,
     isTopicEnabled('religioso')
-      ? fetchPublicAlgoBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 24) })
+      ? fetchPublicAlgoBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 30) })
+      : emptyBucket,
+    isTopicEnabled('religioso') && (topicMix.religioso ?? 0) >= 15
+      ? fetchPublicAlgoBucket({
+          order: 'views.desc.nullslast',
+          limit: bucketLimitFor('religioso', 30),
+          orFilter: 'title.ilike.*misa*,title.ilike.*evangelio*,title.ilike.*biblia*,title.ilike.*oracion*,title.ilike.*dios*,title.ilike.*iglesia*,title.ilike.*jesus*,title.ilike.*papa*'
+        })
       : emptyBucket,
     isTopicEnabled('autoayuda')
-      ? fetchPublicAlgoBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: bucketLimitFor('autoayuda', 22) })
+      ? fetchPublicAlgoBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: bucketLimitFor('autoayuda', 24) })
+      : emptyBucket,
+    isTopicEnabled('autoayuda') && (topicMix.autoayuda ?? 0) >= 15
+      ? fetchPublicAlgoBucket({
+          order: 'views.desc.nullslast',
+          limit: bucketLimitFor('autoayuda', 24),
+          orFilter: 'title.ilike.*estoic*,title.ilike.*meditaci*,title.ilike.*ansiedad*,title.ilike.*psicolog*,title.ilike.*habitos*'
+        })
       : emptyBucket,
     affinityToken
       ? supabase
@@ -1384,7 +1400,7 @@ async function fetchMyAlgorithmFeed(
           .select(selectCols)
           .eq('provider', 'youtube')
           .or(`title.ilike.%${affinityToken}%,creator_name.ilike.%${affinityToken}%`)
-          .limit(20)
+          .limit(12)
       : emptyBucket
   ]);
 
@@ -1415,7 +1431,9 @@ async function fetchMyAlgorithmFeed(
     ...(Array.isArray(iaRes.data) ? excludeForeign(iaRes.data, 'ia-cursos').map((row: any) => ({ row, bucket: 'ia_ciencia' as const })) : []),
     ...(Array.isArray(histRes.data) ? excludeForeign(histRes.data, 'historia').map((row: any) => ({ row, bucket: 'historia' as const })) : []),
     ...(Array.isArray(relRes.data) ? relRes.data.map((row: any) => ({ row, bucket: 'religioso' as const })) : []),
-    ...(Array.isArray(autoRes.data) ? autoRes.data.map((row: any) => ({ row, bucket: 'autoayuda' as const })) : [])
+    ...(Array.isArray(relBroadRes.data) ? relBroadRes.data.map((row: any) => ({ row, bucket: 'religioso' as const })) : []),
+    ...(Array.isArray(autoRes.data) ? autoRes.data.map((row: any) => ({ row, bucket: 'autoayuda' as const })) : []),
+    ...(Array.isArray(autoBroadRes.data) ? autoBroadRes.data.map((row: any) => ({ row, bucket: 'autoayuda' as const })) : [])
   ];
 
   // Historial de videos ya vistos para la regla real "No repetir videos"
@@ -1480,32 +1498,90 @@ async function fetchMyAlgorithmFeed(
 
   scored.sort((a, b) => b.score - a.score);
 
-  // Cuotas proporcionales reales según el porcentaje de cada tema + diversidad por canal
-  const enforceDiversity = (weights.diversidad || 60) >= 45;
-  const bucketCounts = new Map<string, number>();
-  const creatorSet = new Set<string>();
-  const activeTopicsCount = (Object.values(topicMix) as number[]).filter((v) => v > 0).length;
-  const getMaxForBucket = (bucket: AlgorithmTopicKey | 'afinidad') => {
-    if (bucket === 'afinidad') return 10;
-    if (rules.menosNoticias24h && bucket === 'noticias') return 3;
-    if (totalTopicSum > 0) {
-      const share = (topicMix[bucket] ?? 0) / totalTopicSum;
-      const proportional = Math.max(2, Math.round(share * 50));
-      return enforceDiversity && activeTopicsCount >= 4 ? Math.min(proportional + 2, 22) : Math.min(proportional + 4, 40);
-    }
-    return enforceDiversity ? 8 : 18;
-  };
-  const out: SearchVideoItem[] = [];
-
+  // Armar listas ordenadas por tema y repartir EXACTAMENTE según el porcentaje del usuario (total 50 videos)
+  const targetFeedSize = 50;
+  const byBucket = new Map<string, Array<{ row: any; bucket: AlgorithmTopicKey | 'afinidad'; score: number }>>();
   for (const s of scored) {
-    const r = s.row;
+    const arr = byBucket.get(s.bucket) || [];
+    arr.push(s);
+    byBucket.set(s.bucket, arr);
+  }
+
+  const bucketQuota = new Map<AlgorithmTopicKey, number>();
+  const topicEntries = (Object.entries(topicMix) as Array<[AlgorithmTopicKey, number]>).filter(
+    ([, pct]) => pct > 0
+  );
+  for (const [k, pct] of topicEntries) {
+    let q = Math.round((pct / 100) * targetFeedSize);
+    if (pct >= 2 && q === 0) q = 1;
+    if (rules.menosNoticias24h && k === 'noticias') q = Math.min(q, 2);
+    bucketQuota.set(k, q);
+  }
+
+  // Selección exacta por cuota de cada tema (permitiendo más videos del mismo canal si el tema tiene % alto)
+  const pickedByTopic = new Map<AlgorithmTopicKey, any[]>();
+  for (const [k, quota] of bucketQuota.entries()) {
+    const candidates = byBucket.get(k) || [];
+    const maxPerCreator = Math.max(1, Math.ceil(quota / 4));
+    const creatorCount = new Map<string, number>();
+    const chosen: any[] = [];
+    for (const c of candidates) {
+      if (chosen.length >= quota) break;
+      const cKey = normText(String(c.row?.creator_id || c.row?.creator_name || c.row?.video_id || ''));
+      const used = creatorCount.get(cKey) || 0;
+      if (used >= maxPerCreator) continue;
+      creatorCount.set(cKey, used + 1);
+      chosen.push(c.row);
+    }
+    if (chosen.length < quota) {
+      const chosenIds = new Set(chosen.map((r) => String(r.video_id)));
+      for (const c of candidates) {
+        if (chosen.length >= quota) break;
+        if (chosenIds.has(String(c.row.video_id))) continue;
+        chosenIds.add(String(c.row.video_id));
+        chosen.push(c.row);
+      }
+    }
+    pickedByTopic.set(k, chosen);
+  }
+
+  // Intercalado proporcional ponderado (weighted round-robin) para respetar la proporción desde el primer video
+  const orderedRows: any[] = [];
+  const cursors = new Map<AlgorithmTopicKey, number>();
+  const accum = new Map<AlgorithmTopicKey, number>();
+  for (const [k] of topicEntries) {
+    cursors.set(k, 0);
+    accum.set(k, 0);
+  }
+
+  for (let step = 0; step < targetFeedSize; step += 1) {
+    let bestTopic: AlgorithmTopicKey | null = null;
+    let bestVal = -1;
+    for (const [k, pct] of topicEntries) {
+      const list = pickedByTopic.get(k) || [];
+      const cur = cursors.get(k) || 0;
+      if (cur >= list.length) continue;
+      const nextAcc = (accum.get(k) || 0) + pct;
+      accum.set(k, nextAcc);
+      if (nextAcc > bestVal) {
+        bestVal = nextAcc;
+        bestTopic = k;
+      }
+    }
+    if (!bestTopic) break;
+    const list = pickedByTopic.get(bestTopic) || [];
+    const cur = cursors.get(bestTopic) || 0;
+    orderedRows.push(list[cur]);
+    cursors.set(bestTopic, cur + 1);
+    accum.set(bestTopic, (accum.get(bestTopic) || 0) - 100);
+  }
+
+  const out: SearchVideoItem[] = [];
+  const emittedIds = new Set<string>();
+  for (const r of orderedRows) {
     const vid = String(r.video_id).trim();
-    const creatorKey = normText(String(r?.creator_id || r?.creator_name || vid));
-    if (activeTopicsCount >= 3 && creatorSet.has(creatorKey)) continue;
-    const bCount = bucketCounts.get(s.bucket) || 0;
-    if (bCount >= getMaxForBucket(s.bucket)) continue;
-    creatorSet.add(creatorKey);
-    bucketCounts.set(s.bucket, bCount + 1);
+    if (!vid || emittedIds.has(vid)) continue;
+    emittedIds.add(vid);
     const durLabel = formatDurationLabel(r?.duration_text, r?.duration_seconds);
     out.push({
       videoId: vid,
@@ -1518,10 +1594,10 @@ async function fetchMyAlgorithmFeed(
       durationSeconds: parseDurationToSeconds(durLabel, r?.duration_seconds),
       views: Number(r?.views) > 0 ? Number(r.views) : undefined,
       publishedAt: r?.published_at || r?.created_at ? String(r?.published_at || r?.created_at) : undefined,
-      sourceLabel: 'Base ATLAS (0 cuota)',
+      sourceLabel: 'Mi Algoritmo (0 cuota)',
       tags: Array.isArray(r?.tags) ? r.tags.map(String) : []
     });
-    if (out.length >= 50) break;
+    if (out.length >= targetFeedSize) break;
   }
 
   if (out.length > 0) {
@@ -2145,8 +2221,11 @@ export default function ChannelSearch() {
       setCommitted(`Mi Algoritmo · ${targetAlgo?.name || 'Personalizado'}`);
       setStatus('loading');
       try {
-        // Dispara Vimeo/PeerTube/Archive en segundo plano SIN bloquear el primer pintado (~200 ms)
-        const multiTrendingPromise = searchDailymotionAndVimeo('', true).catch(() => []);
+        // Solo mezclar trending externo si el usuario NO personalizó porcentajes de temas
+        const hasCustomTopicMix = Boolean(targetAlgo?.topicMix);
+        const multiTrendingPromise = hasCustomTopicMix
+          ? Promise.resolve([] as SearchVideoItem[])
+          : searchDailymotionAndVimeo('', true).catch(() => []);
         const items = await fetchMyAlgorithmFeed(
           targetAlgo,
           userRegion,
@@ -2160,11 +2239,13 @@ export default function ChannelSearch() {
         setPageOffset(50);
         setStatus('done');
 
-        // Hidratación progresiva en segundo plano (sin demorar la pantalla)
-        void multiTrendingPromise.then((extra) => {
-          if (searchRaceRef.current !== raceId || extra.length === 0) return;
-          setResults((prev) => interleaveMultiProvider(prev, extra).slice(0, 56));
-        });
+        // Hidratación progresiva en segundo plano solo si no hay mezcla personalizada
+        if (!hasCustomTopicMix) {
+          void multiTrendingPromise.then((extra) => {
+            if (searchRaceRef.current !== raceId || extra.length === 0) return;
+            setResults((prev) => interleaveMultiProvider(prev, extra).slice(0, 56));
+          });
+        }
       } finally {
         if (searchRaceRef.current === raceId) setStatus('done');
       }
@@ -2175,7 +2256,9 @@ export default function ChannelSearch() {
   // Al entrar a /search, llenar automáticamente con «Mi Algoritmo» (0 espacio vacío, ~225 ms)
   // Si viene un video compartido (?v=...), abrirlo y reproducirlo directamente en /search
   useEffect(() => {
-    void loadMyAlgorithmFeed();
+    const spInit = new URLSearchParams(window.location.search);
+    const forceFromAlgo = spInit.get('algo') === '1';
+    void loadMyAlgorithmFeed(undefined, forceFromAlgo);
     try {
       const sp = new URLSearchParams(window.location.search);
       const sharedVid = (sp.get('v') || '').trim();

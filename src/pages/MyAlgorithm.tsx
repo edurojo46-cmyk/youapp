@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import {
   useStore,
   defaultTopicMix,
+  normalizeTopicMixTo100,
+  rebalanceTopicMix,
   type AlgorithmProfile,
   type AlgorithmTopicKey,
   type AlgorithmTopicMix
@@ -274,6 +276,7 @@ export default function MyAlgorithm() {
   const [creating, setCreating] = useState(false);
   const [newName, setNewName] = useState('');
   const [previewPool, setPreviewPool] = useState<PreviewCandidate[]>([]);
+  const [lockedTopics, setLockedTopics] = useState<AlgorithmTopicKey[]>([]);
   const [themeId, setThemeId] = useState<AlgoThemeId>(() => {
     try {
       const saved = localStorage.getItem(THEME_STORAGE_KEY) as AlgoThemeId | null;
@@ -382,7 +385,7 @@ export default function MyAlgorithm() {
   }, []);
 
   const currentTopicMix: AlgorithmTopicMix = useMemo(
-    () => ({ ...defaultTopicMix, ...(activeAlgo?.topicMix || {}) }),
+    () => normalizeTopicMixTo100(activeAlgo?.topicMix),
     [activeAlgo?.topicMix]
   );
 
@@ -391,6 +394,10 @@ export default function MyAlgorithm() {
       TOPIC_MIX_CONTROLS.reduce((acc, t) => acc + Math.max(0, Number(currentTopicMix[t.key] ?? 0)), 0),
     [currentTopicMix]
   );
+
+  useEffect(() => {
+    setLockedTopics([]);
+  }, [activeAlgo?.id]);
 
   // Recalcular EN TIEMPO REAL las 4 tarjetas de vista previa al mover cualquier slider, tema o regla
   const livePreviewItems = useMemo(() => {
@@ -463,29 +470,29 @@ export default function MyAlgorithm() {
 
   const handleUpdateTopicMix = (key: AlgorithmTopicKey, value: number) => {
     if (!activeAlgo) return;
-    updateAlgorithm(activeAlgo.id, {
-      topicMix: { ...currentTopicMix, [key]: value }
-    });
+    const nextLocked = lockedTopics.includes(key) ? lockedTopics : [...lockedTopics, key];
+    const nextMix = rebalanceTopicMix(currentTopicMix, key, value, nextLocked);
+    setLockedTopics(nextLocked);
+    updateAlgorithm(activeAlgo.id, { topicMix: nextMix });
   };
 
-  const handleResetTopicMix = (mode: 'balanced' | 'zero') => {
+  const handleToggleLockTopic = (key: AlgorithmTopicKey) => {
+    setLockedTopics((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
+
+  const handleResetTopicMix = () => {
     if (!activeAlgo) return;
-    const next: AlgorithmTopicMix =
-      mode === 'balanced'
-        ? { ...defaultTopicMix }
-        : {
-            noticias: 0,
-            deportes: 0,
-            musica: 0,
-            cine: 0,
-            documentales: 0,
-            historia: 0,
-            religioso: 0,
-            streaming: 0,
-            ia_ciencia: 0,
-            autoayuda: 0
-          };
-    updateAlgorithm(activeAlgo.id, { topicMix: next });
+    setLockedTopics([]);
+    updateAlgorithm(activeAlgo.id, { topicMix: { ...defaultTopicMix } });
+  };
+
+  const handleApplyAlgorithmNow = () => {
+    if (!activeAlgo) return;
+    updateAlgorithm(activeAlgo.id, {
+      topicMix: normalizeTopicMixTo100(currentTopicMix),
+      lastUsed: 'Aplicado recién'
+    });
+    navigate('/search?algo=1');
   };
 
   const handleUpdateWeight = (key: keyof AlgorithmProfile['weights'], value: number) => {
@@ -756,60 +763,47 @@ export default function MyAlgorithm() {
           </div>
         </section>
 
-        {/* 2B. MEZCLADOR DE TEMAS CON LÍNEA DE PORCENTAJE */}
+        {/* 2B. MEZCLADOR DE TEMAS CON AUTO-BALANCE 100 % EXACTO */}
         <section className="ma-glass-card">
           <div className="ma-card-head">
             <h2>
-              <Sparkles size={16} /> Mezcla de temas (%)
+              <Sparkles size={16} /> Mezcla de temas (Total {totalTopicMixSum}%)
             </h2>
             <div style={{ display: 'flex', gap: 6 }}>
               <button
                 type="button"
                 className="ma-small-btn"
-                onClick={() => handleResetTopicMix('balanced')}
+                onClick={handleResetTopicMix}
               >
-                Equilibrar
-              </button>
-              <button
-                type="button"
-                className="ma-small-btn"
-                onClick={() => handleResetTopicMix('zero')}
-              >
-                Poner en 0
+                Equilibrar (10% c/u)
               </button>
             </div>
           </div>
 
           <p className="ma-active-desc" style={{ marginTop: -4 }}>
-            Elegí qué porcentaje querés de cada tema en tu portada. En <strong>0%</strong> ese tema se oculta.
+            Siempre suma <strong>100% exacto</strong>: si ponés 70% Religioso los demás se reparten el 30%; si luego ponés 10% Noticias, el resto se reparte el 20%.
           </p>
 
           {/* Barra proporcional en vivo */}
-          <div className="ma-mix-bar" aria-label="Proporción actual de temas">
-            {totalTopicMixSum > 0 ? (
-              TOPIC_MIX_CONTROLS.map((topic) => {
-                const raw = Math.max(0, currentTopicMix[topic.key] ?? 0);
-                if (raw <= 0) return null;
-                const share = (raw / totalTopicMixSum) * 100;
-                return (
-                  <div
-                    key={topic.key}
-                    className="ma-mix-seg"
-                    style={{ width: `${share.toFixed(2)}%`, background: topic.color }}
-                    title={`${topic.label}: ${Math.round(share)}% de tu portada`}
-                  />
-                );
-              })
-            ) : (
-              <div className="ma-mix-seg" style={{ width: '100%', background: 'rgba(255,255,255,0.16)' }} />
-            )}
+          <div className="ma-mix-bar" aria-label="Proporción actual de temas (100%)">
+            {TOPIC_MIX_CONTROLS.map((topic) => {
+              const pct = Math.max(0, currentTopicMix[topic.key] ?? 0);
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={topic.key}
+                  className="ma-mix-seg"
+                  style={{ width: `${pct}%`, background: topic.color }}
+                  title={`${topic.label}: ${pct}%`}
+                />
+              );
+            })}
           </div>
 
           <div className="ma-sliders-list">
             {TOPIC_MIX_CONTROLS.map((topic) => {
               const val = Math.max(0, Math.min(100, currentTopicMix[topic.key] ?? 0));
-              const sharePct =
-                totalTopicMixSum > 0 && val > 0 ? Math.round((val / totalTopicMixSum) * 100) : 0;
+              const isLocked = lockedTopics.includes(topic.key);
               return (
                 <div key={topic.key} className="ma-slider-row">
                   <div className="ma-slider-top">
@@ -820,11 +814,34 @@ export default function MyAlgorithm() {
                         aria-hidden="true"
                       />
                       <div>
-                        <strong>{topic.label}</strong>
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                          <span>{topic.label}</span>
+                          {isLocked && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleLockTopic(topic.key)}
+                              title="Fijado por vos · tocá para liberar"
+                              style={{
+                                border: '1px solid rgba(255,255,255,0.28)',
+                                background: 'rgba(255,255,255,0.12)',
+                                color: '#f8fafc',
+                                borderRadius: 999,
+                                padding: '1px 7px',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Fijado ×
+                            </button>
+                          )}
+                        </strong>
                         <span>
                           {val === 0
-                            ? 'Oculto en tu portada'
-                            : `${sharePct}% de tu portada`}
+                            ? 'Oculto (0%)'
+                            : isLocked
+                              ? `Fijado en ${val}% de tu portada`
+                              : `Auto-repartido (${val}%)`}
                         </span>
                       </div>
                     </div>
@@ -836,7 +853,7 @@ export default function MyAlgorithm() {
                     type="range"
                     min={0}
                     max={100}
-                    step={5}
+                    step={1}
                     value={val}
                     onChange={(e) => handleUpdateTopicMix(topic.key, Number(e.target.value))}
                     className="ma-range"
@@ -850,6 +867,18 @@ export default function MyAlgorithm() {
                 </div>
               );
             })}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>
+            <button
+              type="button"
+              className="ma-primary-btn"
+              onClick={handleApplyAlgorithmNow}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
+            >
+              <span>Aplicar esta mezcla a mi portada</span>
+              <ArrowRight size={15} />
+            </button>
           </div>
         </section>
 

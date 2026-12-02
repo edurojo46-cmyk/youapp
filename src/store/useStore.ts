@@ -13,6 +13,8 @@ import {
   type SavedMoment, 
   defaultRules, 
   defaultTopicMix,
+  normalizeTopicMixTo100,
+  rebalanceTopicMix,
   defaultAlgorithms 
 } from './youapp/youappStreamingStore';
 
@@ -30,7 +32,7 @@ export type {
   SavedContent,
   SavedMoment
 };
-export { defaultRules, defaultTopicMix, defaultAlgorithms };
+export { defaultRules, defaultTopicMix, normalizeTopicMixTo100, rebalanceTopicMix, defaultAlgorithms };
 
 export type CompositeAppState = AtlasAuthState & YouAppPlayerState & YouAppStreamingState;
 

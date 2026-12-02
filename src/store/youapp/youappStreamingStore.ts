@@ -53,18 +53,118 @@ export type AlgorithmTopicKey =
 
 export type AlgorithmTopicMix = Record<AlgorithmTopicKey, number>;
 
+export const ALL_ALGORITHM_TOPICS: AlgorithmTopicKey[] = [
+  'religioso',
+  'noticias',
+  'deportes',
+  'musica',
+  'cine',
+  'documentales',
+  'historia',
+  'streaming',
+  'ia_ciencia',
+  'autoayuda'
+];
+
 export const defaultTopicMix: AlgorithmTopicMix = {
-  noticias: 50,
-  deportes: 50,
-  musica: 50,
-  cine: 50,
-  documentales: 50,
-  historia: 40,
-  religioso: 30,
-  streaming: 45,
-  ia_ciencia: 40,
-  autoayuda: 35
+  religioso: 10,
+  noticias: 10,
+  deportes: 10,
+  musica: 10,
+  cine: 10,
+  documentales: 10,
+  historia: 10,
+  streaming: 10,
+  ia_ciencia: 10,
+  autoayuda: 10
 };
+
+function distributeIntegerTotal(
+  keys: AlgorithmTopicKey[],
+  weights: Record<string, number>,
+  total: number
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (keys.length === 0) return result;
+  const clampedTotal = Math.max(0, Math.round(total));
+  const weightSum = keys.reduce((acc, k) => acc + Math.max(0, weights[k] || 0), 0);
+  const rawShares = keys.map((k) => {
+    const share =
+      weightSum > 0 ? (Math.max(0, weights[k] || 0) / weightSum) * clampedTotal : clampedTotal / keys.length;
+    const floor = Math.floor(share);
+    return { key: k, floor, frac: share - floor };
+  });
+  let used = 0;
+  for (const r of rawShares) {
+    result[r.key] = r.floor;
+    used += r.floor;
+  }
+  let rem = clampedTotal - used;
+  rawShares.sort((a, b) => b.frac - a.frac);
+  for (let i = 0; i < rawShares.length && rem > 0; i += 1) {
+    result[rawShares[i].key] += 1;
+    rem -= 1;
+  }
+  return result;
+}
+
+/**
+ * Normaliza cualquier mezcla de temas para que la suma sea siempre exactamente 100 %.
+ */
+export function normalizeTopicMixTo100(mix?: Partial<AlgorithmTopicMix>): AlgorithmTopicMix {
+  const base: Record<string, number> = {};
+  for (const k of ALL_ALGORITHM_TOPICS) {
+    base[k] = Math.max(0, Number(mix?.[k] ?? defaultTopicMix[k] ?? 10));
+  }
+  const sum = ALL_ALGORITHM_TOPICS.reduce((a, k) => a + base[k], 0);
+  if (sum === 100) return base as AlgorithmTopicMix;
+  const dist = distributeIntegerTotal(ALL_ALGORITHM_TOPICS, base, 100);
+  return dist as AlgorithmTopicMix;
+}
+
+/**
+ * Rebalancea automáticamente los temas para que SIEMPRE sumen 100 % exacto:
+ * - Fija el tema que acaba de mover el usuario en `nextValue`.
+ * - Respeta los temas previamente fijados (`lockedKeys`) mientras quepan en el 100 %.
+ * - Reparte el porcentaje restante entre los demás temas no fijados.
+ */
+export function rebalanceTopicMix(
+  current: AlgorithmTopicMix,
+  changedKey: AlgorithmTopicKey,
+  nextValue: number,
+  lockedKeys: AlgorithmTopicKey[]
+): AlgorithmTopicMix {
+  const norm = normalizeTopicMixTo100(current);
+  const targetVal = Math.max(0, Math.min(100, Math.round(nextValue)));
+  const out: Record<string, number> = { ...norm, [changedKey]: targetVal };
+
+  const otherLocked = lockedKeys.filter((k) => k !== changedKey);
+  const unlocked = ALL_ALGORITHM_TOPICS.filter((k) => k !== changedKey && !otherLocked.includes(k));
+
+  const otherLockedSum = otherLocked.reduce((acc, k) => acc + (norm[k] || 0), 0);
+  const remainingAfterChanged = 100 - targetVal;
+
+  if (otherLockedSum <= remainingAfterChanged) {
+    // Los temas ya fijados se respetan exactos y lo que sobra se reparte entre los no fijados
+    for (const k of otherLocked) out[k] = norm[k];
+    const remainingForUnlocked = remainingAfterChanged - otherLockedSum;
+    if (unlocked.length > 0) {
+      const dist = distributeIntegerTotal(unlocked, norm, remainingForUnlocked);
+      for (const k of unlocked) out[k] = dist[k];
+    } else if (otherLocked.length > 0 && remainingForUnlocked !== 0) {
+      // Todos estaban fijados: ajustar proporcionalmente los otros fijados
+      const dist = distributeIntegerTotal(otherLocked, norm, remainingAfterChanged);
+      for (const k of otherLocked) out[k] = dist[k];
+    }
+  } else {
+    // Si el nuevo valor supera el espacio libre, los no fijados pasan a 0 y los otros fijados se escalan al remanente
+    for (const k of unlocked) out[k] = 0;
+    const dist = distributeIntegerTotal(otherLocked, norm, remainingAfterChanged);
+    for (const k of otherLocked) out[k] = dist[k];
+  }
+
+  return out as AlgorithmTopicMix;
+}
 
 export interface AlgorithmProfile {
   id: string;

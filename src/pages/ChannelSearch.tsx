@@ -1729,11 +1729,13 @@ export default function ChannelSearch() {
   const previewRef = useRef<HTMLElement>(null);
   const previewSentinelRef = useRef<HTMLDivElement>(null);
   const previewIframeRef = useRef<HTMLIFrameElement>(null);
+  const archiveVideoRef = useRef<HTMLVideoElement | null>(null);
   const searchRaceRef = useRef(0);
 
   const [previewIsPlaying, setPreviewIsPlaying] = useState(true);
   const [previewStartSec, setPreviewStartSec] = useState(0);
   const [isPreviewFrameReady, setIsPreviewFrameReady] = useState(false);
+  const [archiveDirectUrl, setArchiveDirectUrl] = useState<string | 'fallback' | null>(null);
   const [isMiniPlayerManual, setIsMiniPlayerManual] = useState(false);
   const [isScrolledPastPlayer, setIsScrolledPastPlayer] = useState(false);
   const [lockedSlotHeight, setLockedSlotHeight] = useState<number>(0);
@@ -3271,7 +3273,54 @@ export default function ChannelSearch() {
     });
   }, []);
 
+  // Resolver MP4 directo de Internet Archive vía API oficial CORS (US$ 0) para sincronizar 100 % la barra de tiempo
+  useEffect(() => {
+    if (!previewVideo || previewVideo.provider !== 'archive') {
+      setArchiveDirectUrl(null);
+      return;
+    }
+    let alive = true;
+    setArchiveDirectUrl(null);
+    const identifier = previewVideo.videoId.replace(/^ar_/, '');
+    fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!alive) return;
+        const files: Array<{ name?: string; format?: string }> = Array.isArray(data?.files)
+          ? data.files
+          : [];
+        const mp4 =
+          files.find((f) => typeof f.name === 'string' && /\.mp4$/i.test(f.name) && /h\.?264|mpeg4/i.test(f.format || '')) ||
+          files.find((f) => typeof f.name === 'string' && /\.(mp4|m4v|webm)$/i.test(f.name));
+        if (mp4?.name) {
+          setArchiveDirectUrl(
+            `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(mp4.name)}`
+          );
+        } else {
+          setArchiveDirectUrl('fallback');
+        }
+      })
+      .catch(() => {
+        if (alive) setArchiveDirectUrl('fallback');
+      });
+    return () => {
+      alive = false;
+    };
+  }, [previewVideo?.videoId, previewVideo?.provider]);
+
   const handleTogglePreviewPlay = useCallback(() => {
+    if (previewVideo?.provider === 'archive' && archiveVideoRef.current) {
+      if (previewIsPlaying) {
+        archiveVideoRef.current.pause();
+        setPreviewIsPlaying(false);
+        usePlayerStore.getState().setIsPlaying(false);
+      } else {
+        void archiveVideoRef.current.play().catch(() => {});
+        setPreviewIsPlaying(true);
+        usePlayerStore.getState().setIsPlaying(true);
+      }
+      return;
+    }
     if (previewIsPlaying) {
       sendYtCommand('pauseVideo');
       setPreviewIsPlaying(false);
@@ -3281,17 +3330,26 @@ export default function ChannelSearch() {
       setPreviewIsPlaying(true);
       usePlayerStore.getState().setIsPlaying(true);
     }
-  }, [previewIsPlaying, sendYtCommand]);
+  }, [previewIsPlaying, previewVideo?.provider, sendYtCommand]);
 
   const handlePreviewSeek = useCallback(
     (sec: number) => {
       const targetSec = Math.max(0, sec);
+      if (previewVideo?.provider === 'archive' && archiveVideoRef.current) {
+        archiveVideoRef.current.currentTime = targetSec;
+        const dur =
+          Number.isFinite(archiveVideoRef.current.duration) && archiveVideoRef.current.duration > 0
+            ? archiveVideoRef.current.duration
+            : previewVideo?.durationSeconds || 300;
+        usePlayerStore.getState().setProgress(Math.min(dur, targetSec), dur);
+        return;
+      }
       sendYtCommand('seekTo', [targetSec, true]);
       const st = usePlayerStore.getState();
       const dur = st.duration > 0 ? st.duration : (previewVideo?.durationSeconds || 300);
       st.setProgress(Math.min(dur, targetSec), dur);
     },
-    [sendYtCommand, previewVideo?.durationSeconds]
+    [sendYtCommand, previewVideo?.durationSeconds, previewVideo?.provider]
   );
 
   const handlePreviewStep = useCallback(
@@ -3969,21 +4027,64 @@ export default function ChannelSearch() {
                     allowFullScreen
                   />
                 ) : previewVideo.provider === 'archive' ? (
-                  <iframe
-                    ref={previewIframeRef}
-                    key={`${previewVideo.videoId}-${previewStartSec}`}
-                    src={`${
-                      previewVideo.embedUrl ||
-                      `https://archive.org/embed/${encodeURIComponent(previewVideo.videoId.replace(/^ar_/, ''))}?autoplay=1`
-                    }${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`}
-                    title={previewVideo.title}
-                    frameBorder="0"
-                    referrerPolicy="no-referrer"
-                    onLoad={() => setIsPreviewFrameReady(true)}
-                    allow="autoplay; fullscreen; picture-in-picture"
-                    allowFullScreen
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
-                  />
+                  archiveDirectUrl && archiveDirectUrl !== 'fallback' ? (
+                    <video
+                      ref={archiveVideoRef}
+                      key={`${previewVideo.videoId}-mp4`}
+                      src={archiveDirectUrl}
+                      poster={previewVideo.thumbnail}
+                      autoPlay
+                      playsInline
+                      onLoadedMetadata={(e) => {
+                        const v = e.currentTarget;
+                        setIsPreviewFrameReady(true);
+                        if (previewStartSec > 0 && Number.isFinite(v.duration)) {
+                          v.currentTime = Math.min(previewStartSec, Math.max(0, v.duration - 1));
+                        }
+                        if (Number.isFinite(v.duration) && v.duration > 0) {
+                          usePlayerStore.getState().setProgress(v.currentTime || 0, v.duration);
+                        }
+                      }}
+                      onTimeUpdate={(e) => {
+                        const v = e.currentTarget;
+                        if (Number.isFinite(v.duration) && v.duration > 0) {
+                          usePlayerStore.getState().setProgress(v.currentTime, v.duration);
+                        }
+                      }}
+                      onPlay={() => {
+                        setPreviewIsPlaying(true);
+                        usePlayerStore.getState().setIsPlaying(true);
+                      }}
+                      onPause={() => {
+                        setPreviewIsPlaying(false);
+                        usePlayerStore.getState().setIsPlaying(false);
+                      }}
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'contain',
+                        background: '#000'
+                      }}
+                    />
+                  ) : archiveDirectUrl === 'fallback' ? (
+                    <iframe
+                      ref={previewIframeRef}
+                      key={`${previewVideo.videoId}-${previewStartSec}`}
+                      src={`${
+                        previewVideo.embedUrl ||
+                        `https://archive.org/embed/${encodeURIComponent(previewVideo.videoId.replace(/^ar_/, ''))}?autoplay=1`
+                      }${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`}
+                      title={previewVideo.title}
+                      frameBorder="0"
+                      referrerPolicy="no-referrer"
+                      onLoad={() => setIsPreviewFrameReady(true)}
+                      allow="autoplay; fullscreen; picture-in-picture"
+                      allowFullScreen
+                      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
+                    />
+                  ) : null
                 ) : (previewVideo.provider === 'odysee' || previewVideo.provider === 'twitch') && previewVideo.embedUrl ? (
                   <iframe
                     ref={previewIframeRef}

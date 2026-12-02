@@ -1475,7 +1475,7 @@ export async function buildAtlasDraftSignal(opts: {
   const pushSemanticUnique = (items: AtlasDraftVideo[]) => {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
-      if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawTopic)) continue;
+      if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawClean)) continue;
       if (axes.exclusions.length > 0) {
         const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
         if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;

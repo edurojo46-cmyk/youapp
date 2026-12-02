@@ -3907,27 +3907,6 @@ export default function ChannelSearch() {
                 </span>
               </span>
               <span className="ys-algo-toggle-right">
-                {hiddenShortsCount > 0 && (
-                  <span
-                    role="link"
-                    tabIndex={0}
-                    className="ys-reels-redirect-pill"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate('/reels');
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        navigate('/reels');
-                      }
-                    }}
-                    title="Los Shorts verticales se muestran en Reels"
-                  >
-                    <Film size={11} /> Reels ({hiddenShortsCount})
-                  </span>
-                )}
                 <span>{isAlgoPanelOpen ? 'Ocultar' : 'Abrir'}</span>
                 <ChevronDown
                   size={14}

@@ -167,6 +167,151 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
   }
 }
 
+function upgradeYouTubeThumbForCanvas(url: string): string {
+  const clean = String(url || '').trim();
+  if (!clean) return '';
+  // Usar hqdefault (480x360, recortado 16:9 sin bandas negras en drawCoverClipped) en vez de mqdefault (320x180)
+  return clean.replace(/\/mqdefault\.jpg(\?.*)?$/i, '/hqdefault.jpg');
+}
+
+async function generateRichShareImageFile(
+  payload: ShareSheetPayload,
+  isSignal: boolean,
+  railThumbs: string[],
+  effectiveThumbUrl: string
+): Promise<File | null> {
+  try {
+    const W = 1280;
+    const H = 900;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    // Fondo oscuro cinematográfico
+    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
+    bgGrad.addColorStop(0, '#090e1a');
+    bgGrad.addColorStop(1, '#04070f');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    const mediaH = 696;
+    const cleanTitle = (payload.title || 'YOUAPP TV')
+      .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+      .trim();
+
+    if (isSignal) {
+      const uniqueThumbs = Array.from(
+        new Set(
+          [...railThumbs, effectiveThumbUrl]
+            .map((u) => upgradeYouTubeThumbForCanvas(u))
+            .filter(Boolean)
+        )
+      ).slice(0, 4);
+
+      const loaded = (await Promise.all(uniqueThumbs.map((u) => loadThumbImage(u)))).filter(
+        (img): img is HTMLImageElement => Boolean(img)
+      );
+
+      if (loaded.length > 0) {
+        const gap = 4;
+        const leftW = Math.round(W * 0.62);
+        const rightX = leftW + gap;
+        const rightW = W - rightX;
+
+        // Imagen principal grande a la izquierda (62%)
+        drawCoverClipped(ctx, loaded[0], 0, 0, leftW, mediaH, 0);
+
+        // Columna derecha (38%) con 2 o 3 imágenes apiladas de la señal
+        const sideImgs =
+          loaded.length >= 4
+            ? [loaded[1], loaded[2], loaded[3]]
+            : loaded.length === 3
+            ? [loaded[1], loaded[2]]
+            : loaded.length === 2
+            ? [loaded[1], loaded[0]]
+            : [loaded[0], loaded[0]];
+
+        const slotCount = sideImgs.length;
+        const slotH = Math.floor((mediaH - gap * (slotCount - 1)) / slotCount);
+        for (let i = 0; i < slotCount; i += 1) {
+          const sy = i * (slotH + gap);
+          const sh = i === slotCount - 1 ? mediaH - sy : slotH;
+          drawCoverClipped(ctx, sideImgs[i], rightX, sy, rightW, sh, 0);
+        }
+
+        // Líneas sutiles de vidrio entre los mosaicos
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+        ctx.fillRect(leftW, 0, gap, mediaH);
+        for (let i = 1; i < slotCount; i += 1) {
+          ctx.fillRect(rightX, i * (slotH + gap) - gap, rightW, gap);
+        }
+      }
+    } else {
+      const highUrl = upgradeYouTubeThumbForCanvas(effectiveThumbUrl);
+      const img = (await loadThumbImage(highUrl)) || (await loadThumbImage(effectiveThumbUrl));
+      if (img) {
+        drawCoverClipped(ctx, img, 0, 0, W, mediaH, 0);
+      }
+    }
+
+    // Degradado suave en la unión con el pie
+    const scrim = ctx.createLinearGradient(0, mediaH - 150, 0, mediaH + 10);
+    scrim.addColorStop(0, 'rgba(6, 10, 20, 0)');
+    scrim.addColorStop(1, 'rgba(6, 10, 20, 0.96)');
+    ctx.fillStyle = scrim;
+    ctx.fillRect(0, mediaH - 150, W, 160);
+
+    // Badge superior izquierdo YOUAPP TV
+    const badgeLabel = isSignal ? 'YOUAPP TV · SEÑAL' : 'YOUAPP TV';
+    ctx.font = '800 26px system-ui, -apple-system, sans-serif';
+    const bw = Math.round(ctx.measureText(badgeLabel).width + 48);
+    const bh = 54;
+    ctx.save();
+    drawRoundedRect(ctx, 28, 28, bw, bh, 27);
+    ctx.fillStyle = 'rgba(8, 13, 24, 0.84)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(badgeLabel, 52, 28 + bh / 2 + 1);
+    ctx.textBaseline = 'alphabetic';
+    ctx.restore();
+
+    // Pie editorial con título + descripción breve de YOUAPP TV + dominio corto
+    const padX = 36;
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 44px system-ui, -apple-system, sans-serif';
+    const titleLines = wrapCanvasText(ctx, cleanTitle || 'YOUAPP TV', W - padX * 2, 1);
+    ctx.fillText(titleLines[0] || cleanTitle || 'YOUAPP TV', padX, mediaH + 62);
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 25px system-ui, -apple-system, sans-serif';
+    ctx.fillText(
+      'YOUAPP TV · Tu televisor inteligente gratis con señales, cine, deportes y música',
+      padX,
+      mediaH + 114
+    );
+
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '700 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText('youapptv.com', padX, mediaH + 162);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.92)
+    );
+    if (!blob) return null;
+    return new File([blob], isSignal ? 'youapptv-senal.jpg' : 'youapptv-video.jpg', {
+      type: 'image/jpeg'
+    });
+  } catch {
+    return null;
+  }
+}
+
 async function fetchThumbnailAsFile(
   thumbUrl: string,
   fileName = 'youapptv-miniatura.jpg'
@@ -615,26 +760,59 @@ export const GlobalShareSheet: React.FC = () => {
     return () => window.removeEventListener(SHARE_SHEET_EVENT, onOpen);
   }, []);
 
-  // Precargar la miniatura como archivo File real apenas se abre la tarjeta
-  // para que navigator.share({ files }) se dispare en el mismo gesto táctil del celular.
+  // Precargar la imagen HD grande (mosaico multi-imagen para señales o 1280x900 para videos)
+  // apenas se abre la tarjeta, para que navigator.share({ files }) se dispare en el mismo toque.
   useEffect(() => {
     if (!payload) {
       setReadyThumbFile(null);
       return;
     }
     let cancelled = false;
-    const thumbUrl = resolveShareThumbnailUrl(payload);
-    if (!thumbUrl) {
+    const effThumb = resolveShareThumbnailUrl(payload);
+    const isSig = isSignalSharePayload(payload);
+    const baseThumbs = isSig
+      ? extractSignalRailThumbnails({ ...payload, thumbnailUrl: effThumb || payload.thumbnailUrl })
+      : [];
+    const cTitle = payload.title
+      .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
+      .trim();
+    const netNodes: AtlasRedSelection = isSig
+      ? payload.networkNodes ||
+        selectAtlasRedNodesForShare({
+          signalId: cTitle || 'signal',
+          signalName: cTitle || payload.title
+        })
+      : { repetidor: null, repetidora: null };
+    const useNet = isSig && Boolean(netNodes.repetidor || netNodes.repetidora) && includeNetwork;
+    const resolvedRail = useNet
+      ? [
+          baseThumbs[0] || effThumb || '',
+          baseThumbs[1] || baseThumbs[0] || effThumb || '',
+          netNodes.repetidor?.thumbnailUrl || baseThumbs[2] || baseThumbs[0] || '',
+          netNodes.repetidora?.thumbnailUrl || baseThumbs[3] || baseThumbs[0] || ''
+        ]
+      : baseThumbs;
+
+    if (!effThumb && resolvedRail.length === 0) {
       setReadyThumbFile(null);
       return;
     }
-    void fetchThumbnailAsFile(thumbUrl, 'youapptv-miniatura.jpg').then((file) => {
-      if (!cancelled) setReadyThumbFile(file);
+
+    void generateRichShareImageFile(payload, isSig, resolvedRail, effThumb).then(async (richFile) => {
+      if (cancelled) return;
+      if (richFile) {
+        setReadyThumbFile(richFile);
+        return;
+      }
+      if (effThumb) {
+        const fallback = await fetchThumbnailAsFile(effThumb, 'youapptv-miniatura.jpg');
+        if (!cancelled) setReadyThumbFile(fallback);
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [payload]);
+  }, [payload, includeNetwork]);
 
   if (!payload) return null;
 
@@ -1216,7 +1394,7 @@ export const GlobalShareSheet: React.FC = () => {
         .ya-share-rail-wrap {
           position: relative;
           width: 100%;
-          aspect-ratio: 1376 / 768;
+          aspect-ratio: 16 / 10;
           border-radius: 16px;
           overflow: hidden;
           border: 1px solid rgba(255, 255, 255, 0.22);
@@ -1363,17 +1541,18 @@ export const GlobalShareSheet: React.FC = () => {
         }
         .ya-share-card-media-row {
           display: flex;
-          align-items: center;
-          gap: 12px;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 10px;
         }
         .ya-share-thumb-frame {
-          width: 92px;
-          height: 54px;
-          border-radius: 10px;
+          width: 100%;
+          aspect-ratio: 16 / 10;
+          border-radius: 12px;
           overflow: hidden;
           flex-shrink: 0;
           border: 1px solid rgba(255, 255, 255, 0.22);
-          box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
         }
         .ya-share-thumb {
           width: 100%;

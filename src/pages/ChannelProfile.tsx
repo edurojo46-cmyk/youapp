@@ -1189,8 +1189,12 @@ export default function ChannelProfile() {
                       text: profileBio || `Mirá las señales de ${displayName} en YOUAPP TV`,
                       url: shareUrl,
                       thumbnailUrl: profileCoverUrl || primarySig?.thumb || '',
+                      railThumbnails: profileSignals
+                        .flatMap((s) => (s.thumbs && s.thumbs.length > 0 ? s.thumbs : [s.thumb]))
+                        .filter(Boolean)
+                        .slice(0, 4),
                       subtitle: `${profileSignals.length} señales · YOUAPP TV`,
-                      badge: 'PERFIL YOUAPP TV'
+                      badge: 'SEÑAL · PERFIL YOUAPP TV'
                     });
                   }}
                 >
@@ -1397,6 +1401,12 @@ export default function ChannelProfile() {
                                 text: pinnedSignal.subtitle,
                                 url: pinnedSignal.shareUrl,
                                 thumbnailUrl: pinnedSignal.thumb,
+                                railThumbnails:
+                                  pinnedSignal.thumbs && pinnedSignal.thumbs.length > 0
+                                    ? pinnedSignal.thumbs
+                                    : pinnedSignal.thumb
+                                      ? [pinnedSignal.thumb]
+                                      : [],
                                 subtitle: `${displayName} · Señal principal`,
                                 badge: 'SEÑAL PRINCIPAL YOUAPP'
                               });
@@ -1765,6 +1775,12 @@ export default function ChannelProfile() {
                                         text: sig.subtitle || 'Mirá esta señal en YOUAPP TV',
                                         url: sig.shareUrl,
                                         thumbnailUrl: sig.thumb,
+                                        railThumbnails:
+                                          sig.thumbs && sig.thumbs.length > 0
+                                            ? sig.thumbs
+                                            : sig.thumb
+                                              ? [sig.thumb]
+                                              : [],
                                         subtitle: 'YOUAPP TV',
                                         badge: 'SEÑAL EN YOUAPP'
                                       });
@@ -1821,6 +1837,12 @@ export default function ChannelProfile() {
                                         text: sig.subtitle,
                                         url: sig.shareUrl,
                                         thumbnailUrl: sig.thumb,
+                                        railThumbnails:
+                                          sig.thumbs && sig.thumbs.length > 0
+                                            ? sig.thumbs
+                                            : sig.thumb
+                                              ? [sig.thumb]
+                                              : [],
                                         subtitle: grp.label,
                                         badge: 'MI SEÑAL EN YOUAPP'
                                       });

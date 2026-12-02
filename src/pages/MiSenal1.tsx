@@ -4052,6 +4052,14 @@ export default function MiSenal1() {
                       currentBlock?.contentItem?.thumbnailUrl ||
                       effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
                       '';
+                    const signalRailThumbs = Array.from(
+                      new Set(
+                        [
+                          coverThumb,
+                          ...effectiveSchedule.map((b) => b.contentItem?.thumbnailUrl || '')
+                        ].filter(Boolean)
+                      )
+                    ).slice(0, 4);
                     const networkNodes = selectAtlasRedNodesForShare({
                       signalId: sigObj.id,
                       signalName: sigObj.name,
@@ -4063,6 +4071,7 @@ export default function MiSenal1() {
                       text: `Mirá mi señal «${sigObj.name}» (${effectiveSchedule.length} videos) en YOUAPP`,
                       url: shareUrl,
                       thumbnailUrl: coverThumb,
+                      railThumbnails: signalRailThumbs,
                       networkNodes,
                       subtitle: `${effectiveSchedule.length} videos · YOUAPP TV`,
                       badge: 'MI SEÑAL EN YOUAPP'

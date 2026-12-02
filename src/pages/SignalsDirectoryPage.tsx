@@ -395,6 +395,7 @@ export default function SignalsDirectoryPage() {
                             text: sig.mainTopic || 'Mirá mi señal en YOUAPP TV',
                             url,
                             thumbnailUrl: coverSrc,
+                            railThumbnails: coverThumbs,
                             subtitle: 'YOUAPP TV',
                             badge: 'MI SEÑAL EN YOUAPP'
                           });
@@ -675,11 +676,20 @@ export default function SignalsDirectoryPage() {
                                 }
                                 onShare={() => {
                                   const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                                  const dirThumbs = Array.from(
+                                    new Set([
+                                      coverSrc,
+                                      ...sig.videos
+                                        .slice(0, 4)
+                                        .map((v) => `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`)
+                                    ].filter(Boolean))
+                                  ).slice(0, 4);
                                   void shareContentUniversal({
                                     title: `${sig.title} · Señal en YOUAPP`,
                                     text: sig.subtitle,
                                     url,
                                     thumbnailUrl: coverSrc,
+                                    railThumbnails: dirThumbs,
                                     subtitle: `${sig.videos.length} videos · YOUAPP TV`,
                                     badge: 'MI SEÑAL EN YOUAPP'
                                   });
@@ -752,11 +762,20 @@ export default function SignalsDirectoryPage() {
                       onToggleFavorite={() => setFavoriteIds(toggleFavoriteSignalId(sig.id).ids)}
                       onShare={() => {
                         const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                        const dirThumbs = Array.from(
+                          new Set([
+                            coverSrc,
+                            ...sig.videos
+                              .slice(0, 4)
+                              .map((v) => `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`)
+                          ].filter(Boolean))
+                        ).slice(0, 4);
                         void shareContentUniversal({
                           title: `${sig.title} · Señal en YOUAPP`,
                           text: sig.subtitle,
                           url,
                           thumbnailUrl: coverSrc,
+                          railThumbnails: dirThumbs,
                           subtitle: `${sig.videos.length} videos · YOUAPP TV`,
                           badge: 'MI SEÑAL EN YOUAPP'
                         });

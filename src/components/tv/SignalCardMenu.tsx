@@ -232,21 +232,26 @@ export const SignalCardMenu: React.FC<SignalCardMenuProps> = ({
           width: 28px;
           height: 28px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.9);
-          background: rgba(255, 255, 255, 0.94);
-          color: #0f172a;
+          border: 1px solid rgba(255, 255, 255, 0.48);
+          background: rgba(255, 255, 255, 0.22);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
+          color: #ffffff;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           padding: 0;
           cursor: pointer;
-          box-shadow: 0 3px 12px rgba(0, 0, 0, 0.42);
-          transition: transform 0.14s ease, background 0.14s ease;
+          box-shadow:
+            0 4px 14px rgba(0, 0, 0, 0.32),
+            inset 0 1px 1px rgba(255, 255, 255, 0.48);
+          transition: transform 0.14s ease, background 0.14s ease, border-color 0.14s ease;
         }
         .yapp-scm-trigger:hover,
         .yapp-scm-trigger.is-open {
           transform: scale(1.06);
-          background: #ffffff;
+          background: rgba(255, 255, 255, 0.34);
+          border-color: rgba(255, 255, 255, 0.72);
         }
         .yapp-scm-menu {
           position: absolute;

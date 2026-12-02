@@ -459,9 +459,34 @@ const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
     aliases: ['messi', 'lionel messi', 'la pulga']
   },
   {
-    triggers: ['el flaco spinetta', 'spinetta'],
+    triggers: ['el flaco spinetta', 'flaco spinetta', 'spinetta'],
     canonicalQuery: 'Luis Alberto Spinetta',
-    aliases: ['spinetta', 'luis alberto spinetta', 'almendra', 'pescado rabioso']
+    aliases: ['spinetta', 'luis alberto spinetta', 'almendra', 'pescado rabioso', 'invisible']
+  },
+  {
+    triggers: ['pelado cordera', 'el pelado cordera', 'cordera', 'gustavo cordera'],
+    canonicalQuery: 'Gustavo Cordera',
+    aliases: ['gustavo cordera', 'pelado cordera', 'cordera', 'la caravana magica', 'bersuit vergarabat', 'bersuit']
+  },
+  {
+    triggers: ['el indio', 'indio solari', 'los redondos'],
+    canonicalQuery: 'Indio Solari',
+    aliases: ['indio solari', 'patricio rey', 'redonditos de ricota', 'los redondos', 'fundamentalistas']
+  },
+  {
+    triggers: ['carpo', 'pappo'],
+    canonicalQuery: 'Pappo',
+    aliases: ['pappo', 'pappos blues', 'riff', 'norberto napolitano']
+  },
+  {
+    triggers: ['pity', 'pity alvarez', 'el pity'],
+    canonicalQuery: 'Pity Álvarez',
+    aliases: ['pity alvarez', 'intoxicados', 'viejas locas']
+  },
+  {
+    triggers: ['charly', 'charly garcia'],
+    canonicalQuery: 'Charly García',
+    aliases: ['charly garcia', 'seru giran', 'sui generis', 'la maquina de hacer pajaros']
   },
   {
     triggers: ['soda', 'cerati', 'soda stereo'],
@@ -1272,7 +1297,7 @@ const MUSIC_AMATEUR_NOISE_RE =
   /\b(cover|karaoke|reaction|reaccion|reacción|guitar lesson|drum cover|piano cover|bass cover|vocal coach|reacts to|lyrics only|instrumental version)\b/i;
 
 const MUSIC_TV_STUDIO_TALK_RE =
-  /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|olga|luzu|blender|gelatina|lam\b|intrusos|bendita|a la tarde|socios del espect[aá]culo|duro de domar|nadie dice nada|perros de la calle|habl[oó] de|opin[oó] de|pol[eé]mica|esc[aá]ndalo|salud de|internado|cumplea[nñ]os de|estudios? de televisi[oó]n|panel|noticiero|programa completo)\b/i;
+  /\b(entrevista|entrevistado|reportaje|charla|mano\s+a\s+mano|podcast|confes[oó]|cont[oó]\s+(?:por\s+qu[eé]|c[oó]mo|todo|sobre)|revel[oó]|declar[oó]|se\s+quebr[oó]|rompi[oó]\s+el\s+silencio|fuerte\s+descargo|cruce\s+con|todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|vorterix|metro\s*95|rock\s*&\s*pop|pergolin[ií]|fantino|feinmann|majul|mirtha|susana|juana\s+viale|podemos\s+hablar|animales\s+sueltos|intratables|olga|luzu|blender|gelatina|lam\b|intrusos|bendita|a la tarde|socios del espect[aá]culo|duro de domar|nadie dice nada|perros de la calle|habl[oó]\s+(?:de|sobre|con)|opin[oó]\s+(?:de|sobre)|pol[eé]mica|esc[aá]ndalo|salud de|internado|cumplea[nñ]os de|estudios? de televisi[oó]n|panel|noticiero|programa completo)\b/i;
 
 const TUTORIAL_POSITIVE_RE =
   /\b(tutorial|curso|paso a paso|como hacer|cómo hacer|guia|guía|aprender|explicado|clase|clases|tips|trucos|desde cero|principiantes|receta|manual|taller|leccion|lección)\b/i;
@@ -1376,7 +1401,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v4|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v5|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1476,6 +1501,14 @@ export async function buildAtlasDraftSignal(opts: {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
       if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawClean)) continue;
+      if (effectiveStyle === 'musica' && axes.explicitFormat !== 'entrevista') {
+        const musicHay = `${it.title} ${it.channelName}`;
+        const isOfficialMusic =
+          /\b(vevo|official|oficial)\b| - topic$/i.test(it.channelName) || MUSIC_POSITIVE_RE.test(musicHay);
+        if ((MUSIC_TV_STUDIO_TALK_RE.test(musicHay) || NEWS_NOTE_NOISE_RE.test(musicHay)) && !isOfficialMusic) {
+          continue;
+        }
+      }
       if (axes.exclusions.length > 0) {
         const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
         if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;
@@ -1580,7 +1613,7 @@ export async function buildAtlasDraftSignal(opts: {
     const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
     const recentQuery = isMusicMode
-      ? `${cleanTopic} actualidad noticias entrevista ${new Date().getFullYear()}`
+      ? `${cleanTopic} canciones mas escuchadas`
       : isFreshFootballTopic
         ? `${cleanTopic} goles resumen hoy`
         : isArgentinaNews
@@ -1594,9 +1627,9 @@ export async function buildAtlasDraftSignal(opts: {
         : axes.durationHint === 'short'
           ? 'medium'
           : undefined;
-    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales
-    const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 18 : 24, {
-      sortByDate: true,
+    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales (en música priorizar popularidad)
+    const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 24 : 24, {
+      sortByDate: !isMusicMode,
       gl: activeCountry.code
     });
     const shouldFetchMain =
@@ -1878,16 +1911,14 @@ export async function buildAtlasDraftSignal(opts: {
       .filter((v) => !pickedIds.has(v.videoId));
     orderedFinal = [...pickedAr, ...pickedIntl, ...restReserve];
   } else if (effectiveStyle === 'musica') {
-    // Fórmula musical editorial para cualquier artista:
-    // 50 % Grandes éxitos + 20 % Actualidad + 30 % Conciertos en vivo y lo más visto
+    // Fórmula musical editorial pura (0 % entrevistas / paneles de TV):
+    // 50 % Grandes éxitos oficiales + 35 % Conciertos / recitales en vivo + 15 % Lo más visto
     const hitsTarget = Math.max(1, Math.round(targetCount * 0.5));
-    const recentTarget = targetCount >= 3 ? Math.max(1, Math.round(targetCount * 0.2)) : 0;
-    const restTarget = Math.max(0, targetCount - hitsTarget - recentTarget);
-    const concertTarget = restTarget >= 2 ? Math.max(1, Math.round(restTarget * 0.5)) : restTarget;
-    const popularTarget = Math.max(0, restTarget - concertTarget);
+    const concertTarget = targetCount >= 2 ? Math.max(1, Math.round(targetCount * 0.35)) : 0;
+    const popularTarget = Math.max(0, targetCount - hitsTarget - concertTarget);
 
     const CONCERT_RE = /\b(concierto|recital|en vivo|live at|live in|live from|unplugged|ac[uú]stico|mtv|festival|teatro|estadio|show completo)\b/i;
-    const NEWS_RE = /\b(actualidad|noticia|entrevista|reportaje|homenaje|hoy|nuevo|reciente|2025|2026|2024)\b/i;
+    const TALK_NOISE_RE = /\b(actualidad|noticia|entrevista|reportaje|charla|mano a mano|podcast|nota|panel|habl[oó]|cont[oó]|pol[eé]mica)\b/i;
 
     const pickedIds = new Set<string>();
     const pickFrom = (
@@ -1920,38 +1951,26 @@ export async function buildAtlasDraftSignal(opts: {
       );
     };
 
-    const byNewestRank = (a: (typeof sortedScored)[number], b: (typeof sortedScored)[number]) =>
-      (b.video.publishedTs || 0) - (a.video.publishedTs || 0) ||
-      b.score - a.score;
-
     const nonTvMusicPool = sortedScored.filter(
       (e) =>
         !MUSIC_TV_STUDIO_TALK_RE.test(`${e.video.title} ${e.video.channelName}`) &&
+        !TALK_NOISE_RE.test(e.video.title) &&
         !MUSIC_AMATEUR_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
     );
-    const safeMusicPool = nonTvMusicPool.length >= Math.max(3, hitsTarget) ? nonTvMusicPool : sortedScored;
+    const safeMusicPool = nonTvMusicPool.length >= Math.max(2, hitsTarget) ? nonTvMusicPool : sortedScored;
 
-    // 1) 50 % Grandes éxitos (solo música real del artista, cero paneles de TV)
+    // 1) 50 % Grandes éxitos (solo música real del artista, ordenado por más vistos / canales oficiales)
     const hitsCandidates = safeMusicPool.filter(
       (e) =>
         (musicHitsIds.has(e.video.videoId) ||
+          musicRecentIds.has(e.video.videoId) ||
           MUSIC_POSITIVE_RE.test(`${e.video.title} ${e.video.channelName}`) ||
           /\b(vevo|official|oficial)\b| - topic$/i.test(e.video.channelName)) &&
-        !NEWS_RE.test(e.video.title)
+        !TALK_NOISE_RE.test(e.video.title)
     );
     const pickedHits = pickFrom(hitsCandidates.length > 0 ? hitsCandidates : safeMusicPool, hitsTarget, byHitsRank);
 
-    // 2) 20 % Actualidad del artista (único bloque donde entran notas/entrevistas recientes)
-    const recentCandidates = sortedScored.filter(
-      (e) => musicRecentIds.has(e.video.videoId) || NEWS_RE.test(e.video.title)
-    );
-    const pickedRecent = pickFrom(
-      recentCandidates.length > 0 ? recentCandidates : sortedScored,
-      recentTarget,
-      byNewestRank
-    );
-
-    // 3) Conciertos en vivo (cero paneles de TV)
+    // 2) 35 % Conciertos y recitales en vivo (cero entrevistas ni paneles de TV)
     const concertCandidates = safeMusicPool.filter(
       (e) => musicConcertIds.has(e.video.videoId) || CONCERT_RE.test(e.video.title)
     );
@@ -1961,7 +1980,7 @@ export async function buildAtlasDraftSignal(opts: {
       byHitsRank
     );
 
-    // 4) Lo más visto del artista (cero paneles de TV)
+    // 3) 15 % Lo más visto del artista (cero entrevistas ni paneles de TV)
     const popularCandidates = safeMusicPool.filter(
       (e) => musicPopularIds.has(e.video.videoId) || (e.video.viewsCount || 0) > 0
     );
@@ -1971,8 +1990,8 @@ export async function buildAtlasDraftSignal(opts: {
       byHitsRank
     );
 
-    const restReserve = sorted.filter((v) => !pickedIds.has(v.videoId));
-    orderedFinal = [...pickedHits, ...pickedRecent, ...pickedConcerts, ...pickedPopular, ...restReserve];
+    const restReserve = safeMusicPool.map((e) => e.video).filter((v) => !pickedIds.has(v.videoId));
+    orderedFinal = [...pickedHits, ...pickedConcerts, ...pickedPopular, ...restReserve];
   } else {
     const workingScored = isFreshFootballTopic
       ? sortedScored.filter(
@@ -2039,7 +2058,7 @@ export async function buildAtlasDraftSignal(opts: {
         : effectiveStyle === 'general'
           ? `Selección general de videos, notas y especiales sobre ${formattedTopic}, curada por ATLAS.`
           : effectiveStyle === 'musica'
-            ? `Grandes éxitos (50 %), actualidad (20 %), conciertos en vivo y lo más visto de ${formattedTopic}, curada por ATLAS.`
+            ? `Grandes éxitos, conciertos en vivo y lo más visto de ${formattedTopic}, curada por ATLAS.`
             : effectiveStyle === 'pelicula'
               ? `Películas completas y cine sobre ${formattedTopic}, curada por ATLAS.`
               : effectiveStyle === 'tutorial'

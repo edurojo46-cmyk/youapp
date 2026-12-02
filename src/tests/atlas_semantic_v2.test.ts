@@ -41,4 +41,11 @@ describe('ATLAS Motor Semántico V2 — desambiguación, siglas e intención nat
     expect(disamb.isBlockedCandidate('Debate de política actual en vivo', 'Canal TV')).toBe(true);
     expect(disamb.isBlockedCandidate('Historia de San Martín documental completo', 'Canal Encuentro')).toBe(false);
   });
+
+  it('resuelve apodos de artistas argentinos (pelado cordera -> Gustavo Cordera)', () => {
+    const res = resolveSemanticDisambiguation('pelado cordera', 'musica');
+    expect(res.searchTopic).toBe('Gustavo Cordera');
+    expect(res.aliases).toContain('gustavo cordera');
+    expect(res.aliases).toContain('la caravana magica');
+  });
 });

@@ -291,6 +291,42 @@ function extractFromInnerTube(json, fallbackCreator = '') {
     if (!continuation && node.continuationCommand?.token) {
       continuation = String(node.continuationCommand.token);
     }
+    const lvm = node.lockupViewModel;
+    if (lvm?.contentId && typeof lvm.contentId === 'string' && lvm.contentId.length === 11) {
+      const vid = lvm.contentId.trim();
+      const title =
+        lvm.metadata?.lockupMetadataViewModel?.title?.content ||
+        lvm.rendererContext?.accessibilityContext?.label ||
+        '';
+      let durText = '';
+      const overlays = lvm.contentImage?.thumbnailViewModel?.overlays;
+      if (Array.isArray(overlays)) {
+        for (const ov of overlays) {
+          const badges = ov?.thumbnailBottomOverlayViewModel?.badges;
+          if (Array.isArray(badges)) {
+            for (const b of badges) {
+              const t = b?.thumbnailBadgeViewModel?.text;
+              if (t && /^\d{1,2}:\d{2}(:\d{2})?$/.test(String(t).trim())) {
+                durText = String(t).trim();
+                break;
+              }
+            }
+          }
+          if (durText) break;
+        }
+      }
+      const durSec = parseDurationText(durText);
+      if (title && durSec > 0) {
+        videos.push({
+          video_id: vid,
+          title: String(title).trim().slice(0, 180),
+          creator_name: (fallbackCreator || 'YouTube').trim().slice(0, 80),
+          creator_id: null,
+          duration_text: durText,
+          duration_seconds: durSec
+        });
+      }
+    }
     const vr = node.videoRenderer || node.gridVideoRenderer;
     if (vr?.videoId) {
       const vid = String(vr.videoId).trim();

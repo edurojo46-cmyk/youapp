@@ -1441,9 +1441,12 @@ export async function buildAtlasDraftSignal(opts: {
         : isArgentinaNews
           ? `${cleanTopic} argentina`
           : cleanTopic;
+    const liveDuration =
+      effectiveStyle === 'documental' || effectiveStyle === 'pelicula' ? 'long' : undefined;
     // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales
     const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 18 : 24, {
-      sortByDate: true
+      sortByDate: true,
+      gl: activeCountry.code
     });
     const shouldFetchMain =
       strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode || isFreshFootballTopic;
@@ -1455,7 +1458,11 @@ export async function buildAtlasDraftSignal(opts: {
           ? `${cleanTopic} ${styleQuerySuffix}`
           : cleanTopic;
     const primaryPromise = shouldFetchMain
-      ? searchYouTubeVideos(ytQuery, 30, { sortByDate: isNewsMode || isFreshFootballTopic })
+      ? searchYouTubeVideos(ytQuery, 30, {
+          sortByDate: isNewsMode || isFreshFootballTopic,
+          duration: liveDuration,
+          gl: activeCountry.code
+        })
       : Promise.resolve([]);
     const secondaryPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} concierto en vivo recital completo`, 20)

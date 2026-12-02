@@ -142,7 +142,9 @@ let edgeSearchUnavailable = false;
 async function fetchYouTubeViaOwnEdge(
   query: string,
   limit: number,
-  sortByDate: boolean = false
+  sortByDate: boolean = false,
+  duration?: 'long' | 'medium' | 'short',
+  gl?: string
 ): Promise<YTVideoResult[]> {
   if (edgeSearchUnavailable) return [];
   const baseUrl = String(import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
@@ -157,7 +159,7 @@ async function fetchYouTubeViaOwnEdge(
         apikey: anonKey,
         Authorization: `Bearer ${anonKey}`
       },
-      body: JSON.stringify({ query, sortByDate }),
+      body: JSON.stringify({ query, sortByDate, duration, gl }),
       signal: AbortSignal.timeout(4500)
     });
     if (res.status === 404) {
@@ -663,14 +665,16 @@ export async function searchYouTubeChannels(
 export async function searchYouTubeVideos(
   query: string,
   limit: number = 30,
-  opts?: { sortByDate?: boolean }
+  opts?: { sortByDate?: boolean; duration?: 'long' | 'medium' | 'short'; gl?: string }
 ): Promise<YTVideoResult[]> {
   const q = query.trim();
   if (!q) return [];
   const sortByDate = Boolean(opts?.sortByDate);
+  const duration = opts?.duration;
+  const gl = opts?.gl;
   const cacheTtlSec = sortByDate ? 300 : 7200;
 
-  const cacheKey = `videos_${normQuery(q)}_${limit}${sortByDate ? '_date' : ''}`;
+  const cacheKey = `videos_${normQuery(q)}_${limit}${sortByDate ? '_date' : ''}${duration ? `_${duration}` : ''}${gl ? `_${gl}` : ''}`;
   const cached = getFromCache<YTVideoResult[]>(cacheKey);
   if (cached && cached.length > 0) return cached;
 
@@ -781,7 +785,7 @@ export async function searchYouTubeVideos(
 
   // 3b. TIER Edge Function Propia en Supabase (Producción sin proxies públicos)
   try {
-    const edgeVideos = await fetchYouTubeViaOwnEdge(q, limit, sortByDate);
+    const edgeVideos = await fetchYouTubeViaOwnEdge(q, limit, sortByDate, duration, gl);
     if (edgeVideos.length > 0) {
       saveToCache(cacheKey, edgeVideos, cacheTtlSec);
       return edgeVideos;

@@ -639,8 +639,87 @@ export default function MyLists() {
       });
     }
 
+    // 6. Todos los videos dentro de tus señales propias (savedSignalsById + activeSignal)
+    const seenSignalVideoIds = new Set<string>();
+    for (const existing of out) {
+      const m = existing.shareUrl.match(/(?:[?&]v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/);
+      if (m?.[1]) seenSignalVideoIds.add(m[1]);
+    }
+    const ownSignalsList = [
+      ...Object.values(savedSignalsById || {}),
+      ...(activeSignal ? [activeSignal] : [])
+    ];
+    const visitedSignalIds = new Set<string>();
+    for (const sig of ownSignalsList) {
+      if (!sig || !sig.id || visitedSignalIds.has(sig.id)) continue;
+      visitedSignalIds.add(sig.id);
+      const sigName = sig.name || 'Mi Señal';
+      const sigTs = Date.parse(String((sig as any).updated_at || (sig as any).created_at || '')) || 0;
+      for (const blk of sig.schedule || []) {
+        const ci = blk?.contentItem as
+          | {
+              id?: string;
+              providerId?: string;
+              title?: string;
+              channelName?: string;
+              channelTitle?: string;
+              thumbnailUrl?: string;
+              thumbnail?: string;
+              videoUrl?: string;
+              sourceUrl?: string;
+            }
+          | undefined;
+        if (!ci) continue;
+        const rawYt = String(ci.providerId || ci.id || '').trim();
+        const ytId = /^[A-Za-z0-9_-]{11}$/.test(rawYt) ? rawYt : '';
+        const dedupKey = ytId || String(ci.videoUrl || ci.sourceUrl || ci.id || '').trim();
+        if (!dedupKey || seenSignalVideoIds.has(dedupKey)) continue;
+        seenSignalVideoIds.add(dedupKey);
+        const watchUrl =
+          ci.videoUrl ||
+          ci.sourceUrl ||
+          (ytId ? `https://www.youtube.com/watch?v=${ytId}` : `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}`);
+        const thumb =
+          ci.thumbnailUrl ||
+          ci.thumbnail ||
+          (ytId ? `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg` : '');
+        const creator = ci.channelName || ci.channelTitle || 'YouTube';
+        out.push({
+          id: `sigvid-${sig.id}-${blk.id || dedupKey}`,
+          kind: 'video',
+          badge: 'Señal',
+          title: ci.title || sigName,
+          subtitle: `${sigName} · ${creator}`,
+          thumb,
+          timestamp: sigTs,
+          shareUrl: watchUrl,
+          onOpen: () => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`),
+          onDelete: () => {
+            const nextSchedule = (sig.schedule || []).filter((b) => b.id !== blk.id);
+            const updatedSig = {
+              ...sig,
+              schedule: nextSchedule,
+              updated_at: new Date().toISOString()
+            };
+            useSignalStore.getState().setSignal(updatedSig as any, { saveToOwn: true });
+            void persistSignal(updatedSig as any);
+          }
+        });
+      }
+    }
+
     return out.sort((a, b) => b.timestamp - a.timestamp);
-  }, [savedContent, mitvWorkspace, musicWorkspace, reelsWorkspace, lecturasWorkspace, navigate, unsaveContent]);
+  }, [
+    savedContent,
+    mitvWorkspace,
+    musicWorkspace,
+    reelsWorkspace,
+    lecturasWorkspace,
+    savedSignalsById,
+    activeSignal,
+    navigate,
+    unsaveContent
+  ]);
 
   const counts = useMemo(() => {
     let videos = 0;
@@ -745,7 +824,7 @@ export default function MyLists() {
 
   const filterChips: Array<{ id: VaultFilter; label: string; count: number }> = [
     { id: 'all', label: 'Todo', count: counts.all },
-    { id: 'senales', label: 'Señales', count: counts.senales + SIGNALS_100_CATALOG.length },
+    { id: 'senales', label: 'Señales', count: counts.senales },
     { id: 'videos', label: 'Videos', count: counts.videos },
     { id: 'music', label: 'Música', count: counts.music },
     { id: 'reels', label: 'Reels', count: counts.reels },

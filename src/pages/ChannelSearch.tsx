@@ -1241,7 +1241,8 @@ async function fetchMyAlgorithmFeed(
   profile: AlgorithmProfile | undefined,
   userRegion: UserRegionCode,
   recentQueries: string[],
-  likedIds: string[]
+  likedIds: string[],
+  forceRefresh = false
 ): Promise<SearchVideoItem[]> {
   const weights = profile?.weights || {
     afinidad: 75,
@@ -1252,13 +1253,48 @@ async function fetchMyAlgorithmFeed(
   };
   const activeCountry = getActiveCountryProfile();
   const cacheKey = `algo::${profile?.id || 'default'}::${weights.afinidad}-${weights.actualidad}-${weights.diversidad}-${weights.nuevosCreadores}-${weights.popularidad}::${activeCountry.code}::${recentQueries[0] || ''}`;
-  const cached = SEARCH_RAM_CACHE.get(cacheKey);
-  if (cached && cached.expires > Date.now() && cached.items.length > 0) {
-    return cached.items;
+  if (!forceRefresh) {
+    const cached = SEARCH_RAM_CACHE.get(cacheKey);
+    if (cached && cached.expires > Date.now() && cached.items.length > 0) {
+      return cached.items;
+    }
   }
 
   const selectCols =
-    'video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at';
+    'video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,created_at';
+
+  const fetchPublicAlgoBucket = async (params: {
+    source?: string;
+    tags?: string[];
+    order: string;
+    limit: number;
+    offset?: number;
+  }): Promise<{ data: any[] }> => {
+    try {
+      const qs = new URLSearchParams({
+        select: selectCols,
+        provider: 'eq.youtube',
+        embeddable: 'eq.true',
+        order: params.order,
+        limit: String(params.limit),
+        offset: String(params.offset || 0)
+      });
+      if (params.source) qs.set('source', `eq.${params.source}`);
+      if (params.tags && params.tags.length > 0) qs.set('tags', `cs.{${params.tags.join(',')}}`);
+      const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        }
+      });
+      if (!res.ok) return { data: [] };
+      const data = await res.json();
+      return { data: Array.isArray(data) ? data : [] };
+    } catch {
+      return { data: [] };
+    }
+  };
 
   const lastQuery = (recentQueries[0] || '').trim().replace(/[,%()]/g, ' ').trim();
   const affinityToken =
@@ -1266,16 +1302,20 @@ async function fetchMyAlgorithmFeed(
       ? normText(lastQuery).split(/\s+/).find((t) => t.length >= 4 && !STOP_WORDS.has(t)) || ''
       : '';
 
+  // Desplazamiento rotativo por visita / renovación para nunca repetir siempre los mismos videos
+  const rotOffset = Math.floor(Math.random() * 140);
+  const movieOffset = Math.floor(Math.random() * 1500);
+
   const [countryNewsRes, notRes, rockRes, docRes, streamRes, depRes, cineRes, iaRes, histRes, affRes] = await Promise.all([
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', activeCountry.tag, 'noticias']).order('published_at', { ascending: false }).limit(20),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'noticias']).order('published_at', { ascending: false }).limit(24),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'rock-curado']).order('views', { ascending: false }).limit(24),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'documentales-curados']).order('views', { ascending: false }).limit(24),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'streaming']).order('published_at', { ascending: false }).limit(20),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'deportes']).order('published_at', { ascending: false }).limit(20),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'cine']).order('views', { ascending: false }).limit(20),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'ia-cursos']).order('views', { ascending: false }).limit(20),
-    supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'historia-curada']).order('views', { ascending: false }).limit(20),
+    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: 22 }),
+    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-tv-de-aire'], order: 'created_at.desc', limit: 20 }),
+    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: 24, offset: rotOffset }),
+    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: 24, offset: rotOffset }),
+    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: 20 }),
+    fetchPublicAlgoBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: 24 }),
+    fetchPublicAlgoBucket({ tags: ['pelicula-verificada'], order: 'created_at.desc', limit: 24, offset: movieOffset }),
+    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: 20, offset: rotOffset % 80 }),
+    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: 20, offset: rotOffset % 80 }),
     affinityToken
       ? supabase
           .from('youapp_index')
@@ -1975,7 +2015,7 @@ export default function ChannelSearch() {
   const [userRegion] = useState<UserRegionCode>(() => detectUserRegion());
 
   const loadMyAlgorithmFeed = useCallback(
-    async (algoOverride?: AlgorithmProfile) => {
+    async (algoOverride?: AlgorithmProfile, forceRefresh = false) => {
       const targetAlgo = algoOverride || activeAlgo;
       const raceId = ++searchRaceRef.current;
       setIsAlgoFeed(true);
@@ -1986,7 +2026,13 @@ export default function ChannelSearch() {
       try {
         // Dispara Vimeo/PeerTube/Archive en segundo plano SIN bloquear el primer pintado (~200 ms)
         const multiTrendingPromise = searchDailymotionAndVimeo('', true).catch(() => []);
-        const items = await fetchMyAlgorithmFeed(targetAlgo, userRegion, getHist(), likedVideoIds);
+        const items = await fetchMyAlgorithmFeed(
+          targetAlgo,
+          userRegion,
+          getHist(),
+          likedVideoIds,
+          forceRefresh
+        );
         if (searchRaceRef.current !== raceId) return;
         setResults(items.slice(0, 56));
         setHasMore(true);
@@ -3614,7 +3660,7 @@ export default function ChannelSearch() {
                 className="ys-cat-chip"
                 onClick={() => {
                   if (activeCategory === 'todos' && !query.trim()) {
-                    void loadMyAlgorithmFeed();
+                    void loadMyAlgorithmFeed(undefined, true);
                   } else {
                     void doSearch(query || 'Todos', activeCategory);
                   }

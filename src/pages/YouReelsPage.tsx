@@ -27,6 +27,7 @@ import {
   X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
+import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { FacebookSdkVideoPlayer } from '../components/player/FacebookSdkVideoPlayer';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
@@ -736,17 +737,20 @@ export default function YouReelsPage() {
 
   const handleShareCurrent = async () => {
     if (!currentItem) return;
-    const url = `${window.location.origin}/reels?add=${encodeURIComponent(currentItem.sourceUrl)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: currentItem.title, url });
-        return;
-      }
-    } catch {
-      // fallback
-    }
-    await navigator.clipboard?.writeText(url).catch(() => {});
-    setToast('Enlace del Reel copiado.');
+    const isYt = currentItem.provider === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(currentItem.providerId);
+    const shortUrl = isYt
+      ? `https://youapptv.com/?v=${encodeURIComponent(currentItem.providerId)}`
+      : `https://youapptv.com/reels?add=${encodeURIComponent(currentItem.sourceUrl)}`;
+    const thumb =
+      currentItem.thumbnailUrl ||
+      (isYt ? `https://i.ytimg.com/vi/${currentItem.providerId}/mqdefault.jpg` : undefined);
+    await shareContentUniversal({
+      title: currentItem.title || 'Reel en YOUAPP TV',
+      text: currentItem.title || 'YOUAPP TV',
+      url: shortUrl,
+      thumbnailUrl: thumb,
+      badge: 'Reels · YOUAPP TV'
+    });
   };
 
   // Completa automáticamente miniaturas faltantes en Reels ya guardados (TikTok, Instagram, Facebook, X)

@@ -10,6 +10,7 @@ import SyncedTVPlayer from '../components/SyncedTVPlayer';
 import LiveChat from '../components/LiveChat';
 import EmojiReactions from '../components/EmojiReactions';
 import EmailGateModal from '../components/EmailGateModal';
+import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 
 
 export default function PublicChannel() {
@@ -117,20 +118,16 @@ export default function PublicChannel() {
   }, [programming, channel, syncState?.currentProgram?.id]);
 
   const handleShare = async () => {
-    const shareData = {
-      title: `${channel?.name || 'Canal de TV'} - YouApp 24/7`,
-      text: `¡Mira la transmisión en vivo 24/7 de ${channel?.name || 'este canal'} en YouApp!`,
-      url: window.location.href
-    };
-
-    if (navigator.share) {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch (e) {}
-    }
-
-    navigator.clipboard.writeText(window.location.href);
+    await shareContentUniversal({
+      title: channel?.name || 'Canal de TV en vivo',
+      text: `Mirá la transmisión 24/7 de ${channel?.name || 'este canal'} en YOUAPP TV`,
+      url: window.location.href,
+      thumbnailUrl:
+        (syncState?.currentProgram as { thumbnail_url?: string } | undefined)?.thumbnail_url ||
+        channel?.avatar_url ||
+        undefined,
+      badge: 'Señal 24/7 · YOUAPP TV'
+    });
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
   };

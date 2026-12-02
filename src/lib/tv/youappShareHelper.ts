@@ -1,14 +1,18 @@
+import {
+  buildCleanShortShareUrl,
+  shareContentUniversal,
+  YOUAPP_TV_SHORT_DESC
+} from '../../components/ui/GlobalShareSheet';
+
 export interface YouAppShareVideoParams {
   videoId: string;
   startSec?: number;
   title?: string;
   channelName?: string;
+  thumbnailUrl?: string;
 }
 
 export function getYouAppShareOrigin(): string {
-  if (typeof window !== 'undefined' && window.location?.origin) {
-    return window.location.origin;
-  }
   const envUrl = String(
     (import.meta as any).env?.VITE_PUBLIC_APP_URL ||
       (import.meta as any).env?.VITE_ATLAS_PUBLIC_URL ||
@@ -16,8 +20,8 @@ export function getYouAppShareOrigin(): string {
   )
     .trim()
     .replace(/\/+$/, '');
-  if (envUrl) return envUrl;
-  return 'https://youapp.tv';
+  if (envUrl && /^https:\/\/(www\.)?youapptv\.com$/i.test(envUrl)) return 'https://youapptv.com';
+  return 'https://youapptv.com';
 }
 
 export function buildYouAppVideoShareUrl(params: YouAppShareVideoParams): string {
@@ -27,25 +31,18 @@ export function buildYouAppVideoShareUrl(params: YouAppShareVideoParams): string
   if (params.startSec && Math.floor(params.startSec) > 0) {
     q.set('t', String(Math.floor(params.startSec)));
   }
-  if (params.title) q.set('title', params.title.slice(0, 90));
-  if (params.channelName) q.set('ch', params.channelName.slice(0, 50));
   const qs = q.toString();
   return qs ? `${origin}/?${qs}` : `${origin}/`;
 }
 
 export function buildYouAppFullSignalShareUrl(signalId: string): string {
-  const ogBase = String((import.meta as any).env?.VITE_SIGNAL_OG_SHARE_BASE_URL || '')
-    .trim()
-    .replace(/\/+$/, '');
   const origin = getYouAppShareOrigin();
-  if (ogBase) {
-    return `${ogBase}?signal=${encodeURIComponent(signalId)}&app=${encodeURIComponent(origin)}`;
-  }
-  return `${origin}/misenal1?signal=${encodeURIComponent(signalId)}&sharedSignal=1`;
+  return `${origin}/misenal1?signal=${encodeURIComponent(signalId)}`;
 }
 
 export function buildWhatsAppShareHref(message: string, url: string): string {
-  const text = `${message.trim()}\n${url}`;
+  const shortUrl = buildCleanShortShareUrl(url);
+  const text = `${message.trim()}\n${shortUrl}`;
   return `https://wa.me/?text=${encodeURIComponent(text)}`;
 }
 
@@ -57,9 +54,8 @@ export function openWhatsAppSignalShare(params: {
 }): string {
   const url = buildYouAppFullSignalShareUrl(params.signalId);
   const name = (params.signalName || 'Mi Señal').trim();
-  const countTxt = params.itemCount && params.itemCount > 0 ? ` (${params.itemCount} videos seleccionados)` : '';
-  const descLine = params.description?.trim() ? `\n${params.description.trim().slice(0, 120)}` : '';
-  const message = `📺 Te comparto mi señal «${name}»${countTxt} en YOUAPP.${descLine}\nAbrila gratis y seguila acá:`;
+  const countTxt = params.itemCount && params.itemCount > 0 ? ` (${params.itemCount} videos)` : '';
+  const message = `📺 ${name}${countTxt}\n${YOUAPP_TV_SHORT_DESC}`;
   const waHref = buildWhatsAppShareHref(message, url);
   if (typeof window !== 'undefined') {
     window.open(waHref, '_blank', 'noopener,noreferrer');
@@ -72,9 +68,10 @@ export function openWhatsAppMiTvShare(params: {
   shareUrl: string;
   itemCount?: number;
 }): string {
+  const shortUrl = buildCleanShortShareUrl(params.shareUrl);
   const countTxt = params.itemCount && params.itemCount > 0 ? ` (${params.itemCount} videos)` : '';
-  const message = `📺 Mirá mi canal «${params.channelName}»${countTxt} en YOUAPP MiTV — entrá directo sin registrarte:`;
-  const waHref = buildWhatsAppShareHref(message, params.shareUrl);
+  const message = `📺 ${params.channelName}${countTxt}\n${YOUAPP_TV_SHORT_DESC}`;
+  const waHref = buildWhatsAppShareHref(message, shortUrl);
   if (typeof window !== 'undefined') {
     window.open(waHref, '_blank', 'noopener,noreferrer');
   }
@@ -86,24 +83,18 @@ export async function shareYouAppVideo(
 ): Promise<{ status: 'shared' | 'copied' | 'cancelled'; url: string }> {
   const url = buildYouAppVideoShareUrl(params);
   const title = params.title || 'YOUAPP TV';
-  const text = params.customMessage || `Mirá «${title}» en YOUAPP TV`;
-  const shareData = { title, text, url };
+  const thumb =
+    params.thumbnailUrl ||
+    (/^[A-Za-z0-9_-]{11}$/.test(params.videoId || '')
+      ? `https://i.ytimg.com/vi/${params.videoId}/mqdefault.jpg`
+      : undefined);
 
-  try {
-    if (
-      typeof navigator !== 'undefined' &&
-      navigator.share &&
-      (!navigator.canShare || navigator.canShare(shareData))
-    ) {
-      await navigator.share(shareData);
-      return { status: 'shared', url };
-    }
-    if (typeof navigator !== 'undefined' && navigator.clipboard) {
-      await navigator.clipboard.writeText(url);
-      return { status: 'copied', url };
-    }
-  } catch {
-    return { status: 'cancelled', url };
-  }
-  return { status: 'copied', url };
+  await shareContentUniversal({
+    title,
+    text: params.customMessage || YOUAPP_TV_SHORT_DESC,
+    url,
+    thumbnailUrl: thumb,
+    badge: 'Video · YOUAPP TV'
+  });
+  return { status: 'shared', url };
 }

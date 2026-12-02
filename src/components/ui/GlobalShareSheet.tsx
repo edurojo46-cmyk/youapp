@@ -65,20 +65,60 @@ function extractSignalRailThumbnails(payload: ShareSheetPayload): string[] {
 
 function isSignalSharePayload(payload: ShareSheetPayload): boolean {
   if (Array.isArray(payload.railThumbnails) && payload.railThumbnails.length >= 2) return true;
-  if (/sharedSignal=1|[?&]ids=/i.test(payload.url || '')) return true;
+  if (/sharedSignal=1|[?&](signal|ids)=/i.test(payload.url || '')) return true;
   if (/se[nñ]al/i.test(payload.badge || '')) return true;
   return false;
 }
 
 const SHARE_SHEET_EVENT = 'youapp:open-share-sheet';
 const CANONICAL_SHARE_ORIGIN = 'https://youapptv.com';
+export const YOUAPP_TV_SHORT_DESC =
+  'YOUAPP TV · Tu televisor inteligente gratis con tus señales, cine, deportes y música en un solo lugar.';
 let pendingPayload: ShareSheetPayload | null = null;
+
+function extractYouTubeIdFromShareUrl(rawUrl?: string): string | null {
+  const s = String(rawUrl || '').trim();
+  if (!s) return null;
+  try {
+    const parsed = new URL(
+      s,
+      typeof window !== 'undefined' ? window.location.origin : CANONICAL_SHARE_ORIGIN
+    );
+    const directV = parsed.searchParams.get('v');
+    if (directV && /^[A-Za-z0-9_-]{11}$/.test(directV)) return directV;
+    const ids = parsed.searchParams.get('ids');
+    if (ids) {
+      const firstId = ids.split(',')[0]?.trim();
+      if (firstId && /^[A-Za-z0-9_-]{11}$/.test(firstId)) return firstId;
+    }
+    const addParam = parsed.searchParams.get('add');
+    if (addParam) {
+      const m = addParam.match(/(?:v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
+      if (m?.[1]) return m[1];
+    }
+  } catch {
+    // fallback regex
+  }
+  const match = s.match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
+  return match?.[1] || null;
+}
+
+function resolveShareThumbnailUrl(payload: ShareSheetPayload): string {
+  const raw = String(payload.thumbnailUrl || payload.railThumbnails?.[0] || '').trim();
+  if (raw) {
+    // Evitar bandas negras 4:3 de hqdefault en miniaturas de YouTube
+    return raw.replace(/\/hqdefault\.jpg(\?.*)?$/i, '/mqdefault.jpg');
+  }
+  const ytId = extractYouTubeIdFromShareUrl(payload.url);
+  if (ytId) return `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg`;
+  return '';
+}
 
 /**
  * Devuelve una URL corta, limpia y oficial de youapptv.com sin dominios personales
  * ni parámetros innecesarios de rastreo.
  */
-function buildCleanShortShareUrl(rawUrl: string): string {
+export function buildCleanShortShareUrl(rawUrl: string): string {
   try {
     const parsed = new URL(
       rawUrl,
@@ -92,6 +132,10 @@ function buildCleanShortShareUrl(rawUrl: string): string {
       parsed.hostname === '127.0.0.1';
 
     if (!isLocalOrYouApp) {
+      const ytId = extractYouTubeIdFromShareUrl(parsed.toString());
+      if (ytId) {
+        return `${CANONICAL_SHARE_ORIGIN}/?v=${encodeURIComponent(ytId)}`;
+      }
       return parsed.toString();
     }
 
@@ -100,6 +144,15 @@ function buildCleanShortShareUrl(rawUrl: string): string {
     for (const key of keepParams) {
       const val = parsed.searchParams.get(key);
       if (val) clean.searchParams.set(key, val);
+    }
+    // Si ?add= trae un enlace largo de YouTube en /reels o /search, acortarlo si corresponde
+    const addVal = clean.searchParams.get('add');
+    if (addVal && clean.pathname !== '/reels') {
+      const ytId = extractYouTubeIdFromShareUrl(addVal);
+      if (ytId && !clean.searchParams.has('v')) {
+        clean.searchParams.delete('add');
+        clean.searchParams.set('v', ytId);
+      }
     }
     // Si no hay ?signal= pero sí ?ids= (señal temporal), conservar ids para que abra bien
     if (!clean.searchParams.has('signal')) {
@@ -111,6 +164,31 @@ function buildCleanShortShareUrl(rawUrl: string): string {
     return clean.toString();
   } catch {
     return rawUrl;
+  }
+}
+
+async function fetchThumbnailAsFile(
+  thumbUrl: string,
+  fileName = 'youapptv-miniatura.jpg'
+): Promise<File | null> {
+  const clean = String(thumbUrl || '').trim();
+  if (!clean) return null;
+  if (clean.startsWith('data:image/')) {
+    return dataUrlToImageFile(clean, fileName);
+  }
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 3200);
+    const res = await fetch(clean, { mode: 'cors', signal: controller.signal });
+    window.clearTimeout(timer);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    if (!blob || blob.size < 100) return null;
+    const mime = blob.type && blob.type.startsWith('image/') ? blob.type : 'image/jpeg';
+    const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
+    return new File([blob], fileName.replace(/\.[a-z]+$/i, `.${ext}`), { type: mime });
+  } catch {
+    return null;
   }
 }
 
@@ -520,6 +598,7 @@ export const GlobalShareSheet: React.FC = () => {
   const [savingCard, setSavingCard] = useState(false);
   const [savingGif, setSavingGif] = useState(false);
   const [readyGifFile, setReadyGifFile] = useState<File | null>(null);
+  const [readyThumbFile, setReadyThumbFile] = useState<File | null>(null);
   const [cardNotice, setCardNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -529,19 +608,44 @@ export const GlobalShareSheet: React.FC = () => {
       setShowQr(false);
       setIncludeNetwork(true);
       setReadyGifFile(null);
+      setReadyThumbFile(null);
       setCardNotice(null);
     };
     window.addEventListener(SHARE_SHEET_EVENT, onOpen);
     return () => window.removeEventListener(SHARE_SHEET_EVENT, onOpen);
   }, []);
 
+  // Precargar la miniatura como archivo File real apenas se abre la tarjeta
+  // para que navigator.share({ files }) se dispare en el mismo gesto táctil del celular.
+  useEffect(() => {
+    if (!payload) {
+      setReadyThumbFile(null);
+      return;
+    }
+    let cancelled = false;
+    const thumbUrl = resolveShareThumbnailUrl(payload);
+    if (!thumbUrl) {
+      setReadyThumbFile(null);
+      return;
+    }
+    void fetchThumbnailAsFile(thumbUrl, 'youapptv-miniatura.jpg').then((file) => {
+      if (!cancelled) setReadyThumbFile(file);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [payload]);
+
   if (!payload) return null;
 
+  const effectiveThumbUrl = resolveShareThumbnailUrl(payload);
   const cleanTitle = payload.title
     .replace(/\s*·\s*(Mi señal en YOUAPP|YOUAPP TV|YOUAPPTV|YOUAPP|YOU MUSIC)\s*$/i, '')
     .trim();
   const signalShare = isSignalSharePayload(payload);
-  const baseRailThumbs = signalShare ? extractSignalRailThumbnails(payload) : [];
+  const baseRailThumbs = signalShare
+    ? extractSignalRailThumbnails({ ...payload, thumbnailUrl: effectiveThumbUrl || payload.thumbnailUrl })
+    : [];
   const activeNetNodes: AtlasRedSelection = signalShare
     ? payload.networkNodes ||
       selectAtlasRedNodesForShare({
@@ -553,8 +657,8 @@ export const GlobalShareSheet: React.FC = () => {
   const useNetwork = signalShare && hasNetworkNodes && includeNetwork;
   const railThumbs = useNetwork
     ? [
-        baseRailThumbs[0] || payload.thumbnailUrl || '',
-        baseRailThumbs[1] || baseRailThumbs[0] || payload.thumbnailUrl || '',
+        baseRailThumbs[0] || effectiveThumbUrl || '',
+        baseRailThumbs[1] || baseRailThumbs[0] || effectiveThumbUrl || '',
         activeNetNodes.repetidor?.thumbnailUrl || baseRailThumbs[2] || baseRailThumbs[0] || '',
         activeNetNodes.repetidora?.thumbnailUrl || baseRailThumbs[3] || baseRailThumbs[0] || ''
       ]
@@ -564,24 +668,21 @@ export const GlobalShareSheet: React.FC = () => {
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
   const richShareUrl = buildCleanShortShareUrl(payload.url);
-  const waShareUrl = richShareUrl;
   const xShareUrl = richShareUrl;
-  const rawLabel = payload.text?.trim() || payload.title?.trim() || 'YOUAPPTV';
-  const cleanLabel = /youapp\s*tv/i.test(rawLabel) ? rawLabel : `${rawLabel} · YOUAPPTV`;
-  const shareTitle = /youapp\s*tv/i.test(payload.title || '')
-    ? payload.title
-    : `${cleanTitle || payload.title || 'YOUAPPTV'} · YOUAPPTV`;
-  const waMessage = `${cleanLabel}\n${waShareUrl}`;
-  const waHref = `https://wa.me/?text=${encodeURIComponent(waMessage)}`;
-  const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(cleanLabel)}`;
-  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(cleanLabel)}&url=${encodeURIComponent(xShareUrl)}`;
+  const displayTitle = cleanTitle || payload.title?.trim() || 'YOUAPP TV';
+  const shareTitle = `${displayTitle} · YOUAPP TV`;
+  const shareSummaryText = `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
+  const fullShareMessage = `${shareSummaryText}\n${richShareUrl}`;
+  const waHref = `https://wa.me/?text=${encodeURIComponent(fullShareMessage)}`;
+  const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(shareSummaryText)}`;
+  const xHref = `https://twitter.com/intent/tweet?text=${encodeURIComponent(shareSummaryText)}&url=${encodeURIComponent(xShareUrl)}`;
   const qrSrc = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&margin=10&data=${encodeURIComponent(
     richShareUrl
   )}`;
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard?.writeText(`${cleanLabel}\n${richShareUrl}`);
+      await navigator.clipboard?.writeText(fullShareMessage);
     } catch {
       // ignore
     }
@@ -589,10 +690,12 @@ export const GlobalShareSheet: React.FC = () => {
     window.setTimeout(() => setCopied(false), 2200);
   };
 
-  const tryShareWithUploadedPhoto = async (): Promise<boolean> => {
-    const thumb = String(payload.thumbnailUrl || '').trim();
-    if (!thumb.startsWith('data:image/')) return false;
-    const file = dataUrlToImageFile(thumb, 'evento-youapp.jpg');
+  const tryShareWithThumbnailFile = async (): Promise<boolean> => {
+    const file =
+      readyThumbFile ||
+      (effectiveThumbUrl.startsWith('data:image/')
+        ? dataUrlToImageFile(effectiveThumbUrl, 'youapptv-miniatura.jpg')
+        : null);
     if (!file) return false;
     if (
       typeof navigator !== 'undefined' &&
@@ -604,7 +707,7 @@ export const GlobalShareSheet: React.FC = () => {
         await navigator.share({
           files: [file],
           title: shareTitle,
-          text: `${cleanLabel}\n${richShareUrl}`
+          text: fullShareMessage
         });
         setPayload(null);
         return true;
@@ -616,7 +719,7 @@ export const GlobalShareSheet: React.FC = () => {
   };
 
   const handleNativeMore = async () => {
-    const sharedPhoto = await tryShareWithUploadedPhoto();
+    const sharedPhoto = await tryShareWithThumbnailFile();
     if (sharedPhoto) return;
 
     const androidBridge = (window as unknown as {
@@ -624,7 +727,7 @@ export const GlobalShareSheet: React.FC = () => {
     }).YouAppAndroidPiP;
     if (androidBridge && typeof androidBridge.share === 'function') {
       try {
-        androidBridge.share(shareTitle, cleanLabel, richShareUrl);
+        androidBridge.share(shareTitle, shareSummaryText, richShareUrl);
         setPayload(null);
         return;
       } catch {
@@ -635,7 +738,7 @@ export const GlobalShareSheet: React.FC = () => {
       if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         await navigator.share({
           title: shareTitle,
-          text: cleanLabel,
+          text: shareSummaryText,
           url: richShareUrl
         });
         setPayload(null);
@@ -651,9 +754,12 @@ export const GlobalShareSheet: React.FC = () => {
     setSavingCard(true);
     setCardNotice(null);
     try {
-      const blob = await generateStoryCardBlob(
-        signalShare ? { ...payload, railThumbnails: railThumbs } : payload
-      );
+      const cardPayload: ShareSheetPayload = {
+        ...payload,
+        thumbnailUrl: effectiveThumbUrl || payload.thumbnailUrl,
+        ...(signalShare ? { railThumbnails: railThumbs } : {})
+      };
+      const blob = await generateStoryCardBlob(cardPayload);
       if (!blob) throw new Error('canvas');
       const file = new File([blob], 'youapp-senal.png', { type: 'image/png' });
 
@@ -668,7 +774,7 @@ export const GlobalShareSheet: React.FC = () => {
           await navigator.share({
             files: [file],
             title: shareTitle,
-            text: `${cleanLabel}\n${richShareUrl}`
+            text: fullShareMessage
           });
           setSavingCard(false);
           return;
@@ -703,8 +809,8 @@ export const GlobalShareSheet: React.FC = () => {
       ) {
         await navigator.share({
           files: [file],
-          title: payload.title,
-          text: richShareUrl
+          title: shareTitle,
+          text: fullShareMessage
         });
         setReadyGifFile(null);
         return true;
@@ -736,7 +842,10 @@ export const GlobalShareSheet: React.FC = () => {
     setSavingGif(true);
     setCardNotice(null);
     try {
-      const blob = await generateAnimatedGifBlob(payload);
+      const blob = await generateAnimatedGifBlob({
+        ...payload,
+        thumbnailUrl: effectiveThumbUrl || payload.thumbnailUrl
+      });
       if (!blob) throw new Error('gif');
       const file = new File([blob], 'youapp-tarjeta.gif', { type: 'image/gif' });
       const sentNow = await sharePreparedGifFile(file);
@@ -832,10 +941,10 @@ export const GlobalShareSheet: React.FC = () => {
           </div>
         ) : (
           <div className="ya-share-card">
-            {payload.thumbnailUrl && (
+            {effectiveThumbUrl && (
               <div
                 className="ya-share-card-ambient"
-                style={{ backgroundImage: `url(${payload.thumbnailUrl})` }}
+                style={{ backgroundImage: `url(${effectiveThumbUrl})` }}
                 aria-hidden="true"
               />
             )}
@@ -852,10 +961,10 @@ export const GlobalShareSheet: React.FC = () => {
                 </div>
               ) : (
                 <div className="ya-share-card-media-row">
-                  {payload.thumbnailUrl && (
+                  {effectiveThumbUrl && (
                     <div className="ya-share-thumb-frame">
                       <img
-                        src={payload.thumbnailUrl}
+                        src={effectiveThumbUrl}
                         alt=""
                         className="ya-share-thumb"
                         loading="lazy"
@@ -863,8 +972,8 @@ export const GlobalShareSheet: React.FC = () => {
                     </div>
                   )}
                   <div className="ya-share-card-meta">
-                    <strong>{cleanTitle || payload.title}</strong>
-                    {payload.subtitle && <span>{payload.subtitle}</span>}
+                    <strong>{displayTitle}</strong>
+                    <span>{payload.subtitle || YOUAPP_TV_SHORT_DESC}</span>
                   </div>
                 </div>
               )}
@@ -915,15 +1024,14 @@ export const GlobalShareSheet: React.FC = () => {
             rel="noopener noreferrer"
             className="ya-share-circle-item"
             onClick={(e) => {
-              const thumb = String(payload.thumbnailUrl || '').trim();
               if (
-                thumb.startsWith('data:image/') &&
+                (readyThumbFile || effectiveThumbUrl.startsWith('data:image/')) &&
                 typeof navigator !== 'undefined' &&
                 typeof navigator.canShare === 'function' &&
                 typeof navigator.share === 'function'
               ) {
                 e.preventDefault();
-                void tryShareWithUploadedPhoto().then((ok) => {
+                void tryShareWithThumbnailFile().then((ok) => {
                   if (!ok) {
                     window.open(waHref, '_blank', 'noopener,noreferrer');
                     setPayload(null);

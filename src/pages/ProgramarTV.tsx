@@ -1597,20 +1597,19 @@ export default function ProgramarTV() {
   const handleShareChannel = async () => {
     if (!displayedChannel || displayedChannel.items.length === 0) return;
     const url = buildMiTvShareUrl(displayedChannel);
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `${displayedChannel.name} · MiTV`,
-          text: `Mirá mi programación «${displayedChannel.name}» en YOUAPP MiTV`,
-          url
-        });
-        return;
-      }
-    } catch {
-      // fallback portapapeles
-    }
-    await navigator.clipboard?.writeText(url).catch(() => {});
-    setToast(`Enlace de «${displayedChannel.name}» copiado al portapapeles.`);
+    const railThumbs = displayedChannel.items
+      .map((i) => i.thumbnailUrl)
+      .filter((u): u is string => Boolean(u))
+      .slice(0, 4);
+    await shareContentUniversal({
+      title: displayedChannel.name,
+      text: `Mirá mi programación «${displayedChannel.name}» en YOUAPP TV`,
+      url,
+      thumbnailUrl: railThumbs[0],
+      railThumbnails: railThumbs,
+      subtitle: `${displayedChannel.items.length} videos en programación`,
+      badge: 'Mi Señal · YOUAPP TV'
+    });
   };
 
   const ambientThumbUrl =

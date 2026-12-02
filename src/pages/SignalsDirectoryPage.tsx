@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Compass,
   Plus,
   Radio,
@@ -66,6 +68,7 @@ export default function SignalsDirectoryPage() {
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
   const [hoveredThumb, setHoveredThumb] = useState<string>('');
+  const [mySignalsExpanded, setMySignalsExpanded] = useState(false);
 
   const scrollThemeRail = (themeId: string, dir: -1 | 1) => {
     const el = railRefs.current[themeId];
@@ -324,7 +327,7 @@ export default function SignalsDirectoryPage() {
 
           <div className="sd-my-grid">
             {userSignals.length > 0 ? (
-              userSignals.map((sig) => {
+              (mySignalsExpanded ? userSignals : userSignals.slice(0, 9)).map((sig) => {
                 const coverThumbs = getOwnSignalThumbs(sig);
                 const coverSrc = coverThumbs[0] || '';
                 const isLocalSaved = Boolean(savedSignalsById?.[sig.id]);
@@ -436,6 +439,42 @@ export default function SignalsDirectoryPage() {
               </div>
             )}
           </div>
+
+          {userSignals.length > 9 && (
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <button
+                type="button"
+                onClick={() => setMySignalsExpanded((v) => !v)}
+                aria-expanded={mySignalsExpanded}
+                aria-label={
+                  mySignalsExpanded
+                    ? 'Ver menos señales'
+                    : `Ver más señales (${userSignals.length - 9} más)`
+                }
+                title={
+                  mySignalsExpanded
+                    ? 'Ver menos'
+                    : `Ver las ${userSignals.length} señales`
+                }
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 999,
+                  border: '1px solid rgba(255, 255, 255, 0.24)',
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  backdropFilter: 'blur(14px)',
+                  WebkitBackdropFilter: 'blur(14px)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer'
+                }}
+              >
+                {mySignalsExpanded ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+              </button>
+            </div>
+          )}
         </section>
 
         {/* 2. HISTORIAS CON SEÑAL */}

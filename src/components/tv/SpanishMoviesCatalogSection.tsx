@@ -355,14 +355,24 @@ export function SpanishMoviesCatalogSection() {
         }
         .smov-genres {
           display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
+          flex-wrap: nowrap;
+          align-items: center;
+          gap: 7px;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scrollbar-width: none;
+          -ms-overflow-style: none;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: 2px;
+        }
+        .smov-genres::-webkit-scrollbar {
+          display: none;
         }
         .smov-genre-pill {
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 5px 12px;
+          padding: 6px 12px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.14);
           background: rgba(255, 255, 255, 0.05);
@@ -370,6 +380,8 @@ export function SpanishMoviesCatalogSection() {
           font-size: 12px;
           font-weight: 680;
           cursor: pointer;
+          flex-shrink: 0;
+          white-space: nowrap;
         }
         .smov-genre-pill.active {
           border-color: rgba(100, 210, 255, 0.68);

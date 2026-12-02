@@ -49,7 +49,7 @@ import {
 } from 'lucide-react';
 import { fetchYouTubeAutocomplete } from '../lib/search/queryEngine';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
@@ -778,32 +778,90 @@ async function searchYouAppIndexDirect(
 
   if (isPureCategoryBrowse && inferredCategoryTag === 'todos') {
     const selectCols =
-      'video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,embeddable';
-    const bucketOffset = Math.floor(offset / 10);
-    const [notRes, rockRes, docRes, streamRes, depRes, cineRes, iaRes, histRes, ecoRes, cocRes] = await Promise.all([
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'noticias']).order('published_at', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'rock-curado']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'documentales-curados']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'streaming']).order('published_at', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'deportes']).order('published_at', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'cine']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'ia-cursos']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'historia-curada']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'economia']).order('published_at', { ascending: false }).range(bucketOffset, bucketOffset + 24),
-      supabase.from('youapp_index').select(selectCols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'cocina']).order('views', { ascending: false }).range(bucketOffset, bucketOffset + 24)
+      'video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,created_at,embeddable';
+
+    // Helper público (anon key) para que los feeds frescos de HOY nunca fallen en celular
+    const fetchPublicBucket = async (params: {
+      source?: string;
+      tags?: string[];
+      order: string;
+      limit: number;
+      rangeOffset: number;
+    }): Promise<any[]> => {
+      try {
+        const qs = new URLSearchParams({
+          select: selectCols,
+          provider: 'eq.youtube',
+          embeddable: 'eq.true',
+          order: params.order,
+          limit: String(params.limit),
+          offset: String(params.rangeOffset)
+        });
+        if (params.source) qs.set('source', `eq.${params.source}`);
+        if (params.tags && params.tags.length > 0) qs.set('tags', `cs.{${params.tags.join(',')}}`);
+        const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Accept: 'application/json'
+          }
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    };
+
+    const shuffleRows = <T,>(arr: T[]): T[] => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = copy[i];
+        copy[i] = copy[j];
+        copy[j] = tmp;
+      }
+      return copy;
+    };
+
+    // Offset rotativo por visita para que los bloques evergreen NO repitan siempre los mismos 20 videos
+    const rotateSeed = offset === 0 ? Math.floor(Math.random() * 140) : Math.floor(offset / 10);
+    const movieSeed = offset === 0 ? Math.floor(Math.random() * 1200) : Math.floor(offset / 4);
+
+    const [
+      freshTvRows,
+      freshFutbolRows,
+      moviesRows,
+      rockRows,
+      docRows,
+      iaRows,
+      histRows,
+      cocRows
+    ] = await Promise.all([
+      // 1. LO DE HOY (auto-actualizado cada 2h vía RSS oficial: Noticias, TV de Aire, Streams)
+      fetchPublicBucket({ source: 'live_tv_rss_sync', order: 'created_at.desc', limit: 28, rangeOffset: offset === 0 ? 0 : Math.floor(offset / 4) }),
+      // 2. DEPORTES DE HOY (auto-actualizado cada 2h vía RSS oficial)
+      fetchPublicBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: 24, rangeOffset: offset === 0 ? 0 : Math.floor(offset / 4) }),
+      // 3. PELÍCULAS COMPLETAS VERIFICADAS (rotativas entre las 4.967)
+      fetchPublicBucket({ tags: ['pelicula-verificada'], order: 'created_at.desc', limit: 22, rangeOffset: movieSeed }),
+      // 4-8. BLOQUES EVERGREEN ROTATIVOS
+      fetchPublicBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: 24, rangeOffset: rotateSeed }),
+      fetchPublicBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: 24, rangeOffset: rotateSeed }),
+      fetchPublicBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: 20, rangeOffset: rotateSeed % 80 }),
+      fetchPublicBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: 20, rangeOffset: rotateSeed % 80 }),
+      fetchPublicBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'cocina'], order: 'views.desc', limit: 20, rangeOffset: rotateSeed % 80 })
     ]);
 
     const buckets = [
-      mixNewsByUserRegion(Array.isArray(notRes.data) ? notRes.data : [], userRegion),
-      Array.isArray(rockRes.data) ? rockRes.data : [],
-      Array.isArray(docRes.data) ? docRes.data : [],
-      Array.isArray(streamRes.data) ? streamRes.data : [],
-      Array.isArray(depRes.data) ? depRes.data : [],
-      Array.isArray(cineRes.data) ? cineRes.data : [],
-      Array.isArray(iaRes.data) ? iaRes.data : [],
-      Array.isArray(histRes.data) ? histRes.data : [],
-      Array.isArray(ecoRes.data) ? ecoRes.data : [],
-      Array.isArray(cocRes.data) ? cocRes.data : []
+      freshTvRows,
+      freshFutbolRows,
+      shuffleRows(moviesRows),
+      shuffleRows(rockRows),
+      shuffleRows(docRows),
+      shuffleRows(iaRows),
+      shuffleRows(histRows),
+      shuffleRows(cocRows)
     ];
 
     const seenVideo = new Set<string>();
@@ -831,7 +889,7 @@ async function searchYouAppIndexDirect(
           duration: formatDurationLabel(r?.duration_text, r?.duration_seconds),
           durationSeconds: parseDurationToSeconds(r?.duration_text, r?.duration_seconds),
           views: typeof r?.views === 'number' && r.views > 0 ? r.views : undefined,
-          publishedAt: r?.published_at ? String(r.published_at) : undefined,
+          publishedAt: r?.published_at || r?.created_at ? String(r?.published_at || r?.created_at) : undefined,
           sourceLabel: 'Base ATLAS (0 cuota)',
           tags: Array.isArray(r?.tags) ? r.tags.map(String) : []
         });
@@ -1096,8 +1154,38 @@ async function searchYouAppIndexDirect(
     return data;
   };
 
-  // 1. Buscar exigiendo todas las palabras clave de entidad (ej. "phil" AND "collins")
-  let rows = await runQuery(coreTokens, 65);
+  // 1. Buscar en paralelo: RPC semántica en español (pg_trgm + tsvector sobre 1M+ videos) + query clásica
+  const runSemanticRpc = async (): Promise<any[]> => {
+    if (offset > 0) return [];
+    try {
+      const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`
+        },
+        body: JSON.stringify({
+          p_query: clean,
+          p_limit: 40,
+          p_min_sec: null,
+          p_max_sec: null,
+          p_require_spanish: false
+        })
+      });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return Array.isArray(data) ? data : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const [semanticRows, strictRows] = await Promise.all([
+    runSemanticRpc(),
+    runQuery(coreTokens, 65)
+  ]);
+  let rows = [...semanticRows, ...strictRows];
 
   // 2. Si no hubo match por typo en una palabra corta (ej. "phill"), probar con la palabra más distintiva (la más larga)
   if (rows.length < 4 && coreTokens.length >= 2) {
@@ -3411,6 +3499,20 @@ export default function ChannelSearch() {
                   {cat.label}
                 </button>
               ))}
+              <button
+                type="button"
+                className="ys-cat-chip"
+                onClick={() => {
+                  if (activeCategory === 'todos' && !query.trim()) {
+                    void loadMyAlgorithmFeed();
+                  } else {
+                    void doSearch(query || 'Todos', activeCategory);
+                  }
+                }}
+                title="Renovar y mezclar nuevos videos"
+              >
+                ↻ Renovar
+              </button>
             </div>
 
             <button

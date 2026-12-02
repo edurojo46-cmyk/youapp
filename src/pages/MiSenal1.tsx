@@ -689,26 +689,47 @@ export default function MiSenal1() {
     chosenCity: string,
     approxCoords?: { approxLat: number; approxLon: number } | null
   ) => {
-    const { data } = await supabase.auth.getUser();
-    const user = data?.user;
-    if (!user || user.is_anonymous) {
-      setCuratedToast('Iniciá sesión en YOUAPP para mostrarte en Señal viva.');
-      return;
+    let user: any = null;
+    try {
+      const { data } = await supabase.auth.getUser();
+      user = data?.user || null;
+    } catch {
+      user = null;
     }
+    const isRegistered = Boolean(user && !user.is_anonymous);
     const cleanCity = chosenCity.trim() || 'Zona ~7 km';
-    const userName =
-      (user.user_metadata as any)?.full_name ||
-      (user.user_metadata as any)?.name ||
-      (user.email ? user.email.split('@')[0] : 'Espectador');
+    const guestFallbackId =
+      liveUserIdRef.current || `guest-${Math.random().toString(36).slice(2, 10)}`;
+    const participantId = user?.id || guestFallbackId;
+    const userName = isRegistered
+      ? (user.user_metadata as any)?.full_name ||
+        (user.user_metadata as any)?.name ||
+        (user.email ? user.email.split('@')[0] : 'Espectador')
+      : 'Invitado';
+
     liveUserNameRef.current = userName;
-    liveUserIdRef.current = user.id;
+    liveUserIdRef.current = participantId;
     liveApproxCoordsRef.current = approxCoords || null;
     setLiveCity(cleanCity);
     saveLiveCity(cleanCity);
     setLiveCityPickerOpen(false);
     setIsLiveVisible(true);
-    await liveClientRef.current?.setVisible({
-      key: user.id,
+
+    // Asegurar cliente Realtime activo incluso si la señal no tenía liveEnabled aún
+    if (!liveClientRef.current && activeSignal?.id) {
+      const client = new SignalLivePresenceClient(activeSignal.id, participantId);
+      liveClientRef.current = client;
+      client.onParticipants((list) => setLiveParticipants(list));
+      client.onGreeting((g) => {
+        setLiveGreetings((prev) => [...prev.slice(-2), g]);
+        window.setTimeout(() => {
+          setLiveGreetings((prev) => prev.filter((item) => item.id !== g.id));
+        }, 4500);
+      });
+    }
+
+    const selfParticipant: LiveParticipant = {
+      key: participantId,
       name: userName,
       city: cleanCity,
       watchingTitle: currentBlock?.contentItem?.title || activeSignal?.name || undefined,
@@ -716,7 +737,13 @@ export default function MiSenal1() {
       approxLon: approxCoords?.approxLon,
       radiusKm: 7,
       joinedAt: new Date().toISOString()
-    });
+    };
+    setLiveParticipants((prev) =>
+      prev.some((p) => p.key === participantId)
+        ? prev.map((p) => (p.key === participantId ? selfParticipant : p))
+        : [...prev, selfParticipant]
+    );
+    await liveClientRef.current?.setVisible(selfParticipant);
     setCuratedToast(`📍 Visible en el mapa (${cleanCity} · radio ~7 km).`);
   };
 

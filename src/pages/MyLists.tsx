@@ -1070,8 +1070,8 @@ export default function MyLists() {
       </header>
 
       <main className="ml-main">
-        {/* 1. BARRA SUPERIOR DESPLEGABLE SUTIL (Buscar · Compartir Señal · Nueva Señal) */}
-        <section className={`ml-tools-drawer ${isToolsOpen ? 'is-open' : ''}`} aria-label="Herramientas de Mi Lista">
+        {/* 1. DESPLEGABLE SUPERIOR: ARMADOR DE SEÑALES CON ATLAS + BUSCADOR RÁPIDO */}
+        <section className={`ml-tools-drawer ${isToolsOpen ? 'is-open' : ''}`} aria-label="Armar señal con ATLAS y buscador">
           <button
             type="button"
             className="ml-tools-toggle"
@@ -1079,10 +1079,10 @@ export default function MyLists() {
             aria-expanded={isToolsOpen}
           >
             <span className="ml-tools-toggle-left">
-              <Bookmark size={14} color="#64d2ff" />
-              <strong>Mi Lista</strong>
+              <Sparkles size={14} color="#7dd3fc" />
+              <strong>Armar señal con ATLAS</strong>
               <span className="ml-tools-sub">
-                · {counts.all} guardados · Buscar · Compartir señal
+                · {counts.all} guardados · Buscar
               </span>
             </span>
             <ChevronDown
@@ -1097,6 +1097,7 @@ export default function MyLists() {
 
           {isToolsOpen && (
             <div className="ml-tools-body">
+              <AtlasBuildSignalBox compact />
               <div className="ml-tools-row">
                 <div className="ml-search-box">
                   <Search size={14} color="rgba(245,245,247,0.58)" />
@@ -1108,12 +1109,7 @@ export default function MyLists() {
                     aria-label="Buscar en Mi Lista"
                   />
                 </div>
-                <button type="button" className="ml-cta-btn" onClick={() => navigate('/create-signal')}>
-                  <Plus size={14} />
-                  <span>Nueva señal</span>
-                </button>
               </div>
-              <CompleteSignalShareCard data={completeSignalVisualData} />
             </div>
           )}
         </section>
@@ -1359,10 +1355,6 @@ export default function MyLists() {
         {/* 3. CONTENIDO UNIFICADO */}
         {filter === 'senales' ? (
           <section className="ml-vault-section">
-            <div style={{ marginBottom: 14 }}>
-              <AtlasBuildSignalBox compact />
-            </div>
-
             {(userSignals.length > 0 || savedChannels.length > 0) && (
               <div className="ml-feed-block" style={{ marginBottom: 16 }}>
                 <div className="ml-section-subhead">

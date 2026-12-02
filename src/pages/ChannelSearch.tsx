@@ -727,8 +727,8 @@ async function searchChannelVideosDirect(
       watchUrl: `https://www.youtube.com/watch?v=${videoId}`,
       duration: durLabel,
       durationSeconds: parseDurationToSeconds(durLabel, r?.duration_seconds),
-      views: typeof r?.views === 'number' && r.views > 0 ? r.views : undefined,
-      publishedAt: r?.published_at ? String(r.published_at) : undefined,
+      views: Number(r?.views) > 0 ? Number(r.views) : undefined,
+      publishedAt: r?.published_at || r?.created_at ? String(r?.published_at || r?.created_at) : undefined,
       sourceLabel: 'Base ATLAS (0 cuota)',
       tags: Array.isArray(r?.tags) ? r.tags.map(String) : []
     });
@@ -1367,7 +1367,8 @@ async function fetchMyAlgorithmFeed(
 
     const views = Number(r?.views || 0);
     const popNorm = views > 0 ? Math.min(1, Math.log10(views + 10) / 8) : 0.25;
-    const pubMs = r?.published_at ? new Date(r.published_at).getTime() : 0;
+    const pubRaw = r?.published_at || r?.created_at;
+    const pubMs = pubRaw ? new Date(pubRaw).getTime() : 0;
     const ageDays = pubMs > 0 && !Number.isNaN(pubMs) ? Math.max(0, (nowMs - pubMs) / 86_400_000) : 180;
     const recencyNorm = ageDays <= 2 ? 1 : ageDays <= 14 ? 0.8 : ageDays <= 60 ? 0.5 : 0.2;
     const esBonus = r?.language === 'es' ? 14 : 0;
@@ -1411,8 +1412,8 @@ async function fetchMyAlgorithmFeed(
       watchUrl: `https://www.youtube.com/watch?v=${vid}`,
       duration: durLabel,
       durationSeconds: parseDurationToSeconds(durLabel, r?.duration_seconds),
-      views: typeof r?.views === 'number' && r.views > 0 ? r.views : undefined,
-      publishedAt: r?.published_at ? String(r.published_at) : undefined,
+      views: Number(r?.views) > 0 ? Number(r.views) : undefined,
+      publishedAt: r?.published_at || r?.created_at ? String(r?.published_at || r?.created_at) : undefined,
       sourceLabel: 'Base ATLAS (0 cuota)',
       tags: Array.isArray(r?.tags) ? r.tags.map(String) : []
     });
@@ -4830,11 +4831,18 @@ export default function ChannelSearch() {
 
                           <div className="ys-card-origin-row" onClick={(e) => e.stopPropagation()}>
                             {cardViewMode === 'cinema' ? (
-                              metaExtra ? (
-                                <span className="ys-card-channel">
-                                  {[pubTxt, viewsTxt].filter(Boolean).join(' · ')}
-                                </span>
-                              ) : null
+                              (() => {
+                                const infoLine = [
+                                  pubTxt,
+                                  viewsTxt,
+                                  !viewsTxt && item.duration ? item.duration : ''
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ');
+                                return infoLine ? (
+                                  <span className="ys-card-channel">{infoLine}</span>
+                                ) : null;
+                              })()
                             ) : (
                               <>
                                 <button

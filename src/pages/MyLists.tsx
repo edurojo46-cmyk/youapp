@@ -727,11 +727,11 @@ export default function MyLists() {
 
   const filterChips: Array<{ id: VaultFilter; label: string; count: number }> = [
     { id: 'all', label: 'Todo', count: counts.all },
+    { id: 'senales', label: 'Señales', count: counts.senales + SIGNALS_100_CATALOG.length },
     { id: 'videos', label: 'Videos', count: counts.videos },
     { id: 'music', label: 'Música', count: counts.music },
     { id: 'reels', label: 'Reels', count: counts.reels },
     { id: 'lecturas', label: 'Lecturas', count: counts.lecturas },
-    { id: 'senales', label: 'Señales', count: counts.senales + SIGNALS_100_CATALOG.length },
     { id: 'siguiendo', label: 'Siguiendo', count: counts.siguiendo }
   ];
 

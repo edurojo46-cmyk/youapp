@@ -677,25 +677,32 @@ export default function ProgramarTV() {
         const customT = searchParams.get('t')?.trim();
         const incoming: MiTvItem = customT ? { ...res.item, title: customT } : res.item;
 
-        let targetIndex = 0;
         let alreadyExists = false;
         setWorkspace((prev) => {
+          const targetChannelId = prev.channels.some((c) => c.id === prev.activeChannelId)
+            ? prev.activeChannelId
+            : prev.channels[0]?.id;
           const nextWs: MiTvWorkspace = {
             ...prev,
+            activeChannelId: targetChannelId || prev.activeChannelId,
             channels: prev.channels.map((ch) => {
-              if (ch.id !== prev.activeChannelId) return ch;
+              if (ch.id !== targetChannelId) return ch;
               const existingIdx = ch.items.findIndex(
                 (x) => x.provider === incoming.provider && x.providerId === incoming.providerId
               );
               if (existingIdx >= 0) {
-                targetIndex = existingIdx;
                 alreadyExists = true;
-                return ch;
+                const existing = ch.items[existingIdx];
+                const rest = ch.items.filter((_, idx) => idx !== existingIdx);
+                return {
+                  ...ch,
+                  items: [existing, ...rest],
+                  updatedAt: new Date().toISOString()
+                };
               }
-              targetIndex = ch.items.length;
               return {
                 ...ch,
-                items: [...ch.items, incoming],
+                items: [incoming, ...ch.items],
                 updatedAt: new Date().toISOString()
               };
             })
@@ -704,12 +711,20 @@ export default function ProgramarTV() {
         });
 
         setSharedChannel(null);
-        setCurrentIndex(targetIndex);
+        setCastIncomingItem(null);
+        setIsViewingOfficialLive(false);
+        setIsViewingCine(false);
+        setFilterMode('all');
+        setCurrentIndex(0);
+        setIsPlaying(true);
+        usePlayerStore.getState().setIsMuted(false, true);
         setSearchParams({}, { replace: true });
+        handledAddParamRef.current = null;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         setToast(
           alreadyExists
-            ? `«${incoming.title}» ya estaba en tu canal de MiTV.`
-            : `Agregado a MiTV: «${incoming.title}»`
+            ? `▶ Reproduciendo ahora: «${incoming.title}»`
+            : `▶ Reproduciendo ahora en MiTV: «${incoming.title}»`
         );
       })
       .finally(() => {

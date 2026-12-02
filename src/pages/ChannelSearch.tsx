@@ -3619,17 +3619,6 @@ export default function ChannelSearch() {
               >
                 Buscar
               </button>
-              <button
-                type="button"
-                className={`ys-topbar-tv-btn ys-mobile-only-tv ${tvTrayItems.length > 0 ? 'has-items' : ''} ${tvTrayOpen ? 'is-open' : ''}`}
-                onClick={() => setTvTrayOpen((v) => !v)}
-                aria-expanded={tvTrayOpen}
-                aria-label={`Tu señal en armado (${tvTrayItems.length} videos)`}
-                title="Tu señal en armado"
-              >
-                <Tv size={16} />
-                {tvTrayItems.length > 0 && <em className="ys-tv-tray-count">{tvTrayItems.length}</em>}
-              </button>
             </div>
 
             {showDrop && query.trim().length > 0 && hints.length > 0 && (

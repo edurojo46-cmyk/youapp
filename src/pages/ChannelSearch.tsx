@@ -1780,6 +1780,21 @@ export default function ChannelSearch() {
   const [archiveDirectUrl, setArchiveDirectUrl] = useState<string | 'fallback' | null>(null);
   const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
 
+  // Sincronizar el botón TV ("Tu señal en armado") con MobileTopBar en celular
+  useEffect(() => {
+    const onToggle = () => setTvTrayOpen((v) => !v);
+    window.addEventListener('youapp:search-tv-tray-toggle', onToggle);
+    return () => window.removeEventListener('youapp:search-tv-tray-toggle', onToggle);
+  }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('youapp:search-tv-tray-state', {
+        detail: { count: tvTrayItems.length, open: tvTrayOpen }
+      })
+    );
+  }, [tvTrayItems.length, tvTrayOpen]);
+
   useEffect(() => {
     if (!openCardMenuId) return;
     const close = () => setOpenCardMenuId(null);

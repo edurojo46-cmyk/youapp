@@ -51,10 +51,27 @@ export function MobileTopBar() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [searchTvTray, setSearchTvTray] = useState<{ count: number; open: boolean }>({
+    count: 0,
+    open: false
+  });
 
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    const onTrayState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ count?: number; open?: boolean }>).detail;
+      if (!detail) return;
+      setSearchTvTray({
+        count: typeof detail.count === 'number' ? detail.count : 0,
+        open: Boolean(detail.open)
+      });
+    };
+    window.addEventListener('youapp:search-tv-tray-state', onTrayState);
+    return () => window.removeEventListener('youapp:search-tv-tray-state', onTrayState);
+  }, []);
 
   if (HIDDEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) {
     return null;
@@ -77,11 +94,48 @@ export function MobileTopBar() {
             <button
               type="button"
               className="ymtb-hamburger"
-              onClick={() => navigate('/mitv')}
-              aria-label="Ir a MiTV"
-              title="Ir a MiTV"
+              style={{
+                position: 'relative',
+                borderColor:
+                  searchTvTray.open || searchTvTray.count > 0
+                    ? 'rgba(100, 210, 255, 0.65)'
+                    : undefined,
+                background:
+                  searchTvTray.open
+                    ? 'rgba(10, 132, 255, 0.34)'
+                    : searchTvTray.count > 0
+                      ? 'rgba(10, 132, 255, 0.18)'
+                      : undefined
+              }}
+              onClick={() => window.dispatchEvent(new CustomEvent('youapp:search-tv-tray-toggle'))}
+              aria-expanded={searchTvTray.open}
+              aria-label={`Tu señal en armado (${searchTvTray.count} videos)`}
+              title="Tu señal en armado (tocá para ver, emitir o guardar videos)"
             >
               <Tv size={18} strokeWidth={2.1} color="#64d2ff" />
+              {searchTvTray.count > 0 && (
+                <em
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    minWidth: 16,
+                    height: 16,
+                    padding: '0 4px',
+                    borderRadius: 999,
+                    background: '#0a84ff',
+                    color: '#ffffff',
+                    fontStyle: 'normal',
+                    fontSize: 10,
+                    fontWeight: 800,
+                    display: 'grid',
+                    placeItems: 'center',
+                    boxShadow: '0 2px 6px rgba(0,0,0,0.45)'
+                  }}
+                >
+                  {searchTvTray.count}
+                </em>
+              )}
             </button>
           )}
         </div>

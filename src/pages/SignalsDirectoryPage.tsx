@@ -886,13 +886,13 @@ export default function SignalsDirectoryPage() {
           display: flex;
           align-items: center;
           gap: 12px;
-          min-width: 0;
-          flex: 1;
+          min-width: 190px;
+          flex: 1 1 200px;
         }
         .sd-my-hero-ico {
-          width: 44px;
-          height: 44px;
-          border-radius: 14px;
+          width: 40px;
+          height: 40px;
+          border-radius: 13px;
           background: linear-gradient(135deg, rgba(0, 113, 227, 0.45), rgba(56, 189, 248, 0.2));
           border: 1px solid rgba(100, 210, 255, 0.48);
           display: inline-flex;
@@ -904,6 +904,7 @@ export default function SignalsDirectoryPage() {
           display: flex;
           align-items: center;
           gap: 8px;
+          flex-wrap: nowrap;
         }
         .sd-my-hero-row h1 {
           margin: 0;
@@ -911,6 +912,7 @@ export default function SignalsDirectoryPage() {
           font-weight: 800;
           color: #ffffff;
           line-height: 1.15;
+          white-space: nowrap;
         }
         .sd-my-count {
           padding: 2px 9px;
@@ -1326,6 +1328,20 @@ export default function SignalsDirectoryPage() {
           width: 268px;
           flex-shrink: 0;
           scroll-snap-align: start;
+        }
+        @media (max-width: 640px) {
+          .sd-my-hero-head {
+            flex-direction: column;
+            align-items: stretch;
+            gap: 10px;
+          }
+          .sd-my-hero-title {
+            flex: none;
+            width: 100%;
+          }
+          .sd-my-hero-actions {
+            width: 100%;
+          }
         }
       `}</style>
     </div>

@@ -313,9 +313,8 @@ export default function SignalsDirectoryPage() {
               <button
                 type="button"
                 className="sd-my-secondary-btn"
-                onClick={() => setShowBuildSignal((v) => !v)}
-                aria-expanded={showBuildSignal}
-                title="Armar señales con ATLAS"
+                onClick={() => navigate('/my-lists')}
+                title="Armar señales desde Mis Listas"
               >
                 <Sparkles size={13} color="#7dd3fc" />
                 <span>Armar señales</span>
@@ -331,7 +330,7 @@ export default function SignalsDirectoryPage() {
               <button
                 type="button"
                 className="sd-my-secondary-btn"
-                onClick={() => navigate('/create-signal')}
+                onClick={() => navigate('/my-lists')}
               >
                 <span>+ Nueva señal</span>
               </button>

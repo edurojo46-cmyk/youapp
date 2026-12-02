@@ -1179,7 +1179,7 @@ export default function MyLists() {
               <Sparkles size={14} color="#7dd3fc" />
               <strong>Armar señal con ATLAS</strong>
               <span className="ml-tools-sub">
-                · {counts.all} guardados · Buscar
+                · Creá una señal automática por tema
               </span>
             </span>
             <ChevronDown
@@ -1195,18 +1195,6 @@ export default function MyLists() {
           {isToolsOpen && (
             <div className="ml-tools-body">
               <AtlasBuildSignalBox compact />
-              <div className="ml-tools-row">
-                <div className="ml-search-box">
-                  <Search size={14} color="rgba(245,245,247,0.58)" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar en tus videos, música, reels y lecturas…"
-                    aria-label="Buscar en Mi Lista"
-                  />
-                </div>
-              </div>
             </div>
           )}
         </section>
@@ -1431,6 +1419,36 @@ export default function MyLists() {
             </div>
           )}
         </section>
+
+        {/* 2A. BUSCADOR DIRECTO ARRIBA DE LOS FILTROS */}
+        <div className="ml-search-box" style={{ marginBottom: 10 }}>
+          <Search size={14} color="rgba(245,245,247,0.58)" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Buscar en tus videos, señales, música, reels y lecturas…"
+            aria-label="Buscar en Mi Lista"
+          />
+          {searchQuery.trim().length > 0 && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              aria-label="Limpiar búsqueda"
+              style={{
+                border: 0,
+                background: 'transparent',
+                color: 'rgba(245,245,247,0.65)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                cursor: 'pointer',
+                padding: 2
+              }}
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
 
         {/* 2. CARRUSEL HORIZONTAL DE 1 FILA */}
         <div className="ml-filter-carousel" role="tablist" aria-label="Filtrar Mi Lista">

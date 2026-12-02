@@ -5,19 +5,32 @@ import {
   type YouAppStreamingState, 
   type AlgorithmProfile, 
   type AlgorithmRules, 
+  type AlgorithmTopicKey,
+  type AlgorithmTopicMix,
   type AlgorithmWeights, 
   type FollowedCreator, 
   type SavedContent, 
   type SavedMoment, 
   defaultRules, 
+  defaultTopicMix,
   defaultAlgorithms 
 } from './youapp/youappStreamingStore';
 
 export { useAtlasAuthStore, useAtlasAuthStore as useAtlasUserStore } from './atlas/atlasAuthStore';
 export { useYouAppPlayerStore } from './youapp/youappPlayerStore';
 export { useYouAppStreamingStore } from './youapp/youappStreamingStore';
-export type { User, AlgorithmWeights, AlgorithmRules, AlgorithmProfile, FollowedCreator, SavedContent, SavedMoment };
-export { defaultRules, defaultAlgorithms };
+export type {
+  User,
+  AlgorithmWeights,
+  AlgorithmRules,
+  AlgorithmTopicKey,
+  AlgorithmTopicMix,
+  AlgorithmProfile,
+  FollowedCreator,
+  SavedContent,
+  SavedMoment
+};
+export { defaultRules, defaultTopicMix, defaultAlgorithms };
 
 export type CompositeAppState = AtlasAuthState & YouAppPlayerState & YouAppStreamingState;
 

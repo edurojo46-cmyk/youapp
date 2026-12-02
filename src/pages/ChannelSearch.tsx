@@ -92,7 +92,14 @@ import {
 } from '../lib/player/videoResilience';
 import type { ScheduleBlock } from '../lib/tv/signalTypes';
 import { usePlayerStore } from '../store/usePlayerStore';
-import { useStore, type AlgorithmProfile } from '../store/useStore';
+import {
+  useStore,
+  defaultRules,
+  defaultTopicMix,
+  type AlgorithmProfile,
+  type AlgorithmTopicKey
+} from '../store/useStore';
+import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
 import { getMomentsForVideo } from '../lib/moments/momentEngine';
 import type { VideoMoment } from '../lib/moments/momentTypes';
 import atlasMusicCatalog from '../data/atlasMusicChannels.json';
@@ -1252,8 +1259,14 @@ async function fetchMyAlgorithmFeed(
     nuevosCreadores: 60,
     popularidad: 70
   };
+  const rules = { ...defaultRules, ...(profile?.rules || {}) };
+  const topicMix = { ...defaultTopicMix, ...(profile?.topicMix || {}) };
+  const topicSignature = Object.entries(topicMix)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(',');
+  const rulesSignature = `${rules.prioridadArgentina ? 1 : 0}${rules.noRepetido ? 1 : 0}${rules.max30Min ? 1 : 0}${rules.masDocumentalesNoche ? 1 : 0}${rules.menosNoticias24h ? 1 : 0}`;
   const activeCountry = getActiveCountryProfile();
-  const cacheKey = `algo::${profile?.id || 'default'}::${weights.afinidad}-${weights.actualidad}-${weights.diversidad}-${weights.nuevosCreadores}-${weights.popularidad}::${activeCountry.code}::${recentQueries[0] || ''}`;
+  const cacheKey = `algo::${profile?.id || 'default'}::${weights.afinidad}-${weights.actualidad}-${weights.diversidad}-${weights.nuevosCreadores}-${weights.popularidad}::${rulesSignature}::${topicSignature}::${activeCountry.code}::${recentQueries[0] || ''}`;
   if (!forceRefresh) {
     const cached = SEARCH_RAM_CACHE.get(cacheKey);
     if (cached && cached.expires > Date.now() && cached.items.length > 0) {
@@ -1270,6 +1283,7 @@ async function fetchMyAlgorithmFeed(
     order: string;
     limit: number;
     offset?: number;
+    orFilter?: string;
   }): Promise<{ data: any[] }> => {
     try {
       const qs = new URLSearchParams({
@@ -1282,6 +1296,7 @@ async function fetchMyAlgorithmFeed(
       });
       if (params.source) qs.set('source', `eq.${params.source}`);
       if (params.tags && params.tags.length > 0) qs.set('tags', `cs.{${params.tags.join(',')}}`);
+      if (params.orFilter) qs.set('or', `(${params.orFilter})`);
       const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
         headers: {
           apikey: supabaseAnonKey,
@@ -1306,17 +1321,63 @@ async function fetchMyAlgorithmFeed(
   // Desplazamiento rotativo por visita / renovación para nunca repetir siempre los mismos videos
   const rotOffset = Math.floor(Math.random() * 140);
   const movieOffset = Math.floor(Math.random() * 1500);
+  const totalTopicSum = (Object.values(topicMix) as number[]).reduce((a, b) => a + Math.max(0, b || 0), 0);
+  const isTopicEnabled = (k: AlgorithmTopicKey) =>
+    totalTopicSum <= 0 ? true : (topicMix[k] ?? 0) > 0;
+  const bucketLimitFor = (k: AlgorithmTopicKey, base: number) => {
+    if (!isTopicEnabled(k)) return 0;
+    const share = totalTopicSum > 0 ? (topicMix[k] ?? 0) / totalTopicSum : 0.12;
+    return Math.min(45, Math.max(base, Math.round(share * 65)));
+  };
 
-  const [countryNewsRes, notRes, rockRes, docRes, streamRes, depRes, cineRes, iaRes, histRes, affRes] = await Promise.all([
-    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: 22 }),
-    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-tv-de-aire'], order: 'created_at.desc', limit: 20 }),
-    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: 24, offset: rotOffset }),
-    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: 24, offset: rotOffset }),
-    fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: 20 }),
-    fetchPublicAlgoBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: 24 }),
-    fetchPublicAlgoBucket({ tags: ['pelicula-verificada'], order: 'created_at.desc', limit: 24, offset: movieOffset }),
-    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: 20, offset: rotOffset % 80 }),
-    fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: 20, offset: rotOffset % 80 }),
+  const emptyBucket = Promise.resolve({ data: [] as any[] });
+  const [
+    countryNewsRes,
+    notRes,
+    rockRes,
+    docRes,
+    streamRes,
+    depRes,
+    cineRes,
+    iaRes,
+    histRes,
+    relRes,
+    autoRes,
+    affRes
+  ] = await Promise.all([
+    isTopicEnabled('noticias')
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 20) })
+      : emptyBucket,
+    isTopicEnabled('noticias')
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-tv-de-aire'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 18) })
+      : emptyBucket,
+    isTopicEnabled('musica')
+      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: bucketLimitFor('musica', 24), offset: rotOffset })
+      : emptyBucket,
+    isTopicEnabled('documentales')
+      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: bucketLimitFor('documentales', 24), offset: rotOffset })
+      : emptyBucket,
+    isTopicEnabled('streaming')
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: bucketLimitFor('streaming', 20) })
+      : emptyBucket,
+    isTopicEnabled('deportes')
+      ? fetchPublicAlgoBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: bucketLimitFor('deportes', 24) })
+      : emptyBucket,
+    isTopicEnabled('cine')
+      ? fetchPublicAlgoBucket({ tags: ['pelicula-verificada'], order: 'created_at.desc', limit: bucketLimitFor('cine', 24), offset: movieOffset })
+      : emptyBucket,
+    isTopicEnabled('ia_ciencia')
+      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: bucketLimitFor('ia_ciencia', 20), offset: rotOffset % 80 })
+      : emptyBucket,
+    isTopicEnabled('historia')
+      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: bucketLimitFor('historia', 20), offset: rotOffset % 80 })
+      : emptyBucket,
+    isTopicEnabled('religioso')
+      ? fetchPublicAlgoBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 24) })
+      : emptyBucket,
+    isTopicEnabled('autoayuda')
+      ? fetchPublicAlgoBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: bucketLimitFor('autoayuda', 22) })
+      : emptyBucket,
     affinityToken
       ? supabase
           .from('youapp_index')
@@ -1324,12 +1385,13 @@ async function fetchMyAlgorithmFeed(
           .eq('provider', 'youtube')
           .or(`title.ilike.%${affinityToken}%,creator_name.ilike.%${affinityToken}%`)
           .limit(20)
-      : Promise.resolve({ data: [] as any[] })
+      : emptyBucket
   ]);
 
   const excludeForeign = (rows: any[], bucketTag?: string) =>
     rows.filter((r) => {
       if (bucketTag && !passesCategoryGate(r, bucketTag)) return false;
+      if (!rules.prioridadArgentina) return true;
       const tags = Array.isArray(r?.tags) ? r.tags : [];
       const hasOtherCountry = tags.some(
         (t: any) => typeof t === 'string' && t.startsWith('country-') && t !== activeCountry.tag
@@ -1342,28 +1404,52 @@ async function fetchMyAlgorithmFeed(
     ...excludeForeign(Array.isArray(notRes.data) ? notRes.data : [], 'noticias')
   ];
   const newsMixed = mixNewsByUserRegion(combinedNews, userRegion);
-  const pool: Array<{ row: any; bucket: string; isAffinity?: boolean }> = [
-    ...newsMixed.map((row) => ({ row, bucket: 'noticias' })),
-    ...(Array.isArray(affRes.data) ? excludeForeign(affRes.data).map((row: any) => ({ row, bucket: 'afinidad', isAffinity: true })) : []),
-    ...(Array.isArray(rockRes.data) ? excludeForeign(rockRes.data, 'rock').map((row: any) => ({ row, bucket: 'rock' })) : []),
-    ...(Array.isArray(docRes.data) ? excludeForeign(docRes.data, 'documentales').map((row: any) => ({ row, bucket: 'documentales' })) : []),
-    ...(Array.isArray(streamRes.data) ? excludeForeign(streamRes.data, 'streaming').map((row: any) => ({ row, bucket: 'streaming' })) : []),
-    ...(Array.isArray(depRes.data) ? excludeForeign(depRes.data, 'deportes').map((row: any) => ({ row, bucket: 'deportes' })) : []),
-    ...(Array.isArray(cineRes.data) ? excludeForeign(cineRes.data, 'cine').map((row: any) => ({ row, bucket: 'cine' })) : []),
-    ...(Array.isArray(iaRes.data) ? excludeForeign(iaRes.data, 'ia-cursos').map((row: any) => ({ row, bucket: 'ia-cursos' })) : []),
-    ...(Array.isArray(histRes.data) ? excludeForeign(histRes.data, 'historia').map((row: any) => ({ row, bucket: 'historia' })) : [])
+  const pool: Array<{ row: any; bucket: AlgorithmTopicKey | 'afinidad'; isAffinity?: boolean }> = [
+    ...newsMixed.map((row) => ({ row, bucket: 'noticias' as const })),
+    ...(Array.isArray(affRes.data) ? excludeForeign(affRes.data).map((row: any) => ({ row, bucket: 'afinidad' as const, isAffinity: true })) : []),
+    ...(Array.isArray(rockRes.data) ? excludeForeign(rockRes.data, 'rock').map((row: any) => ({ row, bucket: 'musica' as const })) : []),
+    ...(Array.isArray(docRes.data) ? excludeForeign(docRes.data, 'documentales').map((row: any) => ({ row, bucket: 'documentales' as const })) : []),
+    ...(Array.isArray(streamRes.data) ? excludeForeign(streamRes.data, 'streaming').map((row: any) => ({ row, bucket: 'streaming' as const })) : []),
+    ...(Array.isArray(depRes.data) ? excludeForeign(depRes.data, 'deportes').map((row: any) => ({ row, bucket: 'deportes' as const })) : []),
+    ...(Array.isArray(cineRes.data) ? excludeForeign(cineRes.data, 'cine').map((row: any) => ({ row, bucket: 'cine' as const })) : []),
+    ...(Array.isArray(iaRes.data) ? excludeForeign(iaRes.data, 'ia-cursos').map((row: any) => ({ row, bucket: 'ia_ciencia' as const })) : []),
+    ...(Array.isArray(histRes.data) ? excludeForeign(histRes.data, 'historia').map((row: any) => ({ row, bucket: 'historia' as const })) : []),
+    ...(Array.isArray(relRes.data) ? relRes.data.map((row: any) => ({ row, bucket: 'religioso' as const })) : []),
+    ...(Array.isArray(autoRes.data) ? autoRes.data.map((row: any) => ({ row, bucket: 'autoayuda' as const })) : [])
   ];
+
+  // Historial de videos ya vistos para la regla real "No repetir videos"
+  const watchedIds = new Set<string>();
+  if (rules.noRepetido) {
+    try {
+      const scopes = useWatchContinuityStore.getState().entriesByScope || {};
+      for (const map of Object.values(scopes)) {
+        if (!map) continue;
+        for (const entry of Object.values(map)) {
+          const cid = String((entry as any)?.contentId || '').trim();
+          const m = cid.match(/([A-Za-z0-9_-]{11})/);
+          if (m?.[1]) watchedIds.add(m[1]);
+        }
+      }
+    } catch {
+      // ignore continuity read errors
+    }
+  }
 
   const likedSet = new Set(likedIds);
   const nowMs = Date.now();
   const seenVid = new Set<string>();
-  const scored: Array<{ row: any; bucket: string; score: number }> = [];
+  const scored: Array<{ row: any; bucket: AlgorithmTopicKey | 'afinidad'; score: number }> = [];
 
   for (const entry of pool) {
     const r = entry.row;
     const vid = String(r?.video_id || '').trim();
     if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenVid.has(vid)) continue;
     seenVid.add(vid);
+
+    if (rules.noRepetido && watchedIds.has(vid)) continue;
+    const durSec = parseDurationToSeconds(r?.duration_text, r?.duration_seconds);
+    if (rules.max30Min && durSec && durSec > 1800) continue;
 
     const views = Number(r?.views || 0);
     const popNorm = views > 0 ? Math.min(1, Math.log10(views + 10) / 8) : 0.25;
@@ -1374,32 +1460,50 @@ async function fetchMyAlgorithmFeed(
     const esBonus = r?.language === 'es' ? 14 : 0;
     const affBoost = (entry.isAffinity ? 1 : 0) + (likedSet.has(vid) ? 0.5 : 0);
     const newsBoost = entry.bucket === 'noticias' ? 0.35 : 0;
+    const topicPct = entry.bucket === 'afinidad' ? 75 : (topicMix[entry.bucket] ?? 40);
+    const topicWeightBonus = (topicPct / 100) * 145;
+    const ruleBonus =
+      (entry.bucket === 'noticias' && rules.menosNoticias24h ? -95 : 0) +
+      ((entry.bucket === 'documentales' || entry.bucket === 'historia') && rules.masDocumentalesNoche ? 55 : 0) +
+      ((entry.bucket === 'noticias' || entry.bucket === 'streaming') && rules.prioridadArgentina ? 22 : 0);
 
     const score =
-      affBoost * (weights.afinidad || 60) * 1.15 +
+      topicWeightBonus +
+      affBoost * (weights.afinidad || 60) * 1.1 +
       (recencyNorm + newsBoost) * (weights.actualidad || 60) +
       popNorm * (weights.popularidad || 60) +
-      esBonus;
+      esBonus +
+      ruleBonus;
 
     scored.push({ row: r, bucket: entry.bucket, score });
   }
 
   scored.sort((a, b) => b.score - a.score);
 
-  // Aplicar diversidad: si diversidad >= 50, rotar categorías y limitar 1 video por canal
+  // Cuotas proporcionales reales según el porcentaje de cada tema + diversidad por canal
   const enforceDiversity = (weights.diversidad || 60) >= 45;
   const bucketCounts = new Map<string, number>();
   const creatorSet = new Set<string>();
-  const maxPerBucket = enforceDiversity ? 8 : 18;
+  const activeTopicsCount = (Object.values(topicMix) as number[]).filter((v) => v > 0).length;
+  const getMaxForBucket = (bucket: AlgorithmTopicKey | 'afinidad') => {
+    if (bucket === 'afinidad') return 10;
+    if (rules.menosNoticias24h && bucket === 'noticias') return 3;
+    if (totalTopicSum > 0) {
+      const share = (topicMix[bucket] ?? 0) / totalTopicSum;
+      const proportional = Math.max(2, Math.round(share * 50));
+      return enforceDiversity && activeTopicsCount >= 4 ? Math.min(proportional + 2, 22) : Math.min(proportional + 4, 40);
+    }
+    return enforceDiversity ? 8 : 18;
+  };
   const out: SearchVideoItem[] = [];
 
   for (const s of scored) {
     const r = s.row;
     const vid = String(r.video_id).trim();
     const creatorKey = normText(String(r?.creator_id || r?.creator_name || vid));
-    if (creatorSet.has(creatorKey)) continue;
+    if (activeTopicsCount >= 3 && creatorSet.has(creatorKey)) continue;
     const bCount = bucketCounts.get(s.bucket) || 0;
-    if (bCount >= maxPerBucket) continue;
+    if (bCount >= getMaxForBucket(s.bucket)) continue;
     creatorSet.add(creatorKey);
     bucketCounts.set(s.bucket, bCount + 1);
     const durLabel = formatDurationLabel(r?.duration_text, r?.duration_seconds);

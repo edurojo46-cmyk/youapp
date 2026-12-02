@@ -1,7 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useStore, type AlgorithmProfile } from '../store/useStore';
-import { supabase } from '../lib/supabase';
+import {
+  useStore,
+  defaultTopicMix,
+  type AlgorithmProfile,
+  type AlgorithmTopicKey,
+  type AlgorithmTopicMix
+} from '../store/useStore';
+import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import {
@@ -91,8 +97,26 @@ type PreviewCandidate = {
   thumbnail: string;
   views: number;
   publishedAt: string;
-  bucket: 'noticias' | 'rock' | 'documentales' | 'streaming';
+  bucket: AlgorithmTopicKey;
 };
+
+const TOPIC_MIX_CONTROLS: Array<{
+  key: AlgorithmTopicKey;
+  label: string;
+  shortLabel: string;
+  color: string;
+}> = [
+  { key: 'religioso', label: 'Religioso & Fe', shortLabel: 'FE', color: '#f59e0b' },
+  { key: 'noticias', label: 'Noticias', shortLabel: 'NOTICIAS', color: '#38bdf8' },
+  { key: 'deportes', label: 'Deportes & Fútbol', shortLabel: 'DEPORTES', color: '#22c55e' },
+  { key: 'musica', label: 'Música & Rock', shortLabel: 'MÚSICA', color: '#ec4899' },
+  { key: 'cine', label: 'Cine & Películas', shortLabel: 'CINE', color: '#fbbf24' },
+  { key: 'documentales', label: 'Documentales', shortLabel: 'DOCU', color: '#a855f7' },
+  { key: 'historia', label: 'Historia & Cultura', shortLabel: 'HISTORIA', color: '#f97316' },
+  { key: 'streaming', label: 'Streams & Vivo', shortLabel: 'STREAM', color: '#06b6d4' },
+  { key: 'ia_ciencia', label: 'IA, Ciencia & Cursos', shortLabel: 'IA', color: '#6366f1' },
+  { key: 'autoayuda', label: 'Autoayuda & Bienestar', shortLabel: 'BIENESTAR', color: '#14b8a6' }
+];
 
 const RadarChart = ({
   weights,
@@ -271,37 +295,82 @@ export default function MyAlgorithm() {
     }
   };
 
-  // Cargar muestra real de 24 videos para la vista previa EN VIVO de cómo queda tu portada
+  // Cargar muestra real de videos de todos los rubros para la vista previa EN VIVO
   useEffect(() => {
     let active = true;
     const cols = 'video_id,title,creator_name,thumbnail_url,thumbnail,views,published_at';
+    const fetchBucket = async (params: {
+      source?: string;
+      tags?: string[];
+      order: string;
+      limit: number;
+      orFilter?: string;
+    }) => {
+      try {
+        const qs = new URLSearchParams({
+          select: cols,
+          provider: 'eq.youtube',
+          embeddable: 'eq.true',
+          order: params.order,
+          limit: String(params.limit)
+        });
+        if (params.source) qs.set('source', `eq.${params.source}`);
+        if (params.tags && params.tags.length > 0) qs.set('tags', `cs.{${params.tags.join(',')}}`);
+        if (params.orFilter) qs.set('or', `(${params.orFilter})`);
+        const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Accept: 'application/json'
+          }
+        });
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch {
+        return [];
+      }
+    };
     void (async () => {
       try {
-        const [notRes, rockRes, docRes, streamRes] = await Promise.all([
-          supabase.from('youapp_index').select(cols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'noticias']).order('published_at', { ascending: false }).limit(12),
-          supabase.from('youapp_index').select(cols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'rock-curado']).order('views', { ascending: false }).limit(12),
-          supabase.from('youapp_index').select(cols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'documentales-curados']).order('views', { ascending: false }).limit(12),
-          supabase.from('youapp_index').select(cols).eq('provider', 'youtube').contains('tags', ['atlas-pointer-compact', 'es-curado', 'streaming']).order('views', { ascending: false }).limit(12)
-        ]);
+        const [notRows, musRows, docRows, streamRows, depRows, cineRows, relRows, histRows, iaRows, autoRows] =
+          await Promise.all([
+            fetchBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: 8 }),
+            fetchBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: 8 }),
+            fetchBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: 8 }),
+            fetchBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: 8 }),
+            fetchBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: 8 }),
+            fetchBucket({ tags: ['pelicula-verificada'], order: 'views.desc.nullslast', limit: 8 }),
+            fetchBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: 8 }),
+            fetchBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: 8 }),
+            fetchBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: 8 }),
+            fetchBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: 8 })
+          ]);
         if (!active) return;
-        const mapRows = (arr: any, bucket: PreviewCandidate['bucket']): PreviewCandidate[] =>
-          (Array.isArray(arr) ? arr : [])
+        const mapRows = (arr: any[], bucket: PreviewCandidate['bucket']): PreviewCandidate[] =>
+          arr
             .filter((r: any) => /^[A-Za-z0-9_-]{11}$/.test(String(r?.video_id || '')))
             .map((r: any) => ({
               videoId: String(r.video_id),
               title: String(r.title || 'Video'),
               channelName: String(r.creator_name || 'YouTube'),
-              thumbnail: String(r.thumbnail_url || r.thumbnail || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`),
+              thumbnail: `https://i.ytimg.com/vi/${r.video_id}/mqdefault.jpg`,
               views: Number(r.views || 0),
               publishedAt: String(r.published_at || ''),
               bucket
             }));
 
         setPreviewPool([
-          ...mapRows(notRes.data, 'noticias'),
-          ...mapRows(rockRes.data, 'rock'),
-          ...mapRows(docRes.data, 'documentales'),
-          ...mapRows(streamRes.data, 'streaming')
+          ...mapRows(notRows, 'noticias'),
+          ...mapRows(musRows, 'musica'),
+          ...mapRows(docRows, 'documentales'),
+          ...mapRows(streamRows, 'streaming'),
+          ...mapRows(depRows, 'deportes'),
+          ...mapRows(cineRows, 'cine'),
+          ...mapRows(relRows, 'religioso'),
+          ...mapRows(histRows, 'historia'),
+          ...mapRows(iaRows, 'ia_ciencia'),
+          ...mapRows(autoRows, 'autoayuda')
         ]);
       } catch {
         // ignore network errors
@@ -312,57 +381,73 @@ export default function MyAlgorithm() {
     };
   }, []);
 
-  // Recalcular EN TIEMPO REAL las 4 tarjetas de vista previa al mover cualquier slider o regla
+  const currentTopicMix: AlgorithmTopicMix = useMemo(
+    () => ({ ...defaultTopicMix, ...(activeAlgo?.topicMix || {}) }),
+    [activeAlgo?.topicMix]
+  );
+
+  const totalTopicMixSum = useMemo(
+    () =>
+      TOPIC_MIX_CONTROLS.reduce((acc, t) => acc + Math.max(0, Number(currentTopicMix[t.key] ?? 0)), 0),
+    [currentTopicMix]
+  );
+
+  // Recalcular EN TIEMPO REAL las 4 tarjetas de vista previa al mover cualquier slider, tema o regla
   const livePreviewItems = useMemo(() => {
     if (!activeAlgo || previewPool.length === 0) return [];
     const w = activeAlgo.weights;
     const rules = activeAlgo.rules;
     const nowMs = Date.now();
 
-    const scored = previewPool.map((item, idx) => {
-      const popNorm = item.views > 0 ? Math.min(1, Math.log10(item.views + 10) / 8) : 0.2;
-      const pubMs = item.publishedAt ? new Date(item.publishedAt).getTime() : 0;
-      const ageDays = pubMs > 0 && !Number.isNaN(pubMs) ? Math.max(0, (nowMs - pubMs) / 86_400_000) : 180;
-      const recencyNorm = ageDays <= 2 ? 1 : ageDays <= 10 ? 0.72 : ageDays <= 45 ? 0.35 : 0.08;
+    const scored = previewPool
+      .filter((item) => {
+        const tPct = currentTopicMix[item.bucket] ?? 0;
+        if (totalTopicMixSum > 0 && tPct <= 0) return false;
+        return true;
+      })
+      .map((item, idx) => {
+        const popNorm = item.views > 0 ? Math.min(1, Math.log10(item.views + 10) / 8) : 0.25;
+        const pubMs = item.publishedAt ? new Date(item.publishedAt).getTime() : 0;
+        const ageDays = pubMs > 0 && !Number.isNaN(pubMs) ? Math.max(0, (nowMs - pubMs) / 86_400_000) : 180;
+        const recencyNorm = ageDays <= 2 ? 1 : ageDays <= 10 ? 0.72 : ageDays <= 45 ? 0.35 : 0.08;
 
-      const isNews = item.bucket === 'noticias';
-      const isRock = item.bucket === 'rock';
-      const isDoc = item.bucket === 'documentales';
-      const isStream = item.bucket === 'streaming';
+        const isNews = item.bucket === 'noticias';
+        const isDoc = item.bucket === 'documentales' || item.bucket === 'historia';
+        const isStream = item.bucket === 'streaming';
+        const topicPct = currentTopicMix[item.bucket] ?? 40;
 
-      // Peso sensible y real para que mover cada barra cambie visiblemente los 4 videos en vivo
-      const actualidadScore = (isNews ? 1.35 : recencyNorm * 0.55) * (w.actualidad ?? 50);
-      const afinidadScore = (isRock ? 1.25 : isStream ? 0.85 : 0.2) * (w.afinidad ?? 50);
-      const descubrirScore = (isDoc ? 1.35 : isStream ? 0.75 : 0.15) * (w.nuevosCreadores ?? 50);
-      const popularidadScore = (popNorm * 1.4 - (w.popularidad < 35 ? popNorm * 1.6 : 0)) * Math.max(15, w.popularidad ?? 50);
-      const ruleBonus =
-        (isNews && rules.menosNoticias24h ? -95 : 0) +
-        (isDoc && rules.masDocumentalesNoche ? 85 : 0) +
-        (isStream && rules.prioridadArgentina ? 25 : 0);
+        const topicScore = topicPct * 2.2;
+        const actualidadScore = (isNews ? 1.25 : recencyNorm * 0.55) * (w.actualidad ?? 50) * 0.7;
+        const afinidadScore = (w.afinidad ?? 50) * 0.45;
+        const descubrirScore = (isDoc ? 0.9 : 0.25) * (w.nuevosCreadores ?? 50) * 0.5;
+        const popularidadScore = popNorm * Math.max(10, w.popularidad ?? 50) * 0.65;
+        const ruleBonus =
+          (isNews && rules.menosNoticias24h ? -120 : 0) +
+          (isDoc && rules.masDocumentalesNoche ? 85 : 0) +
+          (isStream && rules.prioridadArgentina ? 25 : 0);
 
-      // Semilla determinística por cada paso de cualquier barra para que los 4 videos roten en vivo mientras arrastrás
-      const sliderStep = Math.floor(
-        ((w.actualidad ?? 50) +
-          (w.afinidad ?? 50) * 2 +
-          (w.diversidad ?? 50) * 3 +
-          (w.nuevosCreadores ?? 50) * 5 +
-          (w.popularidad ?? 50) * 7 +
-          (activeAlgo.aiControl ?? 50) * 11) /
-          5
-      );
-      const rotationBoost = (((idx * 7 + sliderStep * 3) % 12) - 5.5) * 6.5;
+        const sliderStep = Math.floor(
+          ((w.actualidad ?? 50) +
+            (w.afinidad ?? 50) * 2 +
+            (w.diversidad ?? 50) * 3 +
+            (w.nuevosCreadores ?? 50) * 5 +
+            (w.popularidad ?? 50) * 7 +
+            topicPct * 13) /
+            5
+        );
+        const rotationBoost = (((idx * 7 + sliderStep * 3) % 10) - 4.5) * 4;
 
-      return {
-        item,
-        score: actualidadScore + afinidadScore + descubrirScore + popularidadScore + ruleBonus + rotationBoost
-      };
-    });
+        return {
+          item,
+          score: topicScore + actualidadScore + afinidadScore + descubrirScore + popularidadScore + ruleBonus + rotationBoost
+        };
+      });
 
     scored.sort((a, b) => b.score - a.score);
 
-    // Diversidad real: >65% fuerza 1 por rubro; 35–65% permite hasta 2 del rubro dominante; <35% deja hasta 4 del dominante
+    const activeTopicCount = TOPIC_MIX_CONTROLS.filter((t) => (currentTopicMix[t.key] ?? 0) > 0).length;
     const div = w.diversidad ?? 50;
-    const maxPerBucket = div >= 65 ? 1 : div >= 35 ? 2 : 4;
+    const maxPerBucket = activeTopicCount <= 1 ? 4 : activeTopicCount === 2 ? 2 : div >= 60 ? 1 : 2;
     const bucketCounts = new Map<string, number>();
     const out: PreviewCandidate[] = [];
 
@@ -374,7 +459,34 @@ export default function MyAlgorithm() {
       if (out.length >= 4) break;
     }
     return out;
-  }, [activeAlgo, previewPool]);
+  }, [activeAlgo, previewPool, currentTopicMix, totalTopicMixSum]);
+
+  const handleUpdateTopicMix = (key: AlgorithmTopicKey, value: number) => {
+    if (!activeAlgo) return;
+    updateAlgorithm(activeAlgo.id, {
+      topicMix: { ...currentTopicMix, [key]: value }
+    });
+  };
+
+  const handleResetTopicMix = (mode: 'balanced' | 'zero') => {
+    if (!activeAlgo) return;
+    const next: AlgorithmTopicMix =
+      mode === 'balanced'
+        ? { ...defaultTopicMix }
+        : {
+            noticias: 0,
+            deportes: 0,
+            musica: 0,
+            cine: 0,
+            documentales: 0,
+            historia: 0,
+            religioso: 0,
+            streaming: 0,
+            ia_ciencia: 0,
+            autoayuda: 0
+          };
+    updateAlgorithm(activeAlgo.id, { topicMix: next });
+  };
 
   const handleUpdateWeight = (key: keyof AlgorithmProfile['weights'], value: number) => {
     if (!activeAlgo) return;
@@ -580,13 +692,7 @@ export default function MyAlgorithm() {
                     <div className="ma-mini-thumb">
                       <img src={vid.thumbnail} alt={vid.title} loading="lazy" />
                       <span className="ma-mini-tag">
-                        {vid.bucket === 'noticias'
-                          ? 'NOTICIAS'
-                          : vid.bucket === 'rock'
-                            ? 'ROCK'
-                            : vid.bucket === 'documentales'
-                              ? 'DOCU'
-                              : 'STREAM'}
+                        {TOPIC_MIX_CONTROLS.find((t) => t.key === vid.bucket)?.shortLabel || 'VIDEO'}
                       </span>
                       <span className="ma-mini-play">
                         <Play size={11} fill="#ffffff" color="#ffffff" />
@@ -647,6 +753,103 @@ export default function MyAlgorithm() {
                 style={{ '--val': `${activeAlgo.aiControl}%` } as React.CSSProperties}
               />
             </div>
+          </div>
+        </section>
+
+        {/* 2B. MEZCLADOR DE TEMAS CON LÍNEA DE PORCENTAJE */}
+        <section className="ma-glass-card">
+          <div className="ma-card-head">
+            <h2>
+              <Sparkles size={16} /> Mezcla de temas (%)
+            </h2>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <button
+                type="button"
+                className="ma-small-btn"
+                onClick={() => handleResetTopicMix('balanced')}
+              >
+                Equilibrar
+              </button>
+              <button
+                type="button"
+                className="ma-small-btn"
+                onClick={() => handleResetTopicMix('zero')}
+              >
+                Poner en 0
+              </button>
+            </div>
+          </div>
+
+          <p className="ma-active-desc" style={{ marginTop: -4 }}>
+            Elegí qué porcentaje querés de cada tema en tu portada. En <strong>0%</strong> ese tema se oculta.
+          </p>
+
+          {/* Barra proporcional en vivo */}
+          <div className="ma-mix-bar" aria-label="Proporción actual de temas">
+            {totalTopicMixSum > 0 ? (
+              TOPIC_MIX_CONTROLS.map((topic) => {
+                const raw = Math.max(0, currentTopicMix[topic.key] ?? 0);
+                if (raw <= 0) return null;
+                const share = (raw / totalTopicMixSum) * 100;
+                return (
+                  <div
+                    key={topic.key}
+                    className="ma-mix-seg"
+                    style={{ width: `${share.toFixed(2)}%`, background: topic.color }}
+                    title={`${topic.label}: ${Math.round(share)}% de tu portada`}
+                  />
+                );
+              })
+            ) : (
+              <div className="ma-mix-seg" style={{ width: '100%', background: 'rgba(255,255,255,0.16)' }} />
+            )}
+          </div>
+
+          <div className="ma-sliders-list">
+            {TOPIC_MIX_CONTROLS.map((topic) => {
+              const val = Math.max(0, Math.min(100, currentTopicMix[topic.key] ?? 0));
+              const sharePct =
+                totalTopicMixSum > 0 && val > 0 ? Math.round((val / totalTopicMixSum) * 100) : 0;
+              return (
+                <div key={topic.key} className="ma-slider-row">
+                  <div className="ma-slider-top">
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span
+                        className="ma-topic-dot"
+                        style={{ background: topic.color }}
+                        aria-hidden="true"
+                      />
+                      <div>
+                        <strong>{topic.label}</strong>
+                        <span>
+                          {val === 0
+                            ? 'Oculto en tu portada'
+                            : `${sharePct}% de tu portada`}
+                        </span>
+                      </div>
+                    </div>
+                    <em className="ma-pct" style={{ color: val === 0 ? 'rgba(255,255,255,0.42)' : topic.color }}>
+                      {val}%
+                    </em>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={5}
+                    value={val}
+                    onChange={(e) => handleUpdateTopicMix(topic.key, Number(e.target.value))}
+                    className="ma-range"
+                    style={
+                      {
+                        '--val': `${val}%`,
+                        '--ma-accent': topic.color
+                      } as React.CSSProperties
+                    }
+                  />
+                </div>
+              );
+            })}
           </div>
         </section>
 
@@ -1141,6 +1344,27 @@ export default function MyAlgorithm() {
         }
 
         /* Sliders flotando sobre el vidrio (sin cajas pesadas) */
+        .ma-mix-bar {
+          width: 100%;
+          height: 10px;
+          border-radius: 999px;
+          overflow: hidden;
+          display: flex;
+          background: rgba(255, 255, 255, 0.1);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          margin: 10px 0 14px;
+        }
+        .ma-mix-seg {
+          height: 100%;
+          transition: width 0.2s ease;
+        }
+        .ma-topic-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 999px;
+          flex-shrink: 0;
+          box-shadow: 0 0 8px rgba(0, 0, 0, 0.45);
+        }
         .ma-sliders-list {
           display: flex;
           flex-direction: column;

@@ -39,6 +39,33 @@ export interface AlgorithmRules {
   masDocumentalesNoche: boolean;
 }
 
+export type AlgorithmTopicKey =
+  | 'noticias'
+  | 'deportes'
+  | 'musica'
+  | 'cine'
+  | 'documentales'
+  | 'historia'
+  | 'religioso'
+  | 'streaming'
+  | 'ia_ciencia'
+  | 'autoayuda';
+
+export type AlgorithmTopicMix = Record<AlgorithmTopicKey, number>;
+
+export const defaultTopicMix: AlgorithmTopicMix = {
+  noticias: 50,
+  deportes: 50,
+  musica: 50,
+  cine: 50,
+  documentales: 50,
+  historia: 40,
+  religioso: 30,
+  streaming: 45,
+  ia_ciencia: 40,
+  autoayuda: 35
+};
+
 export interface AlgorithmProfile {
   id: string;
   name: string;
@@ -47,6 +74,7 @@ export interface AlgorithmProfile {
   color: string;
   weights: AlgorithmWeights;
   rules: AlgorithmRules;
+  topicMix?: AlgorithmTopicMix;
   aiControl: number; 
   lastUsed: string;
 }

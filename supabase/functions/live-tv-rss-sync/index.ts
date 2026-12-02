@@ -81,6 +81,7 @@ interface ParsedEntry {
   videoId: string;
   title: string;
   published: string;
+  views: number | null;
   channel: LiveTvChannelDef;
 }
 
@@ -97,10 +98,12 @@ function parseYoutubeRss(xml: string, channel: LiveTvChannelDef): ParsedEntry[] 
       block.match(/<media:title>([^<]+)<\/media:title>/);
     const pubMatch = block.match(/<published>([^<]+)<\/published>/);
     const linkMatch = block.match(/<link[^>]+href="([^"]+)"/);
+    const viewsMatch = block.match(/<media:statistics[^>]+views="(\d+)"/);
 
     const videoId = vidMatch?.[1]?.trim();
     const title = titleMatch ? decodeXmlEntities(titleMatch[1].trim()) : "";
     const href = linkMatch?.[1] || "";
+    const parsedViews = viewsMatch?.[1] ? Number(viewsMatch[1]) : null;
     if (!videoId || videoId.length !== 11 || !title) continue;
     if (href.includes("/shorts/") || /#shorts\b/i.test(title)) continue;
 
@@ -108,6 +111,7 @@ function parseYoutubeRss(xml: string, channel: LiveTvChannelDef): ParsedEntry[] 
       videoId,
       title,
       published: pubMatch?.[1]?.trim() || new Date().toISOString(),
+      views: parsedViews && Number.isFinite(parsedViews) && parsedViews > 0 ? parsedViews : null,
       channel
     });
   }
@@ -286,6 +290,8 @@ export default {
               source: "live_tv_rss_sync",
               content_format: "midform",
               tags: ["live-tv-rss", rowCatTag, `ytch-${entry.channel.channelId}`],
+              views: entry.views,
+              published_at: entry.published,
               created_at: entry.published,
               updated_at: nowIso
             };

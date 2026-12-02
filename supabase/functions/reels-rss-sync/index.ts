@@ -80,6 +80,7 @@ interface ParsedShort {
   videoId: string;
   title: string;
   published: string;
+  views: number | null;
   channel: ReelsFeedChannel;
 }
 
@@ -96,10 +97,12 @@ function parseYoutubeShortsRss(xml: string, channel: ReelsFeedChannel): ParsedSh
       block.match(/<media:title>([^<]+)<\/media:title>/);
     const pubMatch = block.match(/<published>([^<]+)<\/published>/);
     const linkMatch = block.match(/<link[^>]+href="([^"]+)"/);
+    const viewsMatch = block.match(/<media:statistics[^>]+views="(\d+)"/);
 
     const videoId = vidMatch?.[1]?.trim();
     const title = titleMatch ? decodeXmlEntities(titleMatch[1].trim()) : "";
     const href = linkMatch?.[1] || "";
+    const parsedViews = viewsMatch?.[1] ? Number(viewsMatch[1]) : null;
     if (!videoId || videoId.length !== 11 || !title) continue;
 
     // Solo YouTube Shorts verticales 9:16 reales
@@ -110,6 +113,7 @@ function parseYoutubeShortsRss(xml: string, channel: ReelsFeedChannel): ParsedSh
       videoId,
       title,
       published: pubMatch?.[1]?.trim() || new Date().toISOString(),
+      views: parsedViews && Number.isFinite(parsedViews) && parsedViews > 0 ? parsedViews : null,
       channel
     });
   }
@@ -263,6 +267,8 @@ export default {
               source: "reels_rss_sync",
               content_format: "short",
               tags: ["short-verificado", "reels-short", entry.channel.topic],
+              views: entry.views,
+              published_at: entry.published,
               created_at: entry.published,
               updated_at: nowIso
             };

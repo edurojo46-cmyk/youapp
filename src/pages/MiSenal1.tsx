@@ -4702,10 +4702,39 @@ export default function MiSenal1() {
                   });
                 };
 
+                const playFirstChannelVideo = () => {
+                  const firstBlock = liveBlockInSchedule || visibleBlocks[0] || group.blocks[0];
+                  if (firstBlock) {
+                    stopPillPreview();
+                    jumpTo(firstBlock.id);
+                    setViewMode('single');
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  } else if (liveExtraVideo) {
+                    playExtraChannelVideo(liveExtraVideo);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  } else if (supplementalVideos[0]) {
+                    playExtraChannelVideo(supplementalVideos[0]);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                };
+
                 return (
                   <div key={group.key} className="ms-channel-group">
-                    {/* Portada del canal externo (sin vínculo en el espacio vacío para no sacar de Mi Señal) */}
-                    <div className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}>
+                    {/* Portada del canal: clic reproduce el primer video arriba sin salir de Mi Señal */}
+                    <div
+                      className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}
+                      role="button"
+                      tabIndex={0}
+                      onClick={playFirstChannelVideo}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          playFirstChannelVideo();
+                        }
+                      }}
+                      style={{ cursor: 'pointer' }}
+                      title={`Reproducir ${group.name} arriba en Mi Señal`}
+                    >
                       {group.coverUrl && (
                         <img
                           src={group.coverUrl}

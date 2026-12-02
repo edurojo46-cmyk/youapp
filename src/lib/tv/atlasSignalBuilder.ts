@@ -503,18 +503,82 @@ const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
     triggers: ['rock argento', 'rock nacional'],
     canonicalQuery: 'Rock Nacional Argentino',
     aliases: ['rock nacional', 'rock argentino', 'charly garcia', 'soda stereo', 'spinetta']
+  },
+  {
+    triggers: ['afa', 'la afa'],
+    canonicalQuery: 'AFA Asociación del Fútbol Argentino',
+    aliases: ['afa', 'asociacion del futbol argentino', 'seleccion argentina', 'liga profesional'],
+    negativeRe: /\b(rafa|gafa|estafa|alafa|afan|afaq)\b/i
+  },
+  {
+    triggers: ['ypf'],
+    canonicalQuery: 'YPF Argentina energía petróleo Vaca Muerta',
+    aliases: ['ypf', 'vaca muerta', 'petroleo argentina', 'energia argentina'],
+    negativeRe: /\b(ypfc|typeform)\b/i
+  },
+  {
+    triggers: ['uba', 'la uba'],
+    canonicalQuery: 'UBA Universidad de Buenos Aires',
+    aliases: ['uba', 'universidad de buenos aires', 'cbc'],
+    negativeRe: /\b(cuba|scuba|aruba|tuba|yuba|buba|zuba)\b/i
+  },
+  {
+    triggers: ['fmi', 'el fmi'],
+    canonicalQuery: 'FMI Fondo Monetario Internacional Argentina economía',
+    aliases: ['fmi', 'fondo monetario internacional', 'economia argentina'],
+    negativeRe: /\b(fmil|sfmi)\b/i
+  },
+  {
+    triggers: ['tc', 'turismo carretera', 'el tc'],
+    canonicalQuery: 'Turismo Carretera TC automovilismo Argentina',
+    aliases: ['turismo carretera', 'actc', 'tc', 'automovilismo argentino', 'chevrolet ford torino dodge'],
+    negativeRe: /\b(tcg|btc|etc|utc|htc|ptc|otc|mtc|tiktok)\b/i
+  },
+  {
+    triggers: ['colon', 'colon de santa fe'],
+    canonicalQuery: 'Colón de Santa Fe fútbol Argentina',
+    aliases: ['colon', 'sabalero', 'santa fe'],
+    negativeRe: /\b(cristobal colon|colonia|colonoscopia|panama)\b/i
+  },
+  {
+    triggers: ['malvinas', 'islas malvinas'],
+    canonicalQuery: 'Guerra de Malvinas historia documental Argentina',
+    aliases: ['malvinas', 'islas malvinas', 'ex combatientes', '1982'],
+    negativeRe: /\b(malvinas argentinas partido municipio)\b/i
+  },
+  {
+    triggers: ['peron', 'juan domingo peron'],
+    canonicalQuery: 'Juan Domingo Perón historia documental Argentina',
+    aliases: ['peron', 'juan domingo peron', 'peronismo', 'evita'],
+    negativeRe: /\b(peronista meme|parodia)\b/i
+  },
+  {
+    triggers: ['evita', 'eva peron'],
+    canonicalQuery: 'Eva Perón Evita historia documental Argentina',
+    aliases: ['evita', 'eva peron', 'eva duarte']
+  },
+  {
+    triggers: ['virgen de lujan', 'lujan'],
+    canonicalQuery: 'Virgen de Luján Basílica peregrinación fe Argentina',
+    aliases: ['virgen de lujan', 'basilica de lujan', 'peregrinacion lujan']
   }
 ];
 
-interface SemanticAxes {
+export interface SemanticAxes {
   era: 'fresh' | 'retro' | 'any';
   explicitFormat: 'pelicula' | 'documental' | 'recital' | 'entrevista' | 'resumen' | 'clase' | 'noticias' | 'general';
+  durationHint: 'short' | 'long' | 'any';
+  decadeHint: string | null;
   exclusions: string[];
 }
 
-function extractSemanticAxes(rawTopic: string, effectiveStyle: AtlasSignalStyle): SemanticAxes {
+export function extractSemanticAxes(rawTopic: string, effectiveStyle: AtlasSignalStyle): SemanticAxes {
   const clean = rawTopic.trim();
+  const decadeMatch = clean.match(/\b(?:a[nñ]os\s*|de\s+los\s*|los\s+)(50|60|70|80|90|2000)s?\b/i);
+  const decadeHint = decadeMatch ? decadeMatch[1] : null;
+
   const isRetro =
+    Boolean(decadeHint) ||
     /\b(a[nñ]os\s*[56789]0|19[56789][0-9]|hist[oó]ric[oa]s?|cl[aá]sic[oa]s?|retro|antigu[oa]s?|vintage|viej[oa]s?|archivo)\b/i.test(
       clean
     );
@@ -526,30 +590,96 @@ function extractSemanticAxes(rawTopic: string, effectiveStyle: AtlasSignalStyle)
   const era: SemanticAxes['era'] = isRetro ? 'retro' : isFresh ? 'fresh' : 'any';
 
   let explicitFormat: SemanticAxes['explicitFormat'] = 'general';
-  if (effectiveStyle === 'pelicula' || /\b(pel[ií]cula|largometraje|cine completo)\b/i.test(clean)) {
+  if (effectiveStyle === 'pelicula' || /\b(pel[ií]culas?|largometrajes?|cine completo)\b/i.test(clean)) {
     explicitFormat = 'pelicula';
-  } else if (/\b(recital|concierto|en vivo|show completo|mtv unplugged)\b/i.test(clean)) {
+  } else if (/\b(recital(?:es)?|conciertos?|en vivo|show completo|mtv unplugged)\b/i.test(clean)) {
     explicitFormat = 'recital';
-  } else if (/\b(entrevista|reportaje|charla|mano a mano|podcast)\b/i.test(clean)) {
+  } else if (/\b(entrevistas?|reportajes?|charlas?|mano a mano|podcasts?)\b/i.test(clean)) {
     explicitFormat = 'entrevista';
-  } else if (/\b(resumen|goles|highlights|compacto)\b/i.test(clean)) {
+  } else if (/\b(res[uú]men(?:es)?|goles|highlights|compactos?)\b/i.test(clean)) {
     explicitFormat = 'resumen';
-  } else if (effectiveStyle === 'tutorial' || /\b(clase|curso|tutorial|aprender)\b/i.test(clean)) {
+  } else if (effectiveStyle === 'tutorial' || /\b(clases?|cursos?|tutoriales?|aprender)\b/i.test(clean)) {
     explicitFormat = 'clase';
-  } else if (effectiveStyle === 'documental' || /\b(documental|biograf[ií]a)\b/i.test(clean)) {
+  } else if (effectiveStyle === 'documental' || /\b(documentales?|biograf[ií]as?)\b/i.test(clean)) {
     explicitFormat = 'documental';
   } else if (effectiveStyle === 'noticias') {
     explicitFormat = 'noticias';
   }
 
-  // Extraer exclusiones explícitas ("sin spoilers", "sin shorts", "sin resumen")
+  // Detectar preferencia de duración en lenguaje natural ("cortas", "para la mañana", "largos", "enteros", "completos")
+  let durationHint: SemanticAxes['durationHint'] = 'any';
+  if (/\b(cort[oa]s?|breves?|r[aá]pid[oa]s?|express|5\s*min|10\s*min|para\s+la\s+ma[nñ]ana)\b/i.test(clean)) {
+    durationHint = 'short';
+  } else if (
+    /\b(larg[oa]s?|complet[oa]s?|enter[oa]s?|extendid[oa]s?|marat[oó]n|full|para\s+dormir|de\s+noche)\b/i.test(
+      clean
+    )
+  ) {
+    durationHint = 'long';
+  }
+
+  // Extraer exclusiones explícitas ("sin spoilers", "sin shorts", "sin política")
   const exclusions: string[] = [];
-  const sinMatches = clean.matchAll(/\bsin\s+([a-záéíóúñ0-9]{3,20})/gi);
+  const sinMatches = clean.matchAll(/\bsin\s+([a-záéíóúñ0-9]{3,24})/gi);
   for (const m of sinMatches) {
     if (m[1]) exclusions.push(normSemantic(m[1]));
   }
 
-  return { era, explicitFormat, exclusions };
+  return { era, explicitFormat, durationHint, decadeHint, exclusions };
+}
+
+/**
+ * Guardián estricto de siglas cortas (2-4 letras):
+ * Evita que "cgt" matchee "cgtn"/"ccgt1", o "uba" matchee "cuba"/"scuba", etc.
+ */
+export function isShortAcronymFalsePositive(text: string, rawQuery: string): boolean {
+  const qNorm = normSemantic(rawQuery);
+  if (!/^[a-z0-9]{2,4}$/.test(qNorm)) return false;
+  const hay = normSemantic(text);
+  // Si aparece como palabra completa real ("\bcgt\b"), es válido
+  if (new RegExp(`(?:^|\\s)${escapeRegExp(qNorm)}(?:\\s|$)`).test(hay)) return false;
+  // Si NO aparece como palabra completa pero sí incrustada en otra palabra ("cgtn", "cuba", "rafa"), rechazar
+  if (hay.includes(qNorm)) return true;
+  return false;
+}
+
+/**
+ * API pública compartida entre el Armador de Señales y /search para desambiguación semántica V2.
+ */
+export function resolveSemanticDisambiguation(
+  rawQuery: string,
+  style: AtlasSignalStyle = 'general'
+): {
+  displayTopic: string;
+  searchTopic: string;
+  aliases: string[];
+  negativeRe?: RegExp;
+  axes: SemanticAxes;
+  isBlockedCandidate: (title: string, channelName?: string) => boolean;
+} {
+  const country = getActiveCountryProfile();
+  const intent = parseSemanticQuery(rawQuery, style, country.code);
+  const axes = extractSemanticAxes(rawQuery, intent.effectiveStyle);
+
+  const isBlockedCandidate = (title: string, channelName = ''): boolean => {
+    const combined = `${title} ${channelName}`;
+    if (intent.negativeRe && intent.negativeRe.test(combined)) return true;
+    if (isShortAcronymFalsePositive(combined, rawQuery)) return true;
+    if (axes.exclusions.length > 0) {
+      const combNorm = normSemantic(combined);
+      if (axes.exclusions.some((ex) => combNorm.includes(ex))) return true;
+    }
+    return false;
+  };
+
+  return {
+    displayTopic: intent.displayTopic,
+    searchTopic: intent.searchTopic,
+    aliases: intent.aliases,
+    negativeRe: intent.negativeRe,
+    axes,
+    isBlockedCandidate
+  };
 }
 
 function scoreEditorialDurationFit(
@@ -559,6 +689,16 @@ function scoreEditorialDurationFit(
   isFreshFootball: boolean
 ): number {
   if (!durationSec || durationSec <= 0) return 0;
+  if (axes.durationHint === 'short') {
+    if (durationSec >= 90 && durationSec <= 900) return 45; // 1.5 a 15 min
+    if (durationSec > 1800) return -75; // demasiado largo si pidió "cortas"
+    return 0;
+  }
+  if (axes.durationHint === 'long') {
+    if (durationSec >= 1200) return 45; // >= 20 min
+    if (durationSec < 360) return -80; // < 6 min no es "largo/completo"
+    return 0;
+  }
   if (axes.explicitFormat === 'pelicula' || effectiveStyle === 'pelicula') {
     if (durationSec >= 3900) return 55; // >= 65 min
     if (durationSec < 2400) return -140; // < 40 min no es película
@@ -1335,14 +1475,19 @@ export async function buildAtlasDraftSignal(opts: {
   const pushSemanticUnique = (items: AtlasDraftVideo[]) => {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
+      if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawTopic)) continue;
       if (axes.exclusions.length > 0) {
         const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
         if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;
       }
       const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic, parsed.aliases, parsed.negativeRe);
       if (rel <= 0) continue; // Compuerta semántica estricta + alias + desambiguación
+      const decadeBonus =
+        axes.decadeHint && new RegExp(`\\b(19${axes.decadeHint}|${axes.decadeHint}s?|a[nñ]os\\s*${axes.decadeHint})\\b`, 'i').test(it.title)
+          ? 45
+          : 0;
       const durBonus = scoreEditorialDurationFit(it.durationSec, effectiveStyle, axes, isFreshFootballTopic);
-      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus;
+      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus + decadeBonus;
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }
@@ -1442,7 +1587,13 @@ export async function buildAtlasDraftSignal(opts: {
           ? `${cleanTopic} argentina`
           : cleanTopic;
     const liveDuration =
-      effectiveStyle === 'documental' || effectiveStyle === 'pelicula' ? 'long' : undefined;
+      effectiveStyle === 'documental' ||
+      effectiveStyle === 'pelicula' ||
+      axes.durationHint === 'long'
+        ? 'long'
+        : axes.durationHint === 'short'
+          ? 'medium'
+          : undefined;
     // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales
     const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 18 : 24, {
       sortByDate: true,

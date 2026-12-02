@@ -58,6 +58,7 @@ import { getActiveCountryProfile } from '../lib/geo/userCountry';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { persistSignal } from '../lib/tv/signalPersistence';
 import { SIGNALS_100_CATALOG } from '../lib/tv/signals100Catalog';
+import { resolveSemanticDisambiguation } from '../lib/tv/atlasSignalBuilder';
 import {
   SOCIAL_GRAPH_CHANGED_EVENT,
   buildYouTubeSubscribeUrl,
@@ -2382,6 +2383,21 @@ export default function ChannelSearch() {
         const normalizedQ = normalizeSearchQuery(trimmed);
         const queryNorm = normText(normalizedQ);
         const activeCountry = getActiveCountryProfile();
+        const semanticV2 = resolveSemanticDisambiguation(trimmed, 'general');
+        const applySemanticV2 = (list: SearchVideoItem[]): SearchVideoItem[] => {
+          const filtered = list.filter((it) => !semanticV2.isBlockedCandidate(it.title, it.channelName));
+          if (semanticV2.axes.durationHint === 'short') {
+            const shortFirst = filtered.filter((it) => (it.durationSeconds || 0) > 0 && (it.durationSeconds || 0) <= 900);
+            const rest = filtered.filter((it) => !((it.durationSeconds || 0) > 0 && (it.durationSeconds || 0) <= 900));
+            return [...shortFirst, ...rest];
+          }
+          if (semanticV2.axes.durationHint === 'long') {
+            const longFirst = filtered.filter((it) => (it.durationSeconds || 0) >= 1200);
+            const rest = filtered.filter((it) => !((it.durationSeconds || 0) >= 1200));
+            return [...longFirst, ...rest];
+          }
+          return filtered;
+        };
         const cacheKey = `${catId}::${queryNorm}::${activeCountry.code}`;
         const cachedEntry = SEARCH_RAM_CACHE.get(cacheKey);
         if (cachedEntry && cachedEntry.expires > Date.now() && cachedEntry.items.length > 0) {
@@ -2405,10 +2421,11 @@ export default function ChannelSearch() {
         let resolvedMultiProv: SearchVideoItem[] = [];
         const multiProvPromise = searchDailymotionAndVimeo(normalizedQ)
           .then((extra) => {
-            resolvedMultiProv = extra;
-            if (searchRaceRef.current === raceId && extra.length > 0) {
+            const cleanExtra = applySemanticV2(extra);
+            resolvedMultiProv = cleanExtra;
+            if (searchRaceRef.current === raceId && cleanExtra.length > 0) {
               setResults((prev) => {
-                const next = interleaveMultiProvider(prev, extra, queryNorm).slice(0, 56);
+                const next = applySemanticV2(interleaveMultiProvider(prev, cleanExtra, queryNorm)).slice(0, 56);
                 if (next.length > 0) {
                   SEARCH_RAM_CACHE.set(cacheKey, {
                     items: next,
@@ -2420,7 +2437,7 @@ export default function ChannelSearch() {
               });
               setStatus('done');
             }
-            return extra;
+            return cleanExtra;
           })
           .catch(() => [] as SearchVideoItem[]);
 
@@ -2460,10 +2477,12 @@ export default function ChannelSearch() {
         }
 
         // Mostrar resultados instantáneos de la base ATLAS (~150-250 ms) + multi-plataforma si ya llegó
-        let mergedList = interleaveMultiProvider(
-          Array.from(mergedMap.values()),
-          resolvedMultiProv,
-          queryNorm
+        let mergedList = applySemanticV2(
+          interleaveMultiProvider(
+            Array.from(mergedMap.values()),
+            resolvedMultiProv,
+            queryNorm
+          )
         ).slice(0, 50);
         if (mergedList.length > 0) {
           setResults(mergedList);
@@ -2531,9 +2550,13 @@ export default function ChannelSearch() {
             void absorbYouTubePointersToAtlas(countryAdded, categoryTag, [activeCountry.tag]);
           }
         } else if (!isPureCategoryBrowse && mergedList.length < 24) {
-          const ytQuery = categoryTag && !normText(normalizedQ).includes(categoryTag)
-            ? `${normalizedQ} ${categoryTag}`
-            : normalizedQ;
+          const disambiguatedBase =
+            semanticV2.searchTopic && normText(semanticV2.searchTopic) !== queryNorm
+              ? semanticV2.searchTopic
+              : normalizedQ;
+          const ytQuery = categoryTag && !normText(disambiguatedBase).includes(categoryTag)
+            ? `${disambiguatedBase} ${categoryTag}`
+            : disambiguatedBase;
 
           const mapYtBatch = (batch: any[]): SearchVideoItem[] => {
             const added: SearchVideoItem[] = [];
@@ -2541,12 +2564,14 @@ export default function ChannelSearch() {
               if (!v?.videoId || !/^[A-Za-z0-9_-]{11}$/.test(v.videoId)) continue;
               if (mergedMap.has(v.videoId)) continue;
               const vAny = v as any;
+              const chName = vAny.channelTitle || vAny.channelName || 'YouTube';
+              if (semanticV2.isBlockedCandidate(v.title || '', chName)) continue;
               const rawDur = vAny.durationText ?? vAny.duration;
               const durLabel = formatDurationLabel(rawDur, vAny.durationSeconds);
               const newItem: SearchVideoItem = {
                 videoId: v.videoId,
                 title: v.title,
-                channelName: vAny.channelTitle || vAny.channelName || 'YouTube',
+                channelName: chName,
                 channelId: vAny.channelId || undefined,
                 thumbnail: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
                 watchUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
@@ -2570,10 +2595,12 @@ export default function ChannelSearch() {
           const ytPrimary = await primaryPromise;
           if (searchRaceRef.current !== raceId) return;
           const addedPrimary = mapYtBatch(ytPrimary);
-          mergedList = interleaveMultiProvider(
-            Array.from(mergedMap.values()),
-            resolvedMultiProv,
-            queryNorm
+          mergedList = applySemanticV2(
+            interleaveMultiProvider(
+              Array.from(mergedMap.values()),
+              resolvedMultiProv,
+              queryNorm
+            )
           ).slice(0, 50);
           if (mergedList.length > 0) {
             setResults(mergedList);
@@ -2589,10 +2616,12 @@ export default function ChannelSearch() {
           if (searchRaceRef.current !== raceId) return;
           const addedAlts = mapYtBatch([...ytAlt1, ...ytAlt2]);
           if (addedAlts.length > 0) {
-            mergedList = interleaveMultiProvider(
-              Array.from(mergedMap.values()),
-              resolvedMultiProv,
-              queryNorm
+            mergedList = applySemanticV2(
+              interleaveMultiProvider(
+                Array.from(mergedMap.values()),
+                resolvedMultiProv,
+                queryNorm
+              )
             ).slice(0, 50);
             void absorbYouTubePointersToAtlas(addedAlts, categoryTag);
           }

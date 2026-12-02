@@ -8,7 +8,7 @@
 //   cualquier bloque en 1 toque.
 // ============================================================================
 
-import { supabase } from '../supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { getActiveCountryProfile } from '../geo/userCountry';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
@@ -421,8 +421,228 @@ const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
     triggers: ['f1', 'formula 1'],
     canonicalQuery: 'Formula 1',
     aliases: ['formula 1', 'f1', 'colapinto', 'verstappen', 'ferrari']
+  },
+  {
+    triggers: ['la scaloneta', 'scaloneta'],
+    canonicalQuery: 'Seleccion Argentina futbol',
+    aliases: ['seleccion argentina', 'scaloneta', 'messi', 'scaloni', 'afa']
+  },
+  {
+    triggers: ['los redondos', 'redondos', 'patricio rey', 'el indio', 'indio solari'],
+    canonicalQuery: 'Patricio Rey y sus Redonditos de Ricota',
+    aliases: ['redondos', 'patricio rey', 'indio solari', 'ricota']
+  },
+  {
+    triggers: ['el diez', 'pelusa', 'dieguito'],
+    canonicalQuery: 'Diego Maradona',
+    aliases: ['maradona', 'diego maradona', 'pelusa', 'el diez']
+  },
+  {
+    triggers: ['la pulga', 'lio messi'],
+    canonicalQuery: 'Lionel Messi',
+    aliases: ['messi', 'lionel messi', 'la pulga']
+  },
+  {
+    triggers: ['el flaco spinetta', 'spinetta'],
+    canonicalQuery: 'Luis Alberto Spinetta',
+    aliases: ['spinetta', 'luis alberto spinetta', 'almendra', 'pescado rabioso']
+  },
+  {
+    triggers: ['soda', 'cerati', 'soda stereo'],
+    canonicalQuery: 'Soda Stereo Gustavo Cerati',
+    aliases: ['soda stereo', 'gustavo cerati', 'cerati']
+  },
+  {
+    triggers: ['el millo', 'millonario'],
+    canonicalQuery: 'River Plate',
+    aliases: ['river plate', 'river', 'monumental']
+  },
+  {
+    triggers: ['el xeneize', 'xeneize'],
+    canonicalQuery: 'Boca Juniors',
+    aliases: ['boca juniors', 'boca', 'bombonera']
+  },
+  {
+    triggers: ['la academia'],
+    canonicalQuery: 'Racing Club',
+    aliases: ['racing club', 'racing', 'avellaneda'],
+    negativeRe: /\b(academia de|real academia|academia militar)\b/i
+  },
+  {
+    triggers: ['el rojo'],
+    canonicalQuery: 'Club Atletico Independiente',
+    aliases: ['independiente', 'el rojo', 'avellaneda']
+  },
+  {
+    triggers: ['el ciclon'],
+    canonicalQuery: 'San Lorenzo de Almagro',
+    aliases: ['san lorenzo', 'boedo', 'ciclon']
+  },
+  {
+    triggers: ['cine argento', 'peliculas argentinas'],
+    canonicalQuery: 'Cine Argentino pelicula completa',
+    aliases: ['cine argentino', 'pelicula argentina', 'pelicula completa']
+  },
+  {
+    triggers: ['rock argento', 'rock nacional'],
+    canonicalQuery: 'Rock Nacional Argentino',
+    aliases: ['rock nacional', 'rock argentino', 'charly garcia', 'soda stereo', 'spinetta']
   }
 ];
+
+interface SemanticAxes {
+  era: 'fresh' | 'retro' | 'any';
+  explicitFormat: 'pelicula' | 'documental' | 'recital' | 'entrevista' | 'resumen' | 'clase' | 'noticias' | 'general';
+  exclusions: string[];
+}
+
+function extractSemanticAxes(rawTopic: string, effectiveStyle: AtlasSignalStyle): SemanticAxes {
+  const clean = rawTopic.trim();
+  const isRetro =
+    /\b(a[nñ]os\s*[56789]0|19[56789][0-9]|hist[oó]ric[oa]s?|cl[aá]sic[oa]s?|retro|antigu[oa]s?|vintage|viej[oa]s?|archivo)\b/i.test(
+      clean
+    );
+  const isFresh =
+    !isRetro &&
+    /\b(hoy|actual|actualidad|[uú]ltim[oa]s?|reciente|esta\s+semana|202[56]|en\s+vivo|nuevo)\b/i.test(
+      clean
+    );
+  const era: SemanticAxes['era'] = isRetro ? 'retro' : isFresh ? 'fresh' : 'any';
+
+  let explicitFormat: SemanticAxes['explicitFormat'] = 'general';
+  if (effectiveStyle === 'pelicula' || /\b(pel[ií]cula|largometraje|cine completo)\b/i.test(clean)) {
+    explicitFormat = 'pelicula';
+  } else if (/\b(recital|concierto|en vivo|show completo|mtv unplugged)\b/i.test(clean)) {
+    explicitFormat = 'recital';
+  } else if (/\b(entrevista|reportaje|charla|mano a mano|podcast)\b/i.test(clean)) {
+    explicitFormat = 'entrevista';
+  } else if (/\b(resumen|goles|highlights|compacto)\b/i.test(clean)) {
+    explicitFormat = 'resumen';
+  } else if (effectiveStyle === 'tutorial' || /\b(clase|curso|tutorial|aprender)\b/i.test(clean)) {
+    explicitFormat = 'clase';
+  } else if (effectiveStyle === 'documental' || /\b(documental|biograf[ií]a)\b/i.test(clean)) {
+    explicitFormat = 'documental';
+  } else if (effectiveStyle === 'noticias') {
+    explicitFormat = 'noticias';
+  }
+
+  // Extraer exclusiones explícitas ("sin spoilers", "sin shorts", "sin resumen")
+  const exclusions: string[] = [];
+  const sinMatches = clean.matchAll(/\bsin\s+([a-záéíóúñ0-9]{3,20})/gi);
+  for (const m of sinMatches) {
+    if (m[1]) exclusions.push(normSemantic(m[1]));
+  }
+
+  return { era, explicitFormat, exclusions };
+}
+
+function scoreEditorialDurationFit(
+  durationSec: number,
+  effectiveStyle: AtlasSignalStyle,
+  axes: SemanticAxes,
+  isFreshFootball: boolean
+): number {
+  if (!durationSec || durationSec <= 0) return 0;
+  if (axes.explicitFormat === 'pelicula' || effectiveStyle === 'pelicula') {
+    if (durationSec >= 3900) return 55; // >= 65 min
+    if (durationSec < 2400) return -140; // < 40 min no es película
+    return 0;
+  }
+  if (axes.explicitFormat === 'documental' || axes.explicitFormat === 'recital') {
+    if (durationSec >= 1080) return 35; // >= 18 min
+    if (durationSec < 240) return -65; // < 4 min
+    return 0;
+  }
+  if (effectiveStyle === 'noticias' || isFreshFootball) {
+    if (durationSec >= 150 && durationSec <= 2100) return 28; // 2.5 a 35 min
+    if (durationSec < 60) return -80; // evitar Shorts de 15s en señal de TV
+    if (durationSec > 10800) return -55; // evitar vivos eternos de +3h
+    return 0;
+  }
+  if (axes.explicitFormat === 'entrevista' || axes.explicitFormat === 'clase') {
+    if (durationSec >= 480 && durationSec <= 5400) return 25;
+    if (durationSec < 120) return -45;
+  }
+  return 0;
+}
+
+/**
+ * Diversidad editorial obligatoria de canales:
+ * Máximo `maxPerChannel` videos del mismo canal en la grilla principal para que
+ * se sienta como una señal de TV curada y no la lista de un solo creador.
+ */
+function enforceChannelDiversity(
+  videos: AtlasDraftVideo[],
+  maxPerChannel: number,
+  targetCount: number
+): AtlasDraftVideo[] {
+  const counts = new Map<string, number>();
+  const primary: AtlasDraftVideo[] = [];
+  const overflow: AtlasDraftVideo[] = [];
+
+  for (const v of videos) {
+    const chKey = normSemantic(v.channelName || 'canal');
+    const used = counts.get(chKey) || 0;
+    if (used < maxPerChannel) {
+      counts.set(chKey, used + 1);
+      primary.push(v);
+    } else {
+      overflow.push(v);
+    }
+  }
+  // Si la diversidad estricta dejó suficientes para cubrir targetCount, poner el resto en reserva
+  if (primary.length >= targetCount) {
+    return [...primary, ...overflow];
+  }
+  return [...primary, ...overflow];
+}
+
+async function queryAtlasSemanticRpc(
+  query: string,
+  limit = 36,
+  minSec: number | null = null,
+  maxSec: number | null = null
+): Promise<AtlasDraftVideo[]> {
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      },
+      body: JSON.stringify({
+        p_query: query,
+        p_limit: limit,
+        p_min_sec: minSec,
+        p_max_sec: maxSec,
+        p_require_spanish: false
+      })
+    });
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((r: any) => typeof r?.video_id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(r.video_id))
+      .map((r: any): AtlasDraftVideo => {
+        const ts = parsePublishedTimestamp(r.published_at || r.created_at);
+        return {
+          videoId: r.video_id,
+          title: String(r.title || 'Video').trim().slice(0, 115),
+          channelName: String(r.creator_name || 'YouTube').trim().slice(0, 60),
+          thumbnailUrl: r.thumbnail_url || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+          durationSec: Number(r.duration_seconds) || parseDurationString(r.duration_text),
+          viewsCount: Number(r.views) || 0,
+          isVerified: true,
+          publishedTs: ts,
+          publishedLabel: formatRelativePublishedEs(ts),
+          role: 'explainer'
+        };
+      });
+  } catch {
+    return [];
+  }
+}
 
 const INTENT_NOISE_WORDS = new Set([
   'quiero',
@@ -1000,7 +1220,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v3|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v4|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1086,14 +1306,27 @@ export async function buildAtlasDraftSignal(opts: {
 
   opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
 
+  const axes = extractSemanticAxes(rawClean, effectiveStyle);
+  const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
+  const isFreshFootballTopic =
+    FUTBOL_TOPIC_AUTO_RE.test(cleanTopic) &&
+    effectiveStyle !== 'documental' &&
+    effectiveStyle !== 'pelicula' &&
+    axes.era !== 'retro';
+
   const scoredPool: Array<{ video: AtlasDraftVideo; score: number; styleScore: number }> = [];
   const seen = new Set<string>();
   const pushSemanticUnique = (items: AtlasDraftVideo[]) => {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
+      if (axes.exclusions.length > 0) {
+        const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
+        if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;
+      }
       const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic, parsed.aliases, parsed.negativeRe);
       if (rel <= 0) continue; // Compuerta semántica estricta + alias + desambiguación
-      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic);
+      const durBonus = scoreEditorialDurationFit(it.durationSec, effectiveStyle, axes, isFreshFootballTopic);
+      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus;
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }
@@ -1115,9 +1348,17 @@ export async function buildAtlasDraftSignal(opts: {
     };
   };
 
-  // 1. Consulta semántica estricta en `youapp_index` (US$ 0)
-  // Si el usuario eligió (o expresó en la frase) "Documental" o "Tutorial", buscar combinando ese formato
-  const [styleIndexRows, baseIndexRows] = await Promise.all([
+  // 1. Consulta semántica estricta en `youapp_index` (US$ 0) + RPC Full-Text Search español (1M+ videos)
+  const rpcMinSec =
+    effectiveStyle === 'pelicula'
+      ? 3600
+      : axes.explicitFormat === 'documental' || axes.explicitFormat === 'recital'
+        ? 900
+        : null;
+  const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
+
+  const [rpcSemanticRows, styleIndexRows, baseIndexRows] = await Promise.all([
+    queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
     effectiveStyle === 'documental'
       ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35)
       : effectiveStyle === 'tutorial'
@@ -1125,6 +1366,7 @@ export async function buildAtlasDraftSignal(opts: {
         : Promise.resolve([]),
     queryYouAppIndexStrict(cleanTopic, keywords, 45)
   ]);
+  pushSemanticUnique(rpcSemanticRows);
   pushSemanticUnique(styleIndexRows);
   pushSemanticUnique(baseIndexRows);
 
@@ -1134,15 +1376,6 @@ export async function buildAtlasDraftSignal(opts: {
       ? x.styleScore >= 40
       : true
   ).length;
-
-  const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
-  const isFreshFootballTopic =
-    FUTBOL_TOPIC_AUTO_RE.test(cleanTopic) &&
-    effectiveStyle !== 'documental' &&
-    effectiveStyle !== 'pelicula' &&
-    !/\b(hist[oó]ric[oa]s?|antigu[oa]s?|retro|cl[aá]sic[oa]s?\s+del\s+[0-9]{2}|19[6789][0-9]|documental)\b/i.test(
-      cleanTopic
-    );
   const arLocalIds = new Set<string>();
   const intlNewsIds = new Set<string>();
   const musicHitsIds = new Set<string>();
@@ -1609,12 +1842,19 @@ export async function buildAtlasDraftSignal(opts: {
     effectiveFinal = [...dedupedFinal, ...topUp];
   }
 
+  // Diversidad editorial obligatoria de canales (máx 2 videos por canal en señales de TV,
+  // salvo que el usuario haya pedido un único canal/medio específico)
+  const isSingleExplicitChannel = multiOutletReq.outlets.length === 1;
+  const diverseFinal = isSingleExplicitChannel
+    ? effectiveFinal
+    : enforceChannelDiversity(effectiveFinal, 2, targetCount);
+
   // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
-  const picked = effectiveFinal.slice(0, targetCount).map((v, idx) => ({
+  const picked = diverseFinal.slice(0, targetCount).map((v, idx) => ({
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
-  const reservePool = effectiveFinal.slice(targetCount, targetCount + 20);
+  const reservePool = diverseFinal.slice(targetCount, targetCount + 20);
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =

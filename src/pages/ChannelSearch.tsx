@@ -6518,7 +6518,7 @@ export default function ChannelSearch() {
         }
         .ys-card.is-cinema {
           flex-direction: column;
-          border-radius: 12px;
+          border-radius: 0;
           background: rgba(10, 14, 24, 0.56);
           border: 1px solid rgba(255, 255, 255, 0.11);
           box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);

@@ -1136,16 +1136,19 @@ export function AtlasBuildSignalBox({
         }
         .abx-preview-hero {
           display: grid;
-          grid-template-columns: 180px 1fr;
+          grid-template-columns: 180px minmax(0, 1fr);
           gap: 12px;
-          align-items: stretch;
+          align-items: start;
         }
         .abx-preview-cover {
           position: relative;
+          width: 100%;
+          max-width: 100%;
           border-radius: 14px;
           overflow: hidden;
           aspect-ratio: 16 / 9;
           background: #0b101b;
+          pointer-events: none;
         }
         .abx-preview-cover img {
           width: 100%;

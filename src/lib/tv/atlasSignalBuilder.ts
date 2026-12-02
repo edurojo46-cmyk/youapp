@@ -1622,7 +1622,11 @@ export async function buildAtlasDraftSignal(opts: {
       ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado')
       : effectiveStyle === 'musica'
         ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
-        : Promise.resolve([]),
+        : effectiveStyle === 'tutorial'
+          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'tutorial-curado')
+          : isFreshFootballTopic
+            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado')
+            : Promise.resolve([]),
     parsed.officialChannels?.length
       ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
       : Promise.resolve([]),

@@ -1894,9 +1894,152 @@ export async function buildAtlasDraftSignal(opts: {
   return builtDraft;
 }
 
+export function formatTotalDuration(videos: Array<{ durationSec?: number }>): string {
+  const totalSec = videos.reduce((acc, v) => acc + Math.max(0, Number(v.durationSec || 420)), 0);
+  const totalMin = Math.max(1, Math.round(totalSec / 60));
+  const hrs = Math.floor(totalMin / 60);
+  const mins = totalMin % 60;
+  if (hrs <= 0) return `${mins} min`;
+  return mins > 0 ? `${hrs} h ${mins} min` : `${hrs} h`;
+}
+
+export interface AtlasMultiTopicBlock {
+  topic: string;
+  percent: number;
+  style?: AtlasSignalStyle;
+}
+
+/**
+ * Construye una señal combinando 2 o 3 bloques temáticos con porcentajes exactos
+ * e intercalado proporcional ponderado (weighted round-robin).
+ */
+export async function buildAtlasMultiTopicDraftSignal(params: {
+  blocks: AtlasMultiTopicBlock[];
+  totalCount: number;
+  defaultStyle?: AtlasSignalStyle;
+  onProgress?: (idx: number, label: string) => void;
+}): Promise<AtlasDraftSignal | null> {
+  const validBlocks = params.blocks
+    .map((b) => ({
+      topic: b.topic.trim(),
+      percent: Math.max(0, Math.round(b.percent)),
+      style: b.style || params.defaultStyle || 'general'
+    }))
+    .filter((b) => b.topic.length >= 2 && b.percent > 0);
+
+  if (validBlocks.length === 0) return null;
+  if (validBlocks.length === 1) {
+    return buildAtlasDraftSignal({
+      topic: validBlocks[0].topic,
+      style: validBlocks[0].style,
+      count: params.totalCount,
+      onProgress: params.onProgress
+    });
+  }
+
+  const pctSum = validBlocks.reduce((acc, b) => acc + b.percent, 0);
+  const totalCount = Math.max(3, Math.min(24, params.totalCount || 9));
+  params.onProgress?.(
+    0,
+    `ATLAS está combinando ${validBlocks.map((b) => `${b.topic} (${Math.round((b.percent / pctSum) * 100)}%)`).join(' + ')}…`
+  );
+
+  const drafts = await Promise.all(
+    validBlocks.map((b) => {
+      const share = b.percent / pctSum;
+      const quota = Math.max(2, Math.ceil(share * totalCount) + 2);
+      return buildAtlasDraftSignal({
+        topic: b.topic,
+        style: b.style,
+        count: Math.min(18, quota),
+        bypassCache: true
+      }).catch(() => null);
+    })
+  );
+
+  const seenIds = new Set<string>();
+  const perBlockVideos = drafts.map((d) =>
+    (d?.videos || []).filter((v) => {
+      if (!v?.videoId || seenIds.has(v.videoId)) return false;
+      seenIds.add(v.videoId);
+      return true;
+    })
+  );
+
+  // Intercalado ponderado (weighted round-robin) respetando las proporciones exactas
+  const cursors = validBlocks.map(() => 0);
+  const accum = validBlocks.map(() => 0);
+  const mixed: AtlasDraftVideo[] = [];
+
+  for (let step = 0; step < totalCount; step += 1) {
+    let bestIdx = -1;
+    let bestVal = -1;
+    for (let i = 0; i < validBlocks.length; i += 1) {
+      if (cursors[i] >= perBlockVideos[i].length) continue;
+      accum[i] += (validBlocks[i].percent / pctSum) * 100;
+      if (accum[i] > bestVal) {
+        bestVal = accum[i];
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    const picked = perBlockVideos[bestIdx][cursors[bestIdx]];
+    cursors[bestIdx] += 1;
+    accum[bestIdx] -= 100;
+    mixed.push({
+      ...picked,
+      role: EDITORIAL_ROLES[mixed.length % EDITORIAL_ROLES.length]
+    });
+  }
+
+  if (mixed.length === 0) return null;
+
+  const combinedTitle = validBlocks.map((b) => b.topic).join(' + ');
+  const combinedSubtitle = validBlocks
+    .map((b) => `${Math.round((b.percent / pctSum) * 100)}% ${b.topic}`)
+    .join(' · ');
+
+  return {
+    id: `atlas-mix-${Date.now().toString(36)}`,
+    title: combinedTitle,
+    subtitle: combinedSubtitle,
+    topic: combinedTitle,
+    style: validBlocks[0].style,
+    coverVideoId: mixed[0].videoId,
+    videos: mixed,
+    reservePool: [],
+    createdAt: new Date().toISOString()
+  };
+}
+
+/**
+ * Busca 1 video de reemplazo verificado para el mismo tema sin repetir ninguno de `excludeVideoIds`.
+ */
+export async function findReplacementVideoForDraft(params: {
+  topic: string;
+  style: AtlasSignalStyle;
+  excludeVideoIds: string[];
+}): Promise<AtlasDraftVideo | null> {
+  const excluded = new Set(params.excludeVideoIds);
+  const draft = await buildAtlasDraftSignal({
+    topic: params.topic,
+    style: params.style,
+    count: Math.min(18, Math.max(9, params.excludeVideoIds.length + 5)),
+    bypassCache: true
+  });
+  if (!draft || draft.videos.length === 0) return null;
+  const fresh = draft.videos.find((v) => !excluded.has(v.videoId));
+  return fresh || null;
+}
+
 export function convertAtlasDraftToCustomSignal(
   draft: AtlasDraftSignal,
-  customTitle?: string
+  customTitle?: string,
+  options?: {
+    subtitle?: string;
+    visibility?: 'public' | 'private';
+    autoRefreshLive?: boolean;
+  }
 ): CustomSignal {
   const nowIso = new Date().toISOString();
   const finalTitle = (customTitle || draft.title).trim() || draft.title;
@@ -1936,8 +2079,10 @@ export function convertAtlasDraftToCustomSignal(
     id: draft.id,
     name: finalTitle,
     seedVersion: 5,
-    prompt: draft.subtitle,
-    visibility: 'public',
+    prompt: options?.subtitle?.trim() || draft.subtitle,
+    visibility: options?.visibility || 'public',
+    autoRefreshLive: Boolean(options?.autoRefreshLive),
+    lastAutoRefreshAt: options?.autoRefreshLive ? nowIso : undefined,
     created_at: nowIso,
     updated_at: nowIso,
     schedule

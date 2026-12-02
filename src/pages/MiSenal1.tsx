@@ -1649,6 +1649,42 @@ export default function MiSenal1() {
     setSignal
   ]);
 
+  // #3 SEÑAL VIVA: auto-actualiza en segundo plano cada 2 hs las señales marcadas con autoRefreshLive
+  const autoRefreshedSignalIdsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const sigAny = activeSignal as (typeof activeSignal & {
+      autoRefreshLive?: boolean;
+      lastAutoRefreshAt?: string;
+    }) | null;
+    if (!sigAny?.id || !sigAny.autoRefreshLive) return;
+    if (autoRefreshedSignalIdsRef.current.has(sigAny.id)) return;
+    const lastMs = sigAny.lastAutoRefreshAt ? Date.parse(sigAny.lastAutoRefreshAt) : 0;
+    if (lastMs > 0 && Date.now() - lastMs < 2 * 60 * 60 * 1000) return;
+
+    autoRefreshedSignalIdsRef.current.add(sigAny.id);
+    let alive = true;
+    void refreshSignalWithToday(sigAny as any)
+      .then((res) => {
+        if (!alive || !res) return;
+        const stamped = {
+          ...res.signal,
+          autoRefreshLive: true,
+          lastAutoRefreshAt: new Date().toISOString()
+        };
+        setSignal(stamped as any, { saveToOwn: true });
+        void persistSignal(stamped as any);
+        if (res.addedCount > 0) {
+          setCuratedToast(
+            `📡 Señal viva actualizada con ${res.addedCount} video${res.addedCount === 1 ? '' : 's'} nuevo${res.addedCount === 1 ? '' : 's'} de hoy.`
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [activeSignal, setSignal]);
+
   const fetchMoments = useCallback(
     async (knownDuration?: number) => {
       if (!currentBlock) return;

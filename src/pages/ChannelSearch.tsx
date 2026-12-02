@@ -3273,43 +3273,92 @@ export default function ChannelSearch() {
     });
   }, []);
 
-  // Resolver MP4 directo de Internet Archive vía API oficial CORS (US$ 0) para sincronizar 100 % la barra de tiempo
+  // Resolver MP4 directo para Internet Archive y PeerTube vía API pública oficial CORS (US$ 0)
+  // para sincronizar 100 % la barra de tiempo, adelantar/retroceder y play/pausa
   useEffect(() => {
-    if (!previewVideo || previewVideo.provider !== 'archive') {
+    if (!previewVideo || (previewVideo.provider !== 'archive' && previewVideo.provider !== 'peertube')) {
       setArchiveDirectUrl(null);
       return;
     }
     let alive = true;
     setArchiveDirectUrl(null);
-    const identifier = previewVideo.videoId.replace(/^ar_/, '');
-    fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!alive) return;
-        const files: Array<{ name?: string; format?: string }> = Array.isArray(data?.files)
-          ? data.files
-          : [];
-        const mp4 =
-          files.find((f) => typeof f.name === 'string' && /\.mp4$/i.test(f.name) && /h\.?264|mpeg4/i.test(f.format || '')) ||
-          files.find((f) => typeof f.name === 'string' && /\.(mp4|m4v|webm)$/i.test(f.name));
-        if (mp4?.name) {
-          setArchiveDirectUrl(
-            `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(mp4.name)}`
-          );
-        } else {
-          setArchiveDirectUrl('fallback');
-        }
-      })
-      .catch(() => {
-        if (alive) setArchiveDirectUrl('fallback');
-      });
+
+    if (previewVideo.provider === 'archive') {
+      const identifier = previewVideo.videoId.replace(/^ar_/, '');
+      fetch(`https://archive.org/metadata/${encodeURIComponent(identifier)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!alive) return;
+          const files: Array<{ name?: string; format?: string }> = Array.isArray(data?.files)
+            ? data.files
+            : [];
+          const mp4 =
+            files.find((f) => typeof f.name === 'string' && /\.mp4$/i.test(f.name) && /h\.?264|mpeg4/i.test(f.format || '')) ||
+            files.find((f) => typeof f.name === 'string' && /\.(mp4|m4v|webm)$/i.test(f.name));
+          if (mp4?.name) {
+            setArchiveDirectUrl(
+              `https://archive.org/download/${encodeURIComponent(identifier)}/${encodeURIComponent(mp4.name)}`
+            );
+          } else {
+            setArchiveDirectUrl('fallback');
+          }
+        })
+        .catch(() => {
+          if (alive) setArchiveDirectUrl('fallback');
+        });
+    } else if (previewVideo.provider === 'peertube') {
+      const uuid = previewVideo.videoId.replace(/^pt_/, '');
+      let origin = '';
+      try {
+        origin = new URL(previewVideo.watchUrl || previewVideo.embedUrl || '').origin;
+      } catch {
+        origin = '';
+      }
+      if (!origin) {
+        setArchiveDirectUrl('fallback');
+      } else {
+        fetch(`${origin}/api/v1/videos/${encodeURIComponent(uuid)}`)
+          .then((res) => (res.ok ? res.json() : null))
+          .then((data) => {
+            if (!alive) return;
+            const directFiles: Array<{ fileUrl?: string; fileDownloadUrl?: string; resolution?: { id?: number } }> = [
+              ...(Array.isArray(data?.files) ? data.files : []),
+              ...(Array.isArray(data?.streamingPlaylists?.[0]?.files)
+                ? data.streamingPlaylists[0].files
+                : [])
+            ].filter((f) => typeof (f?.fileUrl || f?.fileDownloadUrl) === 'string');
+
+            // Preferir 720p o 480p MP4 para carga rápida y fluida
+            const sorted = [...directFiles].sort((a, b) => {
+              const ra = Number(a?.resolution?.id || 0);
+              const rb = Number(b?.resolution?.id || 0);
+              const scoreA = ra === 720 ? 3 : ra === 480 ? 2 : ra === 1080 ? 1 : 0;
+              const scoreB = rb === 720 ? 3 : rb === 480 ? 2 : rb === 1080 ? 1 : 0;
+              return scoreB - scoreA;
+            });
+            const bestUrl = sorted[0]?.fileUrl || sorted[0]?.fileDownloadUrl || '';
+            if (bestUrl && /^https:\/\//i.test(bestUrl)) {
+              setArchiveDirectUrl(bestUrl);
+            } else {
+              setArchiveDirectUrl('fallback');
+            }
+          })
+          .catch(() => {
+            if (alive) setArchiveDirectUrl('fallback');
+          });
+      }
+    }
+
     return () => {
       alive = false;
     };
-  }, [previewVideo?.videoId, previewVideo?.provider]);
+  }, [previewVideo?.videoId, previewVideo?.provider, previewVideo?.watchUrl, previewVideo?.embedUrl]);
 
   const handleTogglePreviewPlay = useCallback(() => {
-    if (previewVideo?.provider === 'archive' && archiveVideoRef.current) {
+    if (
+      (previewVideo?.provider === 'archive' || previewVideo?.provider === 'peertube') &&
+      archiveVideoRef.current
+    ) {
       if (previewIsPlaying) {
         archiveVideoRef.current.pause();
         setPreviewIsPlaying(false);
@@ -3335,7 +3384,10 @@ export default function ChannelSearch() {
   const handlePreviewSeek = useCallback(
     (sec: number) => {
       const targetSec = Math.max(0, sec);
-      if (previewVideo?.provider === 'archive' && archiveVideoRef.current) {
+      if (
+        (previewVideo?.provider === 'archive' || previewVideo?.provider === 'peertube') &&
+        archiveVideoRef.current
+      ) {
         archiveVideoRef.current.currentTime = targetSec;
         const dur =
           Number.isFinite(archiveVideoRef.current.duration) && archiveVideoRef.current.duration > 0
@@ -4016,17 +4068,7 @@ export default function ChannelSearch() {
                     allow="autoplay; fullscreen; picture-in-picture"
                     allowFullScreen
                   />
-                ) : previewVideo.provider === 'peertube' && previewVideo.embedUrl ? (
-                  <iframe
-                    ref={previewIframeRef}
-                    key={`${previewVideo.videoId}-${previewStartSec}`}
-                    src={`${previewVideo.embedUrl}${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`}
-                    title={previewVideo.title}
-                    onLoad={() => setIsPreviewFrameReady(true)}
-                    allow="autoplay; fullscreen; picture-in-picture"
-                    allowFullScreen
-                  />
-                ) : previewVideo.provider === 'archive' ? (
+                ) : previewVideo.provider === 'peertube' || previewVideo.provider === 'archive' ? (
                   archiveDirectUrl && archiveDirectUrl !== 'fallback' ? (
                     <video
                       ref={archiveVideoRef}
@@ -4059,6 +4101,7 @@ export default function ChannelSearch() {
                         setPreviewIsPlaying(false);
                         usePlayerStore.getState().setIsPlaying(false);
                       }}
+                      onError={() => setArchiveDirectUrl('fallback')}
                       style={{
                         position: 'absolute',
                         inset: 0,
@@ -4072,10 +4115,14 @@ export default function ChannelSearch() {
                     <iframe
                       ref={previewIframeRef}
                       key={`${previewVideo.videoId}-${previewStartSec}`}
-                      src={`${
-                        previewVideo.embedUrl ||
-                        `https://archive.org/embed/${encodeURIComponent(previewVideo.videoId.replace(/^ar_/, ''))}?autoplay=1`
-                      }${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`}
+                      src={
+                        previewVideo.provider === 'peertube' && previewVideo.embedUrl
+                          ? `${previewVideo.embedUrl}${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`
+                          : `${
+                              previewVideo.embedUrl ||
+                              `https://archive.org/embed/${encodeURIComponent(previewVideo.videoId.replace(/^ar_/, ''))}?autoplay=1`
+                            }${previewStartSec > 0 ? `&start=${previewStartSec}` : ''}`
+                      }
                       title={previewVideo.title}
                       frameBorder="0"
                       referrerPolicy="no-referrer"

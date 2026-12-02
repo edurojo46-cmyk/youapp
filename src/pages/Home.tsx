@@ -19,7 +19,7 @@ import {
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
-import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
+import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
   SIGNALS_100_CATALOG,
@@ -86,9 +86,77 @@ export default function Home() {
     () => loadCachedFeaturedEbooks() || []
   );
   const [failedEbookCovers, setFailedEbookCovers] = useState<Record<string, boolean>>({});
+  const [cineMovies, setCineMovies] = useState<
+    Array<{
+      id: string;
+      videoId: string;
+      title: string;
+      creator: string;
+      thumb: string;
+      url: string;
+      duration: string;
+    }>
+  >([]);
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
+  const cineTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const qs = new URLSearchParams({
+      select: 'video_id,provider_content_id,title,creator_name,thumbnail_url,thumbnail,url,duration_text',
+      tags: 'cs.{pelicula-verificada}',
+      embeddable: 'eq.true',
+      order: 'views.desc.nullslast',
+      limit: '24'
+    });
+    fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      }
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((rows: any[]) => {
+        if (cancelled || !Array.isArray(rows)) return;
+        const mapped = rows
+          .map((row) => {
+            const vid = String(row.provider_content_id || row.video_id || '').trim();
+            if (!vid) return null;
+            const thumb =
+              /^[A-Za-z0-9_-]{11}$/.test(vid)
+                ? `https://i.ytimg.com/vi/${vid}/mqdefault.jpg`
+                : String(row.thumbnail_url || row.thumbnail || '').trim();
+            const watchUrl =
+              String(row.url || '').trim() ||
+              (/^[A-Za-z0-9_-]{11}$/.test(vid) ? `https://www.youtube.com/watch?v=${vid}` : '');
+            if (!watchUrl) return null;
+            return {
+              id: vid,
+              videoId: vid,
+              title: String(row.title || 'Película en español').trim(),
+              creator: String(row.creator_name || 'Cine en Español').trim(),
+              thumb,
+              url: watchUrl,
+              duration: String(row.duration_text || '').trim()
+            };
+          })
+          .filter((m): m is NonNullable<typeof m> => Boolean(m));
+        setCineMovies(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const scrollCineTrack = (dir: -1 | 1) => {
+    const track = cineTrackRef.current;
+    if (!track) return;
+    const step = Math.max(240, Math.round(track.clientWidth * 0.78));
+    track.scrollBy({ left: dir * step, behavior: 'smooth' });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -533,10 +601,95 @@ export default function Home() {
           </div>
         </section>
 
-        {/* ── 3A. CINE EN ESPAÑOL (4.967 PELÍCULAS COMPLETAS VERIFICADAS · US$ 0) ── */}
-        <section className="home-section" aria-label="Cine en Español">
-          <SpanishMoviesCatalogSection />
-        </section>
+        {/* ── 3A. CINE EN ESPAÑOL (CARRUSEL ESTILO SEÑALES · 4.967 PELÍCULAS) ── */}
+        {cineMovies.length > 0 && (
+          <section
+            className="home-section"
+            aria-roledescription="carousel"
+            aria-label="Cine en Español"
+          >
+            <div className="home-sec-head">
+              <div>
+                <div className="home-sec-title">
+                  <Film size={15} color="#fbbf24" />
+                  <h2>Cine en Español listo para ver</h2>
+                </div>
+                <span className="home-sec-sub">
+                  4.967 películas completas gratis · Tocá cualquiera para reproducir
+                </span>
+              </div>
+              <div className="home-sec-controls">
+                <div className="home-carousel-nav">
+                  <button
+                    type="button"
+                    className="home-carousel-btn"
+                    onClick={() => scrollCineTrack(-1)}
+                    aria-label="Ver películas anteriores"
+                  >
+                    <ChevronLeft size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="home-carousel-btn"
+                    onClick={() => scrollCineTrack(1)}
+                    aria-label="Ver películas siguientes"
+                  >
+                    <ChevronRight size={15} />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="home-sig-all-btn"
+                  onClick={() => navigate('/cine')}
+                >
+                  <span>Ver todo Cine</span>
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+
+            <div
+              ref={cineTrackRef}
+              className="home-hscroll"
+              role="group"
+              aria-label="Películas en español destacadas"
+            >
+              {cineMovies.map((movie, idx) => (
+                <button
+                  key={movie.id}
+                  type="button"
+                  className="home-sig-card"
+                  aria-label={`${movie.title} (${idx + 1} de ${cineMovies.length})`}
+                  onClick={() => {
+                    usePlayerStore.getState().setIsMuted(false, true);
+                    navigate(`/mitv?add=${encodeURIComponent(movie.url)}`);
+                  }}
+                >
+                  <img
+                    src={movie.thumb}
+                    alt={movie.title}
+                    width={480}
+                    height={270}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                  />
+                  <div className="home-sig-scrim" />
+                  <span
+                    className="home-sig-pill"
+                    style={{ borderColor: 'rgba(251, 191, 36, 0.65)' }}
+                  >
+                    <Film size={10} color="#fbbf24" />
+                    <span>{movie.duration || 'Película'}</span>
+                  </span>
+                  <div className="home-sig-info">
+                    <strong>{movie.title}</strong>
+                    <span>{movie.creator}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* ── 3B. SEÑALES ESCRITAS (1 NOTICIA DESTACADA POR DIARIO EN CARRUSEL · US$ 0) ── */}
         {writtenHeadlineCards.length > 0 && (

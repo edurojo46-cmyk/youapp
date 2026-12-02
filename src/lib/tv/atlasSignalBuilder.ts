@@ -1244,19 +1244,19 @@ async function queryYouAppIndexStrict(
   limit = 35,
   requiredTag?: string,
   maxAgeDays?: number,
-  preferSpanish = false
+  preferredLang: 'es' | 'en' | 'any' = 'any'
 ): Promise<AtlasDraftVideo[]> {
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
-  const runOnce = async (onlySpanish: boolean): Promise<AtlasDraftVideo[]> => {
+  const runOnce = async (langFilter: 'es' | 'en' | null): Promise<AtlasDraftVideo[]> => {
     try {
       let req = supabase
         .from('youapp_index')
         .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
         .eq('provider', 'youtube');
 
-      if (onlySpanish) {
-        req = req.eq('language', 'es');
+      if (langFilter) {
+        req = req.eq('language', langFilter);
       }
       if (requiredTag) {
         req = req.contains('tags', [requiredTag]);
@@ -1304,12 +1304,12 @@ async function queryYouAppIndexStrict(
     }
   };
 
-  if (!preferSpanish) return runOnce(false);
-  const esHits = await runOnce(true);
-  if (esHits.length >= 10) return esHits;
-  const globalHits = await runOnce(false);
-  const seenIds = new Set(esHits.map((v) => v.videoId));
-  return [...esHits, ...globalHits.filter((v) => !seenIds.has(v.videoId))].slice(0, limit);
+  if (preferredLang === 'any') return runOnce(null);
+  const langHits = await runOnce(preferredLang);
+  if (langHits.length >= 10) return langHits;
+  const globalHits = await runOnce(null);
+  const seenIds = new Set(langHits.map((v) => v.videoId));
+  return [...langHits, ...globalHits.filter((v) => !seenIds.has(v.videoId))].slice(0, limit);
 }
 
 function logAtlasSearchGap(query: string, style: AtlasSignalStyle, localHits: number, countryCode: string): void {
@@ -1356,7 +1356,7 @@ const TOP_AR_OUTLETS_RE =
   /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telefe|telenoche|eltrece|el trece|cronica tv|crónica tv|cronica|crónica|america tv|américa tv|canal 26|canal 9|telenueve|radio mitre|radio 10|radio rivadavia|cnn radio|urbana play|tv publica|tv pública|perfil|minutouno|ambito|ámbito)\b/i;
 
 const TOP_INTL_OUTLETS_RE =
-  /\b(dw español|dw noticias|bbc news mundo|bbc mundo|bbc news|cnn en español|cnn|france 24|france 24 español|rtve noticias|rtve|euronews|euronews español|el pais|el país|telemundo noticias|telemundo|univision|ntn24|vatican news)\b/i;
+  /\b(dw español|dw noticias|dw news|dw documentary|bbc news mundo|bbc mundo|bbc news|bbc|cnn en español|cnn|reuters|associated press|ap archive|pbs newshour|frontline pbs|bloomberg|cnbc|nbc news|abc news|cbs news|sky news|the economist|wall street journal|new york times|france 24|france 24 español|rtve noticias|rtve|euronews|euronews español|el pais|el país|telemundo noticias|telemundo|univision|ntn24|vatican news)\b/i;
 
 const NEWS_FAKE_AI_CLICKBAIT_RE =
   /\b(bombazo\s+total|no\s+vas\s+a\s+creer|se\s+termin[oó]\s+todo|renuncia\s+inminente|terrible\s+noticia\s+hoy|lo\s+que\s+nadie\s+te\s+cuenta|mir[aá]\s+lo\s+que\s+pas[oó]|todo\s+explot[oó]|noticias?\s+ia\b|voz\s+ia\b|ai\s+news|breaking\s+news\s+ai|reacci[oó]n\s+a\s+noticias|resumen\s+ia\b|impactante\s+revelaci[oó]n|tiembla\s+todo|cay[oó]\s+el\s+gobierno\s+hoy)\b/i;
@@ -1388,7 +1388,7 @@ const INTL_NEWS_SIGNAL_RE =
   /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|vatican news|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
 
 const TRUSTED_ES_AUTHORITY_CHANNELS_RE =
-  /\b(dw documental|canal encuentro|rtve|bbc news mundo|bbc mundo|archivo prisma|tv p[uú]blica|azopardo|pero eso es otra historia|un mundo inmenso|academia play|memorias de pez|quantumfracture|date un vlog|el robot de plat[oó]n|felipe pigna|paulina cocina|marcos di cesare|locos x el asado|cocineros argentinos|guitarraviva|jaime altozano|francisco ochoa|mouredev|holamundo|dot csv|xuan lan|fausto murillo|la huertina de toni|cosas del jard[ií]n|tyc sports|espn|tnt sports|afa|conmebol|actc|turismo carretera|vatican news|ewtn|padre luis toro|daniel habif|national geographic|history latinoam[eé]rica)\b/i;
+  /\b(dw documental|dw documentary|canal encuentro|rtve|bbc news mundo|bbc mundo|bbc documentary|frontline pbs|nova pbs|timeline|real stories|fall of civilizations|the great war|veritasium|lemmino|coldfusion|kurzgesagt|vox|bloomberg originals|the economist|smithsonian channel|free documentary|archivo prisma|tv p[uú]blica|azopardo|pero eso es otra historia|un mundo inmenso|academia play|memorias de pez|quantumfracture|date un vlog|el robot de plat[oó]n|felipe pigna|paulina cocina|marcos di cesare|locos x el asado|cocineros argentinos|guitarraviva|jaime altozano|francisco ochoa|mouredev|holamundo|dot csv|xuan lan|fausto murillo|la huertina de toni|cosas del jard[ií]n|tyc sports|espn|tnt sports|afa|conmebol|actc|turismo carretera|vatican news|ewtn|padre luis toro|daniel habif|national geographic|history latinoam[eé]rica|history)\b/i;
 
 function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): number {
   let bonus = 0;
@@ -1481,7 +1481,8 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v7|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const isEnglishMarket = activeCountry.regionGroup === 'us';
+  const draftCacheKey = `v8|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1649,29 +1650,38 @@ export async function buildAtlasDraftSignal(opts: {
   const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
 
   const newsMaxAgeDays = effectiveStyle === 'noticias' && axes.era !== 'retro' ? 14 : undefined;
-  const preferSpanishIndex = effectiveStyle !== 'musica';
+  const preferredIndexLang: 'es' | 'en' | 'any' =
+    effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
+  const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
     effectiveStyle === 'noticias' && axes.era !== 'retro'
       ? Promise.resolve([])
-      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferSpanishIndex),
+      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferredIndexLang === 'es'),
     effectiveStyle === 'documental'
-      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado', undefined, true)
+      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, docCuratedTag, undefined, preferredIndexLang)
       : effectiveStyle === 'musica'
         ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
         : effectiveStyle === 'tutorial'
-          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'tutorial-curado', undefined, true)
+          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, isEnglishMarket ? undefined : 'tutorial-curado', undefined, preferredIndexLang)
           : isFreshFootballTopic
-            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado', undefined, true)
+            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado', undefined, preferredIndexLang)
             : Promise.resolve([]),
     parsed.officialChannels?.length
       ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
       : Promise.resolve([]),
     effectiveStyle === 'documental'
-      ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35, undefined, undefined, true)
+      ? queryYouAppIndexStrict(
+          `${cleanTopic} ${isEnglishMarket ? 'documentary' : 'documental'}`,
+          [...keywords, isEnglishMarket ? 'documentary' : 'documental'],
+          35,
+          undefined,
+          undefined,
+          preferredIndexLang
+        )
       : effectiveStyle === 'tutorial'
-        ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35, undefined, undefined, true)
+        ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35, undefined, undefined, preferredIndexLang)
         : Promise.resolve([]),
-    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferSpanishIndex)
+    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferredIndexLang)
   ]);
   pushSemanticUnique(curatedDocRows);
   pushSemanticUnique(officialChRows);
@@ -1701,15 +1711,23 @@ export async function buildAtlasDraftSignal(opts: {
   // que los 3 primeros videos sean realmente lo más reciente, más los populares del estilo elegido.
   const styleQuerySuffix =
     effectiveStyle === 'noticias'
-      ? isArgentinaNews
-        ? 'noticias argentina hoy'
-        : 'noticias hoy'
+      ? isEnglishMarket
+        ? 'news today'
+        : isArgentinaNews
+          ? 'noticias argentina hoy'
+          : 'noticias hoy'
       : effectiveStyle === 'documental'
-        ? 'documental'
+        ? isEnglishMarket
+          ? 'full documentary'
+          : 'documental'
         : effectiveStyle === 'pelicula'
-          ? 'pelicula completa español'
+          ? isEnglishMarket
+            ? 'full movie'
+            : 'pelicula completa español'
           : effectiveStyle === 'tutorial'
-            ? 'tutorial paso a paso'
+            ? isEnglishMarket
+              ? 'tutorial step by step'
+              : 'tutorial paso a paso'
             : effectiveStyle === 'musica'
               ? 'official music video'
               : '';

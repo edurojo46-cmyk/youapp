@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Check,
@@ -34,6 +34,7 @@ import { SignalMosaicCover } from './SignalMosaicCover';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { getActiveCountryProfile } from '../../lib/geo/userCountry';
 
 interface Props {
   compact?: boolean;
@@ -47,13 +48,59 @@ interface Props {
 const VIDEO_COUNT_OPTIONS = [3, 6, 9, 12, 18] as const;
 const BUILDER_PREFS_KEY = 'youapp_atlas_builder_prefs_v1';
 
-const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string }> = [
-  { id: 'general', label: 'General' },
-  { id: 'noticias', label: 'Noticias' },
-  { id: 'documental', label: 'Documental' },
-  { id: 'pelicula', label: 'Película' },
-  { id: 'tutorial', label: 'Tutorial' },
-  { id: 'musica', label: 'Música / Vivo' }
+const STYLE_OPTIONS: Array<{ id: AtlasSignalStyle; label: string; labelEn: string }> = [
+  { id: 'general', label: 'General', labelEn: 'General' },
+  { id: 'noticias', label: 'Noticias', labelEn: 'News' },
+  { id: 'documental', label: 'Documental', labelEn: 'Documentary' },
+  { id: 'pelicula', label: 'Película', labelEn: 'Movie' },
+  { id: 'tutorial', label: 'Tutorial', labelEn: 'Tutorial' },
+  { id: 'musica', label: 'Música / Vivo', labelEn: 'Music / Live' }
+];
+
+const TV_STUDIO_PRESETS_EN: Array<{
+  id: string;
+  label: string;
+  topic: string;
+  style: AtlasSignalStyle;
+  count: number;
+  autoRefreshLive?: boolean;
+}> = [
+  {
+    id: 'news-en',
+    label: 'Morning News',
+    topic: 'World & US News today',
+    style: 'noticias',
+    count: 6,
+    autoRefreshLive: true
+  },
+  {
+    id: 'docs-en',
+    label: 'Documentary Night',
+    topic: 'World History & Science full documentary',
+    style: 'documental',
+    count: 6
+  },
+  {
+    id: 'movies-en',
+    label: 'Movie Marathon',
+    topic: 'Classic full movie English',
+    style: 'pelicula',
+    count: 3
+  },
+  {
+    id: 'tech-en',
+    label: 'Tech & AI',
+    topic: 'Artificial Intelligence & Science',
+    style: 'documental',
+    count: 6
+  },
+  {
+    id: 'live-en',
+    label: 'Live Concerts',
+    topic: 'Classic Rock live concert',
+    style: 'musica',
+    count: 9
+  }
 ];
 
 // #4 Plantillas rápidas de 1 toque (Formatos de TV)
@@ -137,6 +184,17 @@ export function AtlasBuildSignalBox({
 }: Props) {
   const navigate = useNavigate();
   const setSignal = useSignalStore((s) => s.setSignal);
+  const [isEn, setIsEn] = useState(() => getActiveCountryProfile().regionGroup === 'us');
+
+  useEffect(() => {
+    const syncLang = () => setIsEn(getActiveCountryProfile().regionGroup === 'us');
+    window.addEventListener('youapp:country-changed', syncLang);
+    window.addEventListener('storage', syncLang);
+    return () => {
+      window.removeEventListener('youapp:country-changed', syncLang);
+      window.removeEventListener('storage', syncLang);
+    };
+  }, []);
 
   const initialPrefs = loadBuilderPrefs();
   const [topic, setTopic] = useState('');
@@ -419,14 +477,22 @@ export function AtlasBuildSignalBox({
           type="text"
           value={topic}
           onChange={(e) => setTopic(e.target.value)}
-          placeholder="Ej: U2, Historia de Roma, Fútbol táctico, Asado…"
-          aria-label="Tema para armar tu señal"
+          placeholder={
+            isEn
+              ? 'Ex: Queen, History of Rome, World News, Space…'
+              : 'Ej: U2, Historia de Roma, Fútbol táctico, Asado…'
+          }
+          aria-label={isEn ? 'Topic to build your signal' : 'Tema para armar tu señal'}
           disabled={isBuilding}
         />
         <button type="submit" className="abx-submit-btn" disabled={isBuilding || topic.trim().length < 2}>
           {isBuilding ? <Loader2 size={14} className="abx-spin" /> : <RadioTower size={15} />}
-          <span className="abx-submit-label-full">{isBuilding ? 'Armando…' : 'Armar señal'}</span>
-          <span className="abx-submit-label-short">{isBuilding ? '…' : 'Armar'}</span>
+          <span className="abx-submit-label-full">
+            {isBuilding ? (isEn ? 'Building…' : 'Armando…') : isEn ? 'Build Signal' : 'Armar señal'}
+          </span>
+          <span className="abx-submit-label-short">
+            {isBuilding ? '…' : isEn ? 'Build' : 'Armar'}
+          </span>
         </button>
       </form>
 
@@ -450,10 +516,10 @@ export function AtlasBuildSignalBox({
           {/* #4 PLANTILLAS RÁPIDAS DE 1 TOQUE (FORMATOS DE TV) */}
           <div className="abx-presets-row" aria-label="Formatos rápidos de TV">
             <span className="abx-opt-label">
-              <Sparkles size={11} color="#7dd3fc" /> Formatos rápidos
+              <Sparkles size={11} color="#7dd3fc" /> {isEn ? 'Quick TV Formats' : 'Formatos rápidos'}
             </span>
             <div className="abx-presets-scroll">
-              {TV_STUDIO_PRESETS.map((preset) => (
+              {(isEn ? TV_STUDIO_PRESETS_EN : TV_STUDIO_PRESETS).map((preset) => (
                 <button
                   key={preset.id}
                   type="button"
@@ -486,7 +552,7 @@ export function AtlasBuildSignalBox({
                   }}
                   disabled={isBuilding}
                 >
-                  {opt.label}
+                  {isEn ? opt.labelEn : opt.label}
                 </button>
               ))}
             </div>
@@ -682,8 +748,10 @@ export function AtlasBuildSignalBox({
                   <Play size={14} fill="#ffffff" color="#ffffff" />
                   <span>
                     {isLaunching
-                      ? 'Sintonizando…'
-                      : launchButtonLabel || 'Estrenar mi señal ahora'}
+                      ? isEn
+                        ? 'Tuning…'
+                        : 'Sintonizando…'
+                      : launchButtonLabel || (isEn ? 'Launch my signal now' : 'Estrenar mi señal ahora')}
                   </span>
                 </button>
                 <button

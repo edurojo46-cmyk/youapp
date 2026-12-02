@@ -1141,14 +1141,14 @@ async function searchYouAppIndexDirect(
   const entityTokens = allTokens.filter((t) => !MODIFIER_WORDS.has(t));
   const coreTokens = entityTokens.length > 0 ? entityTokens : allTokens;
 
-  const runQuery = async (andTokens: string[], limit: number, onlySpanish = false) => {
+  const runQuery = async (andTokens: string[], limit: number, langFilter: 'es' | 'en' | null = null) => {
     let req = supabase
       .from('youapp_index')
       .select('video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,embeddable')
       .eq('provider', 'youtube');
 
-    if (onlySpanish) {
-      req = req.eq('language', 'es');
+    if (langFilter) {
+      req = req.eq('language', langFilter);
     }
     if (categoryTag) {
       req = req.contains('tags', [categoryTag]);
@@ -1166,8 +1166,10 @@ async function searchYouAppIndexDirect(
     return data;
   };
 
-  // 1. Buscar en paralelo: RPC semántica en español (pg_trgm + tsvector sobre 1M+ videos) + query clásica priorizando español
-  const preferSpanishSearch = categoryTag !== 'musica' && categoryTag !== 'rock' && categoryTag !== 'pop' && categoryTag !== 'jazz' && categoryTag !== 'clasica';
+  // 1. Buscar en paralelo: idioma dinámico ES / EN según el país activo (AR/LATAM/ES -> 'es', US -> 'en')
+  const isEnglishCountry = getActiveCountryProfile().regionGroup === 'us';
+  const isMusicCat = categoryTag === 'musica' || categoryTag === 'rock' || categoryTag === 'pop' || categoryTag === 'jazz' || categoryTag === 'clasica';
+  const primaryLangFilter: 'es' | 'en' | null = isMusicCat ? null : isEnglishCountry ? 'en' : 'es';
   const runSemanticRpc = async (requireSpanish: boolean): Promise<any[]> => {
     if (offset > 0) return [];
     try {
@@ -1194,19 +1196,19 @@ async function searchYouAppIndexDirect(
     }
   };
 
-  const [semanticEsRows, strictEsRows] = await Promise.all([
-    runSemanticRpc(preferSpanishSearch),
-    runQuery(coreTokens, 55, preferSpanishSearch)
+  const [semanticPrimaryRows, strictPrimaryRows] = await Promise.all([
+    runSemanticRpc(primaryLangFilter === 'es'),
+    runQuery(coreTokens, 55, primaryLangFilter)
   ]);
-  let semanticRows = semanticEsRows;
-  let strictRows = strictEsRows;
-  if (preferSpanishSearch && semanticEsRows.length + strictEsRows.length < 16) {
+  let semanticRows = semanticPrimaryRows;
+  let strictRows = strictPrimaryRows;
+  if (primaryLangFilter && semanticPrimaryRows.length + strictPrimaryRows.length < 16) {
     const [semanticAll, strictAll] = await Promise.all([
       runSemanticRpc(false),
-      runQuery(coreTokens, 45, false)
+      runQuery(coreTokens, 45, null)
     ]);
-    semanticRows = [...semanticEsRows, ...semanticAll];
-    strictRows = [...strictEsRows, ...strictAll];
+    semanticRows = [...semanticPrimaryRows, ...semanticAll];
+    strictRows = [...strictPrimaryRows, ...strictAll];
   }
   let rows = [...semanticRows, ...strictRows];
 

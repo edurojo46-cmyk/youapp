@@ -4746,7 +4746,18 @@ export default function ChannelSearch() {
                           </button>
                         </div>
 
-                        <div className="ys-card-body">
+                        <div
+                          className="ys-card-body"
+                          onClick={
+                            cardViewMode === 'cinema'
+                              ? () => {
+                                  playVideoInline(item);
+                                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                                }
+                              : undefined
+                          }
+                          title={cardViewMode === 'cinema' ? 'Reproducir arriba y subir al reproductor' : undefined}
+                        >
                           {cardViewMode === 'capsule' && (
                             <div className="ys-capsule-top-row">
                               <span className={`ys-capsule-state ${isPlayingCard ? 'live' : ''}`}>
@@ -4817,7 +4828,7 @@ export default function ChannelSearch() {
                               .replace(/&gt;/g, '>')}
                           </h3>
 
-                          <div className="ys-card-origin-row">
+                          <div className="ys-card-origin-row" onClick={(e) => e.stopPropagation()}>
                             <button
                               type="button"
                               className="ys-card-channel ys-card-channel-btn"
@@ -6507,31 +6518,43 @@ export default function ChannelSearch() {
         }
         .ys-card.is-cinema {
           flex-direction: column;
-          border-radius: 0;
-          background: transparent;
-          border: none;
-          gap: 10px;
+          border-radius: 12px;
+          background: rgba(10, 14, 24, 0.56);
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+          overflow: hidden;
+          gap: 0;
         }
         .ys-card.is-cinema:hover {
           transform: translateY(-2px);
+          border-color: rgba(100, 210, 255, 0.36);
         }
-        .ys-card.is-cinema.is-playing .ys-media-shell {
+        .ys-card.is-cinema.is-playing {
           box-shadow: 0 0 0 2px #64d2ff, 0 12px 28px rgba(0, 113, 227, 0.36);
         }
         .ys-card.is-cinema .ys-media-shell {
-          border-radius: 5px;
-          border: 1px solid rgba(255, 255, 255, 0.08);
-          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
-          overflow: visible;
+          border-radius: 0;
+          border: none;
+          box-shadow: none;
+          overflow: hidden;
         }
         .ys-card.is-cinema .ys-thumb-btn {
-          border-radius: 5px;
+          border-radius: 0;
         }
         .ys-card.is-cinema .ys-card-body {
           align-items: center;
           text-align: center;
-          padding: 0 6px;
-          gap: 3px;
+          padding: 11px 12px 10px;
+          gap: 4px;
+          background: rgba(255, 255, 255, 0.055);
+          backdrop-filter: blur(18px) saturate(150%);
+          -webkit-backdrop-filter: blur(18px) saturate(150%);
+          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          cursor: pointer;
+          transition: background 0.16s ease;
+        }
+        .ys-card.is-cinema:hover .ys-card-body {
+          background: rgba(255, 255, 255, 0.09);
         }
         .ys-card.is-cinema .ys-card-title {
           font-size: 12.5px;

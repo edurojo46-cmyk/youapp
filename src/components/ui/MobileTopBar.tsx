@@ -73,6 +73,17 @@ export function MobileTopBar() {
           >
             {menuOpen ? <X size={19} strokeWidth={2.2} /> : <Menu size={20} strokeWidth={2.2} />}
           </button>
+          {pathname === '/search' && (
+            <button
+              type="button"
+              className="ymtb-hamburger"
+              onClick={() => navigate('/mitv')}
+              aria-label="Ir a MiTV"
+              title="Ir a MiTV"
+            >
+              <Tv size={18} strokeWidth={2.1} color="#64d2ff" />
+            </button>
+          )}
         </div>
 
         <div className="ymtb-logo-btn">

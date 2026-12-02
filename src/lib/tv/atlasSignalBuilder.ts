@@ -335,6 +335,8 @@ interface SemanticEntityProfile {
   canonicalQuery: string;
   /** Variantes válidas para la compuerta semántica (si matchea cualquiera, el video es del tema) */
   aliases: string[];
+  /** Canales oficiales / archivos documentales propios de la entidad */
+  officialChannels?: string[];
   /** Términos negativos para desambiguar homónimos */
   negativeRe?: RegExp;
   /** Si aplica solo en ciertos modos o países */
@@ -345,18 +347,20 @@ interface SemanticEntityProfile {
 const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
   {
     triggers: ['cgt', 'la cgt', 'cgt argentina', 'confederacion general del trabajo'],
-    canonicalQuery: 'CGT Confederación General del Trabajo historia sindicalismo Argentina',
+    canonicalQuery: 'CGT Argentina',
     aliases: [
       'cgt',
       'confederacion general del trabajo',
       'sindicalismo argentino',
       'movimiento obrero argentino',
       'azopardo',
+      '80 anos de lealtad',
       'saul ubaldini',
       'augusto vandor',
       'jose ignacio rucci',
       'cgt de los argentinos'
     ],
+    officialChannels: ['Azopardo'],
     negativeRe: /\b(cgtn|ccgt1?|cgtc|koenigsegg|li[eé]vin|france|fran[cç]ais|china|capital gains tax|australia|georgia technical)\b/i
   },
   {
@@ -862,6 +866,7 @@ interface ParsedSemanticQuery {
   coreTopic: string;
   effectiveStyle: AtlasSignalStyle;
   aliases: string[];
+  officialChannels?: string[];
   negativeRe?: RegExp;
 }
 
@@ -983,6 +988,7 @@ function parseSemanticQuery(
       coreTopic: matchedEntity.canonicalQuery,
       effectiveStyle,
       aliases: Array.from(new Set([coreNorm, normSemantic(matchedEntity.canonicalQuery), ...matchedEntity.aliases])),
+      officialChannels: matchedEntity.officialChannels,
       negativeRe: matchedEntity.negativeRe
     };
   }
@@ -1401,7 +1407,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v5|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v6|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1509,18 +1515,30 @@ export async function buildAtlasDraftSignal(opts: {
           continue;
         }
       }
+      if (effectiveStyle === 'documental') {
+        const docHay = `${it.title} ${it.channelName}`;
+        const isRealDoc = DOCUMENTARY_POSITIVE_RE.test(docHay) || (it.durationSec || 0) >= 1200;
+        if (NEWS_NOTE_NOISE_RE.test(docHay) && !isRealDoc) {
+          continue;
+        }
+      }
       if (axes.exclusions.length > 0) {
         const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
         if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;
       }
       const rel = scoreTopicMatch(it.title, it.channelName, cleanTopic, parsed.aliases, parsed.negativeRe);
       if (rel <= 0) continue; // Compuerta semántica estricta + alias + desambiguación
+      const officialChBonus =
+        parsed.officialChannels &&
+        parsed.officialChannels.some((ch) => normSemantic(it.channelName).includes(normSemantic(ch)))
+          ? 120
+          : 0;
       const decadeBonus =
         axes.decadeHint && new RegExp(`\\b(19${axes.decadeHint}|${axes.decadeHint}s?|a[nñ]os\\s*${axes.decadeHint})\\b`, 'i').test(it.title)
           ? 45
           : 0;
       const durBonus = scoreEditorialDurationFit(it.durationSec, effectiveStyle, axes, isFreshFootballTopic);
-      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus + decadeBonus;
+      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus + decadeBonus + officialChBonus;
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }
@@ -1612,35 +1630,41 @@ export async function buildAtlasDraftSignal(opts: {
   try {
     const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
+    const isDocMode = effectiveStyle === 'documental';
     const recentQuery = isMusicMode
       ? `${cleanTopic} canciones mas escuchadas`
-      : isFreshFootballTopic
-        ? `${cleanTopic} goles resumen hoy`
-        : isArgentinaNews
-          ? `${cleanTopic} argentina`
-          : cleanTopic;
+      : isDocMode
+        ? `${cleanTopic} documental completo`
+        : isFreshFootballTopic
+          ? `${cleanTopic} goles resumen hoy`
+          : isArgentinaNews
+            ? `${cleanTopic} argentina`
+            : cleanTopic;
     const liveDuration =
-      effectiveStyle === 'documental' ||
+      isDocMode ||
       effectiveStyle === 'pelicula' ||
       axes.durationHint === 'long'
         ? 'long'
         : axes.durationHint === 'short'
           ? 'medium'
           : undefined;
-    // Siempre consultar por fecha de subida (CAISAhAB / order=date) en recentPromise para traer videos actuales (en música priorizar popularidad)
-    const recentPromise = searchYouTubeVideos(recentQuery, isMusicMode ? 24 : 24, {
-      sortByDate: !isMusicMode,
+    // En Noticias/General/Fútbol traer actualidad (order=date); en Música/Documental priorizar popularidad y formato largo
+    const recentPromise = searchYouTubeVideos(recentQuery, 24, {
+      sortByDate: !isMusicMode && !isDocMode,
+      duration: isDocMode ? 'long' : undefined,
       gl: activeCountry.code
     });
     const shouldFetchMain =
-      strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode || isFreshFootballTopic;
+      strongStyleCount < targetCount + 4 || isMusicMode || isNewsMode || isDocMode || isFreshFootballTopic;
     const ytQuery = isMusicMode
       ? `${cleanTopic} grandes exitos official video`
-      : isFreshFootballTopic
-        ? `${cleanTopic} resumen goles analisis hoy`
-        : styleQuerySuffix
-          ? `${cleanTopic} ${styleQuerySuffix}`
-          : cleanTopic;
+      : isDocMode
+        ? `${cleanTopic} historia documental`
+        : isFreshFootballTopic
+          ? `${cleanTopic} resumen goles analisis hoy`
+          : styleQuerySuffix
+            ? `${cleanTopic} ${styleQuerySuffix}`
+            : cleanTopic;
     const primaryPromise = shouldFetchMain
       ? searchYouTubeVideos(ytQuery, 30, {
           sortByDate: isNewsMode || isFreshFootballTopic,
@@ -1650,22 +1674,36 @@ export async function buildAtlasDraftSignal(opts: {
       : Promise.resolve([]);
     const secondaryPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} concierto en vivo recital completo`, 20)
-      : isFreshFootballTopic
-        ? searchYouTubeVideos(`${cleanTopic} TyC Sports ESPN TNT Sports`, 18, { sortByDate: true })
-        : isArgentinaNews
-          ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
-          : Promise.resolve([]);
+      : isDocMode
+        ? searchYouTubeVideos(
+            parsed.officialChannels?.[0]
+              ? `${parsed.officialChannels[0]} ${parsed.displayTopic} documental`
+              : `${cleanTopic} historia especial archivo`,
+            20,
+            { duration: 'long', gl: activeCountry.code }
+          )
+        : isFreshFootballTopic
+          ? searchYouTubeVideos(`${cleanTopic} TyC Sports ESPN TNT Sports`, 18, { sortByDate: true })
+          : isArgentinaNews
+            ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
+            : Promise.resolve([]);
     const outletsPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} lo mas visto greatest hits`, 20)
-      : isArgentinaNews
-        ? Promise.all([
-            searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
-            searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
-            searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
-            searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
-            searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
-          ]).then((groups) => groups.flat())
-        : Promise.resolve([]);
+      : isDocMode && parsed.officialChannels?.length
+        ? Promise.all(
+            parsed.officialChannels.slice(0, 2).map((ch) =>
+              searchYouTubeVideos(`${ch} documental`, 16, { gl: activeCountry.code })
+            )
+          ).then((groups) => groups.flat())
+        : isArgentinaNews
+          ? Promise.all([
+              searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
+              searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
+              searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
+              searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
+              searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
+            ]).then((groups) => groups.flat())
+          : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
       recentPromise,
       primaryPromise,
@@ -1801,7 +1839,6 @@ export async function buildAtlasDraftSignal(opts: {
   } else {
     sortedScored = sortScored(scoredPool);
   }
-  const sorted = sortedScored.map((entry) => entry.video);
 
   // 4. Regla editorial estricta:
   // - En Noticias desde Argentina (AR): 8 noticias argentinas más actuales primero + 2 internacionales al final.
@@ -1992,6 +2029,18 @@ export async function buildAtlasDraftSignal(opts: {
 
     const restReserve = safeMusicPool.map((e) => e.video).filter((v) => !pickedIds.has(v.videoId));
     orderedFinal = [...pickedHits, ...pickedConcerts, ...pickedPopular, ...restReserve];
+  } else if (effectiveStyle === 'documental') {
+    // Modo Documental Puro (0 % "3 más nuevos" que cuelan notas de noticiero):
+    // Priorizar documentales reales (>= 15 min), canales documentales/oficiales y relevancia histórica.
+    const longDocs = sortedScored.filter(
+      (e) =>
+        (e.video.durationSec >= 900 ||
+          DOCUMENTARY_POSITIVE_RE.test(`${e.video.title} ${e.video.channelName}`)) &&
+        !NEWS_NOTE_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
+    );
+    const longDocIds = new Set(longDocs.map((e) => e.video.videoId));
+    const restDocs = sortedScored.filter((e) => !longDocIds.has(e.video.videoId));
+    orderedFinal = [...longDocs, ...restDocs].map((e) => e.video);
   } else {
     const workingScored = isFreshFootballTopic
       ? sortedScored.filter(

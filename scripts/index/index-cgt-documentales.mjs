@@ -10,6 +10,10 @@ const SCRATCH_DIR =
 fs.mkdirSync(SCRATCH_DIR, { recursive: true });
 
 const QUERIES = [
+  'Azopardo 80 años de lealtad documental',
+  'Azopardo CGT documental',
+  'canal Azopardo CGT',
+  '80 años de lealtad CGT',
   'historia de la CGT Argentina documental',
   'CGT de los argentinos documental historia',
   'historia del movimiento obrero argentino documental',

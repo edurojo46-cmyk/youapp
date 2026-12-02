@@ -54,9 +54,17 @@ import {
 import { findCuratedSignalById } from '../lib/tv/curatedSignalsCatalog';
 import { buildShareableSignalUrl } from '../lib/tv/atlasSignalBuilder';
 import { SOCIAL_GRAPH_CHANGED_EVENT, loadSocialGraph } from '../lib/tv/youappSocialStore';
-import { loadYouMusicWorkspace, saveYouMusicWorkspace } from '../lib/tv/youMusicPlaylistStore';
+import {
+  loadYouMusicWorkspace,
+  loadYouMusicWorkspaceFromCloud,
+  saveYouMusicWorkspace
+} from '../lib/tv/youMusicPlaylistStore';
 import { loadLecturasWorkspace, saveLecturasWorkspace } from '../lib/tv/youLecturasStore';
-import { loadYouReelsWorkspace, saveYouReelsWorkspace } from '../lib/tv/youReelsStore';
+import {
+  loadYouReelsFromCloud,
+  loadYouReelsWorkspace,
+  saveYouReelsWorkspace
+} from '../lib/tv/youReelsStore';
 import {
   loadMiTvWorkspace,
   OFFICIAL_LIVE_TV_CHANNEL_ID,
@@ -287,6 +295,30 @@ export default function ChannelProfile() {
   };
 
   const [profileDeleteTick, setProfileDeleteTick] = useState(0);
+
+  // Sincronizar playlists de YouMusic y colecciones de Reels desde la nube al abrir /perfil
+  useEffect(() => {
+    let alive = true;
+    void Promise.all([
+      loadYouMusicWorkspaceFromCloud().catch(() => null),
+      loadYouReelsFromCloud().catch(() => null)
+    ]).then(([cloudMusic, cloudReels]) => {
+      if (!alive) return;
+      let changed = false;
+      if (cloudMusic && Array.isArray(cloudMusic.playlists) && cloudMusic.playlists.some((p) => p.items?.length > 0)) {
+        saveYouMusicWorkspace(cloudMusic);
+        changed = true;
+      }
+      if (cloudReels && Array.isArray(cloudReels.collections) && cloudReels.collections.some((c) => c.items?.length > 0)) {
+        saveYouReelsWorkspace(cloudReels);
+        changed = true;
+      }
+      if (changed) setProfileDeleteTick((t) => t + 1);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handlePinSignal = (sigId: string) => {
     if (!isOwner) return;

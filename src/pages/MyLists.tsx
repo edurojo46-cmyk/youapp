@@ -48,7 +48,9 @@ import {
   type FollowedFeedItem
 } from '../lib/tv/subscriptionsFeedService';
 import {
+  buildPlaylistShareUrl,
   loadYouMusicWorkspace,
+  loadYouMusicWorkspaceFromCloud,
   saveYouMusicWorkspace,
   type YouMusicWorkspace
 } from '../lib/tv/youMusicPlaylistStore';
@@ -285,6 +287,22 @@ export default function MyLists() {
     };
   }, []);
   const [musicWorkspace, setMusicWorkspace] = useState<YouMusicWorkspace>(() => loadYouMusicWorkspace());
+
+  // Sincronizar playlists de YouMusic desde la nube para que aparezcan entre celular y PC
+  useEffect(() => {
+    let alive = true;
+    void loadYouMusicWorkspaceFromCloud().then((cloud) => {
+      if (!alive || !cloud) return;
+      const totalCloud = (cloud.playlists || []).reduce((acc, p) => acc + (p.items?.length || 0), 0);
+      if (totalCloud > 0) {
+        saveYouMusicWorkspace(cloud);
+        setMusicWorkspace(cloud);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [lecturasWorkspace, setLecturasWorkspace] = useState<LecturasWorkspace>(() => loadLecturasWorkspace());
   const [mitvWorkspace, setMitvWorkspace] = useState<MiTvWorkspace>(() => loadMiTvWorkspace());
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
@@ -2046,6 +2064,150 @@ export default function MyLists() {
           </section>
         ) : (
           <section className="ml-vault-section">
+            {filter === 'music' &&
+              musicWorkspace.playlists.some((pl) => pl.items && pl.items.length > 0) && (
+                <div style={{ marginBottom: 16 }}>
+                  <div className="ml-section-subhead" style={{ marginBottom: 10 }}>
+                    <div>
+                      <strong>
+                        Tus Playlists de YouMusic (
+                        {musicWorkspace.playlists.filter((p) => p.items.length > 0).length})
+                      </strong>
+                      <span>Sincronizadas entre celular y PC · tocá para abrir en YouMusic</span>
+                    </div>
+                  </div>
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fill, minmax(210px, 1fr))',
+                      gap: 10
+                    }}
+                  >
+                    {musicWorkspace.playlists
+                      .filter((pl) => pl.items.length > 0)
+                      .map((pl) => {
+                        const railThumbs = Array.from(
+                          new Set(pl.items.map((i) => i.thumbnailUrl).filter(Boolean))
+                        ).slice(0, 4);
+                        const cover = railThumbs[0] || '';
+                        return (
+                          <div
+                            key={pl.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              saveYouMusicWorkspace({ ...musicWorkspace, activePlaylistId: pl.id });
+                              navigate('/youmusic');
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                saveYouMusicWorkspace({ ...musicWorkspace, activePlaylistId: pl.id });
+                                navigate('/youmusic');
+                              }
+                            }}
+                            style={{
+                              position: 'relative',
+                              borderRadius: 14,
+                              overflow: 'hidden',
+                              aspectRatio: '16 / 9',
+                              background: '#0b101c',
+                              border: '1px solid rgba(255,255,255,0.16)',
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {cover && (
+                              <img
+                                src={cover.replace(/\/hqdefault\.jpg(\?.*)?$/i, '/mqdefault.jpg')}
+                                alt={pl.name}
+                                loading="lazy"
+                                style={{
+                                  width: '100%',
+                                  height: '100%',
+                                  objectFit: 'cover',
+                                  display: 'block'
+                                }}
+                              />
+                            )}
+                            <div
+                              style={{
+                                position: 'absolute',
+                                inset: 0,
+                                background:
+                                  'linear-gradient(180deg, rgba(6,10,18,0.12) 0%, rgba(6,10,18,0.88) 100%)'
+                              }}
+                            />
+                            <button
+                              type="button"
+                              title="Compartir esta playlist"
+                              aria-label={`Compartir ${pl.name}`}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void shareContentUniversal({
+                                  title: `${pl.name} · Tu señal musical`,
+                                  text: `${pl.name} (${pl.items.length} canciones)`,
+                                  url: buildPlaylistShareUrl(pl),
+                                  thumbnailUrl: cover,
+                                  railThumbnails: railThumbs,
+                                  subtitle: `${pl.items.length} canciones · YOU MUSIC`,
+                                  badge: 'TU SEÑAL MUSICAL'
+                                });
+                              }}
+                              style={{
+                                position: 'absolute',
+                                top: 8,
+                                right: 8,
+                                width: 28,
+                                height: 28,
+                                borderRadius: 999,
+                                border: '1px solid rgba(255,255,255,0.28)',
+                                background: 'rgba(10,14,24,0.72)',
+                                color: '#ffffff',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              <Share2 size={12} />
+                            </button>
+                            <div
+                              style={{
+                                position: 'absolute',
+                                left: 10,
+                                right: 10,
+                                bottom: 9,
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: 2
+                              }}
+                            >
+                              <strong
+                                style={{
+                                  fontSize: 13.5,
+                                  color: '#ffffff',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 5,
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
+                                }}
+                              >
+                                <Music size={12} color="#64d2ff" />
+                                <span>{pl.name}</span>
+                              </strong>
+                              <span style={{ fontSize: 11, color: 'rgba(226,232,240,0.82)' }}>
+                                {pl.items.length} {pl.items.length === 1 ? 'canción' : 'canciones'}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </div>
+              )}
+
             {visibleEntries.length === 0 ? (
               <div className="ml-empty-card">
                 <Bookmark size={28} color="#64d2ff" />

@@ -4749,32 +4749,35 @@ export default function ChannelSearch() {
                               <span className="ys-duration">{item.duration}</span>
                             )}
                             <span className="ys-metallic-play" aria-hidden="true">
-                              <svg viewBox="0 0 100 100" width="30" height="30" fill="none">
+                              <svg viewBox="0 0 100 100" width="28" height="28" fill="none">
                                 <defs>
-                                  <linearGradient id="ysMetalRing" x1="15%" y1="10%" x2="85%" y2="90%">
-                                    <stop offset="0%" stopColor="#d8dce3" />
-                                    <stop offset="28%" stopColor="#7a808a" />
-                                    <stop offset="52%" stopColor="#f3f5f8" />
-                                    <stop offset="76%" stopColor="#6c727c" />
-                                    <stop offset="100%" stopColor="#cfd4dc" />
+                                  <linearGradient id="ysGoldFace" x1="12%" y1="10%" x2="88%" y2="85%">
+                                    <stop offset="0%" stopColor="#f3bd3b" />
+                                    <stop offset="48%" stopColor="#d99416" />
+                                    <stop offset="100%" stopColor="#b57109" />
                                   </linearGradient>
-                                  <linearGradient id="ysMetalDisc" x1="85%" y1="12%" x2="15%" y2="88%">
-                                    <stop offset="0%" stopColor="#9aa0aa" />
-                                    <stop offset="24%" stopColor="#f1f3f6" />
-                                    <stop offset="50%" stopColor="#8c929c" />
-                                    <stop offset="76%" stopColor="#eceff3" />
-                                    <stop offset="100%" stopColor="#6f7580" />
+                                  <linearGradient id="ysGoldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stopColor="#ffe58a" />
+                                    <stop offset="45%" stopColor="#e5a624" />
+                                    <stop offset="100%" stopColor="#945907" />
+                                  </linearGradient>
+                                  <linearGradient id="ysGoldSide" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stopColor="#b88946" />
+                                    <stop offset="50%" stopColor="#96651d" />
+                                    <stop offset="100%" stopColor="#7a4c0b" />
                                   </linearGradient>
                                 </defs>
-                                <circle cx="50" cy="50" r="47" fill="url(#ysMetalRing)" />
-                                <circle cx="50" cy="50" r="40.5" fill="#23262e" />
-                                <circle cx="50" cy="50" r="37.5" fill="url(#ysMetalDisc)" stroke="#ffffff" strokeOpacity="0.65" strokeWidth="1.2" />
+                                {/* Canto 3D izquierdo */}
                                 <path
-                                  d="M40.5 31.8C40.5 29.1 43.4 27.4 45.8 28.8L72.6 46.9C74.8 48.3 74.8 51.7 72.6 53.1L45.8 71.2C43.4 72.6 40.5 70.9 40.5 68.2V31.8Z"
-                                  fill="#2c2b35"
-                                  stroke="#ffffff"
-                                  strokeOpacity="0.88"
-                                  strokeWidth="1.8"
+                                  d="M19 20.5C19 12.2 28.2 7.2 35.2 11.7L81.4 41.3C87.9 45.5 87.9 54.5 81.4 58.7L35.2 88.3C28.2 92.8 19 87.8 19 79.5V20.5Z"
+                                  fill="url(#ysGoldSide)"
+                                />
+                                {/* Cara principal dorada 3D con bisel brillante */}
+                                <path
+                                  d="M23.5 19.8C23.5 12.1 32.1 7.4 38.6 11.6L83.4 41.1C89.5 45.1 89.5 54.9 83.4 58.9L38.6 88.4C32.1 92.6 23.5 87.9 23.5 80.2V19.8Z"
+                                  fill="url(#ysGoldFace)"
+                                  stroke="url(#ysGoldEdge)"
+                                  strokeWidth="2.6"
                                   strokeLinejoin="round"
                                 />
                               </svg>

@@ -510,6 +510,89 @@ export default function YouReelsPage() {
     return () => document.removeEventListener('mousedown', onDown);
   }, [isColMenuOpen]);
 
+  const [reelDragY, setReelDragY] = useState(0);
+  const [reelFlip3D, setReelFlip3D] = useState<{ dir: 'next' | 'prev'; nonce: number } | null>(null);
+  const [reelPaused, setReelPaused] = useState(false);
+  const reelIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const reelVideoRef = useRef<HTMLVideoElement | null>(null);
+  const reelSwipeRef = useRef<{
+    x: number;
+    y: number;
+    lastX: number;
+    lastY: number;
+    t: number;
+    source: 'touch' | 'mouse';
+  } | null>(null);
+  const reelLastTouchEndRef = useRef<number>(0);
+  const reelWheelLockRef = useRef<number>(0);
+  const reelFlipTimerRef = useRef<number | null>(null);
+
+  const triggerReelStep = useCallback(
+    (dir: 'next' | 'prev') => {
+      if (items.length <= 1) return;
+      setReelPaused(false);
+      setReelFlip3D((prev) => ({ dir, nonce: (prev?.nonce || 0) + 1 }));
+      setCurrentIndex((prev) =>
+        dir === 'next' ? (prev + 1) % items.length : (prev - 1 + items.length) % items.length
+      );
+      if (reelFlipTimerRef.current) window.clearTimeout(reelFlipTimerRef.current);
+      reelFlipTimerRef.current = window.setTimeout(() => setReelFlip3D(null), 260);
+    },
+    [items.length]
+  );
+
+  const toggleReelPlayPause = useCallback(() => {
+    setReelPaused((prev) => {
+      const nextPaused = !prev;
+      const vid = reelVideoRef.current;
+      if (vid) {
+        if (nextPaused) vid.pause();
+        else void vid.play().catch(() => {});
+      }
+      const ifr = reelIframeRef.current;
+      if (ifr?.contentWindow) {
+        try {
+          ifr.contentWindow.postMessage(
+            JSON.stringify({
+              event: 'command',
+              func: nextPaused ? 'pauseVideo' : 'playVideo',
+              args: []
+            }),
+            '*'
+          );
+        } catch {
+          // ignore
+        }
+      }
+      return nextPaused;
+    });
+  }, []);
+
+  const finishReelGesture = useCallback(
+    (endX: number, endY: number) => {
+      const g = reelSwipeRef.current;
+      reelSwipeRef.current = null;
+      setReelDragY(0);
+      if (!g) return;
+      const dx = endX - g.x;
+      const dy = endY - g.y;
+      const dt = Math.max(1, Date.now() - g.t);
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+
+      const isQuickVerticalFlick = absY >= 26 && dt < 280 && absY >= absX * 1.1;
+      const isVerticalDrag = absY >= 44 && absY >= absX * 1.15;
+
+      if (items.length > 1 && (isQuickVerticalFlick || isVerticalDrag)) {
+        // Deslizar hacia arriba (dy < 0) => Siguiente reel; hacia abajo (dy > 0) => Anterior
+        triggerReelStep(dy < 0 ? 'next' : 'prev');
+      } else if (absX < 14 && absY < 14 && dt < 340) {
+        toggleReelPlayPause();
+      }
+    },
+    [items.length, toggleReelPlayPause, triggerReelStep]
+  );
+
   // Navegación vertical rápida con flechas Arriba / Abajo
   useEffect(() => {
     if (items.length <= 1) return;
@@ -518,15 +601,15 @@ export default function YouReelsPage() {
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setCurrentIndex((prev) => (prev + 1) % items.length);
+        triggerReelStep('next');
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setCurrentIndex((prev) => (prev - 1 + items.length) % items.length);
+        triggerReelStep('prev');
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [items.length]);
+  }, [items.length, triggerReelStep]);
 
   // Recepción automática /reels?add=<URL> (desde Android Share o botón "+ Reels")
   useEffect(() => {
@@ -1449,11 +1532,46 @@ export default function YouReelsPage() {
             className={`yr-stage-wrap ${isHorizontalMode ? 'is-horizontal' : ''} ${
               isFullscreenReel ? 'is-fullscreen' : ''
             }`}
+            onWheel={(e) => {
+              if (items.length <= 1 || Math.abs(e.deltaY) < 28) return;
+              const now = Date.now();
+              if (now - reelWheelLockRef.current < 320) return;
+              reelWheelLockRef.current = now;
+              triggerReelStep(e.deltaY > 0 ? 'next' : 'prev');
+            }}
           >
+            {/* Precarga invisible de los próximos 2 posters para cambio instantáneo en 0ms */}
+            {items.length > 1 && (
+              <div style={{ display: 'none' }} aria-hidden="true">
+                {[1, 2].map((offset) => {
+                  const upcoming = items[(safeIndex + offset) % items.length];
+                  const uThumb =
+                    upcoming?.thumbnailUrl ||
+                    (upcoming?.provider === 'youtube' && upcoming.providerId
+                      ? `https://i.ytimg.com/vi/${upcoming.providerId}/hqdefault.jpg`
+                      : '');
+                  return uThumb ? <img key={`preload-${upcoming.id}`} src={uThumb} alt="" /> : null;
+                })}
+              </div>
+            )}
+
             <div
               className={`yr-card yr-reel-frame ${isHorizontalMode ? 'is-horizontal' : ''} ${
                 isFullscreenReel ? 'is-fullscreen' : ''
+              } ${
+                reelFlip3D?.dir === 'next'
+                  ? 'is-flip3d-next'
+                  : reelFlip3D?.dir === 'prev'
+                    ? 'is-flip3d-prev'
+                    : ''
               }`}
+              style={{
+                transform:
+                  reelDragY !== 0
+                    ? `perspective(1100px) translate3d(0, ${(reelDragY * 0.58).toFixed(1)}px, 0) rotateX(${(-reelDragY * 0.095).toFixed(2)}deg) scale(${(1 - Math.min(0.08, Math.abs(reelDragY) / 1400)).toFixed(3)})`
+                    : undefined,
+                transition: reelDragY !== 0 ? 'none' : undefined
+              }}
             >
               <div
                 key={`vp-${currentItem.id}-${safeIndex}-${singleReplayKey}`}
@@ -1461,8 +1579,23 @@ export default function YouReelsPage() {
                   isFullscreenReel ? 'is-fullscreen' : ''
                 }`}
               >
+                {/* Poster instantáneo detrás del iframe para transición 3D sin pantalla negra */}
+                {(currentItem.thumbnailUrl ||
+                  (currentItem.provider === 'youtube' && currentItem.providerId)) && (
+                  <img
+                    src={
+                      currentItem.thumbnailUrl ||
+                      `https://i.ytimg.com/vi/${currentItem.providerId}/hqdefault.jpg`
+                    }
+                    alt=""
+                    className="yr-reel-poster-bg"
+                    aria-hidden="true"
+                  />
+                )}
+
                 {currentItem.provider === 'youtube' && (
                   <iframe
+                    ref={reelIframeRef}
                     key={`yt-${currentItem.providerId}-${safeIndex}`}
                     title={currentItem.title}
                     src={`https://www.youtube.com/embed/${encodeURIComponent(currentItem.providerId)}?autoplay=1&mute=0&controls=1&rel=0&playsinline=1&enablejsapi=1&loop=1&playlist=${encodeURIComponent(currentItem.providerId)}`}
@@ -1472,6 +1605,7 @@ export default function YouReelsPage() {
                 )}
                 {currentItem.provider === 'tiktok' && (
                   <iframe
+                    ref={reelIframeRef}
                     key={`tt-${currentItem.providerId}-${safeIndex}`}
                     title={currentItem.title}
                     src={`https://www.tiktok.com/player/v1/${encodeURIComponent(currentItem.providerId)}?embed_from=oembed&music_info=1&description=1&autoplay=1&muted=0`}
@@ -1481,6 +1615,7 @@ export default function YouReelsPage() {
                 )}
                 {currentItem.provider === 'instagram' && (
                   <iframe
+                    ref={reelIframeRef}
                     key={`ig-${currentItem.providerId}-${safeIndex}`}
                     title={currentItem.title}
                     src={`https://www.instagram.com/${currentItem.providerId}/embed/`}
@@ -1506,7 +1641,98 @@ export default function YouReelsPage() {
                   />
                 )}
                 {currentItem.provider === 'direct' && (
-                  <video src={currentItem.sourceUrl} controls autoPlay loop playsInline />
+                  <video
+                    ref={reelVideoRef}
+                    src={currentItem.sourceUrl}
+                    controls
+                    autoPlay
+                    loop
+                    playsInline
+                  />
+                )}
+
+                {/* Capa táctil 3D sobre el video: deslizar arriba/abajo para cambiar veloz o tocar para pausar */}
+                <div
+                  className="yr-swipe-3d-layer"
+                  aria-hidden="true"
+                  onTouchStart={(e) => {
+                    const t = e.touches[0];
+                    if (!t) return;
+                    reelSwipeRef.current = {
+                      x: t.clientX,
+                      y: t.clientY,
+                      lastX: t.clientX,
+                      lastY: t.clientY,
+                      t: Date.now(),
+                      source: 'touch'
+                    };
+                    setReelDragY(0);
+                  }}
+                  onTouchMove={(e) => {
+                    const g = reelSwipeRef.current;
+                    const t = e.touches[0];
+                    if (!g || g.source !== 'touch' || !t) return;
+                    g.lastX = t.clientX;
+                    g.lastY = t.clientY;
+                    const dy = t.clientY - g.y;
+                    if (items.length > 1) {
+                      setReelDragY(Math.max(-190, Math.min(190, dy)));
+                    }
+                  }}
+                  onTouchEnd={(e) => {
+                    const g = reelSwipeRef.current;
+                    if (!g || g.source !== 'touch') return;
+                    reelLastTouchEndRef.current = Date.now();
+                    const t = e.changedTouches[0];
+                    finishReelGesture(t ? t.clientX : g.lastX, t ? t.clientY : g.lastY);
+                  }}
+                  onTouchCancel={() => {
+                    const g = reelSwipeRef.current;
+                    if (!g || g.source !== 'touch') return;
+                    reelLastTouchEndRef.current = Date.now();
+                    finishReelGesture(g.lastX, g.lastY);
+                  }}
+                  onMouseDown={(e) => {
+                    if (e.button !== 0 || Date.now() - reelLastTouchEndRef.current < 750) return;
+                    reelSwipeRef.current = {
+                      x: e.clientX,
+                      y: e.clientY,
+                      lastX: e.clientX,
+                      lastY: e.clientY,
+                      t: Date.now(),
+                      source: 'mouse'
+                    };
+                    setReelDragY(0);
+                  }}
+                  onMouseMove={(e) => {
+                    if (Date.now() - reelLastTouchEndRef.current < 750) return;
+                    const g = reelSwipeRef.current;
+                    if (!g || g.source !== 'mouse') return;
+                    g.lastX = e.clientX;
+                    g.lastY = e.clientY;
+                    const dy = e.clientY - g.y;
+                    if (items.length > 1 && Math.abs(dy) > 8) {
+                      setReelDragY(Math.max(-190, Math.min(190, dy)));
+                    }
+                  }}
+                  onMouseUp={(e) => {
+                    if (Date.now() - reelLastTouchEndRef.current < 750) return;
+                    const g = reelSwipeRef.current;
+                    if (!g || g.source !== 'mouse') return;
+                    finishReelGesture(e.clientX, e.clientY);
+                  }}
+                  onMouseLeave={() => {
+                    if (Date.now() - reelLastTouchEndRef.current < 750) return;
+                    const g = reelSwipeRef.current;
+                    if (!g || g.source !== 'mouse') return;
+                    finishReelGesture(g.lastX, g.lastY);
+                  }}
+                />
+
+                {reelPaused && (
+                  <div className="yr-pause-badge" aria-hidden="true">
+                    <Play size={26} fill="#ffffff" color="#ffffff" />
+                  </div>
                 )}
               </div>
 
@@ -1536,7 +1762,7 @@ export default function YouReelsPage() {
                 type="button"
                 className="yr-rail-btn"
                 disabled={items.length <= 1}
-                onClick={() => setCurrentIndex((p) => (p - 1 + items.length) % items.length)}
+                onClick={() => triggerReelStep('prev')}
                 title="Reel anterior (↑)"
               >
                 <ChevronUp size={20} />
@@ -1545,7 +1771,7 @@ export default function YouReelsPage() {
                 type="button"
                 className="yr-rail-btn"
                 disabled={items.length <= 1}
-                onClick={() => setCurrentIndex((p) => (p + 1) % items.length)}
+                onClick={() => triggerReelStep('next')}
                 title="Siguiente Reel (↓)"
               >
                 <ChevronDown size={20} />
@@ -2062,7 +2288,37 @@ export default function YouReelsPage() {
           width: 100%;
           max-width: 380px;
           overflow: hidden;
-          transition: max-width 0.2s ease;
+          transform-style: preserve-3d;
+          will-change: transform, opacity;
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), max-width 0.2s ease;
+        }
+        .yr-reel-frame.is-flip3d-next {
+          transform-origin: center bottom;
+          animation: yrFlip3DNext 0.23s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        .yr-reel-frame.is-flip3d-prev {
+          transform-origin: center top;
+          animation: yrFlip3DPrev 0.23s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+        @keyframes yrFlip3DNext {
+          0% {
+            opacity: 0.48;
+            transform: perspective(1100px) translate3d(0, 26%, -40px) rotateX(22deg) scale(0.92);
+          }
+          100% {
+            opacity: 1;
+            transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+          }
+        }
+        @keyframes yrFlip3DPrev {
+          0% {
+            opacity: 0.48;
+            transform: perspective(1100px) translate3d(0, -26%, -40px) rotateX(-22deg) scale(0.92);
+          }
+          100% {
+            opacity: 1;
+            transform: perspective(1100px) translate3d(0, 0, 0) rotateX(0deg) scale(1);
+          }
         }
         .yr-reel-frame.is-horizontal {
           max-width: 640px;
@@ -2073,6 +2329,16 @@ export default function YouReelsPage() {
           aspect-ratio: 9 / 16;
           max-height: 74dvh;
           background: #000000;
+          overflow: hidden;
+        }
+        .yr-reel-poster-bg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          z-index: 0;
+          pointer-events: none;
         }
         .yr-reel-viewport.is-horizontal {
           aspect-ratio: 16 / 9;
@@ -2084,6 +2350,41 @@ export default function YouReelsPage() {
           width: 100%;
           height: 100%;
           border: 0;
+          z-index: 1;
+        }
+        .yr-swipe-3d-layer {
+          position: absolute;
+          top: 0;
+          left: 0;
+          right: 0;
+          bottom: 54px;
+          z-index: 8;
+          background: transparent;
+          touch-action: none;
+          user-select: none;
+          -webkit-user-select: none;
+          cursor: grab;
+        }
+        .yr-swipe-3d-layer:active {
+          cursor: grabbing;
+        }
+        .yr-pause-badge {
+          position: absolute;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          z-index: 9;
+          width: 60px;
+          height: 60px;
+          border-radius: 999px;
+          background: rgba(8, 12, 22, 0.62);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          border: 1px solid rgba(255, 255, 255, 0.28);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          pointer-events: none;
         }
         .yr-reel-footer {
           padding: 12px 14px;

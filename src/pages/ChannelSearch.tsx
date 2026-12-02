@@ -4829,16 +4829,26 @@ export default function ChannelSearch() {
                           </h3>
 
                           <div className="ys-card-origin-row" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="ys-card-channel ys-card-channel-btn"
-                              onClick={() => void openChannelVideos(item.channelName, item.channelId)}
-                              title={`Ver todos los videos de ${item.channelName}`}
-                            >
-                              {item.channelName}
-                            </button>
-                            {cardViewMode === 'capsule' && metaExtra && (
-                              <span className="ys-card-meta-inline">· {metaExtra}</span>
+                            {cardViewMode === 'cinema' ? (
+                              metaExtra ? (
+                                <span className="ys-card-channel">
+                                  {[pubTxt, viewsTxt].filter(Boolean).join(' · ')}
+                                </span>
+                              ) : null
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  className="ys-card-channel ys-card-channel-btn"
+                                  onClick={() => void openChannelVideos(item.channelName, item.channelId)}
+                                  title={`Ver todos los videos de ${item.channelName}`}
+                                >
+                                  {item.channelName}
+                                </button>
+                                {metaExtra && (
+                                  <span className="ys-card-meta-inline">· {metaExtra}</span>
+                                )}
+                              </>
                             )}
                           </div>
 

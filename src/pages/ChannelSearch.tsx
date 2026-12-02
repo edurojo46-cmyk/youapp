@@ -1141,12 +1141,15 @@ async function searchYouAppIndexDirect(
   const entityTokens = allTokens.filter((t) => !MODIFIER_WORDS.has(t));
   const coreTokens = entityTokens.length > 0 ? entityTokens : allTokens;
 
-  const runQuery = async (andTokens: string[], limit: number) => {
+  const runQuery = async (andTokens: string[], limit: number, onlySpanish = false) => {
     let req = supabase
       .from('youapp_index')
-      .select('video_id,title,creator_id,creator_name,tags,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,embeddable')
+      .select('video_id,title,creator_id,creator_name,tags,language,thumbnail_url,thumbnail,duration_text,duration_seconds,views,published_at,embeddable')
       .eq('provider', 'youtube');
 
+    if (onlySpanish) {
+      req = req.eq('language', 'es');
+    }
     if (categoryTag) {
       req = req.contains('tags', [categoryTag]);
     }
@@ -1163,8 +1166,9 @@ async function searchYouAppIndexDirect(
     return data;
   };
 
-  // 1. Buscar en paralelo: RPC semántica en español (pg_trgm + tsvector sobre 1M+ videos) + query clásica
-  const runSemanticRpc = async (): Promise<any[]> => {
+  // 1. Buscar en paralelo: RPC semántica en español (pg_trgm + tsvector sobre 1M+ videos) + query clásica priorizando español
+  const preferSpanishSearch = categoryTag !== 'musica' && categoryTag !== 'rock' && categoryTag !== 'pop' && categoryTag !== 'jazz' && categoryTag !== 'clasica';
+  const runSemanticRpc = async (requireSpanish: boolean): Promise<any[]> => {
     if (offset > 0) return [];
     try {
       const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
@@ -1179,7 +1183,7 @@ async function searchYouAppIndexDirect(
           p_limit: 40,
           p_min_sec: null,
           p_max_sec: null,
-          p_require_spanish: false
+          p_require_spanish: requireSpanish
         })
       });
       if (!res.ok) return [];
@@ -1190,10 +1194,20 @@ async function searchYouAppIndexDirect(
     }
   };
 
-  const [semanticRows, strictRows] = await Promise.all([
-    runSemanticRpc(),
-    runQuery(coreTokens, 65)
+  const [semanticEsRows, strictEsRows] = await Promise.all([
+    runSemanticRpc(preferSpanishSearch),
+    runQuery(coreTokens, 55, preferSpanishSearch)
   ]);
+  let semanticRows = semanticEsRows;
+  let strictRows = strictEsRows;
+  if (preferSpanishSearch && semanticEsRows.length + strictEsRows.length < 16) {
+    const [semanticAll, strictAll] = await Promise.all([
+      runSemanticRpc(false),
+      runQuery(coreTokens, 45, false)
+    ]);
+    semanticRows = [...semanticEsRows, ...semanticAll];
+    strictRows = [...strictEsRows, ...strictAll];
+  }
   let rows = [...semanticRows, ...strictRows];
 
   // 2. Si no hubo match por typo en una palabra corta (ej. "phill"), probar con la palabra más distintiva (la más larga)

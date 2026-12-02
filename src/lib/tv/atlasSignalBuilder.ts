@@ -786,7 +786,8 @@ async function queryAtlasSemanticRpc(
   query: string,
   limit = 36,
   minSec: number | null = null,
-  maxSec: number | null = null
+  maxSec: number | null = null,
+  requireSpanish = false
 ): Promise<AtlasDraftVideo[]> {
   try {
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
@@ -801,7 +802,7 @@ async function queryAtlasSemanticRpc(
         p_limit: limit,
         p_min_sec: minSec,
         p_max_sec: maxSec,
-        p_require_spanish: false
+        p_require_spanish: requireSpanish
       })
     });
     if (!res.ok) return [];
@@ -1242,62 +1243,92 @@ async function queryYouAppIndexStrict(
   tokens: string[],
   limit = 35,
   requiredTag?: string,
-  maxAgeDays?: number
+  maxAgeDays?: number,
+  preferSpanish = false
 ): Promise<AtlasDraftVideo[]> {
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
-  try {
-    // 1. Primero buscar frase exacta en título o creador
-    let req = supabase
-      .from('youapp_index')
-      .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
-      .eq('provider', 'youtube');
+  const runOnce = async (onlySpanish: boolean): Promise<AtlasDraftVideo[]> => {
+    try {
+      let req = supabase
+        .from('youapp_index')
+        .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
+        .eq('provider', 'youtube');
 
-    if (requiredTag) {
-      req = req.contains('tags', [requiredTag]);
-    }
-    if (maxAgeDays && maxAgeDays > 0) {
-      const cutoffIso = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
-      req = req.gte('published_at', cutoffIso);
-    }
-
-    if (tokens.length >= 2) {
-      // Encadenar AND para cada palabra núcleo (nunca buscar "papa" suelto)
-      for (const tok of tokens.slice(0, 3)) {
-        const safe = sanitizeTerm(tok);
-        if (safe.length >= 2) {
-          req = req.or(`title.ilike.%${safe}%,creator_name.ilike.%${safe}%`);
-        }
+      if (onlySpanish) {
+        req = req.eq('language', 'es');
       }
-    } else {
-      req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
+      if (requiredTag) {
+        req = req.contains('tags', [requiredTag]);
+      }
+      if (maxAgeDays && maxAgeDays > 0) {
+        const cutoffIso = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+        req = req.gte('published_at', cutoffIso);
+      }
+
+      if (tokens.length >= 2) {
+        for (const tok of tokens.slice(0, 3)) {
+          const safe = sanitizeTerm(tok);
+          if (safe.length >= 2) {
+            req = req.or(`title.ilike.%${safe}%,creator_name.ilike.%${safe}%`);
+          }
+        }
+      } else {
+        req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
+      }
+
+      const { data, error } = await req
+        .order('published_at', { ascending: false, nullsFirst: false })
+        .limit(limit);
+      if (error || !Array.isArray(data)) return [];
+
+      return data
+        .filter((r) => r?.embeddable !== false && isCleanCandidate(r?.video_id, r?.title))
+        .map((r) => {
+          const vid = String(r.video_id).trim();
+          const ts = parsePublishedTimestamp((r as any).published_at);
+          return {
+            videoId: vid,
+            title: String(r.title).trim().slice(0, 115),
+            channelName: String(r.creator_name || 'YouTube').trim().slice(0, 60),
+            thumbnailUrl:
+              String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            durationSec: parseDurationString(r.duration_seconds),
+            publishedTs: ts,
+            publishedLabel: formatRelativePublishedEs(ts),
+            role: 'explainer' as const
+          };
+        });
+    } catch {
+      return [];
     }
+  };
 
-    const { data, error } = await req
-      .order('published_at', { ascending: false, nullsFirst: false })
-      .limit(limit);
-    if (error || !Array.isArray(data)) return [];
+  if (!preferSpanish) return runOnce(false);
+  const esHits = await runOnce(true);
+  if (esHits.length >= 10) return esHits;
+  const globalHits = await runOnce(false);
+  const seenIds = new Set(esHits.map((v) => v.videoId));
+  return [...esHits, ...globalHits.filter((v) => !seenIds.has(v.videoId))].slice(0, limit);
+}
 
-    return data
-      .filter((r) => r?.embeddable !== false && isCleanCandidate(r?.video_id, r?.title))
-      .map((r) => {
-        const vid = String(r.video_id).trim();
-        const ts = parsePublishedTimestamp((r as any).published_at);
-        return {
-          videoId: vid,
-          title: String(r.title).trim().slice(0, 115),
-          channelName: String(r.creator_name || 'YouTube').trim().slice(0, 60),
-          thumbnailUrl:
-            String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-          durationSec: parseDurationString(r.duration_seconds),
-          publishedTs: ts,
-          publishedLabel: formatRelativePublishedEs(ts),
-          role: 'explainer' as const
-        };
-      });
-  } catch {
-    return [];
-  }
+function logAtlasSearchGap(query: string, style: AtlasSignalStyle, localHits: number, countryCode: string): void {
+  if (typeof window === 'undefined') return;
+  if (!query || query.length < 2) return;
+  void fetch(`${supabaseUrl}/rest/v1/rpc/log_atlas_search_gap_v1`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`
+    },
+    body: JSON.stringify({
+      p_query: query.slice(0, 80),
+      p_style: style,
+      p_local_hits: localHits,
+      p_country: countryCode || 'AR'
+    })
+  }).catch(() => {});
 }
 
 const DOCUMENTARY_POSITIVE_RE =
@@ -1356,6 +1387,9 @@ export function isBlockedNewsCandidate(
 const INTL_NEWS_SIGNAL_RE =
   /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|vatican news|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
 
+const TRUSTED_ES_AUTHORITY_CHANNELS_RE =
+  /\b(dw documental|canal encuentro|rtve|bbc news mundo|bbc mundo|archivo prisma|tv p[uú]blica|azopardo|pero eso es otra historia|un mundo inmenso|academia play|memorias de pez|quantumfracture|date un vlog|el robot de plat[oó]n|felipe pigna|paulina cocina|marcos di cesare|locos x el asado|cocineros argentinos|guitarraviva|jaime altozano|francisco ochoa|mouredev|holamundo|dot csv|xuan lan|fausto murillo|la huertina de toni|cosas del jard[ií]n|tyc sports|espn|tnt sports|afa|conmebol|actc|turismo carretera|vatican news|ewtn|padre luis toro|daniel habif|national geographic|history latinoam[eé]rica)\b/i;
+
 function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): number {
   let bonus = 0;
   const views = video.viewsCount || 0;
@@ -1366,6 +1400,7 @@ function scorePopularityAndAuthority(video: AtlasDraftVideo, topic: string): num
   const chNorm = normSemantic(video.channelName);
   const qNorm = normSemantic(topic);
   if (video.isVerified) bonus += 28;
+  if (TRUSTED_ES_AUTHORITY_CHANNELS_RE.test(video.channelName)) bonus += 65;
   if (/\b(vevo|official|oficial)\b| - topic$/i.test(video.channelName)) bonus += 35;
   if (qNorm && chNorm && (chNorm === qNorm || chNorm === `${qNorm}vevo` || chNorm === `${qNorm} official` || chNorm === `${qNorm} topic`)) {
     bonus += 75;
@@ -1614,34 +1649,40 @@ export async function buildAtlasDraftSignal(opts: {
   const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
 
   const newsMaxAgeDays = effectiveStyle === 'noticias' && axes.era !== 'retro' ? 14 : undefined;
+  const preferSpanishIndex = effectiveStyle !== 'musica';
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
     effectiveStyle === 'noticias' && axes.era !== 'retro'
       ? Promise.resolve([])
-      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
+      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferSpanishIndex),
     effectiveStyle === 'documental'
-      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado')
+      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado', undefined, true)
       : effectiveStyle === 'musica'
         ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
         : effectiveStyle === 'tutorial'
-          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'tutorial-curado')
+          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'tutorial-curado', undefined, true)
           : isFreshFootballTopic
-            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado')
+            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado', undefined, true)
             : Promise.resolve([]),
     parsed.officialChannels?.length
       ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
       : Promise.resolve([]),
     effectiveStyle === 'documental'
-      ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35)
+      ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35, undefined, undefined, true)
       : effectiveStyle === 'tutorial'
-        ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35)
+        ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35, undefined, undefined, true)
         : Promise.resolve([]),
-    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays)
+    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferSpanishIndex)
   ]);
   pushSemanticUnique(curatedDocRows);
   pushSemanticUnique(officialChRows);
   pushSemanticUnique(rpcSemanticRows);
   pushSemanticUnique(styleIndexRows);
   pushSemanticUnique(baseIndexRows);
+
+  // Radar de cobertura: si la base devolvió < 5 videos buenos, registrar el tema para futuras olas curadas (0 PII)
+  if (scoredPool.length < 5) {
+    logAtlasSearchGap(parsed.displayTopic, effectiveStyle, scoredPool.length, activeCountry.code);
+  }
 
   // Contar cuántos candidatos realmente encajan con el estilo (en Documental/Tutorial/Música, priorizar calidad)
   const strongStyleCount = scoredPool.filter((x) =>

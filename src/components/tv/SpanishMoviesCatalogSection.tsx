@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Film, Play, Search, Share2 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { isVideoMarkedUnplayable } from '../../lib/player/videoResilience';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 
@@ -39,19 +39,29 @@ export function SpanishMoviesCatalogSection() {
   const [loading, setLoading] = useState<boolean>(true);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
 
-  // Cargar el conteo exacto de cada género en paralelo (head: true -> 0 filas transferidas, US$ 0)
+  // Cargar el conteo exacto de cada género en paralelo vía REST público (anon key, sin depender de JWT de sesión)
   useEffect(() => {
     let alive = true;
     void Promise.all(
       GENRE_FILTERS.map(async (g) => {
-        const requiredTags = g.tag ? ['pelicula-verificada', g.tag] : ['pelicula-verificada'];
-        const { count } = await supabase
-          .from('youapp_index')
-          .select('video_id', { count: 'exact', head: true })
-          .eq('provider', 'youtube')
-          .eq('embeddable', true)
-          .contains('tags', requiredTags);
-        return [g.id, typeof count === 'number' ? count : 0] as const;
+        const requiredTags = g.tag ? `pelicula-verificada,${g.tag}` : 'pelicula-verificada';
+        const qs = new URLSearchParams({
+          select: 'video_id',
+          provider: 'eq.youtube',
+          embeddable: 'eq.true',
+          tags: `cs.{${requiredTags}}`
+        });
+        const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+          method: 'HEAD',
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Prefer: 'count=exact'
+          }
+        });
+        const cr = res.headers.get('content-range') || '';
+        const m = cr.match(/\/(\d+)$/);
+        return [g.id, m ? Number(m[1]) : 0] as const;
       })
     )
       .then((entries) => {
@@ -72,28 +82,43 @@ export function SpanishMoviesCatalogSection() {
     try {
       const activeGenre = GENRE_FILTERS.find((g) => g.id === genreId);
       const requiredTags = activeGenre?.tag
-        ? ['pelicula-verificada', activeGenre.tag]
-        : ['pelicula-verificada'];
+        ? `pelicula-verificada,${activeGenre.tag}`
+        : 'pelicula-verificada';
 
-      let req = supabase
-        .from('youapp_index')
-        .select('video_id, title, creator_name, thumbnail_url, duration_text, tags', {
-          count: 'exact'
-        })
-        .eq('provider', 'youtube')
-        .eq('embeddable', true)
-        .contains('tags', requiredTags)
-        .order('created_at', { ascending: false })
-        .range(offset, offset + PAGE_SIZE - 1);
+      const qs = new URLSearchParams({
+        select: 'video_id,title,creator_name,thumbnail_url,duration_text,tags',
+        provider: 'eq.youtube',
+        embeddable: 'eq.true',
+        tags: `cs.{${requiredTags}}`,
+        order: 'created_at.desc',
+        limit: String(PAGE_SIZE),
+        offset: String(offset)
+      });
 
       const qTrim = query.trim();
       if (qTrim.length >= 2) {
-        req = req.ilike('title', `%${qTrim}%`);
+        qs.set('title', `ilike.*${qTrim}*`);
       }
 
-      const { data, count } = await req;
+      const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json',
+          Prefer: 'count=exact'
+        }
+      });
+      if (!res.ok) {
+        if (!append) setMovies([]);
+        return;
+      }
+      const cr = res.headers.get('content-range') || '';
+      const m = cr.match(/\/(\d+)$/);
+      const count = m ? Number(m[1]) : undefined;
+      const data = await res.json();
+
       const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
-        (m) => !isVideoMarkedUnplayable(m.video_id)
+        (row) => !isVideoMarkedUnplayable(row.video_id)
       );
       setMovies((prev) => {
         if (!append) return cleanRows;

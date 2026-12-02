@@ -4751,32 +4751,32 @@ export default function ChannelSearch() {
                             <span className="ys-metallic-play" aria-hidden="true">
                               <svg viewBox="0 0 100 100" width="28" height="28" fill="none">
                                 <defs>
-                                  <linearGradient id="ysGoldFace" x1="12%" y1="10%" x2="88%" y2="85%">
-                                    <stop offset="0%" stopColor="#f3bd3b" />
-                                    <stop offset="48%" stopColor="#d99416" />
-                                    <stop offset="100%" stopColor="#b57109" />
+                                  <linearGradient id="ysSilverFace" x1="12%" y1="10%" x2="88%" y2="85%">
+                                    <stop offset="0%" stopColor="#f4f7fb" />
+                                    <stop offset="46%" stopColor="#bcc4d0" />
+                                    <stop offset="100%" stopColor="#7a8290" />
                                   </linearGradient>
-                                  <linearGradient id="ysGoldEdge" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stopColor="#ffe58a" />
-                                    <stop offset="45%" stopColor="#e5a624" />
-                                    <stop offset="100%" stopColor="#945907" />
+                                  <linearGradient id="ysSilverEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stopColor="#ffffff" />
+                                    <stop offset="45%" stopColor="#d3dae4" />
+                                    <stop offset="100%" stopColor="#5d6573" />
                                   </linearGradient>
-                                  <linearGradient id="ysGoldSide" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stopColor="#b88946" />
-                                    <stop offset="50%" stopColor="#96651d" />
-                                    <stop offset="100%" stopColor="#7a4c0b" />
+                                  <linearGradient id="ysSilverSide" x1="0%" y1="0%" x2="0%" y2="100%">
+                                    <stop offset="0%" stopColor="#9aa2af" />
+                                    <stop offset="50%" stopColor="#6b7280" />
+                                    <stop offset="100%" stopColor="#464d59" />
                                   </linearGradient>
                                 </defs>
-                                {/* Canto 3D izquierdo */}
+                                {/* Canto 3D izquierdo plateado */}
                                 <path
                                   d="M19 20.5C19 12.2 28.2 7.2 35.2 11.7L81.4 41.3C87.9 45.5 87.9 54.5 81.4 58.7L35.2 88.3C28.2 92.8 19 87.8 19 79.5V20.5Z"
-                                  fill="url(#ysGoldSide)"
+                                  fill="url(#ysSilverSide)"
                                 />
-                                {/* Cara principal dorada 3D con bisel brillante */}
+                                {/* Cara principal plateada 3D con bisel brillante */}
                                 <path
                                   d="M23.5 19.8C23.5 12.1 32.1 7.4 38.6 11.6L83.4 41.1C89.5 45.1 89.5 54.9 83.4 58.9L38.6 88.4C32.1 92.6 23.5 87.9 23.5 80.2V19.8Z"
-                                  fill="url(#ysGoldFace)"
-                                  stroke="url(#ysGoldEdge)"
+                                  fill="url(#ysSilverFace)"
+                                  stroke="url(#ysSilverEdge)"
                                   strokeWidth="2.6"
                                   strokeLinejoin="round"
                                 />

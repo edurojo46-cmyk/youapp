@@ -1720,11 +1720,22 @@ export default function MyLists() {
                             onClick={(e) => {
                               e.stopPropagation();
                               const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                              const railThumbs = Array.from(
+                                new Set(
+                                  [
+                                    coverSrc,
+                                    ...sig.videos
+                                      .slice(0, 4)
+                                      .map((v) => `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`)
+                                  ].filter(Boolean)
+                                )
+                              ).slice(0, 4);
                               void shareContentUniversal({
                                 title: `${sig.title} · Señal en YOUAPP`,
                                 text: sig.subtitle,
                                 url,
                                 thumbnailUrl: coverSrc,
+                                railThumbnails: railThumbs,
                                 subtitle: `${sig.videos.length} videos · YOUAPP TV`,
                                 badge: 'MI SEÑAL EN YOUAPP'
                               });
@@ -2138,8 +2149,9 @@ export default function MyLists() {
                         onClick={() =>
                           void shareContentUniversal({
                             title: entry.title,
-                            text: `${entry.title} · YOUAPP`,
-                            url: entry.shareUrl
+                            text: `${entry.title} · YOUAPP TV`,
+                            url: entry.shareUrl,
+                            thumbnailUrl: entry.thumb || undefined
                           })
                         }
                       >

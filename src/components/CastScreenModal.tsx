@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { Cast, Tv, Smartphone, Share2, Copy, Check, X, ExternalLink } from 'lucide-react';
+import {
+  buildCleanShortShareUrl,
+  shareContentUniversal,
+  YOUAPP_TV_SHORT_DESC
+} from './ui/GlobalShareSheet';
 
 interface CastScreenModalProps {
   isOpen: boolean;
@@ -11,28 +16,19 @@ export default function CastScreenModal({ isOpen, onClose }: CastScreenModalProp
 
   if (!isOpen) return null;
 
-  const currentUrl = window.location.href;
+  const currentUrl = buildCleanShortShareUrl(window.location.href);
 
   const handleShare = async () => {
-    if (navigator.share) {
-      try {
-        await navigator.share({
-          title: 'YouApp - Televisión Digital 24/7',
-          text: '¡Mira este canal de televisión 24/7 en YouApp!',
-          url: currentUrl,
-        });
-      } catch {
-        // Ignorar si cancela
-      }
-    } else {
-      navigator.clipboard.writeText(currentUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+    await shareContentUniversal({
+      title: 'YOUAPP TV · Televisión Digital 24/7',
+      text: YOUAPP_TV_SHORT_DESC,
+      url: currentUrl,
+      badge: 'SEÑAL 24/7 · YOUAPP TV'
+    });
   };
 
   const handleCopyLink = () => {
-    navigator.clipboard.writeText(currentUrl);
+    navigator.clipboard.writeText(`📺 YOUAPP TV\n${YOUAPP_TV_SHORT_DESC}\n${currentUrl}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

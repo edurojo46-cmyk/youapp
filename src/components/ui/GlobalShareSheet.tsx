@@ -1,3 +1,13 @@
+/**
+ * @frozen YOUAPP_UNIVERSAL_SHARE_STANDARD_V1 (Aprobado y congelado 2026-12-02)
+ * Estándar único y obligatorio para compartir cualquier señal o video en YOUAPP TV:
+ * 1. Imagen HD grande (1280x900 JPEG): mosaico multi-imagen (62% principal + 2-3 apiladas)
+ *    para señales/playlists; portada HD full-bleed sin bandas negras para videos individuales.
+ * 2. Precarga inmediata en `readyThumbFile` para adjuntar la imagen en el mismo toque móvil.
+ * 3. Mensaje estandarizado: Título + `YOUAPP_TV_SHORT_DESC` + URL corta oficial `https://youapptv.com/...`.
+ * No degradar a miniaturas chicas (mqdefault 320x180) ni bypassear `shareContentUniversal`.
+ * Ver especificación congelada: docs/standards/YOUAPP_UNIVERSAL_SHARE_STANDARD_V1.md
+ */
 import React, { useEffect, useState } from 'react';
 import {
   Check,

@@ -1562,23 +1562,27 @@ function YouMusicPageInner() {
     if (kind === 'song' && currentItem) {
       const url = buildSingleSongShareUrl(currentItem);
       await shareContentUniversal({
-        title: `${currentItem.title} · Tu señal musical`,
-        text: 'Tu señal musical',
+        title: currentItem.title,
+        text: `${currentItem.title} · YOU MUSIC`,
         url,
         thumbnailUrl: currentItem.thumbnailUrl,
         subtitle: currentItem.author,
-        badge: 'TU SEÑAL MUSICAL'
+        badge: 'YOU MUSIC · YOUAPP TV'
       });
       return;
     }
 
     if (kind === 'playlist' && displayedPlaylist && displayedPlaylist.items.length > 0) {
       const url = buildPlaylistShareUrl(displayedPlaylist);
+      const railThumbs = Array.from(
+        new Set(displayedPlaylist.items.map((i) => i.thumbnailUrl).filter(Boolean))
+      ).slice(0, 4);
       await shareContentUniversal({
         title: `${displayedPlaylist.name} · Tu señal musical`,
         text: 'Tu señal musical',
         url,
-        thumbnailUrl: displayedPlaylist.items[0]?.thumbnailUrl,
+        thumbnailUrl: railThumbs[0],
+        railThumbnails: railThumbs,
         subtitle: `${displayedPlaylist.items.length} canciones`,
         badge: 'TU SEÑAL MUSICAL'
       });

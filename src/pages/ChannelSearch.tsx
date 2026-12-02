@@ -6580,13 +6580,14 @@ export default function ChannelSearch() {
           opacity: 1;
         }
         .ys-gal-action-bar {
-          margin-top: 4px;
+          margin-top: 6px;
+          width: 100%;
           display: flex;
           align-items: center;
-          justify-content: center;
+          justify-content: space-between;
           gap: 10px;
           flex-wrap: wrap;
-          opacity: 0.76;
+          opacity: 0.84;
           transition: opacity 0.16s ease;
         }
         .ys-card.is-cinema:hover .ys-gal-action-bar {

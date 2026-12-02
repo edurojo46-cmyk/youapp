@@ -2684,11 +2684,13 @@ export default function MyLists() {
           flex-wrap: wrap;
         }
         .ml-search-box {
-          flex: 1 1 220px;
+          flex: 0 0 auto;
+          width: 100%;
+          height: 38px;
           display: flex;
           align-items: center;
           gap: 8px;
-          padding: 8px 12px;
+          padding: 0 13px;
           border-radius: 999px;
           background: rgba(0, 0, 0, 0.34);
           border: 1px solid rgba(255, 255, 255, 0.14);

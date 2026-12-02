@@ -1620,7 +1620,9 @@ export async function buildAtlasDraftSignal(opts: {
       : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
     effectiveStyle === 'documental'
       ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado')
-      : Promise.resolve([]),
+      : effectiveStyle === 'musica'
+        ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
+        : Promise.resolve([]),
     parsed.officialChannels?.length
       ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
       : Promise.resolve([]),

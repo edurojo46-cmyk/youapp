@@ -47,11 +47,97 @@ export function requestApproxZone7Km(): Promise<{ ok: true; approxLat: number; a
         resolve({ ok: true, ...fuzzed });
       },
       () => {
-        resolve({ ok: false, error: 'Permiso de ubicación denegado. Podés elegir tu ciudad manualmente.' });
+        resolve({ ok: false, error: 'Permiso de ubicación denegado. Podés escribir tu ciudad manualmente.' });
       },
       { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }
     );
   });
+}
+
+const KNOWN_CITY_COORDS: Record<string, { lat: number; lon: number }> = {
+  'buenos aires': { lat: -34.6037, lon: -58.3816 },
+  'la plata': { lat: -34.9205, lon: -57.9536 },
+  'mar del plata': { lat: -38.0055, lon: -57.5426 },
+  'bahia blanca': { lat: -38.7183, lon: -62.2663 },
+  'tandil': { lat: -37.3217, lon: -59.1332 },
+  'viedma': { lat: -40.8135, lon: -62.9967 },
+  'carmen de patagones': { lat: -40.8002, lon: -62.9803 },
+  'bariloche': { lat: -41.1335, lon: -71.3103 },
+  'san carlos de bariloche': { lat: -41.1335, lon: -71.3103 },
+  'neuquen': { lat: -38.9516, lon: -68.0591 },
+  'trelew': { lat: -43.2489, lon: -65.3051 },
+  'puerto madryn': { lat: -42.7692, lon: -65.0385 },
+  'comodoro rivadavia': { lat: -45.8641, lon: -67.4966 },
+  'rio gallegos': { lat: -51.6226, lon: -69.2181 },
+  'ushuaia': { lat: -54.8019, lon: -68.303 },
+  'cordoba': { lat: -31.4201, lon: -64.1888 },
+  'rosario': { lat: -32.9442, lon: -60.6505 },
+  'santa fe': { lat: -31.6333, lon: -60.7 },
+  'parana': { lat: -31.732, lon: -60.5238 },
+  'mendoza': { lat: -32.8895, lon: -68.8458 },
+  'san juan': { lat: -31.5375, lon: -68.5364 },
+  'san luis': { lat: -33.3017, lon: -66.3378 },
+  'tucuman': { lat: -26.8083, lon: -65.2176 },
+  'salta': { lat: -24.7821, lon: -65.4232 },
+  'jujuy': { lat: -24.1858, lon: -65.2995 },
+  'posadas': { lat: -27.3671, lon: -55.8961 },
+  'corrientes': { lat: -27.4692, lon: -58.8306 },
+  'resistencia': { lat: -27.4514, lon: -58.9867 },
+  'montevideo': { lat: -34.9011, lon: -56.1645 },
+  'santiago': { lat: -33.4489, lon: -70.6693 },
+  'lima': { lat: -12.0464, lon: -77.0428 },
+  'bogota': { lat: 4.711, lon: -74.0721 },
+  'ciudad de mexico': { lat: 19.4326, lon: -99.1332 },
+  'madrid': { lat: 40.4168, lon: -3.7038 },
+  'barcelona': { lat: 41.3874, lon: 2.1686 },
+  'miami': { lat: 25.7617, lon: -80.1918 },
+  'nueva york': { lat: 40.7128, lon: -74.006 },
+  'new york': { lat: 40.7128, lon: -74.006 },
+  'londres': { lat: 51.5072, lon: -0.1276 },
+  'london': { lat: 51.5072, lon: -0.1276 }
+};
+
+/**
+ * Resuelve cualquier ciudad o pueblo del mundo (ej: Viedma, Bariloche, Ushuaia, Tokio)
+ * a coordenadas aproximadas (~7 km) vía diccionario local + OpenStreetMap Nominatim (US$ 0).
+ */
+export async function geocodeCityApprox(
+  cityName: string
+): Promise<{ approxLat: number; approxLon: number } | null> {
+  const norm = cityName
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+  if (!norm || norm.length < 2) return null;
+
+  if (KNOWN_CITY_COORDS[norm]) {
+    const c = KNOWN_CITY_COORDS[norm];
+    return fuzzCoordsToApprox7Km(c.lat, c.lon);
+  }
+  const partialKey = Object.keys(KNOWN_CITY_COORDS).find((k) => norm === k || norm.startsWith(`${k},`));
+  if (partialKey) {
+    const c = KNOWN_CITY_COORDS[partialKey];
+    return fuzzCoordsToApprox7Km(c.lat, c.lon);
+  }
+
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(cityName.trim())}`,
+      { headers: { Accept: 'application/json' } }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    const first = Array.isArray(rows) ? rows[0] : null;
+    const lat = Number(first?.lat);
+    const lon = Number(first?.lon);
+    if (Number.isFinite(lat) && Number.isFinite(lon)) {
+      return fuzzCoordsToApprox7Km(lat, lon);
+    }
+  } catch {
+    // ignore network errors
+  }
+  return null;
 }
 
 export interface LiveGreetingEvent {

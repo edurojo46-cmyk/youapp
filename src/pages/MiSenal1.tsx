@@ -117,6 +117,7 @@ import {
   type SignalContribution
 } from '../lib/tv/signalCollabStore';
 import {
+  geocodeCityApprox,
   QUICK_LIVE_CITIES,
   QUICK_LIVE_GREETINGS,
   SignalLivePresenceClient,
@@ -631,6 +632,7 @@ export default function MiSenal1() {
   const [liveParticipants, setLiveParticipants] = useState<LiveParticipant[]>([]);
   const [isLiveVisible, setIsLiveVisible] = useState(false);
   const [liveCity, setLiveCity] = useState<string>(() => loadSavedLiveCity());
+  const [liveCityDraft, setLiveCityDraft] = useState<string>(() => loadSavedLiveCity());
   const [liveCityPickerOpen, setLiveCityPickerOpen] = useState(false);
   const [liveMapOpen, setLiveMapOpen] = useState(false);
   const [liveGreetings, setLiveGreetings] = useState<LiveGreetingEvent[]>([]);
@@ -707,10 +709,12 @@ export default function MiSenal1() {
         (user.email ? user.email.split('@')[0] : 'Espectador')
       : 'Invitado';
 
+    const resolvedCoords = approxCoords || (await geocodeCityApprox(cleanCity));
     liveUserNameRef.current = userName;
     liveUserIdRef.current = participantId;
-    liveApproxCoordsRef.current = approxCoords || null;
+    liveApproxCoordsRef.current = resolvedCoords || null;
     setLiveCity(cleanCity);
+    setLiveCityDraft(cleanCity);
     saveLiveCity(cleanCity);
     setLiveCityPickerOpen(false);
     setIsLiveVisible(true);
@@ -733,8 +737,8 @@ export default function MiSenal1() {
       name: userName,
       city: cleanCity,
       watchingTitle: currentBlock?.contentItem?.title || activeSignal?.name || undefined,
-      approxLat: approxCoords?.approxLat,
-      approxLon: approxCoords?.approxLon,
+      approxLat: resolvedCoords?.approxLat,
+      approxLon: resolvedCoords?.approxLon,
       radiusKm: 7,
       joinedAt: new Date().toISOString()
     };
@@ -4439,8 +4443,51 @@ export default function MiSenal1() {
                   {liveCityPickerOpen && !isLiveVisible && (
                     <div className="ms-live-city-picker">
                       <span className="ms-live-city-hint">
-                        Elegí tu ciudad aproximada (opcional, nunca GPS):
+                        Escribí cualquier ciudad o pueblo del mundo (ej: Viedma, Bariloche, Salta) o usá tu zona (~7 km):
                       </span>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          if (liveCityDraft.trim().length >= 2) {
+                            void handleJoinLivePresence(liveCityDraft.trim());
+                          }
+                        }}
+                        style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 }}
+                      >
+                        <input
+                          type="text"
+                          value={liveCityDraft}
+                          onChange={(e) => setLiveCityDraft(e.target.value)}
+                          placeholder="Tu ciudad o pueblo (ej: Viedma)…"
+                          maxLength={40}
+                          style={{
+                            flex: '1 1 160px',
+                            minWidth: 140,
+                            padding: '6px 10px',
+                            borderRadius: 999,
+                            border: '1px solid rgba(255,255,255,0.2)',
+                            background: 'rgba(0,0,0,0.35)',
+                            color: '#ffffff',
+                            fontSize: 12,
+                            outline: 'none'
+                          }}
+                        />
+                        <button
+                          type="submit"
+                          className="ms-live-btn primary"
+                          disabled={liveCityDraft.trim().length < 2}
+                        >
+                          Confirmar
+                        </button>
+                        <button
+                          type="button"
+                          className="ms-live-btn"
+                          onClick={() => void handleJoinApproxZone7Km()}
+                          title="Detectar tu zona aproximada (~7 km, nunca ubicación exacta)"
+                        >
+                          📍 Mi zona (~7 km)
+                        </button>
+                      </form>
                       <div className="ms-live-city-chips">
                         {QUICK_LIVE_CITIES.map((c) => (
                           <button

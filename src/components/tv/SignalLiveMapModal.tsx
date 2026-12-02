@@ -23,6 +23,18 @@ interface SignalLiveMapModalProps {
 /** Coordenadas reales a nivel ciudad/región (nunca GPS ni ubicación exacta) */
 const CITY_COORDS: Record<string, { lat: number; lon: number }> = {
   'buenos aires': { lat: -34.6037, lon: -58.3816 },
+  'la plata': { lat: -34.9205, lon: -57.9536 },
+  'viedma': { lat: -40.8135, lon: -62.9967 },
+  'bariloche': { lat: -41.1335, lon: -71.3103 },
+  'bahia blanca': { lat: -38.7183, lon: -62.2663 },
+  'bahía blanca': { lat: -38.7183, lon: -62.2663 },
+  'ushuaia': { lat: -54.8019, lon: -68.303 },
+  'trelew': { lat: -43.2489, lon: -65.3051 },
+  'comodoro rivadavia': { lat: -45.8641, lon: -67.4966 },
+  'santa fe': { lat: -31.6333, lon: -60.7 },
+  'parana': { lat: -31.732, lon: -60.5238 },
+  'posadas': { lat: -27.3671, lon: -55.8961 },
+  'tandil': { lat: -37.3217, lon: -59.1332 },
   'cordoba': { lat: -31.4201, lon: -64.1888 },
   'córdoba': { lat: -31.4201, lon: -64.1888 },
   'rosario': { lat: -32.9442, lon: -60.6505 },
@@ -112,6 +124,7 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
   const effectiveSignalId = signalId || signalName || 'default-signal';
   const [activeTab, setActiveTab] = useState<'live' | 'geo'>('live');
   const [selectedCity, setSelectedCity] = useState<string | null>(null);
+  const [customCityInput, setCustomCityInput] = useState<string>(liveCity || '');
   const [mapStyle, setMapStyle] = useState<'street' | 'satellite'>('street');
   const [mapReady, setMapReady] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
@@ -399,6 +412,41 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
                 📍 Mi zona (~7 km)
               </button>
             </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (customCityInput.trim().length >= 2) {
+                  onJoinWithCity(customCityInput.trim());
+                }
+              }}
+              style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}
+            >
+              <input
+                type="text"
+                value={customCityInput}
+                onChange={(e) => setCustomCityInput(e.target.value)}
+                placeholder="Escribí cualquier ciudad o pueblo (ej: Viedma)…"
+                maxLength={40}
+                style={{
+                  flex: '1 1 180px',
+                  minWidth: 150,
+                  padding: '6px 10px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(255,255,255,0.2)',
+                  background: 'rgba(0,0,0,0.35)',
+                  color: '#ffffff',
+                  fontSize: 12,
+                  outline: 'none'
+                }}
+              />
+              <button
+                type="submit"
+                className="slm-greet-btn"
+                disabled={customCityInput.trim().length < 2}
+              >
+                👋 Sumarme
+              </button>
+            </form>
             <div className="slm-city-chips">
               {QUICK_LIVE_CITIES.map((c) => (
                 <button

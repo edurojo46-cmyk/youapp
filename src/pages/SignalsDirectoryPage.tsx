@@ -3,16 +3,12 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ChevronLeft,
   ChevronRight,
-  Coffee,
   Compass,
-  Leaf,
-  Moon,
   Plus,
   Radio,
   Search,
   Star,
-  Tv,
-  Zap
+  Tv
 } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
@@ -38,54 +34,6 @@ import { listSwitchableSignals, type UserSignalSummary } from '../lib/tv/associa
 import { useSignalStore } from '../lib/tv/signalStore';
 import { usePlayerStore } from '../store/usePlayerStore';
 import { loadCloudBranding } from '../lib/tv/signalPersistence';
-
-type SignalMoodId = 'relajar' | 'trabajar' | 'energia' | 'noche';
-
-const SIGNAL_MOOD_CHIPS: Array<{
-  id: SignalMoodId;
-  label: string;
-  keywords: RegExp;
-  fallbackThemes: Signal100ThemeId[];
-}> = [
-  {
-    id: 'relajar',
-    label: 'Relajar',
-    keywords:
-      /naturaleza|viaj|paisaj|medit|cl[aá]sic|jazz|ac[uú]stic|piano|folclor|bosque|mar|playa|cocina|arte|filosof|histori|documental|patagonia|jard[ií]n|calma|suave/i,
-    fallbackThemes: ['cultura']
-  },
-  {
-    id: 'trabajar',
-    label: 'Fondo para trabajar',
-    keywords:
-      /jazz|cl[aá]sic|piano|instrumental|ambient|lo-?fi|bossa|electr[oó]nic|ciencia|tecnolog|arquitect|dise[nñ]o|econom|espacio|astronom|historia|cultura|m[uú]sica del mundo/i,
-    fallbackThemes: ['cultura', 'musica']
-  },
-  {
-    id: 'energia',
-    label: 'Energía',
-    keywords:
-      /rock|f[uú]tbol|deport|cumbia|pop|cuarteto|electr[oó]nic|hip.?hop|rap|reggae|recital|vivo|tenis|b[aá]squet|automovil|f1|boxeo|entren|moto|river|boca|selecci[oó]n|argentina|gol/i,
-    fallbackThemes: ['deportes', 'musica']
-  },
-  {
-    id: 'noche',
-    label: 'Noche',
-    keywords:
-      /tango|blues|jazz|cine|misterio|nocturn|astronom|universo|filosof|literatura|poes[ií]a|bolero|balada|indie|soul|teatro|[oó]pera|relato|historia|vinilo/i,
-    fallbackThemes: ['musica', 'cultura']
-  }
-];
-
-function matchesSignalMood(
-  sig: (typeof SIGNALS_100_CATALOG)[number],
-  moodId: SignalMoodId
-): boolean {
-  const cfg = SIGNAL_MOOD_CHIPS.find((m) => m.id === moodId);
-  if (!cfg) return true;
-  const hay = `${sig.title} ${sig.subtitle} ${sig.videos.slice(0, 4).map((v) => v.title).join(' ')}`;
-  return cfg.keywords.test(hay);
-}
 
 function getCatalogSignalThumbs(sig: (typeof SIGNALS_100_CATALOG)[number]): string[] {
   const ids = Array.from(
@@ -118,7 +66,6 @@ export default function SignalsDirectoryPage() {
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
   const [hoveredThumb, setHoveredThumb] = useState<string>('');
-  const [moodFilter, setMoodFilter] = useState<SignalMoodId | null>(null);
 
   const scrollThemeRail = (themeId: string, dir: -1 | 1) => {
     const el = railRefs.current[themeId];
@@ -258,7 +205,6 @@ export default function SignalsDirectoryPage() {
     return SIGNALS_100_CATALOG.filter((s) => {
       if (themeFilter === 'favorites' && !favoriteIds.includes(s.id)) return false;
       if (themeFilter !== 'all' && themeFilter !== 'favorites' && s.theme !== themeFilter) return false;
-      if (moodFilter && !matchesSignalMood(s, moodFilter)) return false;
       if (!q) return true;
       return (
         s.title.toLowerCase().includes(q) ||
@@ -268,7 +214,7 @@ export default function SignalsDirectoryPage() {
         )
       );
     });
-  }, [themeFilter, moodFilter, searchQuery, favoriteIds]);
+  }, [themeFilter, searchQuery, favoriteIds]);
 
   const activeAmbientThumb = useMemo(() => {
     if (hoveredThumb) return hoveredThumb;
@@ -506,46 +452,13 @@ export default function SignalsDirectoryPage() {
             <h2>Señales Temáticas ({filteredSignals.length})</h2>
           </div>
 
-          {/* Pestaña rápida: Por estado de ánimo */}
-          <div className="sd-mood-row" role="group" aria-label="Por estado de ánimo">
-            <span className="sd-mood-label">Para este momento</span>
-            <div className="sd-mood-chips">
-              {SIGNAL_MOOD_CHIPS.map((mood) => {
-                const active = moodFilter === mood.id;
-                const MoodIcon =
-                  mood.id === 'relajar'
-                    ? Leaf
-                    : mood.id === 'trabajar'
-                      ? Coffee
-                      : mood.id === 'energia'
-                        ? Zap
-                        : Moon;
-                return (
-                  <button
-                    key={mood.id}
-                    type="button"
-                    aria-pressed={active}
-                    className={`sd-mood-chip ${active ? 'active' : ''}`}
-                    onClick={() => setMoodFilter((prev) => (prev === mood.id ? null : mood.id))}
-                  >
-                    <MoodIcon size={13} />
-                    <span>{mood.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <div className="sd-chips" role="tablist" aria-label="Filtrar por temática">
             <button
               type="button"
               role="tab"
-              aria-selected={themeFilter === 'all' && !moodFilter}
-              className={`sd-chip ${themeFilter === 'all' && !moodFilter ? 'active' : ''}`}
-              onClick={() => {
-                setThemeFilter('all');
-                setMoodFilter(null);
-              }}
+              aria-selected={themeFilter === 'all'}
+              className={`sd-chip ${themeFilter === 'all' ? 'active' : ''}`}
+              onClick={() => setThemeFilter('all')}
             >
               <span>Todas</span>
               <em>{SIGNALS_100_CATALOG.length}</em>
@@ -556,10 +469,7 @@ export default function SignalsDirectoryPage() {
                 role="tab"
                 aria-selected={themeFilter === 'favorites'}
                 className={`sd-chip ${themeFilter === 'favorites' ? 'active' : ''}`}
-                onClick={() => {
-                  setThemeFilter('favorites');
-                  setMoodFilter(null);
-                }}
+                onClick={() => setThemeFilter('favorites')}
               >
                 <Star size={11} fill="#fbbf24" color="#fbbf24" />
                 <span>Favoritas</span>
@@ -592,7 +502,7 @@ export default function SignalsDirectoryPage() {
             />
           </div>
 
-          {themeFilter === 'all' && !moodFilter && !searchQuery.trim() ? (
+          {themeFilter === 'all' && !searchQuery.trim() ? (
             <div className="sd-rails-stack">
               {SIGNALS_100_THEMES.map((theme) => {
                 const themeSignals = SIGNALS_100_CATALOG.filter((s) => s.theme === theme.id);
@@ -1059,49 +969,6 @@ export default function SignalsDirectoryPage() {
         .sd-sec-head span {
           font-size: 12px;
           color: rgba(245, 245, 247, 0.7);
-        }
-        .sd-mood-row {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 8px;
-        }
-        .sd-mood-label {
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-          color: rgba(245, 245, 247, 0.56);
-        }
-        .sd-mood-chips {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          gap: 6px;
-        }
-        .sd-mood-chip {
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 6px 13px;
-          border-radius: 999px;
-          border: 1px solid rgba(125, 211, 252, 0.24);
-          background: rgba(125, 211, 252, 0.08);
-          color: rgba(240, 249, 255, 0.92);
-          font-size: 12px;
-          font-weight: 650;
-          cursor: pointer;
-          transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
-        }
-        .sd-mood-chip:hover {
-          background: rgba(125, 211, 252, 0.16);
-          border-color: rgba(125, 211, 252, 0.45);
-        }
-        .sd-mood-chip.active {
-          background: linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(56, 189, 248, 0.26));
-          border-color: rgba(125, 211, 252, 0.78);
-          color: #ffffff;
-          box-shadow: 0 4px 16px rgba(14, 165, 233, 0.26);
         }
         .sd-chips {
           display: flex;

@@ -4744,102 +4744,6 @@ export default function ChannelSearch() {
                               <span className="ys-duration">{item.duration}</span>
                             )}
                           </button>
-
-                          {cardViewMode === 'cinema' && (
-                            <div
-                              className="ys-gal-menu-root"
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              <button
-                                type="button"
-                                className={`ys-gal-menu-trigger ${openCardMenuId === item.videoId ? 'is-open' : ''}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setOpenCardMenuId((cur) => (cur === item.videoId ? null : item.videoId));
-                                }}
-                                aria-label={`Opciones de ${item.title}`}
-                                title="Opciones"
-                              >
-                                <MoreHorizontal size={14} strokeWidth={2.4} />
-                              </button>
-                              {openCardMenuId === item.videoId && (
-                                <div className="ys-gal-menu-pop" role="menu">
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="ys-gal-menu-item"
-                                    onClick={() => {
-                                      handlePasteToMiSenal(item);
-                                      setOpenCardMenuId(null);
-                                    }}
-                                  >
-                                    {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
-                                      <Check size={13} color="#4ade80" />
-                                    ) : (
-                                      <Radio size={13} color="#64d2ff" />
-                                    )}
-                                    <span>
-                                      {tvTrayItems.some((v) => v.videoId === item.videoId)
-                                        ? 'En tu señal ✓'
-                                        : 'Sumar a tu señal'}
-                                    </span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="ys-gal-menu-item"
-                                    onClick={() => {
-                                      handlePasteToMiTv(item);
-                                      setOpenCardMenuId(null);
-                                    }}
-                                  >
-                                    <Tv size={13} />
-                                    <span>Programar en MiTV</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="ys-gal-menu-item"
-                                    onClick={() => {
-                                      handlePasteToYouMusic(item);
-                                      setOpenCardMenuId(null);
-                                    }}
-                                  >
-                                    <Music size={13} />
-                                    <span>Sumar a YOU MUSIC</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="ys-gal-menu-item"
-                                    onClick={() => {
-                                      handleToggleLike(item.videoId);
-                                      setOpenCardMenuId(null);
-                                    }}
-                                  >
-                                    <Heart
-                                      size={13}
-                                      fill={isLikedCard ? '#ff453a' : 'none'}
-                                      color={isLikedCard ? '#ff453a' : 'currentColor'}
-                                    />
-                                    <span>{isLikedCard ? 'Quitar me gusta' : 'Me gusta'}</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    role="menuitem"
-                                    className="ys-gal-menu-item is-muted"
-                                    onClick={() => {
-                                      handleHideChannel(item);
-                                      setOpenCardMenuId(null);
-                                    }}
-                                  >
-                                    <EyeOff size={13} />
-                                    <span>Ocultar canal</span>
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                          )}
                         </div>
 
                         <div className="ys-card-body">
@@ -4926,6 +4830,101 @@ export default function ChannelSearch() {
                               <span className="ys-card-meta-inline">· {metaExtra}</span>
                             )}
                           </div>
+
+                          {cardViewMode === 'cinema' && (
+                            <div className="ys-gal-action-bar" onClick={(e) => e.stopPropagation()}>
+                              <span
+                                className={`ys-dock-platform ys-dock-platform--${item.provider || 'youtube'}`}
+                                title={`Plataforma: ${
+                                  item.provider === 'vimeo'
+                                    ? 'Vimeo'
+                                    : item.provider === 'peertube'
+                                      ? 'PeerTube'
+                                      : item.provider === 'archive'
+                                        ? 'Archive'
+                                        : item.provider === 'odysee'
+                                          ? 'Odysee'
+                                          : item.provider === 'twitch'
+                                            ? 'Twitch'
+                                            : item.provider === 'dailymotion'
+                                              ? 'Dailymotion'
+                                              : 'YouTube'
+                                }`}
+                              >
+                                <span className="ys-dock-platform-dot" />
+                                {item.provider === 'vimeo'
+                                  ? 'Vimeo'
+                                  : item.provider === 'peertube'
+                                    ? 'PeerTube'
+                                    : item.provider === 'archive'
+                                      ? 'Archive'
+                                      : item.provider === 'odysee'
+                                        ? 'Odysee'
+                                        : item.provider === 'twitch'
+                                          ? 'Twitch'
+                                          : item.provider === 'dailymotion'
+                                            ? 'Dailymotion ↗'
+                                            : 'YouTube'}
+                              </span>
+                              <div className="ys-dock-icons">
+                                <button
+                                  type="button"
+                                  className={`ys-dock-icon-btn ${
+                                    tvTrayItems.some((v) => v.videoId === item.videoId) ? 'in-tv' : ''
+                                  }`}
+                                  onClick={() => handlePasteToMiSenal(item)}
+                                  title={
+                                    tvTrayItems.some((v) => v.videoId === item.videoId)
+                                      ? 'En tu señal (tocá para quitar)'
+                                      : 'Sumar a tu señal'
+                                  }
+                                  aria-label="Sumar a tu señal"
+                                >
+                                  {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
+                                    <Check size={13} color="#4ade80" />
+                                  ) : (
+                                    <Radio size={13} />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ys-dock-icon-btn"
+                                  onClick={() => handlePasteToMiTv(item)}
+                                  title="Programar en MiTV"
+                                  aria-label="Programar en MiTV"
+                                >
+                                  <Tv size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ys-dock-icon-btn"
+                                  onClick={() => handlePasteToYouMusic(item)}
+                                  title="Sumar a YOU MUSIC"
+                                  aria-label="Sumar a YOU MUSIC"
+                                >
+                                  <Music size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`ys-dock-icon-btn ${isLikedCard ? 'liked' : ''}`}
+                                  onClick={() => handleToggleLike(item.videoId)}
+                                  title={isLikedCard ? 'Quitar de favoritos' : 'Guardar en favoritos'}
+                                  aria-label="Me gusta"
+                                >
+                                  <Heart size={13} fill={isLikedCard ? '#ff453a' : 'none'} color={isLikedCard ? '#ff453a' : 'currentColor'} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="ys-dock-icon-btn"
+                                  onClick={() => handleHideChannel(item)}
+                                  title={`Ocultar canal «${item.channelName}» de mis resultados`}
+                                  aria-label={`Ocultar canal ${item.channelName}`}
+                                >
+                                  <EyeOff size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </article>
                     );
@@ -6555,6 +6554,19 @@ export default function ChannelSearch() {
           transition: opacity 0.18s ease;
         }
         .ys-card.is-cinema:hover .ys-duration {
+          opacity: 1;
+        }
+        .ys-gal-action-bar {
+          margin-top: 4px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          flex-wrap: wrap;
+          opacity: 0.76;
+          transition: opacity 0.16s ease;
+        }
+        .ys-card.is-cinema:hover .ys-gal-action-bar {
           opacity: 1;
         }
         .ys-gal-menu-root {

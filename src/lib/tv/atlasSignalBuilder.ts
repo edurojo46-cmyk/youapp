@@ -344,6 +344,22 @@ interface SemanticEntityProfile {
 
 const SEMANTIC_ENTITIES: SemanticEntityProfile[] = [
   {
+    triggers: ['cgt', 'la cgt', 'cgt argentina', 'confederacion general del trabajo'],
+    canonicalQuery: 'CGT Confederación General del Trabajo historia sindicalismo Argentina',
+    aliases: [
+      'cgt',
+      'confederacion general del trabajo',
+      'sindicalismo argentino',
+      'movimiento obrero argentino',
+      'azopardo',
+      'saul ubaldini',
+      'augusto vandor',
+      'jose ignacio rucci',
+      'cgt de los argentinos'
+    ],
+    negativeRe: /\b(cgtn|ccgt1?|cgtc|koenigsegg|li[eé]vin|france|fran[cç]ais|china|capital gains tax|australia|georgia technical)\b/i
+  },
+  {
     triggers: ['los redondos', 'redondos', 'redonditos'],
     canonicalQuery: 'Patricio Rey y sus Redonditos de Ricota',
     aliases: ['patricio rey', 'redonditos de ricota', 'los redondos', 'indio solari']

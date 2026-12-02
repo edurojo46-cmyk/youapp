@@ -4748,6 +4748,37 @@ export default function ChannelSearch() {
                             {item.duration && cardViewMode === 'cinema' && (
                               <span className="ys-duration">{item.duration}</span>
                             )}
+                            <span className="ys-metallic-play" aria-hidden="true">
+                              <svg viewBox="0 0 100 100" width="30" height="30" fill="none">
+                                <defs>
+                                  <linearGradient id="ysMetalRing" x1="15%" y1="10%" x2="85%" y2="90%">
+                                    <stop offset="0%" stopColor="#d8dce3" />
+                                    <stop offset="28%" stopColor="#7a808a" />
+                                    <stop offset="52%" stopColor="#f3f5f8" />
+                                    <stop offset="76%" stopColor="#6c727c" />
+                                    <stop offset="100%" stopColor="#cfd4dc" />
+                                  </linearGradient>
+                                  <linearGradient id="ysMetalDisc" x1="85%" y1="12%" x2="15%" y2="88%">
+                                    <stop offset="0%" stopColor="#9aa0aa" />
+                                    <stop offset="24%" stopColor="#f1f3f6" />
+                                    <stop offset="50%" stopColor="#8c929c" />
+                                    <stop offset="76%" stopColor="#eceff3" />
+                                    <stop offset="100%" stopColor="#6f7580" />
+                                  </linearGradient>
+                                </defs>
+                                <circle cx="50" cy="50" r="47" fill="url(#ysMetalRing)" />
+                                <circle cx="50" cy="50" r="40.5" fill="#23262e" />
+                                <circle cx="50" cy="50" r="37.5" fill="url(#ysMetalDisc)" stroke="#ffffff" strokeOpacity="0.65" strokeWidth="1.2" />
+                                <path
+                                  d="M40.5 31.8C40.5 29.1 43.4 27.4 45.8 28.8L72.6 46.9C74.8 48.3 74.8 51.7 72.6 53.1L45.8 71.2C43.4 72.6 40.5 70.9 40.5 68.2V31.8Z"
+                                  fill="#2c2b35"
+                                  stroke="#ffffff"
+                                  strokeOpacity="0.88"
+                                  strokeWidth="1.8"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            </span>
                           </button>
                         </div>
 
@@ -6838,7 +6869,7 @@ export default function ChannelSearch() {
         }
         .ys-duration {
           position: absolute;
-          right: 8px;
+          left: 8px;
           bottom: 8px;
           z-index: 4;
           padding: 2px 7px;
@@ -6849,6 +6880,26 @@ export default function ChannelSearch() {
           font-size: 11px;
           font-weight: 700;
           font-variant-numeric: tabular-nums;
+        }
+        .ys-metallic-play {
+          position: absolute;
+          right: 9px;
+          bottom: 9px;
+          z-index: 5;
+          width: 30px;
+          height: 30px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          opacity: 0.78;
+          filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.55));
+          pointer-events: none;
+          transition: opacity 0.18s ease, transform 0.18s ease;
+        }
+        .ys-card:hover .ys-metallic-play,
+        .ys-thumb-btn:active .ys-metallic-play {
+          opacity: 0.98;
+          transform: scale(1.06);
         }
 
         .ys-provider-badge {

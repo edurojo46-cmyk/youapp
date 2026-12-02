@@ -30,6 +30,7 @@ import ArgentinaNewsPage from './pages/ArgentinaNewsPage';
 import YouDialPage from './pages/YouDialPage';
 import YouMusicPage from './pages/YouMusicPage';
 import YouReelsPage from './pages/YouReelsPage';
+import CinePage from './pages/CinePage';
 import YouLecturasPage from './pages/YouLecturasPage';
 import DigitalAntennaEmbed from './pages/DigitalAntennaEmbed';
 import MyLists from './pages/MyLists';
@@ -237,6 +238,7 @@ function App() {
         {/* MiTV (antes Programar TV) - Sin DesktopLayout para barra superior limpia */}
         <Route path="/mitv" element={<MiTvPublicOrProtectedRoute />} />
         <Route path="/tv" element={<MiTvPublicOrProtectedRoute />} />
+        <Route path="/cine" element={<CinePage />} />
         <Route path="/programartv" element={<Navigate to="/mitv" replace />} />
         <Route path="/misenal1" element={<MiSenalPublicOrProtectedRoute />} />
         <Route path="/senales" element={<SignalsDirectoryPage />} />

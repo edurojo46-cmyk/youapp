@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Bookmark,
   BookOpen,
+  Clapperboard,
   Compass,
   Film,
   Home,
@@ -36,6 +37,7 @@ const DRAWER_LINKS = [
   { label: 'Inicio', path: '/', icon: Home },
   { label: 'Señales', path: '/senales', icon: Radio },
   { label: 'MiTV', path: '/mitv', icon: Tv },
+  { label: 'Cine', path: '/cine', icon: Clapperboard },
   { label: 'Buscar', path: '/search', icon: Search },
   { label: 'YOU MUSIC', path: '/youmusic', icon: Music2 },
   { label: 'Reels', path: '/reels', icon: Film },

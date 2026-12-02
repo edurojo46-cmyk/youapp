@@ -19,6 +19,7 @@ import {
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
   SIGNALS_100_CATALOG,
@@ -530,6 +531,11 @@ export default function Home() {
               </button>
             ))}
           </div>
+        </section>
+
+        {/* ── 3A. CINE EN ESPAÑOL (4.967 PELÍCULAS COMPLETAS VERIFICADAS · US$ 0) ── */}
+        <section className="home-section" aria-label="Cine en Español">
+          <SpanishMoviesCatalogSection />
         </section>
 
         {/* ── 3B. SEÑALES ESCRITAS (1 NOTICIA DESTACADA POR DIARIO EN CARRUSEL · US$ 0) ── */}

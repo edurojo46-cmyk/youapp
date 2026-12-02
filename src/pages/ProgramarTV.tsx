@@ -32,6 +32,7 @@ import {
   X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
+import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
@@ -105,6 +106,9 @@ export default function ProgramarTV() {
   const [resolvedLiveIds, setResolvedLiveIds] = useState<Record<string, string | null>>({});
   const [resolvingLiveChannelId, setResolvingLiveChannelId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'pending'>('all');
+  const [isViewingCine, setIsViewingCine] = useState<boolean>(
+    () => searchParams.get('tab') === 'cine'
+  );
   const [showAtlasBuilder, setShowAtlasBuilder] = useState(false);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [currentVideoMeta, setCurrentVideoMeta] = useState<VideoPublicMeta | null>(null);
@@ -2588,16 +2592,17 @@ export default function ProgramarTV() {
 
               <button
                 type="button"
-                className={`mitv-live-mini-btn ${!sharedChannel && isViewingOfficialLive ? 'active' : ''}`}
+                className={`mitv-live-mini-btn ${!sharedChannel && isViewingOfficialLive && !isViewingCine ? 'active' : ''}`}
                 onClick={() => {
                   setSharedChannel(null);
                   setSearchParams({}, { replace: true });
+                  setIsViewingCine(false);
                   setIsViewingOfficialLive((prev) => !prev);
                   setCurrentIndex(0);
                 }}
-                aria-pressed={!sharedChannel && isViewingOfficialLive}
+                aria-pressed={!sharedChannel && isViewingOfficialLive && !isViewingCine}
                 title={
-                  !sharedChannel && isViewingOfficialLive
+                  !sharedChannel && isViewingOfficialLive && !isViewingCine
                     ? 'Volver a Para ver hoy'
                     : 'Ver canales de TV en Vivo'
                 }
@@ -2605,7 +2610,41 @@ export default function ProgramarTV() {
                 <span className="mitv-live-dot" />
                 <span>En vivo</span>
               </button>
+
+              <button
+                type="button"
+                className={`mitv-live-mini-btn ${isViewingCine ? 'active' : ''}`}
+                onClick={() => {
+                  setSharedChannel(null);
+                  setIsViewingOfficialLive(false);
+                  setIsViewingCine((prev) => {
+                    const next = !prev;
+                    setSearchParams(next ? { tab: 'cine' } : {}, { replace: true });
+                    return next;
+                  });
+                }}
+                aria-pressed={isViewingCine}
+                title={isViewingCine ? 'Volver a MiTV' : 'Ver catálogo de 4.967 películas en español'}
+                style={
+                  isViewingCine
+                    ? {
+                        background: 'rgba(251, 191, 36, 0.24)',
+                        borderColor: 'rgba(251, 191, 36, 0.65)',
+                        color: '#fef3c7'
+                      }
+                    : undefined
+                }
+              >
+                <Film size={12} />
+                <span>Cine</span>
+              </button>
             </div>
+
+            {isViewingCine && (
+              <div style={{ marginTop: 10 }}>
+                <SpanishMoviesCatalogSection />
+              </div>
+            )}
 
             <div className="mitv-grid-filters">
               {isViewingOfficialLive ? (

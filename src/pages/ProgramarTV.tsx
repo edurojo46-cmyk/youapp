@@ -2760,6 +2760,7 @@ export default function ProgramarTV() {
                       ]
                     }));
                     setFilterMode('all');
+                    setIsViewingCine(false);
                     setCurrentIndex(0);
                     setIsPlaying(true);
                     setShowAtlasBuilder(false);

@@ -349,8 +349,12 @@ export function AtlasBuildSignalBox({
     if (!draft || isLaunching) return;
     setIsLaunching(true);
     try {
-      for (const v of draft.videos.slice(0, 3)) {
-        recordBuilderChannelFeedback(v.channelName, 1);
+      try {
+        for (const v of draft.videos.slice(0, 3)) {
+          recordBuilderChannelFeedback(v.channelName, 1);
+        }
+      } catch {
+        // never block launch on localStorage feedback
       }
       if (onSubmitDraft) {
         onSubmitDraft(draft, customTitle);
@@ -373,10 +377,26 @@ export function AtlasBuildSignalBox({
           builtSignal.schedule = [lead, ...copy].map((b, i) => ({ ...b, position: i }));
         }
       }
-      usePlayerStore.getState().setIsMuted(false, true);
-      setSignal(builtSignal, { saveToOwn: true });
+      try {
+        usePlayerStore.getState().setIsMuted(false, true);
+      } catch {
+        // ignore audio unlock error
+      }
+      try {
+        setSignal(builtSignal, { saveToOwn: true });
+      } catch {
+        // fallback sin persistencia si localStorage está lleno en móvil
+        try {
+          setSignal(builtSignal, { saveToOwn: false });
+        } catch {
+          // ignore
+        }
+      }
+      setDraft(null);
       onSignalLaunched?.(builtSignal.id);
       navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}`);
+    } catch {
+      setErrorMsg('No se pudo abrir la señal. Intentá de nuevo.');
     } finally {
       setIsLaunching(false);
     }
@@ -1198,15 +1218,21 @@ export function AtlasBuildSignalBox({
         .abx-launch-btn {
           display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 6px;
-          padding: 8px 16px;
+          min-height: 40px;
+          padding: 9px 18px;
           border-radius: 999px;
           border: 0;
           background: linear-gradient(135deg, #10b981 0%, #059669 100%);
           color: #ffffff;
-          font-size: 12.5px;
+          font-size: 13px;
           font-weight: 750;
           cursor: pointer;
+          position: relative;
+          z-index: 5;
+          touch-action: manipulation;
+          -webkit-tap-highlight-color: transparent;
           box-shadow: 0 6px 18px rgba(16, 185, 129, 0.35);
         }
         .abx-ghost-btn {

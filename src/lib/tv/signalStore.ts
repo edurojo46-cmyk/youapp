@@ -450,7 +450,45 @@ export const useSignalStore = create<SignalState>()(
     }),
     {
       name: 'youapp_tv_signal_store',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => ({
+        getItem: (name: string) => {
+          try {
+            return window.localStorage.getItem(name);
+          } catch {
+            return null;
+          }
+        },
+        setItem: (name: string, value: string) => {
+          try {
+            window.localStorage.setItem(name, value);
+          } catch {
+            // QuotaExceededError en móviles: podar señales guardadas más antiguas y reintentar
+            try {
+              const parsed = JSON.parse(value);
+              if (parsed?.state?.savedSignalsById && typeof parsed.state.savedSignalsById === 'object') {
+                const entries = Object.entries(parsed.state.savedSignalsById as Record<string, any>)
+                  .sort((a, b) => {
+                    const ta = new Date(b[1]?.updated_at || b[1]?.created_at || 0).getTime();
+                    const tb = new Date(a[1]?.updated_at || a[1]?.created_at || 0).getTime();
+                    return ta - tb;
+                  })
+                  .slice(0, 15);
+                parsed.state.savedSignalsById = Object.fromEntries(entries);
+                window.localStorage.setItem(name, JSON.stringify(parsed));
+              }
+            } catch {
+              // Nunca romper la reproducción por cuota de localStorage
+            }
+          }
+        },
+        removeItem: (name: string) => {
+          try {
+            window.localStorage.removeItem(name);
+          } catch {
+            // ignore
+          }
+        }
+      })),
     }
   )
 );

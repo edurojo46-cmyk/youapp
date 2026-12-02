@@ -73,10 +73,8 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
 import { Universe369Panel } from '../components/tv/Universe369Panel';
-import {
-  SignalClipboardBanner,
-  SignalCopyPasteButtons
-} from '../components/tv/SignalCopyPasteOverlay';
+import { SignalClipboardBanner } from '../components/tv/SignalCopyPasteOverlay';
+import { SignalCardMenu } from '../components/tv/SignalCardMenu';
 import {
   SignalMosaicCover,
   extractSignalScheduleThumbs
@@ -1750,70 +1748,36 @@ export default function ChannelProfile() {
                                     </div>
                                   )}
                                   <div className="fbp-sig-scrim" />
-                                  <span className="fbp-sig-badge">
-                                    {sig.isFav ? (
-                                      <Star size={10} fill="#fbbf24" color="#fbbf24" />
-                                    ) : (
-                                      <Radio size={10} color="#64d2ff" />
-                                    )}
-                                    <span>{grp.label}</span>
-                                  </span>
-                                  <div className="fbp-sig-top-actions">
-                                    {(sig.category === 'tv' || sig.category === 'musica') &&
+                                  <SignalCardMenu
+                                    signalId={sig.id}
+                                    signalName={sig.name}
+                                    allowCopyPaste={
+                                      (sig.category === 'tv' || sig.category === 'musica') &&
                                       !sig.id.startsWith('mitv-') &&
-                                      !sig.id.startsWith('ym-') && (
-                                        <SignalCopyPasteButtons
-                                          signalId={sig.id}
-                                          signalName={sig.name}
-                                          canPaste={isOwner}
-                                        />
-                                      )}
-                                    {isOwner && (
-                                      <>
-                                        <button
-                                          type="button"
-                                          className={`fbp-sig-pin-btn ${pinnedSignal?.id === sig.id ? 'is-pinned' : ''}`}
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            handlePinSignal(sig.id);
-                                          }}
-                                          title={
-                                            pinnedSignal?.id === sig.id
-                                              ? 'Señal principal fijada'
-                                              : 'Fijar como Señal principal'
-                                          }
-                                          aria-label={
-                                            pinnedSignal?.id === sig.id
-                                              ? 'Señal principal fijada'
-                                              : `Fijar ${sig.name} como Señal principal`
-                                          }
-                                        >
-                                          <Pin size={11} />
-                                          {pinnedSignal?.id === sig.id && <span>Principal</span>}
-                                        </button>
-                                        <button
-                                          type="button"
-                                          className="fbp-sig-del-btn"
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            void handleDeleteProfileSignal(sig);
-                                          }}
-                                          title={`Eliminar ${sig.name}`}
-                                          aria-label={`Eliminar ${sig.name}`}
-                                        >
-                                          <Trash2 size={11} />
-                                        </button>
-                                      </>
-                                    )}
-                                  </div>
+                                      !sig.id.startsWith('ym-')
+                                    }
+                                    canPaste={isOwner}
+                                    isPinned={pinnedSignal?.id === sig.id}
+                                    onPin={isOwner ? () => handlePinSignal(sig.id) : undefined}
+                                    onShare={() => {
+                                      void shareContentUniversal({
+                                        title: `${sig.name} · YOUAPP TV`,
+                                        text: sig.subtitle || 'Mirá esta señal en YOUAPP TV',
+                                        url: sig.shareUrl,
+                                        thumbnailUrl: sig.thumb,
+                                        subtitle: 'YOUAPP TV',
+                                        badge: 'SEÑAL EN YOUAPP'
+                                      });
+                                    }}
+                                    onDelete={
+                                      isOwner ? () => void handleDeleteProfileSignal(sig) : undefined
+                                    }
+                                  />
                                   <div className="fbp-sig-footer">
                                     <div className="fbp-sig-info">
                                       <strong>{sig.name}</strong>
                                       <span>{sig.subtitle}</span>
                                     </div>
-                                    <span className="fbp-sig-play">
-                                      <Play size={13} fill="#fff" color="#fff" />
-                                    </span>
                                   </div>
                                 </div>
 

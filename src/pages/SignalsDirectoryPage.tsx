@@ -17,10 +17,8 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
-import {
-  SignalClipboardBanner,
-  SignalCopyPasteButtons
-} from '../components/tv/SignalCopyPasteOverlay';
+import { SignalClipboardBanner } from '../components/tv/SignalCopyPasteOverlay';
+import { SignalCardMenu } from '../components/tv/SignalCardMenu';
 import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
 import {
   SignalMosaicCover,
@@ -385,59 +383,29 @@ export default function SignalsDirectoryPage() {
                         </div>
                       )}
                       <div className="sd-card-scrim" />
-                      <span className="sd-badge-left">
-                        <span className="sd-live-dot" aria-hidden="true" />
-                        <span>{dialCode} · AL AIRE</span>
-                      </span>
-                      <div className="sd-top-actions">
-                        <SignalCopyPasteButtons
-                          signalId={sig.id}
-                          signalName={sig.name}
-                          canPaste
-                        />
-                        <button
-                          type="button"
-                          className="sd-fav-btn"
-                          aria-label={`Compartir ${sig.name}`}
-                          title="Compartir esta señal"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
-                            void shareContentUniversal({
-                              title: `${sig.name} · Mi señal en YOUAPP`,
-                              text: sig.mainTopic || 'Mirá mi señal en YOUAPP TV',
-                              url,
-                              thumbnailUrl: coverSrc,
-                              subtitle: 'YOUAPP TV',
-                              badge: 'MI SEÑAL EN YOUAPP'
-                            });
-                          }}
-                        >
-                          <Share2 size={12} color="#ffffff" />
-                        </button>
-                        {isLocalSaved && (
-                          <button
-                            type="button"
-                            className="sd-fav-btn"
-                            aria-label={`Quitar ${sig.name} de guardadas`}
-                            title="Quitar de mis señales guardadas"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              removeSavedSignal(sig.id);
-                            }}
-                          >
-                            <Trash2 size={12} color="#fca5a5" />
-                          </button>
-                        )}
-                      </div>
+                      <SignalCardMenu
+                        signalId={sig.id}
+                        signalName={sig.name}
+                        allowCopyPaste
+                        canPaste
+                        onShare={() => {
+                          const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                          void shareContentUniversal({
+                            title: `${sig.name} · Mi señal en YOUAPP`,
+                            text: sig.mainTopic || 'Mirá mi señal en YOUAPP TV',
+                            url,
+                            thumbnailUrl: coverSrc,
+                            subtitle: 'YOUAPP TV',
+                            badge: 'MI SEÑAL EN YOUAPP'
+                          });
+                        }}
+                        onDelete={isLocalSaved ? () => removeSavedSignal(sig.id) : undefined}
+                      />
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
                           <strong style={{ fontSize: 15 }}>{sig.name}</strong>
                           <span>{sig.mainTopic || 'Tu señal personal en vivo'}</span>
                         </div>
-                        <span className="sd-play-circle" style={{ width: 34, height: 34 }}>
-                          <Play size={15} fill="#fff" color="#fff" />
-                        </span>
                       </div>
                     </div>
                   </div>
@@ -469,27 +437,19 @@ export default function SignalsDirectoryPage() {
                     </div>
                   )}
                   <div className="sd-card-scrim" />
-                  <span className="sd-badge-left">
-                    <Radio size={11} color="#64d2ff" />
-                    <span>MI SEÑAL PRINCIPAL</span>
-                  </span>
                   {activeSignal?.id && (
-                    <div className="sd-top-actions">
-                      <SignalCopyPasteButtons
-                        signalId={activeSignal.id}
-                        signalName={activeSignal.name || 'Mi Señal en YOUAPP'}
-                        canPaste
-                      />
-                    </div>
+                    <SignalCardMenu
+                      signalId={activeSignal.id}
+                      signalName={activeSignal.name || 'Mi Señal en YOUAPP'}
+                      allowCopyPaste
+                      canPaste
+                    />
                   )}
                   <div className="sd-card-footer">
                     <div className="sd-card-info">
                       <strong style={{ fontSize: 15 }}>{activeSignal?.name || 'Mi Señal en YOUAPP'}</strong>
                       <span>Tocá para entrar a tu señal en vivo y gestionar repetidoras</span>
                     </div>
-                    <span className="sd-play-circle" style={{ width: 34, height: 34 }}>
-                      <Play size={15} fill="#fff" color="#fff" />
-                    </span>
                   </div>
                 </div>
               </div>
@@ -540,37 +500,19 @@ export default function SignalsDirectoryPage() {
                         <img src={coverSrc} alt={sig.title} loading="lazy" referrerPolicy="no-referrer" />
                       )}
                       <div className="sd-card-scrim" />
-                      <span className="sd-badge-left" style={{ borderColor: sig.accent }}>
-                        <Radio size={11} color="#64d2ff" />
-                        <span>Favorita</span>
-                      </span>
-                      <div className="sd-top-actions">
-                        <SignalCopyPasteButtons
-                          signalId={sig.id}
-                          signalName={sig.title}
-                          canPaste={false}
-                        />
-                        <button
-                          type="button"
-                          className="sd-fav-btn is-fav"
-                          aria-label={`Quitar ${sig.title} de favoritas`}
-                          title="Quitar de favoritas"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
-                          }}
-                        >
-                          <Star size={12} fill="#fbbf24" color="#fbbf24" />
-                        </button>
-                      </div>
+                      <SignalCardMenu
+                        signalId={sig.id}
+                        signalName={sig.title}
+                        allowCopyPaste
+                        canPaste={false}
+                        isFavorite
+                        onToggleFavorite={() => setFavoriteIds(toggleFavoriteSignalId(sig.id).ids)}
+                      />
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
                           <strong>{sig.title}</strong>
                           <span>{sig.subtitle}</span>
                         </div>
-                        <span className="sd-play-circle">
-                          <Play size={13} fill="#fff" color="#fff" />
-                        </span>
                       </div>
                     </div>
                   </div>
@@ -713,57 +655,32 @@ export default function SignalsDirectoryPage() {
                                 <img src={coverSrc} alt={sig.title} loading="lazy" referrerPolicy="no-referrer" />
                               )}
                               <div className="sd-card-scrim" />
-                              <span className="sd-badge-left" style={{ borderColor: sig.accent }}>
-                                <span className="sd-dial-num">CH {dialNum}</span>
-                                <span>{theme.shortLabel}</span>
-                              </span>
-                              <div className="sd-top-actions">
-                                <button
-                                  type="button"
-                                  className="sd-fav-btn"
-                                  aria-label={`Compartir señal ${sig.title}`}
-                                  title="Compartir esta señal"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
-                                    void shareContentUniversal({
-                                      title: `${sig.title} · Señal en YOUAPP`,
-                                      text: sig.subtitle,
-                                      url,
-                                      thumbnailUrl: coverSrc,
-                                      subtitle: `${sig.videos.length} videos · YOUAPP TV`,
-                                      badge: 'MI SEÑAL EN YOUAPP'
-                                    });
-                                  }}
-                                >
-                                  <Share2 size={12} color="#ffffff" />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`sd-fav-btn ${isFav ? 'is-fav' : ''}`}
-                                  aria-label={isFav ? `Quitar ${sig.title} de favoritas` : `Fijar ${sig.title} en favoritas`}
-                                  title={isFav ? 'Quitar de favoritas' : 'Fijar en favoritas'}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
-                                  }}
-                                >
-                                  <Star size={12} fill={isFav ? '#fbbf24' : 'none'} color={isFav ? '#fbbf24' : '#ffffff'} />
-                                </button>
-                                <SignalCopyPasteButtons
-                                  signalId={sig.id}
-                                  signalName={sig.title}
-                                  canPaste={false}
-                                />
-                              </div>
+                              <SignalCardMenu
+                                signalId={sig.id}
+                                signalName={sig.title}
+                                allowCopyPaste
+                                canPaste={false}
+                                isFavorite={isFav}
+                                onToggleFavorite={() =>
+                                  setFavoriteIds(toggleFavoriteSignalId(sig.id).ids)
+                                }
+                                onShare={() => {
+                                  const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                                  void shareContentUniversal({
+                                    title: `${sig.title} · Señal en YOUAPP`,
+                                    text: sig.subtitle,
+                                    url,
+                                    thumbnailUrl: coverSrc,
+                                    subtitle: `${sig.videos.length} videos · YOUAPP TV`,
+                                    badge: 'MI SEÑAL EN YOUAPP'
+                                  });
+                                }}
+                              />
                               <div className="sd-card-footer">
                                 <div className="sd-card-info">
                                   <strong>{sig.title}</strong>
                                   <span>{sig.subtitle}</span>
                                 </div>
-                                <span className="sd-play-circle">
-                                  <Play size={13} fill="#fff" color="#fff" />
-                                </span>
                               </div>
                             </div>
                           </div>
@@ -814,57 +731,30 @@ export default function SignalsDirectoryPage() {
                       <img src={coverSrc} alt={sig.title} loading="lazy" referrerPolicy="no-referrer" />
                     )}
                     <div className="sd-card-scrim" />
-                    <span className="sd-badge-left" style={{ borderColor: sig.accent }}>
-                      <span className="sd-dial-num">CH {dialNum}</span>
-                      <span>{themeLabel}</span>
-                    </span>
-                    <div className="sd-top-actions">
-                      <button
-                        type="button"
-                        className="sd-fav-btn"
-                        aria-label={`Compartir señal ${sig.title}`}
-                        title="Compartir esta señal"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
-                          void shareContentUniversal({
-                            title: `${sig.title} · Señal en YOUAPP`,
-                            text: sig.subtitle,
-                            url,
-                            thumbnailUrl: coverSrc,
-                            subtitle: `${sig.videos.length} videos · YOUAPP TV`,
-                            badge: 'MI SEÑAL EN YOUAPP'
-                          });
-                        }}
-                      >
-                        <Share2 size={12} color="#ffffff" />
-                      </button>
-                      <button
-                        type="button"
-                        className={`sd-fav-btn ${isFav ? 'is-fav' : ''}`}
-                        aria-label={isFav ? `Quitar ${sig.title} de favoritas` : `Fijar ${sig.title} en favoritas`}
-                        title={isFav ? 'Quitar de favoritas' : 'Fijar en favoritas'}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFavoriteIds(toggleFavoriteSignalId(sig.id).ids);
-                        }}
-                      >
-                        <Star size={12} fill={isFav ? '#fbbf24' : 'none'} color={isFav ? '#fbbf24' : '#ffffff'} />
-                      </button>
-                      <SignalCopyPasteButtons
-                        signalId={sig.id}
-                        signalName={sig.title}
-                        canPaste={false}
-                      />
-                    </div>
+                    <SignalCardMenu
+                      signalId={sig.id}
+                      signalName={sig.title}
+                      allowCopyPaste
+                      canPaste={false}
+                      isFavorite={isFav}
+                      onToggleFavorite={() => setFavoriteIds(toggleFavoriteSignalId(sig.id).ids)}
+                      onShare={() => {
+                        const url = `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+                        void shareContentUniversal({
+                          title: `${sig.title} · Señal en YOUAPP`,
+                          text: sig.subtitle,
+                          url,
+                          thumbnailUrl: coverSrc,
+                          subtitle: `${sig.videos.length} videos · YOUAPP TV`,
+                          badge: 'MI SEÑAL EN YOUAPP'
+                        });
+                      }}
+                    />
                     <div className="sd-card-footer">
                       <div className="sd-card-info">
                         <strong>{sig.title}</strong>
                         <span>{sig.subtitle}</span>
                       </div>
-                      <span className="sd-play-circle">
-                        <Play size={13} fill="#fff" color="#fff" />
-                      </span>
                     </div>
                   </div>
                 </div>

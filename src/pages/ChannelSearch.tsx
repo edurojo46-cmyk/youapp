@@ -6549,45 +6549,50 @@ export default function ChannelSearch() {
         .ys-grid.mode-cinema {
           display: grid;
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 30px 22px;
+          gap: 2px;
+          background: #05070e;
         }
         @media (max-width: 960px) {
           .ys-grid.mode-cinema {
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 24px 16px;
+            gap: 2px;
           }
         }
         @media (max-width: 600px) {
           .ys-grid.mode-cinema {
             grid-template-columns: 1fr;
-            gap: 22px;
+            gap: 2px;
+            margin-left: -14px;
+            margin-right: -14px;
+            width: calc(100% + 28px);
           }
         }
         .ys-grid.mode-capsule {
           display: grid;
           grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-          gap: 12px;
+          gap: 2px;
         }
         .ys-card {
           position: relative;
           display: flex;
-          transition: transform 0.22s ease, border-color 0.2s ease, background 0.2s ease;
+          transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
         }
         .ys-card.is-cinema {
           flex-direction: column;
           border-radius: 0;
-          background: rgba(10, 14, 24, 0.56);
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.32);
+          background: rgba(10, 14, 24, 0.72);
+          border: 0;
+          box-shadow: none;
           overflow: visible;
           gap: 0;
         }
         .ys-card.is-cinema:hover {
-          transform: translateY(-2px);
-          border-color: rgba(100, 210, 255, 0.36);
+          z-index: 2;
+          box-shadow: inset 0 0 0 1px rgba(100, 210, 255, 0.42);
         }
         .ys-card.is-cinema.is-playing {
-          box-shadow: 0 0 0 2px #64d2ff, 0 12px 28px rgba(0, 113, 227, 0.36);
+          z-index: 3;
+          box-shadow: inset 0 0 0 2px #64d2ff;
         }
         .ys-card.is-cinema .ys-media-shell {
           border-radius: 0;
@@ -6601,12 +6606,12 @@ export default function ChannelSearch() {
         .ys-card.is-cinema .ys-card-body {
           align-items: center;
           text-align: center;
-          padding: 11px 12px 10px;
+          padding: 11px 14px 12px;
           gap: 4px;
-          background: rgba(255, 255, 255, 0.055);
+          background: rgba(12, 16, 26, 0.86);
           backdrop-filter: blur(18px) saturate(150%);
           -webkit-backdrop-filter: blur(18px) saturate(150%);
-          border-top: 1px solid rgba(255, 255, 255, 0.1);
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
           cursor: pointer;
           transition: background 0.16s ease;
         }

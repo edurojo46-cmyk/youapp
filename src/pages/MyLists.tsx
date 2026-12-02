@@ -1213,40 +1213,42 @@ export default function MyLists() {
       </header>
 
       <main className="ml-main">
-        {/* 1. DESPLEGABLE SUPERIOR: ARMADOR DE SEÑALES CON ATLAS + BUSCADOR RÁPIDO */}
-        <section className={`ml-tools-drawer ${isToolsOpen ? 'is-open' : ''}`} aria-label="Armar señal con ATLAS y buscador">
+        {/* 1. DESPLEGABLE SUPERIOR: ARMADOR DE SEÑALES (MANUAL + ATLAS) */}
+        <section
+          className={`ml-tools-drawer ${isToolsOpen || Boolean(editingSignalId) ? 'is-open' : ''}`}
+          aria-label="Armador de señales"
+        >
           <button
             type="button"
             className="ml-tools-toggle"
             onClick={() => setIsToolsOpen((v) => !v)}
-            aria-expanded={isToolsOpen}
+            aria-expanded={isToolsOpen || Boolean(editingSignalId)}
           >
             <span className="ml-tools-toggle-left">
               <Sparkles size={14} color="#7dd3fc" />
-              <strong>Armar señal con ATLAS</strong>
+              <strong>Armador de señal</strong>
               <span className="ml-tools-sub">
-                · Creá una señal automática por tema
+                {editingSignalId
+                  ? '· Editando señal'
+                  : manualVideos.length + manualReadings.length > 0
+                    ? `· ${manualVideos.length + manualReadings.length} seleccionados`
+                    : '· Manual o con ATLAS'}
               </span>
             </span>
             <ChevronDown
               size={15}
               style={{
                 transition: 'transform 0.18s ease',
-                transform: isToolsOpen ? 'rotate(180deg)' : 'rotate(0deg)',
+                transform: isToolsOpen || Boolean(editingSignalId) ? 'rotate(180deg)' : 'rotate(0deg)',
                 opacity: 0.78
               }}
             />
           </button>
 
-          {isToolsOpen && (
+          {(isToolsOpen || Boolean(editingSignalId)) && (
             <div className="ml-tools-body">
-              <AtlasBuildSignalBox compact />
-            </div>
-          )}
-        </section>
-
-        {/* 1B. CREAR / EDITAR SEÑAL MANUAL ARRIBA (Nombre + Crear señal + Sumar videos de Mi Lista, noticias y libros) */}
-        <section className={`ml-manual-bar is-open ${editingSignalId ? 'is-editing' : ''}`} aria-label="Crear o editar señal manual">
+              {/* ARMADOR MANUAL */}
+              <div className={`ml-manual-bar is-open ${editingSignalId ? 'is-editing' : ''}`} aria-label="Crear o editar señal manual">
           {editingSignalId && (
             <div className="ml-manual-top">
               <span className="ml-manual-hint" style={{ color: '#7dd3fc', fontWeight: 700 }}>
@@ -1464,54 +1466,60 @@ export default function MyLists() {
               ))}
             </div>
           )}
+              </div>
+              {/* ARMADOR CON ATLAS */}
+              <AtlasBuildSignalBox compact />
+            </div>
+          )}
         </section>
 
-        {/* 2A. BUSCADOR DIRECTO ARRIBA DE LOS FILTROS */}
-        <div className="ml-search-box" style={{ marginBottom: 10 }}>
-          <Search size={14} color="rgba(245,245,247,0.58)" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar en tus videos, señales, música, reels y lecturas…"
-            aria-label="Buscar en Mi Lista"
-          />
-          {searchQuery.trim().length > 0 && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Limpiar búsqueda"
-              style={{
-                border: 0,
-                background: 'transparent',
-                color: 'rgba(245,245,247,0.65)',
-                display: 'inline-flex',
-                alignItems: 'center',
-                cursor: 'pointer',
-                padding: 2
-              }}
-            >
-              <X size={13} />
-            </button>
-          )}
-        </div>
+        {/* 2. BLOQUE ÚNICO: FILTROS + BARRA DE BÚSQUEDA ABAJO */}
+        <section className="ml-filter-search-block" aria-label="Filtros y búsqueda en Mi Lista">
+          <div className="ml-filter-carousel" role="tablist" aria-label="Filtrar Mi Lista">
+            {filterChips.map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                role="tab"
+                aria-selected={filter === chip.id}
+                className={`ml-filter-chip ${filter === chip.id ? 'active' : ''}`}
+                onClick={() => setFilter(chip.id)}
+              >
+                <span>{chip.label}</span>
+                {chip.count > 0 && <span className="ml-chip-count">{chip.count}</span>}
+              </button>
+            ))}
+          </div>
 
-        {/* 2. CARRUSEL HORIZONTAL DE 1 FILA */}
-        <div className="ml-filter-carousel" role="tablist" aria-label="Filtrar Mi Lista">
-          {filterChips.map((chip) => (
-            <button
-              key={chip.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === chip.id}
-              className={`ml-filter-chip ${filter === chip.id ? 'active' : ''}`}
-              onClick={() => setFilter(chip.id)}
-            >
-              <span>{chip.label}</span>
-              {chip.count > 0 && <span className="ml-chip-count">{chip.count}</span>}
-            </button>
-          ))}
-        </div>
+          <div className="ml-search-box">
+            <Search size={14} color="rgba(245,245,247,0.58)" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Buscar en tus videos, señales, música, reels y lecturas…"
+              aria-label="Buscar en Mi Lista"
+            />
+            {searchQuery.trim().length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Limpiar búsqueda"
+                style={{
+                  border: 0,
+                  background: 'transparent',
+                  color: 'rgba(245,245,247,0.65)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  cursor: 'pointer',
+                  padding: 2
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        </section>
 
         {/* 3. CONTENIDO UNIFICADO */}
         {filter === 'senales' ? (
@@ -2735,6 +2743,18 @@ export default function MyLists() {
           align-items: center;
           gap: 8px;
           flex-wrap: wrap;
+        }
+        .ml-filter-search-block {
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+          padding: 10px 12px 12px;
+          border-radius: 18px;
+          background: rgba(14, 18, 28, 0.56);
+          backdrop-filter: blur(22px) saturate(160%);
+          -webkit-backdrop-filter: blur(22px) saturate(160%);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 10px 26px rgba(0, 0, 0, 0.28);
         }
         .ml-search-box {
           flex: 0 0 auto;

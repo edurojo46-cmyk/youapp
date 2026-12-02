@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   extractSemanticAxes,
+  isBlockedNewsCandidate,
   isShortAcronymFalsePositive,
   resolveSemanticDisambiguation
 } from '../lib/tv/atlasSignalBuilder';
@@ -47,5 +48,16 @@ describe('ATLAS Motor Semántico V2 — desambiguación, siglas e intención nat
     expect(res.searchTopic).toBe('Gustavo Cordera');
     expect(res.aliases).toContain('gustavo cordera');
     expect(res.aliases).toContain('la caravana magica');
+  });
+
+  it('blinda Modo Noticias contra canales IA/clickbait y notas viejas, protegiendo medios verificados', () => {
+    const now = Date.now();
+    const freshTs = now - 2 * 86_400_000; // hace 2 días
+    const staleTs = now - 200 * 86_400_000; // hace 200 días
+
+    expect(isBlockedNewsCandidate('BOMBAZO TOTAL NO VAS A CREER lo que pasó', 'Noticias IA Hoy', freshTs, now)).toBe(true);
+    expect(isBlockedNewsCandidate('Economía argentina análisis', 'Todo Noticias', staleTs, now)).toBe(true);
+    expect(isBlockedNewsCandidate('Economía argentina hoy: medidas del Banco Central', 'Todo Noticias', freshTs, now)).toBe(false);
+    expect(isBlockedNewsCandidate('Panorama internacional de hoy', 'DW Español', freshTs, now)).toBe(false);
   });
 });

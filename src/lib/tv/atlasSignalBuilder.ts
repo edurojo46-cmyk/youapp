@@ -1241,7 +1241,8 @@ async function queryYouAppIndexStrict(
   phrase: string,
   tokens: string[],
   limit = 35,
-  requiredTag?: string
+  requiredTag?: string,
+  maxAgeDays?: number
 ): Promise<AtlasDraftVideo[]> {
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
@@ -1254,6 +1255,10 @@ async function queryYouAppIndexStrict(
 
     if (requiredTag) {
       req = req.contains('tags', [requiredTag]);
+    }
+    if (maxAgeDays && maxAgeDays > 0) {
+      const cutoffIso = new Date(Date.now() - maxAgeDays * 86_400_000).toISOString();
+      req = req.gte('published_at', cutoffIso);
     }
 
     if (tokens.length >= 2) {
@@ -1317,10 +1322,36 @@ const AR_NEWS_SIGNAL_RE =
   /\b(argentina|buenos aires|caba|rosario|cordoba|córdoba|mendoza|tn|todo noticias|c5n|el destape|eldestape|destape|a24|ln\+|la nacion|la nación|telefe|telenoche|eltrece|el trece|cronica|crónica|america tv|américa tv|canal 26|tv publica|tv pública|infobae|clarin|clarín|radio mitre|radio 10|radio rivadavia|urbana play|perfil|ambito|ámbito|tyc sports|espn argentina|milei|afa|congreso argentino)\b/i;
 
 const TOP_AR_OUTLETS_RE =
-  /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telefe|telenoche|eltrece|el trece|cronica tv|crónica tv|cronica|crónica|america tv|américa tv|canal 26|radio mitre|radio 10|radio rivadavia|urbana play|tv publica|tv pública|perfil)\b/i;
+  /\b(todo noticias|^tn$|tn\b|c5n|el destape|eldestape|destape|infobae|clarin|clarín|ln\+|la nacion|la nación|a24|telefe noticias|telefe|telenoche|eltrece|el trece|cronica tv|crónica tv|cronica|crónica|america tv|américa tv|canal 26|canal 9|telenueve|radio mitre|radio 10|radio rivadavia|cnn radio|urbana play|tv publica|tv pública|perfil|minutouno|ambito|ámbito)\b/i;
 
 const TOP_INTL_OUTLETS_RE =
-  /\b(dw español|dw noticias|bbc news mundo|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve noticias|rtve|euronews|el pais|el país|telemundo noticias|telemundo|univision|ntn24|vatican news)\b/i;
+  /\b(dw español|dw noticias|bbc news mundo|bbc mundo|bbc news|cnn en español|cnn|france 24|france 24 español|rtve noticias|rtve|euronews|euronews español|el pais|el país|telemundo noticias|telemundo|univision|ntn24|vatican news)\b/i;
+
+const NEWS_FAKE_AI_CLICKBAIT_RE =
+  /\b(bombazo\s+total|no\s+vas\s+a\s+creer|se\s+termin[oó]\s+todo|renuncia\s+inminente|terrible\s+noticia\s+hoy|lo\s+que\s+nadie\s+te\s+cuenta|mir[aá]\s+lo\s+que\s+pas[oó]|todo\s+explot[oó]|noticias?\s+ia\b|voz\s+ia\b|ai\s+news|breaking\s+news\s+ai|reacci[oó]n\s+a\s+noticias|resumen\s+ia\b|impactante\s+revelaci[oó]n|tiembla\s+todo|cay[oó]\s+el\s+gobierno\s+hoy)\b/i;
+
+/**
+ * Compuerta de calidad y frescura para Modo Noticias:
+ * - Protege siempre a medios verificados (AR e Internacionales).
+ * - Bloquea canales truchos / clickbait / IA de noticias.
+ * - Bloquea notas viejas (> 120 días) para que nunca se mezclen con actualidad.
+ */
+export function isBlockedNewsCandidate(
+  title: string,
+  channelName: string,
+  publishedTs?: number,
+  nowMs = Date.now()
+): boolean {
+  const isTrustedOutlet = TOP_AR_OUTLETS_RE.test(channelName) || TOP_INTL_OUTLETS_RE.test(channelName);
+  if (publishedTs && publishedTs > 0) {
+    const ageDays = (nowMs - publishedTs) / 86_400_000;
+    if (ageDays > 120) return true;
+  }
+  if (isTrustedOutlet) return false;
+  const hay = `${title} ${channelName}`;
+  if (NEWS_FAKE_AI_CLICKBAIT_RE.test(hay)) return true;
+  return false;
+}
 
 const INTL_NEWS_SIGNAL_RE =
   /\b(internacional|mundo|world|global|dw español|dw noticias|bbc mundo|bbc news|cnn en español|cnn|france 24|rtve|euronews|el pais|el país|telemundo|univision|ntn24|vatican news|europa|estados unidos|eeuu|china|rusia|ucrania|medio oriente|latinoamerica|latinoamérica|espana|españa|mexico|méxico)\b/i;
@@ -1350,10 +1381,13 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
   const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty + langBonus + feedbackBonus;
   if (style === 'noticias') {
     let bonus = popBonus;
-    if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 125;
-    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus += 85;
-    if ((video.publishedTs || 0) > Date.now() - 14 * 86_400_000) bonus += 90;
-    else if ((video.publishedTs || 0) > Date.now() - 60 * 86_400_000) bonus += 40;
+    if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 140;
+    else if (TOP_INTL_OUTLETS_RE.test(video.channelName)) bonus += 120;
+    else bonus -= 35; // Penalizar levemente canales desconocidos frente a medios verificados
+    if (NEWS_NOTE_NOISE_RE.test(hay)) bonus += 75;
+    if ((video.publishedTs || 0) > Date.now() - 3 * 86_400_000) bonus += 110;
+    else if ((video.publishedTs || 0) > Date.now() - 14 * 86_400_000) bonus += 75;
+    else if ((video.publishedTs || 0) > Date.now() - 45 * 86_400_000) bonus += 25;
     return bonus;
   }
   if (style === 'documental') {
@@ -1412,7 +1446,7 @@ export async function buildAtlasDraftSignal(opts: {
   const effectiveStyle = parsed.effectiveStyle;
 
   const targetCount = opts.count ?? 10;
-  const draftCacheKey = `v6|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v7|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1527,6 +1561,11 @@ export async function buildAtlasDraftSignal(opts: {
           continue;
         }
       }
+      if (effectiveStyle === 'noticias' && axes.era !== 'retro') {
+        if (isBlockedNewsCandidate(it.title, it.channelName, it.publishedTs)) {
+          continue;
+        }
+      }
       if (axes.exclusions.length > 0) {
         const hayExcl = normSemantic(`${it.title} ${it.channelName}`);
         if (axes.exclusions.some((ex) => hayExcl.includes(ex))) continue;
@@ -1574,8 +1613,11 @@ export async function buildAtlasDraftSignal(opts: {
         : null;
   const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
 
+  const newsMaxAgeDays = effectiveStyle === 'noticias' && axes.era !== 'retro' ? 14 : undefined;
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
-    queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
+    effectiveStyle === 'noticias' && axes.era !== 'retro'
+      ? Promise.resolve([])
+      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
     effectiveStyle === 'documental'
       ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado')
       : Promise.resolve([]),
@@ -1587,7 +1629,7 @@ export async function buildAtlasDraftSignal(opts: {
       : effectiveStyle === 'tutorial'
         ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35)
         : Promise.resolve([]),
-    queryYouAppIndexStrict(cleanTopic, keywords, 45)
+    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays)
   ]);
   pushSemanticUnique(curatedDocRows);
   pushSemanticUnique(officialChRows);

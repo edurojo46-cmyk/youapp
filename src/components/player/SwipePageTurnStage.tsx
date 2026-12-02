@@ -53,6 +53,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   const rootRef = useRef<HTMLDivElement | null>(null);
   const turboTimerRef = useRef<number | null>(null);
   const turboCursorRef = useRef<number | null>(null);
+  const lastTouchEndAtRef = useRef<number>(0);
   const gestureRef = useRef<{
     x: number;
     y: number;
@@ -64,6 +65,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
   } | null>(null);
 
   const canSwipe = Boolean(enabled && (onNext || onPrevious));
+  const hasOverlayInteraction = canSwipe || Boolean(onTapPlayPause);
 
   const postYtToChildIframes = (func: string, args: unknown[] = []) => {
     const root = rootRef.current;
@@ -173,9 +175,9 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
     const isQuickFlick = absX >= 22 && dt < 280 && absX >= absY * 0.85;
     const isGentleDrag = absX >= 32 && absX >= absY * 0.9;
 
-    if (g.axis !== 'v' && (isQuickFlick || isGentleDrag)) {
+    if (canSwipe && g.axis !== 'v' && (isQuickFlick || isGentleDrag)) {
       triggerTurn(dx < 0 ? 'next' : 'prev');
-    } else if (absX < 12 && absY < 12 && dt < 340 && onTapPlayPause) {
+    } else if (absX < 16 && absY < 16 && dt < 380 && onTapPlayPause) {
       onTapPlayPause();
     }
   };
@@ -200,7 +202,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
       >
         {children}
 
-        {canSwipe && (
+        {hasOverlayInteraction && (
           <div
             className="yapp-spts-layer"
             aria-hidden="true"
@@ -224,6 +226,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
               if (!g || g.source !== 'touch' || !t) return;
               g.lastX = t.clientX;
               g.lastY = t.clientY;
+              if (!canSwipe) return;
               const dx = t.clientX - g.x;
               const dy = t.clientY - g.y;
               if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
@@ -236,16 +239,20 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
             onTouchEnd={(e) => {
               const g = gestureRef.current;
               if (!g || g.source !== 'touch') return;
+              lastTouchEndAtRef.current = Date.now();
               const t = e.changedTouches[0];
               finishGesture(t ? t.clientX : g.lastX, t ? t.clientY : g.lastY);
             }}
             onTouchCancel={() => {
               const g = gestureRef.current;
               if (!g || g.source !== 'touch') return;
+              lastTouchEndAtRef.current = Date.now();
               finishGesture(g.lastX, g.lastY);
             }}
             onMouseDown={(e) => {
               if (e.button !== 0) return;
+              // Ignorar eventos sintéticos de mouse que disparan los celulares tras un tap táctil
+              if (Date.now() - lastTouchEndAtRef.current < 750) return;
               gestureRef.current = {
                 x: e.clientX,
                 y: e.clientY,
@@ -258,10 +265,12 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
               setDragX(0);
             }}
             onMouseMove={(e) => {
+              if (Date.now() - lastTouchEndAtRef.current < 750) return;
               const g = gestureRef.current;
               if (!g || g.source !== 'mouse') return;
               g.lastX = e.clientX;
               g.lastY = e.clientY;
+              if (!canSwipe) return;
               const dx = e.clientX - g.x;
               const dy = e.clientY - g.y;
               if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
@@ -272,11 +281,13 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
               }
             }}
             onMouseUp={(e) => {
+              if (Date.now() - lastTouchEndAtRef.current < 750) return;
               const g = gestureRef.current;
               if (!g || g.source !== 'mouse') return;
               finishGesture(e.clientX, e.clientY);
             }}
             onMouseLeave={() => {
+              if (Date.now() - lastTouchEndAtRef.current < 750) return;
               const g = gestureRef.current;
               if (!g || g.source !== 'mouse') return;
               finishGesture(g.lastX, g.lastY);

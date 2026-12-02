@@ -863,11 +863,13 @@ function YouMusicPageInner() {
     () => displayedPlaylist?.items || [],
     [displayedPlaylist?.items]
   );
+  const [dismissedFallbackIds, setDismissedFallbackIds] = useState<string[]>([]);
   const fallbackCatalogItems = useMemo<YouMusicPointerItem[]>(() => {
     const out: YouMusicPointerItem[] = [];
     for (const ch of ATLAS_MUSIC_CHANNELS) {
       for (const v of ch.videos) {
         if (!v?.videoId) continue;
+        if (dismissedFallbackIds.includes(v.videoId)) continue;
         out.push({
           id: `ym-fallback-${v.videoId}`,
           videoId: v.videoId,
@@ -881,7 +883,7 @@ function YouMusicPageInner() {
       }
     }
     return out;
-  }, []);
+  }, [dismissedFallbackIds]);
   const items = rawItems.length > 0 ? rawItems : fallbackCatalogItems;
   const safeIndex = items.length > 0 ? Math.min(currentIndex, items.length - 1) : 0;
   const currentItem = items[safeIndex] || null;
@@ -1426,19 +1428,38 @@ function YouMusicPageInner() {
     }
   };
 
-  const handleRemoveItem = (videoId: string) => {
-    updateWorkspace((prev) => ({
-      ...prev,
-      playlists: prev.playlists.map((pl) =>
-        pl.id !== prev.activePlaylistId
-          ? pl
-          : {
-              ...pl,
-              items: pl.items.filter((it) => it.videoId !== videoId),
-              updatedAt: new Date().toISOString()
-            }
-      )
-    }));
+  const handleRemoveItem = (videoId: string, itemId?: string) => {
+    // Si estamos mostrando el catálogo sugerido (playlist vacía), ocultarlo de inmediato
+    if (rawItems.length === 0 || (itemId && itemId.startsWith('ym-fallback-'))) {
+      setDismissedFallbackIds((prev) => (prev.includes(videoId) ? prev : [...prev, videoId]));
+      setToast('Video quitado de la grilla.');
+      return;
+    }
+
+    const targetPlaylistId = activeOwnPlaylist?.id;
+    updateWorkspace((prev) => {
+      const resolvedId =
+        targetPlaylistId && prev.playlists.some((p) => p.id === targetPlaylistId)
+          ? targetPlaylistId
+          : prev.playlists.some((p) => p.id === prev.activePlaylistId)
+            ? prev.activePlaylistId
+            : prev.playlists[0]?.id;
+      return {
+        ...prev,
+        playlists: prev.playlists.map((pl) =>
+          pl.id !== resolvedId
+            ? pl
+            : {
+                ...pl,
+                items: pl.items.filter((it) =>
+                  itemId ? it.id !== itemId && it.videoId !== videoId : it.videoId !== videoId
+                ),
+                updatedAt: new Date().toISOString()
+              }
+        )
+      };
+    });
+    setToast('Video quitado de la grilla.');
   };
 
   const handleMoveItem = (index: number, delta: -1 | 1) => {
@@ -2747,11 +2768,15 @@ function YouMusicPageInner() {
                         </button>
                         <button
                           type="button"
-                          className="ymv1-icon-btn"
-                          onClick={() => handleRemoveItem(item.videoId)}
+                          className="ymv1-icon-btn ymv1-delete-btn"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleRemoveItem(item.videoId, item.id);
+                          }}
                           title="Quitar de la playlist"
+                          aria-label={`Eliminar ${item.title}`}
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={15} />
                         </button>
                       </div>
                     )}
@@ -4553,11 +4578,12 @@ function YouMusicPageInner() {
         .ymv1-row-actions {
           display: flex;
           align-items: center;
-          gap: 2px;
+          gap: 3px;
+          flex-shrink: 0;
         }
         .ymv1-icon-btn {
-          width: 30px;
-          height: 30px;
+          width: 32px;
+          height: 32px;
           border-radius: 999px;
           border: none;
           background: transparent;
@@ -4566,6 +4592,16 @@ function YouMusicPageInner() {
           align-items: center;
           justify-content: center;
           cursor: pointer;
+          flex-shrink: 0;
+        }
+        .ymv1-delete-btn {
+          color: #ff8a80;
+          background: rgba(255, 107, 107, 0.14);
+          border: 1px solid rgba(255, 107, 107, 0.28);
+        }
+        .ymv1-delete-btn:active {
+          background: rgba(255, 69, 58, 0.32);
+          color: #ffffff;
         }
         .ymv1-icon-btn:hover:not(:disabled) {
           background: rgba(255, 255, 255, 0.18);
@@ -4769,6 +4805,25 @@ function YouMusicPageInner() {
             padding: 10px 11px 13px !important;
             gap: 8px !important;
             border-radius: 16px !important;
+          }
+          .ymv1-row {
+            gap: 8px;
+            padding: 7px 8px;
+          }
+          .ymv1-thumb-btn {
+            width: 56px;
+            height: 38px;
+          }
+          .ymv1-row-actions {
+            gap: 2px;
+          }
+          .ymv1-icon-btn {
+            width: 30px;
+            height: 30px;
+          }
+          .ymv1-delete-btn {
+            width: 34px;
+            height: 34px;
           }
           .ymv1-ms-panel .ymv1-bookmarklet-pill {
             display: none !important;

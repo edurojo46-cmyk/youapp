@@ -4704,13 +4704,8 @@ export default function MiSenal1() {
 
                 return (
                   <div key={group.key} className="ms-channel-group">
-                    {/* Portada del canal externo (clic abre página espejo del canal en YOUAPP) */}
-                    <div
-                      className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}
-                      onClick={openChannelPage}
-                      style={{ cursor: 'pointer' }}
-                      title={`Ver canal ${group.name} en YOUAPP`}
-                    >
+                    {/* Portada del canal externo (sin vínculo en el espacio vacío para no sacar de Mi Señal) */}
+                    <div className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}>
                       {group.coverUrl && (
                         <img
                           src={group.coverUrl}

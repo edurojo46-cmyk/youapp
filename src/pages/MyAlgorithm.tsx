@@ -344,10 +344,10 @@ export default function MyAlgorithm() {
             fetchBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: 8 }),
             fetchBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: 8 }),
             fetchBucket({ tags: ['pelicula-verificada'], order: 'views.desc.nullslast', limit: 8 }),
-            fetchBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: 8 }),
+            fetchBucket({ tags: ['religioso'], order: 'created_at.desc', limit: 8 }),
             fetchBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: 8 }),
             fetchBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: 8 }),
-            fetchBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: 8 })
+            fetchBucket({ tags: ['autoayuda'], order: 'created_at.desc', limit: 8 })
           ]);
         if (!active) return;
         const mapRows = (arr: any[], bucket: PreviewCandidate['bucket']): PreviewCandidate[] =>

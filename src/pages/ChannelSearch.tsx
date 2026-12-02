@@ -1375,7 +1375,7 @@ async function fetchMyAlgorithmFeed(
       ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: bucketLimitFor('historia', 20), offset: rotOffset % 80 })
       : emptyBucket,
     isTopicEnabled('religioso')
-      ? fetchPublicAlgoBucket({ tags: ['reel-topic-religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 30) })
+      ? fetchPublicAlgoBucket({ tags: ['religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 30) })
       : emptyBucket,
     isTopicEnabled('religioso') && (topicMix.religioso ?? 0) >= 15
       ? fetchPublicAlgoBucket({
@@ -1385,7 +1385,7 @@ async function fetchMyAlgorithmFeed(
         })
       : emptyBucket,
     isTopicEnabled('autoayuda')
-      ? fetchPublicAlgoBucket({ tags: ['reel-topic-autoayuda'], order: 'created_at.desc', limit: bucketLimitFor('autoayuda', 24) })
+      ? fetchPublicAlgoBucket({ tags: ['autoayuda'], order: 'created_at.desc', limit: bucketLimitFor('autoayuda', 24) })
       : emptyBucket,
     isTopicEnabled('autoayuda') && (topicMix.autoayuda ?? 0) >= 15
       ? fetchPublicAlgoBucket({

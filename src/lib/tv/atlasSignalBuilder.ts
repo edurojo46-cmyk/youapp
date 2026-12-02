@@ -1240,7 +1240,8 @@ function scoreTopicMatch(
 async function queryYouAppIndexStrict(
   phrase: string,
   tokens: string[],
-  limit = 35
+  limit = 35,
+  requiredTag?: string
 ): Promise<AtlasDraftVideo[]> {
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
@@ -1250,6 +1251,10 @@ async function queryYouAppIndexStrict(
       .from('youapp_index')
       .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
       .eq('provider', 'youtube');
+
+    if (requiredTag) {
+      req = req.contains('tags', [requiredTag]);
+    }
 
     if (tokens.length >= 2) {
       // Encadenar AND para cada palabra núcleo (nunca buscar "papa" suelto)
@@ -1569,8 +1574,14 @@ export async function buildAtlasDraftSignal(opts: {
         : null;
   const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
 
-  const [rpcSemanticRows, styleIndexRows, baseIndexRows] = await Promise.all([
+  const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
     queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec),
+    effectiveStyle === 'documental'
+      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'doc-curado')
+      : Promise.resolve([]),
+    parsed.officialChannels?.length
+      ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
+      : Promise.resolve([]),
     effectiveStyle === 'documental'
       ? queryYouAppIndexStrict(`${cleanTopic} documental`, [...keywords, 'documental'], 35)
       : effectiveStyle === 'tutorial'
@@ -1578,6 +1589,8 @@ export async function buildAtlasDraftSignal(opts: {
         : Promise.resolve([]),
     queryYouAppIndexStrict(cleanTopic, keywords, 45)
   ]);
+  pushSemanticUnique(curatedDocRows);
+  pushSemanticUnique(officialChRows);
   pushSemanticUnique(rpcSemanticRows);
   pushSemanticUnique(styleIndexRows);
   pushSemanticUnique(baseIndexRows);

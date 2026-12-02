@@ -45,7 +45,8 @@ import {
   EyeOff,
   PictureInPicture2,
   RotateCcw,
-  Share2
+  Share2,
+  MoreHorizontal
 } from 'lucide-react';
 import { fetchYouTubeAutocomplete } from '../lib/search/queryEngine';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
@@ -1776,6 +1777,21 @@ export default function ChannelSearch() {
   const [previewStartSec, setPreviewStartSec] = useState(0);
   const [isPreviewFrameReady, setIsPreviewFrameReady] = useState(false);
   const [archiveDirectUrl, setArchiveDirectUrl] = useState<string | 'fallback' | null>(null);
+  const [openCardMenuId, setOpenCardMenuId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openCardMenuId) return;
+    const close = () => setOpenCardMenuId(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenCardMenuId(null);
+    };
+    window.addEventListener('click', close);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('click', close);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [openCardMenuId]);
   const [isMiniPlayerManual, setIsMiniPlayerManual] = useState(false);
   const [isScrolledPastPlayer, setIsScrolledPastPlayer] = useState(false);
   const [lockedSlotHeight, setLockedSlotHeight] = useState<number>(0);
@@ -4705,7 +4721,11 @@ export default function ChannelSearch() {
                             onClick={() => playVideoInline(item)}
                             title="Reproducir arriba y seguir explorando abajo"
                           >
-                            <img src={item.thumbnail} alt={item.title} loading="lazy" />
+                            <img
+                              src={item.thumbnail.replace(/\/hqdefault\.jpg(\?.*)?$/i, '/mqdefault.jpg$1')}
+                              alt={item.title}
+                              loading="lazy"
+                            />
                             {isHoverLive && (
                               <iframe
                                 className="ys-hover-preview-iframe"
@@ -4724,6 +4744,102 @@ export default function ChannelSearch() {
                               <span className="ys-duration">{item.duration}</span>
                             )}
                           </button>
+
+                          {cardViewMode === 'cinema' && (
+                            <div
+                              className="ys-gal-menu-root"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className={`ys-gal-menu-trigger ${openCardMenuId === item.videoId ? 'is-open' : ''}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setOpenCardMenuId((cur) => (cur === item.videoId ? null : item.videoId));
+                                }}
+                                aria-label={`Opciones de ${item.title}`}
+                                title="Opciones"
+                              >
+                                <MoreHorizontal size={14} strokeWidth={2.4} />
+                              </button>
+                              {openCardMenuId === item.videoId && (
+                                <div className="ys-gal-menu-pop" role="menu">
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ys-gal-menu-item"
+                                    onClick={() => {
+                                      handlePasteToMiSenal(item);
+                                      setOpenCardMenuId(null);
+                                    }}
+                                  >
+                                    {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
+                                      <Check size={13} color="#4ade80" />
+                                    ) : (
+                                      <Radio size={13} color="#64d2ff" />
+                                    )}
+                                    <span>
+                                      {tvTrayItems.some((v) => v.videoId === item.videoId)
+                                        ? 'En tu señal ✓'
+                                        : 'Sumar a tu señal'}
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ys-gal-menu-item"
+                                    onClick={() => {
+                                      handlePasteToMiTv(item);
+                                      setOpenCardMenuId(null);
+                                    }}
+                                  >
+                                    <Tv size={13} />
+                                    <span>Programar en MiTV</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ys-gal-menu-item"
+                                    onClick={() => {
+                                      handlePasteToYouMusic(item);
+                                      setOpenCardMenuId(null);
+                                    }}
+                                  >
+                                    <Music size={13} />
+                                    <span>Sumar a YOU MUSIC</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ys-gal-menu-item"
+                                    onClick={() => {
+                                      handleToggleLike(item.videoId);
+                                      setOpenCardMenuId(null);
+                                    }}
+                                  >
+                                    <Heart
+                                      size={13}
+                                      fill={isLikedCard ? '#ff453a' : 'none'}
+                                      color={isLikedCard ? '#ff453a' : 'currentColor'}
+                                    />
+                                    <span>{isLikedCard ? 'Quitar me gusta' : 'Me gusta'}</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    role="menuitem"
+                                    className="ys-gal-menu-item is-muted"
+                                    onClick={() => {
+                                      handleHideChannel(item);
+                                      setOpenCardMenuId(null);
+                                    }}
+                                  >
+                                    <EyeOff size={13} />
+                                    <span>Ocultar canal</span>
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div className="ys-card-body">
@@ -4806,103 +4922,10 @@ export default function ChannelSearch() {
                             >
                               {item.channelName}
                             </button>
-                            {metaExtra && <span className="ys-card-meta-inline">· {metaExtra}</span>}
+                            {cardViewMode === 'capsule' && metaExtra && (
+                              <span className="ys-card-meta-inline">· {metaExtra}</span>
+                            )}
                           </div>
-
-                          {cardViewMode === 'cinema' && (
-                            <div className="ys-float-dock" onClick={(e) => e.stopPropagation()}>
-                              <span
-                                className={`ys-dock-platform ys-dock-platform--${item.provider || 'youtube'}`}
-                                title={`Plataforma: ${
-                                  item.provider === 'vimeo'
-                                    ? 'Vimeo'
-                                    : item.provider === 'peertube'
-                                      ? 'PeerTube'
-                                      : item.provider === 'archive'
-                                        ? 'Archive'
-                                        : item.provider === 'odysee'
-                                          ? 'Odysee'
-                                          : item.provider === 'twitch'
-                                            ? 'Twitch'
-                                            : item.provider === 'dailymotion'
-                                              ? 'Dailymotion'
-                                              : 'YouTube'
-                                }`}
-                              >
-                                <span className="ys-dock-platform-dot" />
-                                {item.provider === 'vimeo'
-                                  ? 'Vimeo'
-                                  : item.provider === 'peertube'
-                                    ? 'PeerTube'
-                                    : item.provider === 'archive'
-                                      ? 'Archive'
-                                      : item.provider === 'odysee'
-                                        ? 'Odysee'
-                                        : item.provider === 'twitch'
-                                          ? 'Twitch'
-                                          : item.provider === 'dailymotion'
-                                            ? 'Dailymotion ↗'
-                                            : 'YouTube'}
-                              </span>
-                              <div className="ys-dock-icons">
-                                <button
-                                  type="button"
-                                  className={`ys-dock-icon-btn ${
-                                    tvTrayItems.some((v) => v.videoId === item.videoId) ? 'in-tv' : ''
-                                  }`}
-                                  onClick={() => handlePasteToMiSenal(item)}
-                                  title={
-                                    tvTrayItems.some((v) => v.videoId === item.videoId)
-                                      ? 'En tu señal (tocá para quitar)'
-                                      : 'Sumar a tu señal'
-                                  }
-                                  aria-label="Sumar a tu señal"
-                                >
-                                  {tvTrayItems.some((v) => v.videoId === item.videoId) ? (
-                                    <Check size={13} color="#4ade80" />
-                                  ) : (
-                                    <Radio size={13} />
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ys-dock-icon-btn"
-                                  onClick={() => handlePasteToMiTv(item)}
-                                  title="Programar en MiTV"
-                                  aria-label="Programar en MiTV"
-                                >
-                                  <Tv size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ys-dock-icon-btn"
-                                  onClick={() => handlePasteToYouMusic(item)}
-                                  title="Sumar a YOU MUSIC"
-                                  aria-label="Sumar a YOU MUSIC"
-                                >
-                                  <Music size={13} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className={`ys-dock-icon-btn ${isLikedCard ? 'liked' : ''}`}
-                                  onClick={() => handleToggleLike(item.videoId)}
-                                  title={isLikedCard ? 'Quitar de favoritos' : 'Guardar en favoritos'}
-                                  aria-label="Me gusta"
-                                >
-                                  <Heart size={13} fill={isLikedCard ? '#ff453a' : 'none'} color={isLikedCard ? '#ff453a' : 'currentColor'} />
-                                </button>
-                                <button
-                                  type="button"
-                                  className="ys-dock-icon-btn"
-                                  onClick={() => handleHideChannel(item)}
-                                  title={`Ocultar canal «${item.channelName}» de mis resultados`}
-                                  aria-label={`Ocultar canal ${item.channelName}`}
-                                >
-                                  <EyeOff size={13} />
-                                </button>
-                              </div>
-                            </div>
-                          )}
                         </div>
                       </article>
                     );
@@ -6458,8 +6481,20 @@ export default function ChannelSearch() {
 
         .ys-grid.mode-cinema {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
-          gap: 20px 18px;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 30px 22px;
+        }
+        @media (max-width: 960px) {
+          .ys-grid.mode-cinema {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 24px 16px;
+          }
+        }
+        @media (max-width: 600px) {
+          .ys-grid.mode-cinema {
+            grid-template-columns: 1fr;
+            gap: 22px;
+          }
         }
         .ys-grid.mode-capsule {
           display: grid;
@@ -6469,13 +6504,13 @@ export default function ChannelSearch() {
         .ys-card {
           position: relative;
           display: flex;
-          transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+          transition: transform 0.22s ease, border-color 0.2s ease, background 0.2s ease;
         }
         .ys-card.is-cinema {
           flex-direction: column;
-          border-radius: 18px;
+          border-radius: 0;
           background: transparent;
-          border: 1px solid transparent;
+          border: none;
           gap: 10px;
         }
         .ys-card.is-cinema:hover {
@@ -6483,6 +6518,111 @@ export default function ChannelSearch() {
         }
         .ys-card.is-cinema.is-playing .ys-media-shell {
           box-shadow: 0 0 0 2px #64d2ff, 0 12px 28px rgba(0, 113, 227, 0.36);
+        }
+        .ys-card.is-cinema .ys-media-shell {
+          border-radius: 5px;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
+          overflow: visible;
+        }
+        .ys-card.is-cinema .ys-thumb-btn {
+          border-radius: 5px;
+        }
+        .ys-card.is-cinema .ys-card-body {
+          align-items: center;
+          text-align: center;
+          padding: 0 6px;
+          gap: 3px;
+        }
+        .ys-card.is-cinema .ys-card-title {
+          font-size: 12.5px;
+          font-weight: 500;
+          letter-spacing: 0.03em;
+          color: rgba(248, 250, 252, 0.92);
+          text-align: center;
+          line-height: 1.38;
+        }
+        .ys-card.is-cinema .ys-card-origin-row {
+          justify-content: center;
+        }
+        .ys-card.is-cinema .ys-card-channel {
+          font-size: 11px;
+          color: rgba(203, 213, 225, 0.62);
+          letter-spacing: 0.02em;
+        }
+        .ys-card.is-cinema .ys-duration {
+          opacity: 0;
+          transition: opacity 0.18s ease;
+        }
+        .ys-card.is-cinema:hover .ys-duration {
+          opacity: 1;
+        }
+        .ys-gal-menu-root {
+          position: absolute;
+          top: 8px;
+          left: 8px;
+          z-index: 15;
+        }
+        .ys-gal-menu-trigger {
+          width: 26px;
+          height: 26px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.44);
+          background: rgba(255, 255, 255, 0.2);
+          backdrop-filter: blur(14px) saturate(165%);
+          -webkit-backdrop-filter: blur(14px) saturate(165%);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 0;
+          cursor: pointer;
+          opacity: 0.72;
+          box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.45);
+          transition: opacity 0.15s ease, transform 0.15s ease, background 0.15s ease;
+        }
+        .ys-card.is-cinema:hover .ys-gal-menu-trigger,
+        .ys-gal-menu-trigger.is-open {
+          opacity: 1;
+          background: rgba(255, 255, 255, 0.32);
+        }
+        .ys-gal-menu-pop {
+          position: absolute;
+          top: 32px;
+          left: 0;
+          min-width: 174px;
+          padding: 5px;
+          border-radius: 13px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(10, 14, 24, 0.94);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          box-shadow: 0 14px 32px rgba(0, 0, 0, 0.65);
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          z-index: 40;
+        }
+        .ys-gal-menu-item {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 7px 9px;
+          border-radius: 8px;
+          border: none;
+          background: transparent;
+          color: #f1f5f9;
+          font-size: 12px;
+          font-weight: 600;
+          text-align: left;
+          cursor: pointer;
+        }
+        .ys-gal-menu-item:hover {
+          background: rgba(255, 255, 255, 0.12);
+        }
+        .ys-gal-menu-item.is-muted {
+          color: rgba(203, 213, 225, 0.72);
         }
 
         .ys-card.is-capsule {

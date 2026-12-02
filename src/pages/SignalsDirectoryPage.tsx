@@ -403,7 +403,10 @@ export default function SignalsDirectoryPage() {
                       />
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
-                          <strong style={{ fontSize: 15 }}>{sig.name}</strong>
+                          <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                            <Radio size={14} color="#64d2ff" style={{ flexShrink: 0 }} />
+                            <span>{sig.name}</span>
+                          </strong>
                           <span>{sig.mainTopic || 'Tu señal personal en vivo'}</span>
                         </div>
                       </div>
@@ -447,7 +450,10 @@ export default function SignalsDirectoryPage() {
                   )}
                   <div className="sd-card-footer">
                     <div className="sd-card-info">
-                      <strong style={{ fontSize: 15 }}>{activeSignal?.name || 'Mi Señal en YOUAPP'}</strong>
+                      <strong style={{ fontSize: 15, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <Radio size={14} color="#64d2ff" style={{ flexShrink: 0 }} />
+                        <span>{activeSignal?.name || 'Mi Señal en YOUAPP'}</span>
+                      </strong>
                       <span>Tocá para entrar a tu señal en vivo y gestionar repetidoras</span>
                     </div>
                   </div>
@@ -510,7 +516,10 @@ export default function SignalsDirectoryPage() {
                       />
                       <div className="sd-card-footer">
                         <div className="sd-card-info">
-                          <strong>{sig.title}</strong>
+                          <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                            <Radio size={13} color="#64d2ff" style={{ flexShrink: 0 }} />
+                            <span>{sig.title}</span>
+                          </strong>
                           <span>{sig.subtitle}</span>
                         </div>
                       </div>
@@ -678,7 +687,10 @@ export default function SignalsDirectoryPage() {
                               />
                               <div className="sd-card-footer">
                                 <div className="sd-card-info">
-                                  <strong>{sig.title}</strong>
+                                  <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                    <Radio size={13} color="#64d2ff" style={{ flexShrink: 0 }} />
+                                    <span>{sig.title}</span>
+                                  </strong>
                                   <span>{sig.subtitle}</span>
                                 </div>
                               </div>
@@ -752,7 +764,10 @@ export default function SignalsDirectoryPage() {
                     />
                     <div className="sd-card-footer">
                       <div className="sd-card-info">
-                        <strong>{sig.title}</strong>
+                        <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                          <Radio size={13} color="#64d2ff" style={{ flexShrink: 0 }} />
+                          <span>{sig.title}</span>
+                        </strong>
                         <span>{sig.subtitle}</span>
                       </div>
                     </div>

@@ -1775,7 +1775,10 @@ export default function ChannelProfile() {
                                   />
                                   <div className="fbp-sig-footer">
                                     <div className="fbp-sig-info">
-                                      <strong>{sig.name}</strong>
+                                      <strong style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                        <Radio size={13} color="#64d2ff" style={{ flexShrink: 0 }} />
+                                        <span>{sig.name}</span>
+                                      </strong>
                                       <span>{sig.subtitle}</span>
                                     </div>
                                   </div>

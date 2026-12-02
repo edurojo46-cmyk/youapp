@@ -77,6 +77,10 @@ import {
   SignalClipboardBanner,
   SignalCopyPasteButtons
 } from '../components/tv/SignalCopyPasteOverlay';
+import {
+  SignalMosaicCover,
+  extractSignalScheduleThumbs
+} from '../components/tv/SignalMosaicCover';
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
 type ProfileTab = 'senales' | 'universo369' | 'armar' | 'seguir' | 'actividad' | 'manual';
@@ -617,6 +621,7 @@ export default function ChannelProfile() {
       name: string;
       subtitle: string;
       thumb: string;
+      thumbs?: string[];
       isFav: boolean;
       route: string;
       shareUrl: string;
@@ -671,12 +676,17 @@ export default function ChannelProfile() {
       const shareUrl = stored
         ? buildShareableSignalUrl({ id: stored.id, name: stored.name, schedule: stored.schedule })
         : `${window.location.origin}/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1`;
+      const scheduleThumbs =
+        b.coverDataUrl || b.avatarDataUrl
+          ? [b.coverDataUrl || b.avatarDataUrl]
+          : extractSignalScheduleThumbs(stored?.schedule as any, 3);
       out.push({
         id: sig.id,
         category: detectCategory(sig.name, sig.id),
         name: sig.name,
         subtitle: sig.mainTopic || 'Mi Señal',
         thumb,
+        thumbs: scheduleThumbs.length > 0 ? scheduleThumbs : thumb ? [thumb] : [],
         isFav: favoriteIds.includes(sig.id),
         route: `/misenal1?signal=${encodeURIComponent(sig.id)}`,
         shareUrl
@@ -708,12 +718,17 @@ export default function ChannelProfile() {
       const key = `mitv-${ch.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const mitvThumbs = ch.items
+        .map((it) => it.thumbnailUrl)
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 3);
       out.push({
         id: key,
         category: 'tv',
         name: ch.name || 'MiTV',
         subtitle: `${ch.items.length} ${ch.items.length === 1 ? 'video' : 'videos'} en MiTV`,
-        thumb: ch.items[0]?.thumbnailUrl || '',
+        thumb: mitvThumbs[0] || '',
+        thumbs: mitvThumbs,
         isFav: false,
         route: '/mitv',
         shareUrl: `${window.location.origin}/mitv`
@@ -727,12 +742,17 @@ export default function ChannelProfile() {
       const key = `ym-${pl.id}`;
       if (seen.has(key)) continue;
       seen.add(key);
+      const musicThumbs = pl.items
+        .map((it) => it.thumbnailUrl)
+        .filter((u): u is string => Boolean(u))
+        .slice(0, 3);
       out.push({
         id: key,
         category: 'musica',
         name: pl.name || 'Mi playlist musical',
         subtitle: `${pl.items.length} ${pl.items.length === 1 ? 'canción' : 'canciones'} en YouMusic`,
-        thumb: pl.items[0]?.thumbnailUrl || '',
+        thumb: musicThumbs[0] || '',
+        thumbs: musicThumbs,
         isFav: Boolean(pl.savedInMusicalSignal),
         route: '/youmusic',
         shareUrl: `${window.location.origin}/youmusic`
@@ -1719,8 +1739,11 @@ export default function ChannelProfile() {
                                     }
                                   }}
                                 >
-                                  {sig.thumb ? (
-                                    <img src={sig.thumb} alt={sig.name} loading="lazy" referrerPolicy="no-referrer" />
+                                  {(sig.thumbs && sig.thumbs.length > 0) || sig.thumb ? (
+                                    <SignalMosaicCover
+                                      thumbs={sig.thumbs && sig.thumbs.length > 0 ? sig.thumbs : [sig.thumb]}
+                                      alt={sig.name}
+                                    />
                                   ) : (
                                     <div className="fbp-sig-fallback">
                                       <GroupIcon size={24} color="#7dd3fc" />

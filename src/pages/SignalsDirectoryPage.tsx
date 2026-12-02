@@ -22,6 +22,10 @@ import {
   SignalCopyPasteButtons
 } from '../components/tv/SignalCopyPasteOverlay';
 import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
+import {
+  SignalMosaicCover,
+  extractSignalScheduleThumbs
+} from '../components/tv/SignalMosaicCover';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -179,6 +183,22 @@ export default function SignalsDirectoryPage() {
     return '';
   };
 
+  const getOwnSignalThumbs = (sig: UserSignalSummary): string[] => {
+    const branding = signalBranding[sig.id] || signalBranding[sig.clientSignalId] || {};
+    if (branding.coverDataUrl) return [branding.coverDataUrl];
+    if (branding.avatarDataUrl) return [branding.avatarDataUrl];
+    const stored =
+      savedSignalsById?.[sig.id] ||
+      savedSignalsById?.[sig.clientSignalId] ||
+      (activeSignal && (activeSignal.id === sig.id || activeSignal.id === sig.clientSignalId)
+        ? activeSignal
+        : null);
+    const scheduleThumbs = extractSignalScheduleThumbs(stored?.schedule as any, 3);
+    if (scheduleThumbs.length > 0) return scheduleThumbs;
+    const single = getOwnSignalThumb(sig);
+    return single ? [single] : [];
+  };
+
   const filteredSignals = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return SIGNALS_100_CATALOG.filter((s) => {
@@ -332,7 +352,8 @@ export default function SignalsDirectoryPage() {
           <div className="sd-my-grid">
             {userSignals.length > 0 ? (
               userSignals.map((sig, sigIdx) => {
-                const coverSrc = getOwnSignalThumb(sig);
+                const coverThumbs = getOwnSignalThumbs(sig);
+                const coverSrc = coverThumbs[0] || '';
                 const dialCode = `CH ${String(sigIdx + 1).padStart(2, '0')}`;
                 const isLocalSaved = Boolean(savedSignalsById?.[sig.id]);
                 return (
@@ -356,8 +377,8 @@ export default function SignalsDirectoryPage() {
                     }}
                   >
                     <div className="sd-my-card-cover">
-                      {coverSrc ? (
-                        <img src={coverSrc} alt={sig.name} loading="lazy" referrerPolicy="no-referrer" />
+                      {coverThumbs.length > 0 ? (
+                        <SignalMosaicCover thumbs={coverThumbs} alt={sig.name} />
                       ) : (
                         <div className="sd-my-card-fallback">
                           <Tv size={28} color="#7dd3fc" />

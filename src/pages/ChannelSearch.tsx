@@ -60,6 +60,15 @@ import { persistSignal } from '../lib/tv/signalPersistence';
 import { SIGNALS_100_CATALOG } from '../lib/tv/signals100Catalog';
 import { resolveSemanticDisambiguation } from '../lib/tv/atlasSignalBuilder';
 import {
+  getUserTasteSummary,
+  isChannelMutedByUser,
+  recordUserTasteEvent,
+  resetUserTasteProfile,
+  scoreCandidateForUserTaste,
+  setUserPreferredDuration,
+  type DurationPreferenceBucket
+} from '../lib/tv/userTasteProfile';
+import {
   SOCIAL_GRAPH_CHANGED_EVENT,
   buildYouTubeSubscribeUrl,
   clearHiddenChannelsInGraph,
@@ -2006,6 +2015,12 @@ export default function ChannelSearch() {
   const [isCastOpen, setIsCastOpen] = useState(false);
   const [castCodeInput, setCastCodeInput] = useState('');
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [tasteSummary, setTasteSummary] = useState(() => getUserTasteSummary());
+  useEffect(() => {
+    const sync = () => setTasteSummary(getUserTasteSummary());
+    window.addEventListener('youapp:taste-updated', sync);
+    return () => window.removeEventListener('youapp:taste-updated', sync);
+  }, []);
   const [likedVideoIds, setLikedVideoIds] = useState<string[]>(() => {
     try {
       const raw = localStorage.getItem('youapp_search_likes_v1');
@@ -2401,7 +2416,11 @@ export default function ChannelSearch() {
         const activeCountry = getActiveCountryProfile();
         const semanticV2 = resolveSemanticDisambiguation(trimmed, 'general');
         const applySemanticV2 = (list: SearchVideoItem[]): SearchVideoItem[] => {
-          const filtered = list.filter((it) => !semanticV2.isBlockedCandidate(it.title, it.channelName));
+          const filtered = list.filter(
+            (it) =>
+              !semanticV2.isBlockedCandidate(it.title, it.channelName) &&
+              !isChannelMutedByUser(it.channelName)
+          );
           if (semanticV2.axes.durationHint === 'short') {
             const shortFirst = filtered.filter((it) => (it.durationSeconds || 0) > 0 && (it.durationSeconds || 0) <= 900);
             const rest = filtered.filter((it) => !((it.durationSeconds || 0) > 0 && (it.durationSeconds || 0) <= 900));
@@ -2412,7 +2431,21 @@ export default function ChannelSearch() {
             const rest = filtered.filter((it) => !((it.durationSeconds || 0) >= 1200));
             return [...longFirst, ...rest];
           }
-          return filtered;
+          // Reordenar suavemente los primeros resultados según el Perfil de Gustos Vivo del usuario
+          const topSlice = filtered.slice(0, 24).map((it, idx) => ({
+            it,
+            idx,
+            taste: scoreCandidateForUserTaste({
+              videoId: it.videoId,
+              channelName: it.channelName,
+              title: it.title,
+              durationSec: it.durationSeconds
+            })
+          }));
+          const hasPersonalizedSignal = topSlice.some((x) => Math.abs(x.taste) >= 20);
+          if (!hasPersonalizedSignal) return filtered;
+          topSlice.sort((a, b) => (b.taste - a.taste) || (a.idx - b.idx));
+          return [...topSlice.map((x) => x.it), ...filtered.slice(24)];
         };
         const cacheKey = `${catId}::${queryNorm}::${activeCountry.code}`;
         const cachedEntry = SEARCH_RAM_CACHE.get(cacheKey);
@@ -4085,6 +4118,105 @@ export default function ChannelSearch() {
                         >
                           <RotateCcw size={11} /> Restaurar {socialGraph.hiddenChannelKeys?.length} ocultos
                         </button>
+                      )}
+                    </div>
+
+                    {/* PERFIL DE GUSTOS VIVO — LO QUE APRENDIÓ ATLAS DE VOS */}
+                    <div
+                      style={{
+                        marginTop: 10,
+                        paddingTop: 10,
+                        borderTop: '1px solid rgba(255,255,255,0.1)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: 8
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 11, fontWeight: 700, color: 'rgba(226,232,240,0.82)', letterSpacing: '0.03em' }}>
+                          ✨ Lo que aprendió ATLAS de vos
+                          {tasteSummary.watchedCount > 0 ? ` · ${tasteSummary.watchedCount} vistos` : ''}
+                        </span>
+                        {(tasteSummary.favoriteChannels.length > 0 || tasteSummary.mutedChannels.length > 0 || tasteSummary.preferredDuration !== 'auto') && (
+                          <button
+                            type="button"
+                            className="ys-filter-pill"
+                            onClick={() => {
+                              resetUserTasteProfile();
+                              setTasteSummary(getUserTasteSummary());
+                            }}
+                            style={{ fontSize: 10.5, padding: '3px 9px' }}
+                          >
+                            Resetear aprendizaje
+                          </button>
+                        )}
+                      </div>
+
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: 10.5, color: 'rgba(226,232,240,0.62)' }}>Ritmo:</span>
+                        {(
+                          [
+                            { id: 'auto', label: 'Auto' },
+                            { id: 'short', label: 'Cortos (<10m)' },
+                            { id: 'medium', label: 'Medios (10-25m)' },
+                            { id: 'long', label: 'Largos (>25m)' }
+                          ] as Array<{ id: DurationPreferenceBucket; label: string }>
+                        ).map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            className={`ys-filter-pill ${tasteSummary.preferredDuration === opt.id ? 'active' : ''}`}
+                            onClick={() => {
+                              setUserPreferredDuration(opt.id);
+                              setTasteSummary(getUserTasteSummary());
+                            }}
+                            style={{ fontSize: 10.5, padding: '3px 9px' }}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {tasteSummary.favoriteChannels.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 10.5, color: 'rgba(226,232,240,0.62)' }}>Canales favoritos:</span>
+                          {tasteSummary.favoriteChannels.map((ch) => (
+                            <span
+                              key={ch.key}
+                              style={{
+                                fontSize: 10.5,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: 'rgba(56,189,248,0.16)',
+                                border: '1px solid rgba(56,189,248,0.34)',
+                                color: '#e0f2fe'
+                              }}
+                            >
+                              {ch.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {tasteSummary.mutedChannels.length > 0 && (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 10.5, color: 'rgba(255,159,10,0.85)' }}>Silenciados:</span>
+                          {tasteSummary.mutedChannels.map((ch) => (
+                            <button
+                              key={ch.key}
+                              type="button"
+                              className="ys-filter-pill"
+                              onClick={() => {
+                                recordUserTasteEvent({ type: 'unmute_channel', channelName: ch.name });
+                                setTasteSummary(getUserTasteSummary());
+                              }}
+                              title={`Volver a mostrar ${ch.name}`}
+                              style={{ fontSize: 10.5, padding: '2px 8px', color: '#ffd3d0' }}
+                            >
+                              {ch.name} ×
+                            </button>
+                          ))}
+                        </div>
                       )}
                     </div>
                   </div>

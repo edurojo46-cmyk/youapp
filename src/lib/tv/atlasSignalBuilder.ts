@@ -11,6 +11,11 @@
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { getActiveCountryProfile } from '../geo/userCountry';
+import {
+  isChannelMutedByUser,
+  recordUserTasteEvent,
+  scoreCandidateForUserTaste
+} from './userTasteProfile';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
@@ -1116,6 +1121,10 @@ export function recordBuilderChannelFeedback(channelName: string, delta: 1 | -1)
   if (typeof window === 'undefined') return;
   const key = normSemantic(channelName);
   if (!key || key === 'youtube') return;
+  recordUserTasteEvent({
+    type: delta > 0 ? 'launch_signal' : 'swap_reject',
+    channelName
+  });
   try {
     const map = loadChannelFeedbackMap();
     const nextVal = Math.max(-3, Math.min(3, (map[key] || 0) + delta));
@@ -1413,7 +1422,13 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
   const clickbaitPenalty = CLICKBAIT_NOISE_RE.test(hay) ? -75 : 0;
   const langBonus = scoreLanguageFit(video, style);
   const feedbackBonus = getChannelFeedbackScore(video.channelName);
-  const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty + langBonus + feedbackBonus;
+  const tasteBonus = scoreCandidateForUserTaste({
+    videoId: video.videoId,
+    channelName: video.channelName,
+    title: video.title,
+    durationSec: video.durationSec
+  });
+  const popBonus = scorePopularityAndAuthority(video, topic) + clickbaitPenalty + langBonus + feedbackBonus + tasteBonus;
   if (style === 'noticias') {
     let bonus = popBonus;
     if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 140;
@@ -1581,6 +1596,7 @@ export async function buildAtlasDraftSignal(opts: {
   const pushSemanticUnique = (items: AtlasDraftVideo[]) => {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
+      if (isChannelMutedByUser(it.channelName)) continue;
       if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawClean)) continue;
       if (effectiveStyle === 'musica' && axes.explicitFormat !== 'entrevista') {
         const musicHay = `${it.title} ${it.channelName}`;

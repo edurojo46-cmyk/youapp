@@ -35,6 +35,7 @@ import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { getActiveCountryProfile } from '../../lib/geo/userCountry';
+import { recordUserTasteEvent } from '../../lib/tv/userTasteProfile';
 
 interface Props {
   compact?: boolean;
@@ -410,6 +411,12 @@ export function AtlasBuildSignalBox({
       try {
         for (const v of draft.videos.slice(0, 3)) {
           recordBuilderChannelFeedback(v.channelName, 1);
+          recordUserTasteEvent({
+            type: 'launch_signal',
+            channelName: v.channelName,
+            topic: draft.topic,
+            durationSec: v.durationSec
+          });
         }
       } catch {
         // never block launch on localStorage feedback

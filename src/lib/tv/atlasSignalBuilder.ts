@@ -1770,11 +1770,11 @@ export async function buildAtlasDraftSignal(opts: {
     const recentQuery = isMusicMode
       ? `${cleanTopic} canciones mas escuchadas`
       : isDocMode
-        ? `${cleanTopic} documental completo`
+        ? `${cleanTopic} ${isEnglishMarket ? 'full documentary' : 'documental completo'}`
         : isFreshFootballTopic
           ? `${cleanTopic} goles resumen hoy`
-          : isArgentinaNews
-            ? `${cleanTopic} argentina`
+          : isNewsMode
+            ? `${cleanTopic} ${activeCountry.name}`
             : cleanTopic;
     const liveDuration =
       isDocMode ||
@@ -1820,8 +1820,14 @@ export async function buildAtlasDraftSignal(opts: {
           )
         : isFreshFootballTopic
           ? searchYouTubeVideos(`${cleanTopic} TyC Sports ESPN TNT Sports`, 18, { sortByDate: true })
-          : isArgentinaNews
-            ? searchYouTubeVideos(`${cleanTopic} noticias internacionales mundo hoy`, 16, { sortByDate: true })
+          : isNewsMode
+            ? searchYouTubeVideos(
+                isEnglishMarket
+                  ? `${cleanTopic} world news today`
+                  : `${cleanTopic} noticias internacionales mundo hoy`,
+                16,
+                { sortByDate: true, gl: activeCountry.code }
+              )
             : Promise.resolve([]);
     const outletsPromise = isMusicMode
       ? searchYouTubeVideos(`${cleanTopic} lo mas visto greatest hits`, 20)
@@ -1833,13 +1839,22 @@ export async function buildAtlasDraftSignal(opts: {
           ).then((groups) => groups.flat())
         : isArgentinaNews
           ? Promise.all([
-              searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true }),
-              searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true }),
-              searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true }),
-              searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true }),
-              searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true })
+              searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true, gl: 'AR' }),
+              searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true, gl: 'AR' }),
+              searchYouTubeVideos(`${cleanTopic} Clarin`, 8, { sortByDate: true, gl: 'AR' }),
+              searchYouTubeVideos(`${cleanTopic} Infobae`, 8, { sortByDate: true, gl: 'AR' }),
+              searchYouTubeVideos(`${cleanTopic} El Destape`, 8, { sortByDate: true, gl: 'AR' })
             ]).then((groups) => groups.flat())
-          : Promise.resolve([]);
+          : isNewsMode && activeCountry.newsKeywords.length > 0
+            ? Promise.all(
+                activeCountry.newsKeywords.slice(0, 4).map((outlet) =>
+                  searchYouTubeVideos(`${cleanTopic} ${outlet}`, 8, {
+                    sortByDate: true,
+                    gl: activeCountry.code
+                  })
+                )
+              ).then((groups) => groups.flat())
+            : Promise.resolve([]);
     const [recentItems, webItems, secondaryItems, outletItems] = await Promise.all([
       recentPromise,
       primaryPromise,

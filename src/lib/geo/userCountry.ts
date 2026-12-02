@@ -1,16 +1,32 @@
-export type SupportedCountryCode = 'AR' | 'PE' | 'MX' | 'CO' | 'CL' | 'UY' | 'ES' | 'US';
+export type SupportedCountryCode =
+  | 'AR'
+  | 'PE'
+  | 'MX'
+  | 'CO'
+  | 'CL'
+  | 'UY'
+  | 'ES'
+  | 'US'
+  | 'GB'
+  | 'CA'
+  | 'AU'
+  | 'BR';
 
 export interface CountryProfile {
   code: SupportedCountryCode;
   name: string;
   flag: string;
   tag: string;
-  regionGroup: 'latam' | 'es' | 'us';
+  regionGroup: 'latam' | 'es' | 'us' | 'br';
   countryTerms: string[];
   newsKeywords: string[];
   musicKeywords: string[];
   sportsKeywords: string[];
   featuredNewspapers: Array<{ name: string; domain: string }>;
+}
+
+export function isEnglishCountry(profile: Pick<CountryProfile, 'code' | 'regionGroup'>): boolean {
+  return profile.regionGroup === 'us' || profile.code === 'US' || profile.code === 'GB' || profile.code === 'CA' || profile.code === 'AU';
 }
 
 export const SUPPORTED_COUNTRIES: CountryProfile[] = [
@@ -141,6 +157,70 @@ export const SUPPORTED_COUNTRIES: CountryProfile[] = [
       { name: 'Reuters', domain: 'reuters.com' },
       { name: 'AP News', domain: 'apnews.com' }
     ]
+  },
+  {
+    code: 'GB',
+    name: 'Reino Unido',
+    flag: '🇬🇧',
+    tag: 'country-gb',
+    regionGroup: 'us',
+    countryTerms: ['uk', 'united kingdom', 'britain', 'british', 'london', 'bbc', 'sky news', 'itv', 'channel 4'],
+    newsKeywords: ['bbc news', 'sky news', 'itv news', 'channel 4 news', 'the guardian', 'reuters', 'financial times'],
+    musicKeywords: ['queen', 'the beatles', 'pink floyd', 'coldplay', 'adele', 'oasis', 'radiohead', 'elton john'],
+    sportsKeywords: ['premier league', 'sky sports', 'bbc sport', 'wimbledon', 'formula 1'],
+    featuredNewspapers: [
+      { name: 'BBC News', domain: 'bbc.com' },
+      { name: 'The Guardian', domain: 'theguardian.com' },
+      { name: 'Financial Times', domain: 'ft.com' }
+    ]
+  },
+  {
+    code: 'CA',
+    name: 'Canadá',
+    flag: '🇨🇦',
+    tag: 'country-ca',
+    regionGroup: 'us',
+    countryTerms: ['canada', 'canadian', 'toronto', 'vancouver', 'montreal', 'cbc', 'ctv', 'global news'],
+    newsKeywords: ['cbc news', 'ctv news', 'global news', 'citynews', 'cp24', 'reuters'],
+    musicKeywords: ['the weeknd', 'drake', 'celine dion', 'shania twain', 'bryan adams', 'rush', 'neil young'],
+    sportsKeywords: ['nhl', 'tsn', 'sportsnet', 'toronto raptors', 'blue jays'],
+    featuredNewspapers: [
+      { name: 'CBC News', domain: 'cbc.ca' },
+      { name: 'The Globe and Mail', domain: 'theglobeandmail.com' },
+      { name: 'National Post', domain: 'nationalpost.com' }
+    ]
+  },
+  {
+    code: 'AU',
+    name: 'Australia',
+    flag: '🇦🇺',
+    tag: 'country-au',
+    regionGroup: 'us',
+    countryTerms: ['australia', 'australian', 'sydney', 'melbourne', 'abc news australia', '7news', '9news'],
+    newsKeywords: ['abc news australia', '7news australia', '9news australia', 'sky news australia', 'sbs news'],
+    musicKeywords: ['ac/dc', 'inxs', 'tame impala', 'kylie minogue', 'sia', 'crowded house'],
+    sportsKeywords: ['afl', 'nrl', 'cricket australia', 'australian open', 'foxsports australia'],
+    featuredNewspapers: [
+      { name: 'ABC News', domain: 'abc.net.au' },
+      { name: 'Sydney Morning Herald', domain: 'smh.com.au' },
+      { name: 'The Australian', domain: 'theaustralian.com.au' }
+    ]
+  },
+  {
+    code: 'BR',
+    name: 'Brasil',
+    flag: '🇧🇷',
+    tag: 'country-br',
+    regionGroup: 'br',
+    countryTerms: ['brasil', 'brazil', 'brasileiro', 'sao paulo', 'rio de janeiro', 'globo', 'cnn brasil', 'uol', 'jovem pan'],
+    newsKeywords: ['globonews', 'jornal nacional', 'cnn brasil', 'uol', 'band jornalismo', 'sbt news', 'g1'],
+    musicKeywords: ['caetano veloso', 'gilberto gil', 'legiao urbana', 'chico buarque', 'anitta', 'roberto carlos', 'mpb', 'bossa nova'],
+    sportsKeywords: ['ge', 'globo esporte', 'espn brasil', 'brasileirao', 'flamengo', 'palmeiras', 'selecao brasileira'],
+    featuredNewspapers: [
+      { name: 'G1 Globo', domain: 'g1.globo.com' },
+      { name: 'Folha de S.Paulo', domain: 'folha.uol.com.br' },
+      { name: 'UOL', domain: 'uol.com.br' }
+    ]
   }
 ];
 
@@ -165,6 +245,10 @@ export function detectCountryFromBrowser(): SupportedCountryCode {
     if (tz.includes('santiago')) return 'CL';
     if (tz.includes('montevideo')) return 'UY';
     if (tz.includes('madrid') || tz.includes('canary')) return 'ES';
+    if (tz.includes('london') || tz.includes('belfast')) return 'GB';
+    if (tz.includes('toronto') || tz.includes('vancouver') || tz.includes('montreal') || tz.includes('edmonton') || tz.includes('winnipeg')) return 'CA';
+    if (tz.includes('sydney') || tz.includes('melbourne') || tz.includes('brisbane') || tz.includes('perth') || tz.includes('adelaide')) return 'AU';
+    if (tz.includes('sao_paulo') || tz.includes('fortaleza') || tz.includes('recife') || tz.includes('manaus') || tz.includes('bahia')) return 'BR';
     if (tz.includes('new_york') || tz.includes('los_angeles') || tz.includes('chicago') || tz.includes('denver') || tz.includes('phoenix') || tz.includes('miami')) {
       return 'US';
     }
@@ -177,6 +261,10 @@ export function detectCountryFromBrowser(): SupportedCountryCode {
     if (lang.includes('-cl')) return 'CL';
     if (lang.includes('-uy')) return 'UY';
     if (lang.includes('-es')) return 'ES';
+    if (lang.includes('-gb')) return 'GB';
+    if (lang.includes('-ca')) return 'CA';
+    if (lang.includes('-au')) return 'AU';
+    if (lang.includes('-br') || lang === 'pt') return 'BR';
     if (lang.startsWith('en-us') || lang === 'en') return 'US';
   } catch {
     // ignore Intl errors

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
+import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
@@ -375,7 +376,8 @@ export default function Home() {
           </button>
         </div>
 
-        <div className="user-area">
+        <div className="user-area" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <CountrySelectorPill compact />
           <TvUserSessionMenu variant="glass" />
         </div>
       </nav>

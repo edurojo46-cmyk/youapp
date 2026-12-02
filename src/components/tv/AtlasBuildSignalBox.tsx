@@ -185,10 +185,11 @@ export function AtlasBuildSignalBox({
 }: Props) {
   const navigate = useNavigate();
   const setSignal = useSignalStore((s) => s.setSignal);
-  const [isEn, setIsEn] = useState(() => getActiveCountryProfile().regionGroup === 'us');
+  const [activeCountry, setActiveCountry] = useState(() => getActiveCountryProfile());
+  const isEn = activeCountry.regionGroup === 'us';
 
   useEffect(() => {
-    const syncLang = () => setIsEn(getActiveCountryProfile().regionGroup === 'us');
+    const syncLang = () => setActiveCountry(getActiveCountryProfile());
     window.addEventListener('youapp:country-changed', syncLang);
     window.addEventListener('storage', syncLang);
     return () => {
@@ -196,6 +197,27 @@ export function AtlasBuildSignalBox({
       window.removeEventListener('storage', syncLang);
     };
   }, []);
+
+  const dynamicPresets = (isEn ? TV_STUDIO_PRESETS_EN : TV_STUDIO_PRESETS).map((preset) => {
+    if (preset.id === 'noticiero') {
+      return { ...preset, topic: `Noticias ${activeCountry.name} hoy` };
+    }
+    if (preset.id === 'news-en') {
+      const enCountryName =
+        activeCountry.code === 'GB'
+          ? 'UK'
+          : activeCountry.code === 'CA'
+            ? 'Canada'
+            : activeCountry.code === 'AU'
+              ? 'Australia'
+              : 'US';
+      return { ...preset, topic: `${enCountryName} & World News today` };
+    }
+    if (preset.id === 'recitales' && activeCountry.code !== 'AR' && activeCountry.musicKeywords[0]) {
+      return { ...preset, topic: `${activeCountry.musicKeywords[0]} concierto en vivo` };
+    }
+    return preset;
+  });
 
   const initialPrefs = loadBuilderPrefs();
   const [topic, setTopic] = useState('');
@@ -526,7 +548,7 @@ export function AtlasBuildSignalBox({
               <Sparkles size={11} color="#7dd3fc" /> {isEn ? 'Quick TV Formats' : 'Formatos rápidos'}
             </span>
             <div className="abx-presets-scroll">
-              {(isEn ? TV_STUDIO_PRESETS_EN : TV_STUDIO_PRESETS).map((preset) => (
+              {dynamicPresets.map((preset) => (
                 <button
                   key={preset.id}
                   type="button"

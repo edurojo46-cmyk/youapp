@@ -3,6 +3,7 @@ import {
   shareContentUniversal,
   YOUAPP_TV_SHORT_DESC
 } from '../../components/ui/GlobalShareSheet';
+import { getBackgroundAudioState } from '../../components/player/BackgroundAudioPlayer';
 
 export interface YouAppShareVideoParams {
   videoId: string;
@@ -31,13 +32,27 @@ export function buildYouAppVideoShareUrl(params: YouAppShareVideoParams): string
   if (params.startSec && Math.floor(params.startSec) > 0) {
     q.set('t', String(Math.floor(params.startSec)));
   }
+  const activeBg = getBackgroundAudioState();
+  const bgId = activeBg?.track?.videoId || '';
+  if (/^[A-Za-z0-9_-]{11}$/.test(bgId) && bgId !== params.videoId) {
+    q.set('bgVid', bgId);
+    q.set('bgVol', String(Math.max(5, Math.min(100, activeBg.volume || 22))));
+  }
   const qs = q.toString();
   return qs ? `${origin}/?${qs}` : `${origin}/`;
 }
 
 export function buildYouAppFullSignalShareUrl(signalId: string): string {
   const origin = getYouAppShareOrigin();
-  return `${origin}/misenal1?signal=${encodeURIComponent(signalId)}`;
+  const q = new URLSearchParams();
+  q.set('signal', signalId);
+  const activeBg = getBackgroundAudioState();
+  const bgId = activeBg?.track?.videoId || '';
+  if (/^[A-Za-z0-9_-]{11}$/.test(bgId)) {
+    q.set('bgVid', bgId);
+    q.set('bgVol', String(Math.max(5, Math.min(100, activeBg.volume || 22))));
+  }
+  return `${origin}/misenal1?${q.toString()}`;
 }
 
 export function buildWhatsAppShareHref(message: string, url: string): string {

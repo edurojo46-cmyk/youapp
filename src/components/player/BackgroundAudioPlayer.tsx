@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Music2, Pause, Play, Volume2, VolumeX, X } from 'lucide-react';
+import { Music2, Pause, Play, Share2, Volume2, VolumeX, X } from 'lucide-react';
+import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -145,6 +146,31 @@ const BackgroundAudioBarUI: React.FC<{ state: BackgroundAudioState; docked?: boo
 
       <button
         type="button"
+        className="yapp-bga-btn"
+        onClick={() => {
+          if (typeof window === 'undefined' || !state.track) return;
+          try {
+            const url = new URL(window.location.href);
+            url.searchParams.set('bgVid', state.track.videoId);
+            url.searchParams.set('bgVol', String(state.volume));
+            void shareContentUniversal({
+              title: document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() || 'YOUAPP TV',
+              text: `🎵 Con música en segundo plano · ${YOUAPP_TV_SHORT_DESC}`,
+              url: url.toString(),
+              badge: 'Video + Música · YOUAPP TV'
+            });
+          } catch {
+            // ignore
+          }
+        }}
+        title="Compartir este video + música en segundo plano por WhatsApp"
+        aria-label="Compartir este video con música en segundo plano"
+      >
+        <Share2 size={13} />
+      </button>
+
+      <button
+        type="button"
         className="yapp-bga-btn yapp-bga-close"
         onClick={() => stopBackgroundAudio()}
         title="Quitar música en segundo plano"
@@ -190,6 +216,31 @@ export const BackgroundAudioPlayer: React.FC = () => {
   useEffect(() => {
     stateRef.current = state;
   }, [state]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const syncFromUrl = () => {
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        const bgVid = (sp.get('bgVid') || '').trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(bgVid)) return;
+        const bgVolRaw = Number(sp.get('bgVol') || 22);
+        const bgVol = Number.isFinite(bgVolRaw) ? Math.max(5, Math.min(100, Math.round(bgVolRaw))) : 22;
+        if (bgState.track?.videoId !== bgVid) {
+          setBackgroundAudioVolume(bgVol);
+          setBackgroundAudioTrack({
+            videoId: bgVid,
+            title: 'Música en segundo plano'
+          });
+        }
+      } catch {
+        // ignore URL parse errors
+      }
+    };
+    syncFromUrl();
+    window.addEventListener('popstate', syncFromUrl);
+    return () => window.removeEventListener('popstate', syncFromUrl);
+  }, []);
 
   useEffect(() => {
     return subscribeBackgroundAudioState((next) => {

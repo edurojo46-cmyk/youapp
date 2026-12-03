@@ -36,7 +36,7 @@ import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { getActiveCountryProfile } from '../../lib/geo/userCountry';
 import { recordUserTasteEvent } from '../../lib/tv/userTasteProfile';
-import { AMBIENT_MOOD_OPTIONS, type AmbientMoodId } from '../../lib/audio/ambientSoundEngine';
+import { getBackgroundAudioState } from '../player/BackgroundAudioPlayer';
 
 interface Props {
   compact?: boolean;
@@ -234,8 +234,7 @@ export function AtlasBuildSignalBox({
   const [customSubtitle, setCustomSubtitle] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [autoRefreshLive, setAutoRefreshLive] = useState(false);
-  const [bgMood, setBgMood] = useState<AmbientMoodId>('none');
-  const [bgVideoInput, setBgVideoInput] = useState('');
+  const [bgVideoInput, setBgVideoInput] = useState(() => getBackgroundAudioState().track?.videoId || '');
   const extractYtId = (raw: string): string => {
     const s = raw.trim();
     if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
@@ -462,7 +461,6 @@ export function AtlasBuildSignalBox({
         subtitle: customSubtitle,
         visibility,
         autoRefreshLive,
-        bgMood: parsedBgVideoId ? 'none' : bgMood,
         bgVideoId: parsedBgVideoId || undefined,
         bgVolume: 22
       });
@@ -496,9 +494,7 @@ export function AtlasBuildSignalBox({
       onSignalLaunched?.(builtSignal.id);
       const bgQuery = parsedBgVideoId
         ? `&bgVid=${encodeURIComponent(parsedBgVideoId)}&bgVol=22`
-        : bgMood !== 'none'
-          ? `&bg=${encodeURIComponent(bgMood)}&bgVol=22`
-          : '';
+        : '';
       navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}${bgQuery}`);
     } catch {
       setErrorMsg('No se pudo abrir la señal. Intentá de nuevo.');
@@ -769,35 +765,18 @@ export function AtlasBuildSignalBox({
                 </button>
               </div>
 
-              {/* CLIMA / MÚSICA DE FONDO COMPARTIBLE (viaja en el enlace de WhatsApp) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.68)' }}>
-                    🎵 Fondo:
-                  </span>
-                  {AMBIENT_MOOD_OPTIONS.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      className={`abx-studio-pill ${!parsedBgVideoId && bgMood === m.id && m.id !== 'none' ? 'is-on' : ''}`}
-                      onClick={() => {
-                        setBgMood(m.id);
-                        if (m.id !== 'none') setBgVideoInput('');
-                      }}
-                      style={{ padding: '3px 9px', fontSize: 10.5 }}
-                      title={m.label}
-                    >
-                      <span>{m.emoji}</span>
-                      <span>{m.shortLabel}</span>
-                    </button>
-                  ))}
-                </div>
+              {/* TEMA EN SEGUNDO PLANO OPCIONAL (viaja por WhatsApp como el punto negro de la barra) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.72)', whiteSpace: 'nowrap' }}>
+                  🎵 Fondo:
+                </span>
                 <input
                   type="text"
                   value={bgVideoInput}
                   onChange={(e) => setBgVideoInput(e.target.value)}
-                  placeholder="O pegá un link de YouTube para música de fondo…"
+                  placeholder="Pegá link de YouTube para música en segundo plano (opcional)…"
                   style={{
+                    flex: 1,
                     padding: '5px 10px',
                     borderRadius: 10,
                     border: parsedBgVideoId
@@ -852,7 +831,6 @@ export function AtlasBuildSignalBox({
                       subtitle: customSubtitle,
                       visibility,
                       autoRefreshLive,
-                      bgMood: parsedBgVideoId ? 'none' : bgMood,
                       bgVideoId: parsedBgVideoId || undefined,
                       bgVolume: 22
                     });

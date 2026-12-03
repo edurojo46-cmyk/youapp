@@ -82,11 +82,10 @@ import { DigitalAntennaModal } from '../components/tv/DigitalAntennaModal';
 import { SignalInviteFollowersModal } from '../components/tv/SignalInviteFollowersModal';
 import { SignalLiveMapModal } from '../components/tv/SignalLiveMapModal';
 import {
-  AMBIENT_MOOD_OPTIONS,
-  ambientSoundEngine,
-  isValidAmbientMood,
-  type AmbientMoodId
-} from '../lib/audio/ambientSoundEngine';
+  getBackgroundAudioTrack,
+  setBackgroundAudioTrack,
+  setBackgroundAudioVolume
+} from '../components/player/BackgroundAudioPlayer';
 import {
   recordBridgeFollow,
   recordBridgeVisit,
@@ -447,27 +446,6 @@ export default function MiSenal1() {
   const requestedChannelsParam = searchParams.get('channels') || '';
   const requestedQuick15Param = searchParams.get('quick15') === '1';
   const isSharedSignalView = searchParams.get('sharedSignal') === '1';
-  const urlBgParam = searchParams.get('bg') || '';
-  const urlBgVidParam = (searchParams.get('bgVid') || '').trim();
-  const urlBgVolParam = Number(searchParams.get('bgVol') || 22);
-  const [ambientMood, setAmbientMood] = useState<AmbientMoodId>(() =>
-    isValidAmbientMood(urlBgParam) ? urlBgParam : 'none'
-  );
-  const [bgVideoId, setBgVideoId] = useState<string>(() =>
-    /^[A-Za-z0-9_-]{11}$/.test(urlBgVidParam) ? urlBgVidParam : ''
-  );
-  const [bgVideoDraft, setBgVideoDraft] = useState<string>(() =>
-    /^[A-Za-z0-9_-]{11}$/.test(urlBgVidParam) ? urlBgVidParam : ''
-  );
-  const bgIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [ambientPlaying, setAmbientPlaying] = useState(false);
-  const [ambientVol, setAmbientVol] = useState<number>(() =>
-    Number.isFinite(urlBgVolParam) ? Math.max(5, Math.min(60, Math.round(urlBgVolParam))) : 22
-  );
-  const [ambientBarOpen, setAmbientBarOpen] = useState<boolean>(() =>
-    (isValidAmbientMood(urlBgParam) && urlBgParam !== 'none') ||
-    /^[A-Za-z0-9_-]{11}$/.test(urlBgVidParam)
-  );
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
@@ -502,26 +480,19 @@ export default function MiSenal1() {
     jumpTo
   } = useSignalStore();
 
+  // Si la señal o el enlace compartido traen ?bgVid=, encender el motor global ("punto negro de la barra")
   useEffect(() => {
     const rawBgVid = (searchParams.get('bgVid') || (activeSignal as any)?.bgVideoId || '').trim();
-    if (/^[A-Za-z0-9_-]{11}$/.test(rawBgVid)) {
-      setBgVideoId(rawBgVid);
-      setBgVideoDraft(rawBgVid);
-      setAmbientBarOpen(true);
-      return;
-    }
-    const rawMood = searchParams.get('bg') || (activeSignal as any)?.bgMood || '';
-    if (isValidAmbientMood(rawMood) && rawMood !== 'none') {
-      setAmbientMood(rawMood);
-      setAmbientBarOpen(true);
-    }
+    if (!/^[A-Za-z0-9_-]{11}$/.test(rawBgVid)) return;
+    if (getBackgroundAudioTrack()?.videoId === rawBgVid) return;
+    const rawVol = Number(searchParams.get('bgVol') || (activeSignal as any)?.bgVolume || 22);
+    const vol = Number.isFinite(rawVol) ? Math.max(5, Math.min(100, Math.round(rawVol))) : 22;
+    setBackgroundAudioVolume(vol);
+    setBackgroundAudioTrack({
+      videoId: rawBgVid,
+      title: 'Música en segundo plano'
+    });
   }, [searchParams, activeSignal]);
-
-  useEffect(() => {
-    return () => {
-      ambientSoundEngine.stop();
-    };
-  }, []);
 
   const [collabConfig, setCollabConfig] = useState<SignalCollabConfig>(() =>
     loadSignalCollabConfig(activeSignal?.id || '')
@@ -3983,221 +3954,6 @@ export default function MiSenal1() {
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
-          {/* BARRA DE MÚSICA / CLIMA DE FONDO COMPARTIBLE (Web Audio sin anuncios, 100% compatible con celular) */}
-          {ambientBarOpen && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-                flexWrap: 'wrap',
-                padding: '8px 12px',
-                borderRadius: 16,
-                background: 'rgba(15, 23, 42, 0.72)',
-                border: '1px solid rgba(125, 211, 252, 0.28)',
-                backdropFilter: 'blur(14px)',
-                WebkitBackdropFilter: 'blur(14px)'
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetMood: AmbientMoodId = ambientMood === 'none' ? 'piano' : ambientMood;
-                    if (ambientPlaying) {
-                      ambientSoundEngine.stop();
-                      setAmbientPlaying(false);
-                    } else {
-                      setAmbientMood(targetMood);
-                      ambientSoundEngine.start(targetMood, ambientVol);
-                      setAmbientPlaying(true);
-                    }
-                  }}
-                  style={{
-                    padding: '5px 11px',
-                    borderRadius: 999,
-                    border: 0,
-                    background: ambientPlaying
-                      ? 'linear-gradient(135deg, #10b981, #059669)'
-                      : 'linear-gradient(135deg, #0ea5e9, #0284c7)',
-                    color: '#ffffff',
-                    fontSize: 11.5,
-                    fontWeight: 750,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {ambientPlaying ? '⏸ Pausar fondo' : '▶ Activar música de fondo'}
-                </button>
-                {AMBIENT_MOOD_OPTIONS.filter((m) => m.id !== 'none').map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setAmbientMood(m.id);
-                      ambientSoundEngine.start(m.id, ambientVol);
-                      setAmbientPlaying(true);
-                    }}
-                    style={{
-                      padding: '4px 9px',
-                      borderRadius: 999,
-                      border:
-                        ambientMood === m.id
-                          ? '1px solid rgba(56,189,248,0.75)'
-                          : '1px solid rgba(255,255,255,0.16)',
-                      background:
-                        ambientMood === m.id ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.06)',
-                      color: '#f8fafc',
-                      fontSize: 11,
-                      fontWeight: 650,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    {m.emoji} {m.shortLabel}
-                  </button>
-                ))}
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ fontSize: 10.5, color: 'rgba(226,232,240,0.72)' }}>Vol {ambientVol}%</span>
-                <input
-                  type="range"
-                  min={5}
-                  max={60}
-                  value={ambientVol}
-                  onChange={(e) => {
-                    const nextV = Number(e.target.value);
-                    setAmbientVol(nextV);
-                    ambientSoundEngine.setVolume(nextV);
-                    if (bgIframeRef.current?.contentWindow) {
-                      bgIframeRef.current.contentWindow.postMessage(
-                        JSON.stringify({ event: 'command', func: 'setVolume', args: [nextV] }),
-                        '*'
-                      );
-                    }
-                  }}
-                  aria-label="Volumen de música de fondo"
-                  style={{ width: 72, accentColor: '#38bdf8' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    ambientSoundEngine.stop();
-                    setAmbientPlaying(false);
-                    setBgVideoId('');
-                    setAmbientBarOpen(false);
-                  }}
-                  aria-label="Cerrar música de fondo"
-                  style={{
-                    background: 'transparent',
-                    border: 0,
-                    color: 'rgba(226,232,240,0.68)',
-                    cursor: 'pointer',
-                    fontSize: 14,
-                    padding: '2px 5px'
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-
-              {/* VIDEO DE YOUTUBE ELEGIDO POR EL USUARIO COMO MÚSICA DE FONDO (mini player visible 200x112) */}
-              <div style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4, borderTop: '1px solid rgba(255,255,255,0.08)' }}>
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    const raw = bgVideoDraft.trim();
-                    const m = /^[A-Za-z0-9_-]{11}$/.test(raw)
-                      ? raw
-                      : raw.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/)?.[1] || '';
-                    if (m) {
-                      ambientSoundEngine.stop();
-                      setAmbientPlaying(false);
-                      setBgVideoId(m);
-                    }
-                  }}
-                  style={{ display: 'flex', alignItems: 'center', gap: 6, flex: '1 1 220px' }}
-                >
-                  <input
-                    type="text"
-                    value={bgVideoDraft}
-                    onChange={(e) => setBgVideoDraft(e.target.value)}
-                    placeholder="Pegá un link de YouTube para música de fondo…"
-                    style={{
-                      flex: 1,
-                      minWidth: 140,
-                      padding: '5px 10px',
-                      borderRadius: 999,
-                      border: '1px solid rgba(255,255,255,0.18)',
-                      background: 'rgba(0,0,0,0.35)',
-                      color: '#ffffff',
-                      fontSize: 11.5,
-                      outline: 'none'
-                    }}
-                  />
-                  <button
-                    type="submit"
-                    style={{
-                      padding: '5px 11px',
-                      borderRadius: 999,
-                      border: 0,
-                      background: 'rgba(56,189,248,0.28)',
-                      color: '#e0f2fe',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Poner video
-                  </button>
-                </form>
-
-                {bgVideoId && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <iframe
-                      ref={bgIframeRef}
-                      title="Video de música de fondo"
-                      src={`https://www.youtube.com/embed/${bgVideoId}?autoplay=1&loop=1&playlist=${bgVideoId}&enablejsapi=1&playsinline=1`}
-                      width={200}
-                      height={112}
-                      allow="autoplay; encrypted-media"
-                      onLoad={() => {
-                        window.setTimeout(() => {
-                          bgIframeRef.current?.contentWindow?.postMessage(
-                            JSON.stringify({ event: 'command', func: 'setVolume', args: [ambientVol] }),
-                            '*'
-                          );
-                        }, 900);
-                      }}
-                      style={{
-                        border: '1px solid rgba(52,211,153,0.45)',
-                        borderRadius: 10,
-                        background: '#000'
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBgVideoId('');
-                        setBgVideoDraft('');
-                      }}
-                      style={{
-                        padding: '4px 9px',
-                        borderRadius: 999,
-                        border: '1px solid rgba(255,255,255,0.2)',
-                        background: 'rgba(255,255,255,0.08)',
-                        color: '#ffd3d0',
-                        fontSize: 11,
-                        cursor: 'pointer'
-                      }}
-                    >
-                      Quitar
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-
           {/* CADENA DE SEÑALES (bucle viral discreto solo cuando el visitante llega por ?sharedSignal=1) */}
           {isSharedSignalView && !showAtlasBuilderDrawer && (
             <div
@@ -4454,17 +4210,6 @@ export default function MiSenal1() {
                   aria-label="Compartir señal"
                 >
                   <Share2 size={13} />
-                </button>
-
-                <button
-                  type="button"
-                  className={`ms-continuous-pill ${ambientPlaying ? 'on' : ''}`}
-                  onClick={() => setAmbientBarOpen((v) => !v)}
-                  title="Música / clima de fondo compartible (Piano, Lo-Fi, Jazz, Lluvia)"
-                  aria-label="Música de fondo"
-                  style={{ padding: '0 8px', minWidth: 30, justifyContent: 'center' }}
-                >
-                  <span>🎵</span>
                 </button>
 
                 {(() => {

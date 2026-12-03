@@ -24,6 +24,7 @@ import {
   X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from './YouAppOfficialLogo';
+import { getBackgroundAudioState } from '../player/BackgroundAudioPlayer';
 import { encodeAnimatedGif } from '../../lib/share/gifEncoder';
 import {
   selectAtlasRedNodesForShare,
@@ -150,10 +151,21 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
     }
 
     const clean = new URL(parsed.pathname || '/', CANONICAL_SHARE_ORIGIN);
-    const keepParams = ['signal', 'v', 'add', 'canal', 'tab', 'senal', 'q'];
+    const keepParams = ['signal', 'v', 't', 'add', 'canal', 'tab', 'senal', 'q', 'bgVid', 'bgVol'];
     for (const key of keepParams) {
       const val = parsed.searchParams.get(key);
       if (val) clean.searchParams.set(key, val);
+    }
+    // Si el usuario tiene un tema sonando en segundo plano ("punto negro de la barra"),
+    // empaquetarlo automáticamente en el enlace compartido (salvo que sea el mismo video).
+    if (!clean.searchParams.has('bgVid')) {
+      const activeBg = getBackgroundAudioState();
+      const bgId = activeBg?.track?.videoId || '';
+      const mainVid = clean.searchParams.get('v') || '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(bgId) && bgId !== mainVid) {
+        clean.searchParams.set('bgVid', bgId);
+        clean.searchParams.set('bgVol', String(Math.max(5, Math.min(100, activeBg.volume || 22))));
+      }
     }
     // Si ?add= trae un enlace largo de YouTube en /reels o /search, acortarlo si corresponde
     const addVal = clean.searchParams.get('add');
@@ -859,7 +871,10 @@ export const GlobalShareSheet: React.FC = () => {
   const xShareUrl = richShareUrl;
   const displayTitle = cleanTitle || payload.title?.trim() || 'YOUAPP TV';
   const shareTitle = `${displayTitle} · YOUAPP TV`;
-  const shareSummaryText = `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
+  const hasBgMusic = /[?&]bgVid=[A-Za-z0-9_-]{11}/.test(richShareUrl);
+  const shareSummaryText = hasBgMusic
+    ? `📺 ${displayTitle} · 🎵 Con música de fondo\n${YOUAPP_TV_SHORT_DESC}`
+    : `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
   const fullShareMessage = `${shareSummaryText}\n${richShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(fullShareMessage)}`;
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(shareSummaryText)}`;

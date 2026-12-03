@@ -215,13 +215,22 @@ export const AvatarSummaryOverlay: React.FC = () => {
 
   const buildAndLaunch = async (payload: AvatarSummaryPayload) => {
     const st = usePlayerStore.getState();
+    const blkAny = st.currentBlock as any;
     const vid =
       payload.videoId ||
-      st.currentBlock?.contentItem?.providerId ||
-      st.currentBlock?.contentItem?.id ||
+      st.currentBlock?.providerContentId ||
+      blkAny?.contentItem?.providerId ||
+      blkAny?.contentItem?.id ||
       '';
-    const rawTitle = payload.title || st.currentBlock?.contentItem?.title || 'este video';
-    const rawChannel = payload.channelName || st.currentBlock?.contentItem?.channelTitle || '';
+    const rawTitle =
+      payload.title ||
+      st.currentBlock?.title ||
+      blkAny?.contentItem?.title ||
+      'este video';
+    const rawChannel =
+      payload.channelName ||
+      blkAny?.contentItem?.channelTitle ||
+      '';
     const dur =
       payload.durationSec && payload.durationSec > 30
         ? payload.durationSec

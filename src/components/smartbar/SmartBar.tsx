@@ -657,12 +657,17 @@ export const SmartBar: React.FC<SmartBarProps> = ({
               onClick={() => {
                 toggleAvatarSummary({
                   videoId:
-                    backgroundAudioItem?.videoId ||
                     currentBlock.providerContentId ||
+                    backgroundAudioItem?.videoId ||
                     content.providerId ||
                     content.id,
-                  title: content.title,
-                  channelName: content.channelTitle,
+                  title:
+                    backgroundAudioItem?.title ||
+                    currentBlock.title ||
+                    content.title,
+                  channelName:
+                    backgroundAudioItem?.author ||
+                    (currentBlock.providerContentId === content.providerId ? content.channelTitle : ''),
                   durationSec: effectiveDuration
                 });
               }}
@@ -805,12 +810,17 @@ export const SmartBar: React.FC<SmartBarProps> = ({
             onClick={() => {
               toggleAvatarSummary({
                 videoId:
-                  backgroundAudioItem?.videoId ||
                   currentBlock.providerContentId ||
+                  backgroundAudioItem?.videoId ||
                   content.providerId ||
                   content.id,
-                title: content.title,
-                channelName: content.channelTitle,
+                title:
+                  backgroundAudioItem?.title ||
+                  currentBlock.title ||
+                  content.title,
+                channelName:
+                  backgroundAudioItem?.author ||
+                  (currentBlock.providerContentId === content.providerId ? content.channelTitle : ''),
                 durationSec: effectiveDuration
               });
             }}

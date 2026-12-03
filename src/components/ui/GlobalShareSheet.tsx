@@ -30,6 +30,7 @@ import { YouAppOfficialLogo } from './YouAppOfficialLogo';
 import { getBackgroundAudioState } from '../player/BackgroundAudioPlayer';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { supabase } from '../../lib/supabase';
 import { encodeAnimatedGif } from '../../lib/share/gifEncoder';
 import {
   selectAtlasRedNodesForShare,
@@ -887,25 +888,41 @@ export const GlobalShareSheet: React.FC = () => {
         setVoicePreviewUrl(preview);
         setVoiceUploading(true);
         try {
-          const base64 = await new Promise<string>((resolve, reject) => {
-            const fr = new FileReader();
-            fr.onload = () => resolve(String(fr.result || ''));
-            fr.onerror = () => reject(new Error('read'));
-            fr.readAsDataURL(blob);
-          });
-          const resp = await fetch('/api/share/voice-note', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              audioBase64: base64,
-              mimeType: blob.type || 'audio/webm'
-            })
-          });
-          const data = await resp.json().catch(() => ({}));
-          if (!resp.ok || !data?.ok || !data?.id) {
-            throw new Error(data?.error || 'No se pudo subir el audio');
+          const cleanMime = String(blob.type || 'audio/webm')
+            .split(';')[0]
+            .trim()
+            .toLowerCase();
+          const ext =
+            cleanMime.includes('mp4') || cleanMime.includes('m4a') || cleanMime.includes('aac')
+              ? 'm4a'
+              : cleanMime.includes('ogg')
+                ? 'ogg'
+                : cleanMime.includes('mpeg') || cleanMime.includes('mp3')
+                  ? 'mp3'
+                  : cleanMime.includes('wav')
+                    ? 'wav'
+                    : 'webm';
+          const hexBytes = new Uint8Array(6);
+          if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+            crypto.getRandomValues(hexBytes);
+          } else {
+            for (let i = 0; i < 6; i += 1) hexBytes[i] = Math.floor(Math.random() * 256);
           }
-          setVoiceNoteId(String(data.id));
+          const hex = Array.from(hexBytes)
+            .map((b) => b.toString(16).padStart(2, '0'))
+            .join('');
+          const fileName = `v_${hex}.${ext}`;
+
+          const { error: uploadErr } = await supabase.storage
+            .from('youapp-voice-notes')
+            .upload(fileName, blob, {
+              contentType: cleanMime.startsWith('audio/') ? cleanMime : 'audio/webm',
+              upsert: false
+            });
+          if (uploadErr) {
+            throw new Error(uploadErr.message || 'No se pudo subir el audio');
+          }
+          setVoiceNoteId(fileName);
         } catch (err: unknown) {
           setVoiceError(err instanceof Error ? err.message : 'No se pudo subir el mensaje de audio.');
           URL.revokeObjectURL(preview);

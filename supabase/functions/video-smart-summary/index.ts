@@ -392,7 +392,7 @@ DATOS DEL VIDEO:
 ${contextParts.join('\n\n')}`;
 
   if (apiKey) {
-    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    const models = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest'];
     for (const model of models) {
       try {
         const genConfig: Record<string, unknown> = {
@@ -400,9 +400,6 @@ ${contextParts.join('\n\n')}`;
           maxOutputTokens: 1200,
           responseMimeType: 'application/json'
         };
-        if (model.startsWith('gemini-2.5')) {
-          genConfig.thinkingConfig = { thinkingBudget: 0 };
-        }
         const res = await fetch(
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
           {

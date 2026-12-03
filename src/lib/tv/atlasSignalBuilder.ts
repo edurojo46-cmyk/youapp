@@ -797,7 +797,7 @@ async function queryAtlasSemanticRpc(
   maxSec: number | null = null,
   requireSpanish = false
 ): Promise<AtlasDraftVideo[]> {
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
       method: 'POST',
       headers: {
@@ -1110,7 +1110,7 @@ const DRAFT_CACHE_KEY = 'youapp_atlas_draft_cache_v1';
 
 function loadChannelFeedbackMap(): Record<string, number> {
   if (typeof window === 'undefined') return {};
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const raw = window.localStorage.getItem(CHANNEL_FEEDBACK_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
@@ -1128,7 +1128,7 @@ export function recordBuilderChannelFeedback(channelName: string, delta: 1 | -1)
     type: delta > 0 ? 'launch_signal' : 'swap_reject',
     channelName
   });
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const map = loadChannelFeedbackMap();
     const nextVal = Math.max(-3, Math.min(3, (map[key] || 0) + delta));
     map[key] = nextVal;
@@ -1153,7 +1153,7 @@ interface CachedDraftEntry {
 
 function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftSignal | null {
   if (typeof window === 'undefined') return null;
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
     if (!raw) return null;
     const store = JSON.parse(raw) as Record<string, CachedDraftEntry>;
@@ -1174,7 +1174,7 @@ function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftS
 
 function writeCachedDraft(cacheKey: string, draft: AtlasDraftSignal): void {
   if (typeof window === 'undefined') return;
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
     const store: Record<string, CachedDraftEntry> = raw ? JSON.parse(raw) : {};
     store[cacheKey] = { savedAt: Date.now(), draft };
@@ -1261,7 +1261,7 @@ async function queryYouAppIndexStrict(
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
   const runOnce = async (langFilter: 'es' | 'en' | null): Promise<AtlasDraftVideo[]> => {
-    try {
+    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
       let req = supabase
         .from('youapp_index')
         .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
@@ -1331,13 +1331,21 @@ async function queryYouAppIndexStrict(
 async function queryFastMultiPlatformPicks(
   phrase: string,
   tokens: string[],
-  preferredLang: 'es' | 'en' | 'any' = 'es'
+  preferredLang: 'es' | 'en' | 'any' = 'es',
+  styleHint?: AtlasSignalStyle
 ): Promise<AtlasDraftVideo[]> {
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
 
+  const styleTagMap: Partial<Record<AtlasSignalStyle, string>> = {
+    pelicula: 'cine',
+    documental: 'documentales',
+    musica: 'musica'
+  };
+  const mappedStyleTag = styleHint ? styleTagMap[styleHint] : undefined;
+
   const fetchProvider = async (prov: 'vimeo' | 'archive'): Promise<AtlasDraftVideo | null> => {
-    try {
+    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
       const runFor = async (lang: 'es' | 'en' | null) => {
         let req = supabase
           .from('youapp_index')
@@ -1345,23 +1353,28 @@ async function queryFastMultiPlatformPicks(
           .eq('provider', prov)
           .eq('embeddable', true)
           .gte('duration_seconds', 90)
-          .lte('duration_seconds', 5400);
+          .lte('duration_seconds', 7200);
 
         if (lang) req = req.eq('language', lang);
 
-        const usableTokens = tokens.map(sanitizeTerm).filter((t) => t.length >= 3).slice(0, 2);
-        if (usableTokens.length > 0) {
-          const orParts = usableTokens
-            .map((t) => `title.ilike.%${t}%,creator_name.ilike.%${t}%`)
-            .join(',');
-          req = req.or(orParts);
+        // Si coincide con una categoría/estilo con índice GIN (`tags`), usarlo directo (< 60 ms)
+        if (mappedStyleTag && tokens.length <= 2) {
+          req = req.contains('tags', [mappedStyleTag]);
         } else {
-          req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
+          const usableTokens = tokens.map(sanitizeTerm).filter((t) => t.length >= 3).slice(0, 2);
+          if (usableTokens.length > 0) {
+            const orParts = usableTokens
+              .map((t) => `title.ilike.%${t}%,creator_name.ilike.%${t}%`)
+              .join(',');
+            req = req.or(orParts);
+          } else {
+            req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
+          }
         }
 
         const { data, error } = await req
           .order('views', { ascending: false, nullsFirst: false })
-          .limit(6);
+          .limit(4);
         if (error || !Array.isArray(data) || data.length === 0) return null;
         return data[0];
       };
@@ -1403,8 +1416,14 @@ async function queryFastMultiPlatformPicks(
     }
   };
 
-  const [vimeoHit, archiveHit] = await Promise.all([fetchProvider('vimeo'), fetchProvider('archive')]);
-  return [vimeoHit, archiveHit].filter((x): x is AtlasDraftVideo => Boolean(x));
+  // Timeout duro de 1.6 s para que NUNCA frene el armado de la señal
+  const raceTimeout = new Promise<AtlasDraftVideo[]>((resolve) =>
+    setTimeout(() => resolve([]), 1600)
+  );
+  const work = Promise.all([fetchProvider('vimeo'), fetchProvider('archive')]).then(([v, a]) =>
+    [v, a].filter((x): x is AtlasDraftVideo => Boolean(x))
+  );
+  return Promise.race([work, raceTimeout]);
 }
 
 function logAtlasSearchGap(query: string, style: AtlasSignalStyle, localHits: number, countryCode: string): void {
@@ -1755,19 +1774,68 @@ export async function buildAtlasDraftSignal(opts: {
   const preferredIndexLang: 'es' | 'en' | 'any' =
     effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
   const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';
+  const isGenericMovieQuery =
+    effectiveStyle === 'pelicula' &&
+    /^(peliculas?|cine|peliculas? completas?|movies?|full movies?)$/i.test(cleanTopic.trim());
+  const mpTokensEarly = cleanTopic
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length >= 3);
+  const mpLangEarly: 'es' | 'en' = activeCountry.language === 'en' ? 'en' : 'es';
+  const mpPromiseEarly =
+    effectiveStyle !== 'noticias' && multiOutletReq.outlets.length !== 1 && targetCount >= 6
+      ? queryFastMultiPlatformPicks(cleanTopic, mpTokensEarly, mpLangEarly, effectiveStyle).catch(
+          () => [] as AtlasDraftVideo[]
+        )
+      : Promise.resolve([] as AtlasDraftVideo[]);
+
+  const fastMoviesQuery = async (): Promise<AtlasDraftVideo[]> => {
+    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+      const off = Math.floor(Math.random() * 400);
+      const { data, error } = await supabase
+        .from('youapp_index')
+        .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
+        .eq('provider', 'youtube')
+        .contains('tags', ['pelicula-verificada'])
+        .order('created_at', { ascending: false })
+        .range(off, off + 39);
+      if (error || !Array.isArray(data)) return [];
+      return data
+        .filter((r) => r?.embeddable !== false && isCleanCandidate(r?.video_id, r?.title))
+        .map((r) => {
+          const vid = String(r.video_id).trim();
+          const ts = parsePublishedTimestamp((r as any).published_at);
+          return {
+            videoId: vid,
+            title: String(r.title).trim().slice(0, 115),
+            channelName: String(r.creator_name || 'YouTube').trim().slice(0, 60),
+            thumbnailUrl: String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+            durationSec: parseDurationString(r.duration_seconds) || 5400,
+            publishedTs: ts,
+            publishedLabel: formatRelativePublishedEs(ts),
+            role: 'explainer' as const
+          };
+        });
+    } catch {
+      return [];
+    }
+  };
+
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
-    effectiveStyle === 'noticias' && axes.era !== 'retro'
+    isGenericMovieQuery || (effectiveStyle === 'noticias' && axes.era !== 'retro')
       ? Promise.resolve([])
       : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferredIndexLang === 'es'),
-    effectiveStyle === 'documental'
-      ? queryYouAppIndexStrict(cleanTopic, keywords, 40, docCuratedTag, undefined, preferredIndexLang)
-      : effectiveStyle === 'musica'
-        ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
-        : effectiveStyle === 'tutorial'
-          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, isEnglishMarket ? undefined : 'tutorial-curado', undefined, preferredIndexLang)
-          : isFreshFootballTopic
-            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado', undefined, preferredIndexLang)
-            : Promise.resolve([]),
+    isGenericMovieQuery
+      ? fastMoviesQuery()
+      : effectiveStyle === 'documental'
+        ? queryYouAppIndexStrict(cleanTopic, keywords, 40, docCuratedTag, undefined, preferredIndexLang)
+        : effectiveStyle === 'musica'
+          ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'musica-curada')
+          : effectiveStyle === 'tutorial'
+            ? queryYouAppIndexStrict(cleanTopic, keywords, 40, isEnglishMarket ? undefined : 'tutorial-curado', undefined, preferredIndexLang)
+            : isFreshFootballTopic
+              ? queryYouAppIndexStrict(cleanTopic, keywords, 40, 'deportes-curado', undefined, preferredIndexLang)
+              : Promise.resolve([]),
     parsed.officialChannels?.length
       ? queryYouAppIndexStrict(parsed.officialChannels[0], [parsed.officialChannels[0]], 20)
       : Promise.resolve([]),
@@ -1783,7 +1851,9 @@ export async function buildAtlasDraftSignal(opts: {
       : effectiveStyle === 'tutorial'
         ? queryYouAppIndexStrict(`${cleanTopic} tutorial`, [...keywords, 'tutorial'], 35, undefined, undefined, preferredIndexLang)
         : Promise.resolve([]),
-    queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferredIndexLang)
+    isGenericMovieQuery
+      ? Promise.resolve([])
+      : queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferredIndexLang)
   ]);
   pushSemanticUnique(curatedDocRows);
   pushSemanticUnique(officialChRows);
@@ -1849,7 +1919,7 @@ export async function buildAtlasDraftSignal(opts: {
                 ? 'Buscando lo último y los videos oficiales más populares…'
                 : 'Buscando lo más actual y relevante para tu señal…'
   );
-  try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
     const isDocMode = effectiveStyle === 'documental';
@@ -2328,18 +2398,9 @@ export async function buildAtlasDraftSignal(opts: {
     ? effectiveFinal
     : enforceChannelDiversity(effectiveFinal, 2, targetCount);
 
-  // Presencia multiplataforma real (1 Vimeo + 1 Archive.org de rápida reproducción dentro de los primeros 15)
+  // Presencia multiplataforma real (1 Vimeo + 1 Archive.org de rápida reproducción — ya resuelta en paralelo)
   if (effectiveStyle !== 'noticias' && !isSingleExplicitChannel && targetCount >= 6) {
-    const mpTokens = cleanTopic
-      .split(/\s+/)
-      .map((t) => t.trim())
-      .filter((t) => t.length >= 3);
-    const mpLang: 'es' | 'en' = activeCountry.language === 'en' ? 'en' : 'es';
-    const mpPicks = await queryFastMultiPlatformPicks(
-      cleanTopic,
-      mpTokens,
-      mpLang
-    ).catch(() => [] as AtlasDraftVideo[]);
+    const mpPicks = await mpPromiseEarly;
     if (mpPicks.length > 0) {
       const existingSet = new Set(diverseFinal.map((v) => v.videoId));
       const freshMp = mpPicks.filter((v) => !existingSet.has(v.videoId));

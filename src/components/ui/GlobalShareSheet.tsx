@@ -202,6 +202,8 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
       'v',
       't',
       'end',
+      'cuts',
+      'poll',
       'add',
       'canal',
       'tab',
@@ -1180,10 +1182,19 @@ export const GlobalShareSheet: React.FC = () => {
   const hasBgMusic = /[?&]bgVid=[A-Za-z0-9_-]{11}/.test(richShareUrl);
   const hasVoiceNote = Boolean(voiceNoteId) || /[?&]voice=v_[a-f0-9]{12}\./i.test(richShareUrl);
   const hasClipTrim = parsedClipEnd !== null && parsedClipEnd > (parsedClipStart || 0);
+  const urlCutsMatch = richShareUrl.match(/[?&]cuts=([^&]+)/);
+  const cutsCount = urlCutsMatch ? decodeURIComponent(urlCutsMatch[1]).split(',').filter(Boolean).length : 0;
+  const urlPollMatch = richShareUrl.match(/[?&]poll=([^&]+)/);
+  const pollQuestion = urlPollMatch ? decodeURIComponent(urlPollMatch[1]).split('|')[0]?.trim() : '';
   const extrasTags = [
     hasBgMusic ? '🎵 Con música de fondo' : '',
     hasVoiceNote ? '🎙️ Con mensaje de audio' : '',
-    hasClipTrim ? `✂️ Clip ${formatMmSs(parsedClipStart || 0)}→${formatMmSs(parsedClipEnd || 0)}` : '',
+    cutsCount >= 2
+      ? `🎬 ${cutsCount} escenas recortadas`
+      : hasClipTrim
+        ? `✂️ Clip ${formatMmSs(parsedClipStart || 0)}→${formatMmSs(parsedClipEnd || 0)}`
+        : '',
+    pollQuestion ? `📊 ${pollQuestion}` : '',
     capsuleExtraIds.length > 0 ? `🎁 Cápsula (${capsuleExtraIds.length + 1} videos)` : ''
   ].filter(Boolean);
   const msgPrefix = remixMsg.trim() ? `💬 «${remixMsg.trim()}»\n` : '';

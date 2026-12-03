@@ -15,10 +15,18 @@ export interface SharedMarker {
   label: string;
 }
 
+interface SharedPoll {
+  question: string;
+  optA: string;
+  optB: string;
+}
+
 interface SharedRemixState {
   voiceId: string;
   msg: string;
   marks: SharedMarker[];
+  cuts: Array<{ start: number; end: number }>;
+  poll: SharedPoll | null;
   startSec: number | null;
   endSec: number | null;
   hasBgVid: boolean;
@@ -51,7 +59,7 @@ function parseMarksParam(raw: string): SharedMarker[] {
 
 function readRemixFromUrl(): SharedRemixState {
   if (typeof window === 'undefined') {
-    return { voiceId: '', msg: '', marks: [], startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', msg: '', marks: [], cuts: [], poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
   try {
     const sp = new URLSearchParams(window.location.search);
@@ -59,14 +67,38 @@ function readRemixFromUrl(): SharedRemixState {
     const voiceId = VOICE_ID_RE.test(rawVoice) ? rawVoice : '';
     const msg = (sp.get('msg') || '').trim().slice(0, 100);
     const marks = parseMarksParam((sp.get('marks') || '').trim());
+    const cuts: Array<{ start: number; end: number }> = [];
+    const rawCuts = (sp.get('cuts') || '').trim();
+    if (rawCuts) {
+      for (const part of rawCuts.split(',').slice(0, 3)) {
+        const [sStr, eStr] = part.split('-');
+        const s = Number(sStr);
+        const e = Number(eStr);
+        if (Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s) {
+          cuts.push({ start: Math.floor(s), end: Math.ceil(e) });
+        }
+      }
+    }
+    let poll: SharedPoll | null = null;
+    const rawPoll = (sp.get('poll') || '').trim();
+    if (rawPoll) {
+      const [q, a, b] = rawPoll.split('|');
+      if (q && q.trim()) {
+        poll = {
+          question: q.trim().slice(0, 70),
+          optA: (a || 'Sí').trim().slice(0, 26),
+          optB: (b || 'No').trim().slice(0, 26)
+        };
+      }
+    }
     const tRaw = Number(sp.get('t'));
     const endRaw = Number(sp.get('end'));
     const startSec = Number.isFinite(tRaw) && tRaw > 0 ? Math.floor(tRaw) : null;
     const endSec = Number.isFinite(endRaw) && endRaw > 0 ? Math.floor(endRaw) : null;
     const hasBgVid = /^[A-Za-z0-9_-]{11}$/.test((sp.get('bgVid') || '').trim());
-    return { voiceId, msg, marks, startSec, endSec, hasBgVid };
+    return { voiceId, msg, marks, cuts, poll, startSec, endSec, hasBgVid };
   } catch {
-    return { voiceId: '', msg: '', marks: [], startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', msg: '', marks: [], cuts: [], poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
 }
 
@@ -81,6 +113,16 @@ function formatClock(sec: number): string {
 export const VoiceNoteBanner: React.FC = () => {
   const [remix, setRemix] = useState<SharedRemixState>(() => readRemixFromUrl());
   const [dismissed, setDismissed] = useState(false);
+  const [pollVote, setPollVote] = useState<'A' | 'B' | null>(() => {
+    try {
+      const q = readRemixFromUrl().poll?.question;
+      if (!q) return null;
+      const saved = localStorage.getItem(`youapp_clip_poll_v1_${q}`);
+      return saved === 'A' || saved === 'B' ? saved : null;
+    } catch {
+      return null;
+    }
+  });
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -144,7 +186,7 @@ export const VoiceNoteBanner: React.FC = () => {
   }, [remix.voiceId, dismissed]);
 
   const hasContent = Boolean(
-    remix.voiceId || remix.msg || remix.marks.length > 0 || remix.endSec
+    remix.voiceId || remix.msg || remix.marks.length > 0 || remix.cuts.length > 0 || remix.poll || remix.endSec
   );
   if (!hasContent || dismissed) return null;
 
@@ -290,12 +332,80 @@ export const VoiceNoteBanner: React.FC = () => {
           </div>
         )}
 
-        {/* MARCADORES CLICKEABLES + RECORTE + CTA VIRAL «HACÉ TU VERSIÓN» */}
+        {/* ENCUESTA / REACCIÓN RÁPIDA PEGADA AL CLIP */}
+        {remix.poll && (
+          <div className="yapp-vn-poll-box">
+            <div className="yapp-vn-poll-q">📊 {remix.poll.question}</div>
+            <div className="yapp-vn-poll-opts">
+              <button
+                type="button"
+                className={`yapp-vn-poll-btn ${pollVote === 'A' ? 'is-picked' : ''}`}
+                onClick={() => {
+                  setPollVote('A');
+                  try {
+                    localStorage.setItem(`youapp_clip_poll_v1_${remix.poll!.question}`, 'A');
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                {pollVote === 'A' ? '✓ ' : ''}
+                {remix.poll.optA}
+              </button>
+              <button
+                type="button"
+                className={`yapp-vn-poll-btn ${pollVote === 'B' ? 'is-picked' : ''}`}
+                onClick={() => {
+                  setPollVote('B');
+                  try {
+                    localStorage.setItem(`youapp_clip_poll_v1_${remix.poll!.question}`, 'B');
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                {pollVote === 'B' ? '✓ ' : ''}
+                {remix.poll.optB}
+              </button>
+              {pollVote && (
+                <a
+                  href={`https://wa.me/?text=${encodeURIComponent(
+                    `📊 Mi voto en «${remix.poll.question}»: ✅ ${
+                      pollVote === 'A' ? remix.poll.optA : remix.poll.optB
+                    }\n${typeof window !== 'undefined' ? window.location.href : ''}`
+                  )}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="yapp-vn-poll-wa"
+                >
+                  Enviar voto a WhatsApp
+                </a>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* MARCADORES CLICKEABLES + MULTI-ESCENA + CTA VIRAL «HACÉ TU VERSIÓN» */}
         <div className="yapp-vn-footer">
-          {remix.endSec && (
-            <span className="yapp-vn-clip-tag">
-              ✂️ Clip {formatClock(remix.startSec || 0)} → {formatClock(remix.endSec)}
-            </span>
+          {remix.cuts.length >= 2 ? (
+            remix.cuts.map((c, idx) => (
+              <button
+                key={`${c.start}-${c.end}-${idx}`}
+                type="button"
+                className="yapp-vn-clip-tag"
+                onClick={() => jumpToMarker(c.start)}
+                style={{ cursor: 'pointer' }}
+                title={`Ver escena #${idx + 1}`}
+              >
+                🎬 #{idx + 1} {formatClock(c.start)}→{formatClock(c.end)}
+              </button>
+            ))
+          ) : (
+            remix.endSec && (
+              <span className="yapp-vn-clip-tag">
+                ✂️ Clip {formatClock(remix.startSec || 0)} → {formatClock(remix.endSec)}
+              </span>
+            )
           )}
           {remix.marks.map((m, i) => (
             <button
@@ -426,6 +536,54 @@ export const VoiceNoteBanner: React.FC = () => {
           border-radius: 999px;
           background: linear-gradient(90deg, #34d399, #38bdf8);
           transition: width 0.15s linear;
+        }
+        .yapp-vn-poll-box {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          padding: 7px 9px;
+          border-radius: 12px;
+          background: rgba(16, 185, 129, 0.1);
+          border: 1px solid rgba(52, 211, 153, 0.32);
+        }
+        .yapp-vn-poll-q {
+          font-size: 12px;
+          font-weight: 750;
+          color: #ecfdf5;
+        }
+        .yapp-vn-poll-opts {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .yapp-vn-poll-btn {
+          flex: 1;
+          min-width: 90px;
+          padding: 6px 10px;
+          border-radius: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+        .yapp-vn-poll-btn.is-picked {
+          background: linear-gradient(135deg, #10b981, #059669);
+          border-color: #34d399;
+        }
+        .yapp-vn-poll-wa {
+          width: 100%;
+          text-align: center;
+          padding: 5px 10px;
+          border-radius: 10px;
+          background: rgba(34, 197, 94, 0.22);
+          border: 1px solid rgba(74, 222, 128, 0.45);
+          color: #bbf7d0;
+          font-size: 11px;
+          font-weight: 750;
+          text-decoration: none;
         }
         .yapp-vn-footer {
           display: flex;

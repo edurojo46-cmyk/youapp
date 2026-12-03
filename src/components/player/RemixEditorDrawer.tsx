@@ -73,6 +73,7 @@ export const RemixEditorDrawer: React.FC = () => {
   const [endSec, setEndSec] = useState<number | null>(null);
   const [startInput, setStartInput] = useState('');
   const [endInput, setEndInput] = useState('');
+  const [chainedCuts, setChainedCuts] = useState<Array<{ start: number; end: number }>>([]);
   const [bgInput, setBgInput] = useState('');
   const [bgVol, setBgVol] = useState(22);
   const [msg, setMsg] = useState('');
@@ -80,6 +81,9 @@ export const RemixEditorDrawer: React.FC = () => {
   const [markLabel, setMarkLabel] = useState('');
   const [capsuleIds, setCapsuleIds] = useState<string[]>([]);
   const [capsuleInput, setCapsuleInput] = useState('');
+  const [pollQuestion, setPollQuestion] = useState('');
+  const [pollOptA, setPollOptA] = useState('Sí');
+  const [pollOptB, setPollOptB] = useState('No');
 
   // Nota de voz en vivo
   const [voiceNoteId, setVoiceNoteId] = useState('');
@@ -304,8 +308,31 @@ export const RemixEditorDrawer: React.FC = () => {
 
       const finalStart = parseClock(startInput) ?? startSec;
       const finalEnd = parseClock(endInput) ?? endSec;
-      if (finalStart !== null && finalStart > 0) u.searchParams.set('t', String(finalStart));
-      if (finalEnd !== null && finalEnd > (finalStart || 0)) u.searchParams.set('end', String(finalEnd));
+      const allCuts = [...chainedCuts];
+      if (
+        finalStart !== null &&
+        finalEnd !== null &&
+        finalEnd > finalStart &&
+        !allCuts.some((c) => c.start === finalStart && c.end === finalEnd)
+      ) {
+        allCuts.push({ start: finalStart, end: finalEnd });
+      }
+      if (allCuts.length >= 2) {
+        const sliced = allCuts.slice(0, 3);
+        u.searchParams.set('cuts', sliced.map((c) => `${c.start}-${c.end}`).join(','));
+        u.searchParams.set('t', String(sliced[0].start));
+        u.searchParams.set('end', String(sliced[0].end));
+      } else {
+        if (finalStart !== null && finalStart > 0) u.searchParams.set('t', String(finalStart));
+        if (finalEnd !== null && finalEnd > (finalStart || 0)) u.searchParams.set('end', String(finalEnd));
+      }
+
+      if (pollQuestion.trim()) {
+        const cleanQ = pollQuestion.trim().replace(/\|/g, ' ').slice(0, 70);
+        const cleanA = (pollOptA.trim() || 'Sí').replace(/\|/g, ' ').slice(0, 26);
+        const cleanB = (pollOptB.trim() || 'No').replace(/\|/g, ' ').slice(0, 26);
+        u.searchParams.set('poll', `${cleanQ}|${cleanA}|${cleanB}`);
+      }
 
       const bgVid = extractYtId(bgInput) || getBackgroundAudioState().track?.videoId || '';
       if (/^[A-Za-z0-9_-]{11}$/.test(bgVid) && bgVid !== activeVideoId) {
@@ -434,7 +461,41 @@ export const RemixEditorDrawer: React.FC = () => {
               }}
               placeholder="Hasta 1:30"
             />
+            <button
+              type="button"
+              className="yapp-rmx-chip"
+              onClick={() => {
+                if (chainedCuts.length >= 3) return;
+                const s = parseClock(startInput) ?? startSec;
+                const e = parseClock(endInput) ?? endSec;
+                if (s === null || e === null || e <= s) return;
+                setChainedCuts((prev) => [...prev, { start: s, end: e }].slice(0, 3));
+                setStartInput('');
+                setEndInput('');
+                setStartSec(null);
+                setEndSec(null);
+              }}
+              title="Sumar esta escena para encadenar hasta 3 recortes seguidos"
+            >
+              + Escena ({chainedCuts.length}/3)
+            </button>
           </div>
+          {chainedCuts.length > 0 && (
+            <div className="yapp-rmx-row">
+              {chainedCuts.map((c, idx) => (
+                <span key={`${c.start}-${c.end}-${idx}`} className="yapp-rmx-tag">
+                  🎬 #{idx + 1} {formatMmSs(c.start)}→{formatMmSs(c.end)}
+                  <button
+                    type="button"
+                    onClick={() => setChainedCuts((p) => p.filter((_, i) => i !== idx))}
+                    style={{ background: 'none', border: 0, color: '#fca5a5', cursor: 'pointer', padding: 0 }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* 2. MÚSICA EN SEGUNDO PLANO */}
@@ -598,6 +659,42 @@ export const RemixEditorDrawer: React.FC = () => {
                   </button>
                 </span>
               ))}
+            </div>
+          )}
+        </div>
+
+        {/* 5. PREGUNTA / ENCUESTA RÁPIDA PEGADA AL CLIP */}
+        <div className="yapp-rmx-block">
+          <div className="yapp-rmx-label">
+            <span>📊</span>
+            <span>5. Pregunta / Encuesta rápida (opcional)</span>
+          </div>
+          <input
+            type="text"
+            maxLength={70}
+            className="yapp-rmx-input"
+            value={pollQuestion}
+            onChange={(e) => setPollQuestion(e.target.value)}
+            placeholder="Ej: ¿Fue penal? · ¿Te gustó este tema?"
+          />
+          {pollQuestion.trim() && (
+            <div className="yapp-rmx-row">
+              <input
+                type="text"
+                maxLength={26}
+                className="yapp-rmx-input"
+                value={pollOptA}
+                onChange={(e) => setPollOptA(e.target.value)}
+                placeholder="Opción A (ej: Sí, obvio)"
+              />
+              <input
+                type="text"
+                maxLength={26}
+                className="yapp-rmx-input"
+                value={pollOptB}
+                onChange={(e) => setPollOptB(e.target.value)}
+                placeholder="Opción B (ej: Ni loco)"
+              />
             </div>
           )}
         </div>

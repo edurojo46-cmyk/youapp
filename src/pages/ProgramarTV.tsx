@@ -1036,7 +1036,8 @@ export default function ProgramarTV() {
       mountEl.style.height = '100%';
       ytHostRef.current.appendChild(mountEl);
 
-      // Leer recorte exacto de escena (?t=<startSec>&end=<endSec>) si corresponde al video activo
+      // Leer recorte simple (?t=&end=) o multi-recorte en cadena (?cuts=10-22,85-100,140-160)
+      let clipCuts: Array<{ start: number; end: number }> = [];
       let clipStartSec: number | undefined;
       let clipEndSec: number | undefined;
       if (typeof window !== 'undefined') {
@@ -1049,17 +1050,34 @@ export default function ProgramarTV() {
             urlIdsFirst === activeYouTubeVideoId ||
             (!urlV && !urlIdsFirst);
           if (isTargetVideo) {
-            const tVal = Number(sp.get('t'));
-            const endVal = Number(sp.get('end'));
-            if (Number.isFinite(tVal) && tVal > 0) clipStartSec = Math.floor(tVal);
-            if (Number.isFinite(endVal) && endVal > (clipStartSec || 0)) {
-              clipEndSec = Math.ceil(endVal);
+            const rawCuts = (sp.get('cuts') || '').trim();
+            if (rawCuts) {
+              for (const part of rawCuts.split(',').slice(0, 3)) {
+                const [sStr, eStr] = part.split('-');
+                const s = Number(sStr);
+                const e = Number(eStr);
+                if (Number.isFinite(s) && Number.isFinite(e) && s >= 0 && e > s) {
+                  clipCuts.push({ start: Math.floor(s), end: Math.ceil(e) });
+                }
+              }
+            }
+            if (clipCuts.length > 0) {
+              clipStartSec = clipCuts[0].start;
+              clipEndSec = clipCuts.length === 1 ? clipCuts[0].end : undefined;
+            } else {
+              const tVal = Number(sp.get('t'));
+              const endVal = Number(sp.get('end'));
+              if (Number.isFinite(tVal) && tVal > 0) clipStartSec = Math.floor(tVal);
+              if (Number.isFinite(endVal) && endVal > (clipStartSec || 0)) {
+                clipEndSec = Math.ceil(endVal);
+              }
             }
           }
         } catch {
           // ignore
         }
       }
+      let activeCutIdx = 0;
 
       const playerVars: Record<string, unknown> = {
         autoplay: 1,
@@ -1100,7 +1118,15 @@ export default function ProgramarTV() {
               try {
                 const ct = Number(p.getCurrentTime?.() || 0);
                 const dur = Number(p.getDuration?.() || 0);
-                if (clipEndSec !== undefined && ct >= clipEndSec - 0.25) {
+                if (clipCuts.length >= 2) {
+                  const curCut = clipCuts[activeCutIdx] || clipCuts[0];
+                  if (ct >= curCut.end - 0.25) {
+                    activeCutIdx = (activeCutIdx + 1) % clipCuts.length;
+                    p.seekTo(clipCuts[activeCutIdx].start, true);
+                    p.playVideo();
+                    return;
+                  }
+                } else if (clipEndSec !== undefined && ct >= clipEndSec - 0.25) {
                   p.seekTo(clipStartSec || 0, true);
                   p.playVideo();
                   return;

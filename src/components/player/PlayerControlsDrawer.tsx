@@ -49,6 +49,11 @@ import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
+import {
+  isAvatarSummaryActive,
+  subscribeAvatarSummary,
+  toggleAvatarSummary
+} from './AvatarSummaryOverlay';
 
 export interface PlayerControlsDrawerProps {
   children: React.ReactNode;
@@ -114,6 +119,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     return window.innerWidth > 768 ? defaultOpenDesktop : false;
   });
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
+  const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
+
+  useEffect(() => {
+    return subscribeAvatarSummary(setAvatarActive);
+  }, []);
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
   const activeSignalId = useSignalStore((s) => s.activeSignal?.id || 'global');
@@ -627,6 +637,34 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
+        {/* BLOQUE GLASEADO DISIMULADO A LA IZQUIERDA DEL PUNTO BLANCO -> ACTIVA EL CURADOR DE RESUMEN (1 MIN) */}
+        <button
+          type="button"
+          className={`yapp-pcd-summary-zone ${isOpen ? 'has-edit-left' : ''} ${avatarActive ? 'is-active' : ''}`}
+          onClick={() => {
+            const st = usePlayerStore.getState();
+            const blk = st.currentBlock;
+            toggleAvatarSummary({
+              videoId: quickSaveItem?.videoId || blk?.providerContentId || undefined,
+              title: quickSaveItem?.title || blk?.title || undefined,
+              channelName: quickSaveItem?.author || undefined,
+              durationSec: st.duration > 30 ? st.duration : blk?.durationSec || undefined
+            });
+          }}
+          aria-label="Activar curador de resumen en 1 minuto"
+          aria-pressed={avatarActive}
+          title={
+            avatarActive
+              ? 'Resumen en 1 minuto activo (tocar para cerrar)'
+              : 'Tocar para activar el curador de resumen (1 min con Avatar)'
+          }
+        >
+          <span className="yapp-pcd-summary-dot" aria-hidden="true" />
+          <span className="yapp-pcd-summary-lbl">
+            {avatarActive ? 'Resumiendo…' : 'Resumen 1m'}
+          </span>
+        </button>
+
         <button
           type="button"
           className={
@@ -891,6 +929,63 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .yapp-pcd-dot-btn.is-open .yapp-pcd-dot-core {
           transform: scale(1.1);
           box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
+        }
+        /* Bloque glaseado disimulado a la izquierda del punto blanco (Curador de Resumen 1m) */
+        .yapp-pcd-summary-zone {
+          position: absolute;
+          left: 12px;
+          right: calc(50% + 28px);
+          top: 4px;
+          bottom: 4px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.07);
+          backdrop-filter: blur(12px) saturate(140%);
+          -webkit-backdrop-filter: blur(12px) saturate(140%);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          padding: 0 10px;
+          color: rgba(248, 250, 252, 0.7);
+          cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+          transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+          z-index: 1;
+          overflow: hidden;
+        }
+        .yapp-pcd-summary-zone.has-edit-left {
+          left: 86px;
+        }
+        .yapp-pcd-summary-zone:hover {
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(255, 255, 255, 0.26);
+          color: rgba(255, 255, 255, 0.92);
+        }
+        .yapp-pcd-summary-zone:active {
+          transform: scale(0.98);
+        }
+        .yapp-pcd-summary-zone.is-active {
+          background: rgba(255, 59, 48, 0.22);
+          border-color: rgba(255, 90, 82, 0.65);
+          color: #ffffff;
+          box-shadow: 0 0 12px rgba(255, 59, 48, 0.32);
+        }
+        .yapp-pcd-summary-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 999px;
+          background: rgba(255, 90, 82, 0.85);
+          box-shadow: 0 0 6px rgba(255, 59, 48, 0.7);
+          flex-shrink: 0;
+        }
+        .yapp-pcd-summary-lbl {
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         /* Zona táctil invisible a la derecha del punto blanco */
         .yapp-pcd-speed-zone {

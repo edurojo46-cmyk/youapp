@@ -797,7 +797,7 @@ async function queryAtlasSemanticRpc(
   maxSec: number | null = null,
   requireSpanish = false
 ): Promise<AtlasDraftVideo[]> {
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  try {
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
       method: 'POST',
       headers: {
@@ -1110,7 +1110,7 @@ const DRAFT_CACHE_KEY = 'youapp_atlas_draft_cache_v1';
 
 function loadChannelFeedbackMap(): Record<string, number> {
   if (typeof window === 'undefined') return {};
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  try {
     const raw = window.localStorage.getItem(CHANNEL_FEEDBACK_KEY);
     if (!raw) return {};
     const parsed = JSON.parse(raw);
@@ -1128,7 +1128,7 @@ export function recordBuilderChannelFeedback(channelName: string, delta: 1 | -1)
     type: delta > 0 ? 'launch_signal' : 'swap_reject',
     channelName
   });
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  try {
     const map = loadChannelFeedbackMap();
     const nextVal = Math.max(-3, Math.min(3, (map[key] || 0) + delta));
     map[key] = nextVal;
@@ -1153,7 +1153,7 @@ interface CachedDraftEntry {
 
 function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftSignal | null {
   if (typeof window === 'undefined') return null;
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  try {
     const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
     if (!raw) return null;
     const store = JSON.parse(raw) as Record<string, CachedDraftEntry>;
@@ -1174,7 +1174,7 @@ function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftS
 
 function writeCachedDraft(cacheKey: string, draft: AtlasDraftSignal): void {
   if (typeof window === 'undefined') return;
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  try {
     const raw = window.localStorage.getItem(DRAFT_CACHE_KEY);
     const store: Record<string, CachedDraftEntry> = raw ? JSON.parse(raw) : {};
     store[cacheKey] = { savedAt: Date.now(), draft };
@@ -1261,7 +1261,7 @@ async function queryYouAppIndexStrict(
   const cleanPhrase = sanitizeTerm(phrase);
   if (cleanPhrase.length < 2) return [];
   const runOnce = async (langFilter: 'es' | 'en' | null): Promise<AtlasDraftVideo[]> => {
-    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+    try {
       let req = supabase
         .from('youapp_index')
         .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
@@ -1345,7 +1345,7 @@ async function queryFastMultiPlatformPicks(
   const mappedStyleTag = styleHint ? styleTagMap[styleHint] : undefined;
 
   const fetchProvider = async (prov: 'vimeo' | 'archive'): Promise<AtlasDraftVideo | null> => {
-    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+    try {
       const runFor = async (lang: 'es' | 'en' | null) => {
         let req = supabase
           .from('youapp_index')
@@ -1790,7 +1790,7 @@ export async function buildAtlasDraftSignal(opts: {
       : Promise.resolve([] as AtlasDraftVideo[]);
 
   const fastMoviesQuery = async (): Promise<AtlasDraftVideo[]> => {
-    if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+    try {
       const off = Math.floor(Math.random() * 400);
       const { data, error } = await supabase
         .from('youapp_index')

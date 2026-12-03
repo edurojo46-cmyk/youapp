@@ -21,6 +21,7 @@ import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSh
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { supabase } from '../../lib/supabase';
+import { generateYouTrailerScenes } from '../../lib/player/youTrailerEngine';
 
 const OPEN_REMIX_EDITOR_EVENT = 'youapp:open-remix-editor';
 
@@ -29,6 +30,7 @@ export interface OpenRemixEditorPayload {
   title?: string;
   thumbnailUrl?: string;
   url?: string;
+  autoTrailer?: boolean;
 }
 
 export function openRemixEditor(payload?: OpenRemixEditorPayload): void {
@@ -65,6 +67,7 @@ export const RemixEditorDrawer: React.FC = () => {
   const [open, setOpen] = useState(false);
   const [seedPayload, setSeedPayload] = useState<OpenRemixEditorPayload>({});
   const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
   const currentBlock = usePlayerStore((s) => s.currentBlock);
   const playerApi = usePlayerStore((s) => s.playerApi);
 
@@ -73,7 +76,9 @@ export const RemixEditorDrawer: React.FC = () => {
   const [endSec, setEndSec] = useState<number | null>(null);
   const [startInput, setStartInput] = useState('');
   const [endInput, setEndInput] = useState('');
-  const [chainedCuts, setChainedCuts] = useState<Array<{ start: number; end: number }>>([]);
+  const [chainedCuts, setChainedCuts] = useState<Array<{ start: number; end: number; label?: string }>>([]);
+  const [isTrailerMode, setIsTrailerMode] = useState(false);
+  const [trailerBusy, setTrailerBusy] = useState(false);
   const [bgInput, setBgInput] = useState('');
   const [bgVol, setBgVol] = useState(22);
   const [msg, setMsg] = useState('');
@@ -126,6 +131,38 @@ export const RemixEditorDrawer: React.FC = () => {
     setVoiceError(null);
   };
 
+  const runAutoYouTrailer = async (overrideVid?: string, overrideTitle?: string) => {
+    setTrailerBusy(true);
+    try {
+      const st = usePlayerStore.getState();
+      const vid =
+        overrideVid ||
+        seedPayload.videoId ||
+        st.currentBlock?.contentItem?.providerId ||
+        st.currentBlock?.contentItem?.id ||
+        '';
+      const dur =
+        st.duration && st.duration > 30
+          ? st.duration
+          : st.currentBlock?.durationSec && st.currentBlock.durationSec > 30
+            ? st.currentBlock.durationSec
+            : 600;
+      const res = await generateYouTrailerScenes({
+        videoId: vid,
+        durationSec: dur,
+        title: overrideTitle || seedPayload.title || st.currentBlock?.contentItem?.title || 'Video'
+      });
+      setChainedCuts(res.scenes);
+      setIsTrailerMode(true);
+      setStartInput('');
+      setEndInput('');
+      setStartSec(null);
+      setEndSec(null);
+    } finally {
+      setTrailerBusy(false);
+    }
+  };
+
   useEffect(() => {
     const handler = (ev: Event) => {
       const detail = (ev as CustomEvent<OpenRemixEditorPayload>).detail || {};
@@ -133,10 +170,15 @@ export const RemixEditorDrawer: React.FC = () => {
       const activeBg = getBackgroundAudioState();
       setBgInput(activeBg.track?.videoId || '');
       setBgVol(activeBg.volume || 22);
+      setIsTrailerMode(false);
       setOpen(true);
+      if (detail.autoTrailer) {
+        void runAutoYouTrailer(detail.videoId, detail.title);
+      }
     };
     window.addEventListener(OPEN_REMIX_EDITOR_EVENT, handler);
     return () => window.removeEventListener(OPEN_REMIX_EDITOR_EVENT, handler);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!open) return null;
@@ -318,10 +360,11 @@ export const RemixEditorDrawer: React.FC = () => {
         allCuts.push({ start: finalStart, end: finalEnd });
       }
       if (allCuts.length >= 2) {
-        const sliced = allCuts.slice(0, 3);
+        const sliced = allCuts.slice(0, 5);
         u.searchParams.set('cuts', sliced.map((c) => `${c.start}-${c.end}`).join(','));
         u.searchParams.set('t', String(sliced[0].start));
         u.searchParams.set('end', String(sliced[0].end));
+        if (isTrailerMode) u.searchParams.set('trailer', '1');
       } else {
         if (finalStart !== null && finalStart > 0) u.searchParams.set('t', String(finalStart));
         if (finalEnd !== null && finalEnd > (finalStart || 0)) u.searchParams.set('end', String(finalEnd));
@@ -418,11 +461,47 @@ export const RemixEditorDrawer: React.FC = () => {
           </button>
         </div>
 
-        {/* 1. RECORTE EN VIVO */}
+        {/* 1. YOU TRAILER (2 MIN) + RECORTE EN VIVO */}
         <div className="yapp-rmx-block">
           <div className="yapp-rmx-label">
             <Scissors size={13} color="#fde68a" />
-            <span>1. Recortar escena (en vivo mientras mirás)</span>
+            <span>1. YOU Trailer (2 min) o recorte manual</span>
+          </div>
+          <div className="yapp-rmx-row">
+            <button
+              type="button"
+              className="yapp-rmx-chip is-accent"
+              onClick={() => void runAutoYouTrailer()}
+              disabled={trailerBusy}
+              title="Genera automáticamente un resumen de 2 minutos con las 5 escenas esenciales del video"
+            >
+              <span>🎬</span>
+              <span>
+                {trailerBusy
+                  ? 'Armando YOU Trailer…'
+                  : isTrailerMode
+                    ? `YOU Trailer listo (${formatMmSs(
+                        chainedCuts.reduce((a, c) => a + Math.max(0, c.end - c.start), 0)
+                      )})`
+                    : `Generar YOU Trailer (2 min${duration > 60 ? ` de ${formatMmSs(duration)}` : ''})`}
+              </span>
+            </button>
+            {chainedCuts.length > 0 && (
+              <button
+                type="button"
+                className="yapp-rmx-chip is-green"
+                onClick={() => {
+                  try {
+                    playerApi?.seekTo?.(chainedCuts[0].start);
+                    playerApi?.play?.();
+                  } catch {
+                    // ignore
+                  }
+                }}
+              >
+                <Play size={11} fill="#a7f3d0" /> Probar escena 1
+              </button>
+            )}
           </div>
           <div className="yapp-rmx-row">
             <button type="button" className="yapp-rmx-chip" onClick={handleMarkStartNow}>
@@ -465,26 +544,26 @@ export const RemixEditorDrawer: React.FC = () => {
               type="button"
               className="yapp-rmx-chip"
               onClick={() => {
-                if (chainedCuts.length >= 3) return;
+                if (chainedCuts.length >= 5) return;
                 const s = parseClock(startInput) ?? startSec;
                 const e = parseClock(endInput) ?? endSec;
                 if (s === null || e === null || e <= s) return;
-                setChainedCuts((prev) => [...prev, { start: s, end: e }].slice(0, 3));
+                setChainedCuts((prev) => [...prev, { start: s, end: e }].slice(0, 5));
                 setStartInput('');
                 setEndInput('');
                 setStartSec(null);
                 setEndSec(null);
               }}
-              title="Sumar esta escena para encadenar hasta 3 recortes seguidos"
+              title="Sumar esta escena para encadenar hasta 5 recortes seguidos"
             >
-              + Escena ({chainedCuts.length}/3)
+              + Escena ({chainedCuts.length}/5)
             </button>
           </div>
           {chainedCuts.length > 0 && (
             <div className="yapp-rmx-row">
               {chainedCuts.map((c, idx) => (
                 <span key={`${c.start}-${c.end}-${idx}`} className="yapp-rmx-tag">
-                  🎬 #{idx + 1} {formatMmSs(c.start)}→{formatMmSs(c.end)}
+                  🎬 {c.label || `#${idx + 1}`} {formatMmSs(c.start)}→{formatMmSs(c.end)}
                   <button
                     type="button"
                     onClick={() => setChainedCuts((p) => p.filter((_, i) => i !== idx))}

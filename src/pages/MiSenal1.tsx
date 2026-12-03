@@ -4221,6 +4221,26 @@ export default function MiSenal1() {
                       videoId: currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '',
                       title: currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal',
                       thumbnailUrl: currentBlock?.contentItem?.thumbnail,
+                      url: window.location.href,
+                      autoTrailer: true
+                    })
+                  }
+                  title="Generar YOU Trailer de 2 minutos con lo esencial de este video"
+                  aria-label="Crear YOU Trailer de 2 minutos"
+                  style={{ padding: '0 8px', gap: 4, fontSize: 11, fontWeight: 700 }}
+                >
+                  <span>🎬</span>
+                  <span>Trailer 2m</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="ms-continuous-pill"
+                  onClick={() =>
+                    openRemixEditor({
+                      videoId: currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '',
+                      title: currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal',
+                      thumbnailUrl: currentBlock?.contentItem?.thumbnail,
                       url: window.location.href
                     })
                   }

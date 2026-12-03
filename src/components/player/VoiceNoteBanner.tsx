@@ -26,6 +26,7 @@ interface SharedRemixState {
   msg: string;
   marks: SharedMarker[];
   cuts: Array<{ start: number; end: number }>;
+  isTrailer: boolean;
   poll: SharedPoll | null;
   startSec: number | null;
   endSec: number | null;
@@ -59,7 +60,7 @@ function parseMarksParam(raw: string): SharedMarker[] {
 
 function readRemixFromUrl(): SharedRemixState {
   if (typeof window === 'undefined') {
-    return { voiceId: '', msg: '', marks: [], cuts: [], poll: null, startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
   try {
     const sp = new URLSearchParams(window.location.search);
@@ -70,7 +71,7 @@ function readRemixFromUrl(): SharedRemixState {
     const cuts: Array<{ start: number; end: number }> = [];
     const rawCuts = (sp.get('cuts') || '').trim();
     if (rawCuts) {
-      for (const part of rawCuts.split(',').slice(0, 3)) {
+      for (const part of rawCuts.split(',').slice(0, 5)) {
         const [sStr, eStr] = part.split('-');
         const s = Number(sStr);
         const e = Number(eStr);
@@ -79,6 +80,7 @@ function readRemixFromUrl(): SharedRemixState {
         }
       }
     }
+    const isTrailer = sp.get('trailer') === '1';
     let poll: SharedPoll | null = null;
     const rawPoll = (sp.get('poll') || '').trim();
     if (rawPoll) {
@@ -96,9 +98,9 @@ function readRemixFromUrl(): SharedRemixState {
     const startSec = Number.isFinite(tRaw) && tRaw > 0 ? Math.floor(tRaw) : null;
     const endSec = Number.isFinite(endRaw) && endRaw > 0 ? Math.floor(endRaw) : null;
     const hasBgVid = /^[A-Za-z0-9_-]{11}$/.test((sp.get('bgVid') || '').trim());
-    return { voiceId, msg, marks, cuts, poll, startSec, endSec, hasBgVid };
+    return { voiceId, msg, marks, cuts, isTrailer, poll, startSec, endSec, hasBgVid };
   } catch {
-    return { voiceId: '', msg: '', marks: [], cuts: [], poll: null, startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
 }
 
@@ -385,8 +387,22 @@ export const VoiceNoteBanner: React.FC = () => {
           </div>
         )}
 
-        {/* MARCADORES CLICKEABLES + MULTI-ESCENA + CTA VIRAL «HACÉ TU VERSIÓN» */}
+        {/* MARCADORES CLICKEABLES + YOU TRAILER / MULTI-ESCENA + CTA VIRAL «HACÉ TU VERSIÓN» */}
         <div className="yapp-vn-footer">
+          {remix.isTrailer && remix.cuts.length >= 2 && (
+            <span
+              style={{
+                fontSize: 10.5,
+                fontWeight: 800,
+                padding: '3px 9px',
+                borderRadius: 999,
+                background: 'linear-gradient(135deg, #f59e0b, #ea580c)',
+                color: '#ffffff'
+              }}
+            >
+              🎬 YOU TRAILER · {formatClock(remix.cuts.reduce((a, c) => a + Math.max(0, c.end - c.start), 0))}
+            </span>
+          )}
           {remix.cuts.length >= 2 ? (
             remix.cuts.map((c, idx) => (
               <button
@@ -406,6 +422,24 @@ export const VoiceNoteBanner: React.FC = () => {
                 ✂️ Clip {formatClock(remix.startSec || 0)} → {formatClock(remix.endSec)}
               </span>
             )
+          )}
+          {(remix.isTrailer || remix.cuts.length >= 2 || remix.endSec) && (
+            <button
+              type="button"
+              className="yapp-vn-mark-pill"
+              onClick={() => {
+                if (typeof window === 'undefined') return;
+                const u = new URL(window.location.href);
+                u.searchParams.delete('cuts');
+                u.searchParams.delete('t');
+                u.searchParams.delete('end');
+                u.searchParams.delete('trailer');
+                window.location.assign(u.toString());
+              }}
+              title="Salir del recorte y ver el video completo"
+            >
+              ▶ Ver completo
+            </button>
           )}
           {remix.marks.map((m, i) => (
             <button

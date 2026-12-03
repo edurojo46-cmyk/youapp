@@ -203,6 +203,7 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
       't',
       'end',
       'cuts',
+      'trailer',
       'poll',
       'add',
       'canal',
@@ -1186,12 +1187,14 @@ export const GlobalShareSheet: React.FC = () => {
   const cutsCount = urlCutsMatch ? decodeURIComponent(urlCutsMatch[1]).split(',').filter(Boolean).length : 0;
   const urlPollMatch = richShareUrl.match(/[?&]poll=([^&]+)/);
   const pollQuestion = urlPollMatch ? decodeURIComponent(urlPollMatch[1]).split('|')[0]?.trim() : '';
+  const isYouTrailer = /[?&]trailer=1/.test(richShareUrl);
   const extrasTags = [
+    isYouTrailer ? '🎬 YOU Trailer (2 min)' : '',
     hasBgMusic ? '🎵 Con música de fondo' : '',
     hasVoiceNote ? '🎙️ Con mensaje de audio' : '',
-    cutsCount >= 2
+    !isYouTrailer && cutsCount >= 2
       ? `🎬 ${cutsCount} escenas recortadas`
-      : hasClipTrim
+      : !isYouTrailer && hasClipTrim
         ? `✂️ Clip ${formatMmSs(parsedClipStart || 0)}→${formatMmSs(parsedClipEnd || 0)}`
         : '',
     pollQuestion ? `📊 ${pollQuestion}` : '',

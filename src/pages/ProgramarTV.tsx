@@ -1052,7 +1052,7 @@ export default function ProgramarTV() {
           if (isTargetVideo) {
             const rawCuts = (sp.get('cuts') || '').trim();
             if (rawCuts) {
-              for (const part of rawCuts.split(',').slice(0, 3)) {
+              for (const part of rawCuts.split(',').slice(0, 5)) {
                 const [sStr, eStr] = part.split('-');
                 const s = Number(sStr);
                 const e = Number(eStr);
@@ -2360,6 +2360,28 @@ export default function ProgramarTV() {
                         </div>
 
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+                          <button
+                            type="button"
+                            className="mitv-top-icon-btn"
+                            onClick={() =>
+                              openRemixEditor({
+                                videoId: currentItem.providerId || '',
+                                title: currentItem.title,
+                                thumbnailUrl: currentItem.thumbnailUrl,
+                                url:
+                                  currentItem.provider === 'youtube' && currentItem.providerId
+                                    ? `https://youapptv.com/mitv?v=${currentItem.providerId}`
+                                    : window.location.href,
+                                autoTrailer: true
+                              })
+                            }
+                            title="Generar YOU Trailer de 2 minutos con lo esencial de este video"
+                            aria-label="Crear YOU Trailer de 2 minutos"
+                            style={{ padding: '0 8px', width: 'auto', gap: 4, fontSize: 11, fontWeight: 700 }}
+                          >
+                            <span>🎬</span>
+                            <span>Trailer 2m</span>
+                          </button>
                           <button
                             type="button"
                             className="mitv-top-icon-btn"

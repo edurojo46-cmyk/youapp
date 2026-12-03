@@ -349,57 +349,6 @@ interface CachedSummary {
 }
 const SUMMARY_CACHE = new Map<string, CachedSummary>();
 
-async function callOpenAiPresenterSummary(prompt: string, safeDur: number): Promise<{ beats: Beat[]; scenes: Scene[] } | null> {
-  const apiKey = (Deno.env.get('OPENAI_API_KEY') || '').trim();
-  if (!apiKey) return null;
-  try {
-    const res = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        temperature: 0.4,
-        max_tokens: 700,
-        response_format: { type: 'json_object' },
-        messages: [{ role: 'user', content: prompt }]
-      }),
-      signal: AbortSignal.timeout(15000)
-    });
-    if (!res.ok) return null;
-    const data = await res.json().catch(() => null);
-    const rawText = String(data?.choices?.[0]?.message?.content || '').trim();
-    if (!rawText) return null;
-    const parsed = JSON.parse(rawText);
-    if (Array.isArray(parsed?.beats) && parsed.beats.length >= 3) {
-      const beats: Beat[] = parsed.beats
-        .slice(0, 4)
-        .map((b: any, idx: number) => ({
-          label: String(b?.label || `${idx + 1} · Clave`).slice(0, 26),
-          seekSec: Math.max(
-            0,
-            Math.min(safeDur - 10, Math.floor(Number(b?.seekSec) || Math.floor(safeDur * (idx * 0.25 + 0.04))))
-          ),
-          text: String(b?.text || '').trim().slice(0, 260)
-        }))
-        .filter((b: Beat) => b.text.length >= 15);
-      if (beats.length >= 3) {
-        const scenes: Scene[] = beats.map((b) => ({
-          start: b.seekSec,
-          end: Math.min(safeDur - 2, b.seekSec + 25),
-          label: b.label.replace(/^\d+\s*·\s*/, '')
-        }));
-        return { beats, scenes };
-      }
-    }
-  } catch {
-    // ignore
-  }
-  return null;
-}
-
 async function callGeminiPresenterSummary(params: {
   title: string;
   author: string;
@@ -467,7 +416,9 @@ ${contextParts.join('\n\n')}`;
           }
         );
         if (!res.ok) {
-          errorCodes.push(`${model}:${res.status}`);
+          const errBody = await res.json().catch(() => null);
+          const msg = String(errBody?.error?.message || '').slice(0, 120);
+          errorCodes.push(`${model}:${res.status}:${msg}`);
           continue;
         }
         const data = await res.json().catch(() => null);
@@ -500,9 +451,6 @@ ${contextParts.join('\n\n')}`;
   } else {
     errorCodes.push('gemini:missing_key');
   }
-  const oa = await callOpenAiPresenterSummary(prompt, safeDur);
-  if (oa) return { ...oa, provider: 'gpt-4o-mini' };
-  errorCodes.push('openai:failed');
   return { errorCodes };
 }
 

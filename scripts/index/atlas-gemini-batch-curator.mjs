@@ -56,12 +56,19 @@ function normChannelKey(raw) {
 }
 
 async function fetchAlreadyAuditedChannels() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_channel_reputation?select=channel_key&limit=10000`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-  }).catch(() => null);
-  if (!res || !res.ok) return new Set();
-  const rows = await res.json().catch(() => []);
-  return new Set(Array.isArray(rows) ? rows.map((r) => String(r.channel_key)) : []);
+  const set = new Set();
+  for (let offset = 0; offset < 50000; offset += 1000) {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/atlas_channel_reputation?select=channel_key&limit=1000&offset=${offset}`,
+      { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+    ).catch(() => null);
+    if (!res || !res.ok) break;
+    const rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const r of rows) set.add(String(r.channel_key));
+    if (rows.length < 1000) break;
+  }
+  return set;
 }
 
 async function upsertChannelReputation(rows) {
@@ -158,7 +165,7 @@ async function fetchCandidatesFromIndex(tag, provider, totalLimit) {
 
 async function fetchAlreadySummarizedIds() {
   const set = new Set();
-  for (let offset = 0; offset < 15000; offset += 1000) {
+  for (let offset = 0; offset < 50000; offset += 1000) {
     const res = await fetch(
       `${SUPABASE_URL}/rest/v1/atlas_video_summaries?select=video_id&limit=1000&offset=${offset}`,
       { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
@@ -190,23 +197,24 @@ async function upsertSummaries(rows) {
 async function main() {
   console.log(`=== ATLAS Curador por Lotes con Gemini Flash Lite | Tope: ${MAX_CALLS} llamadas ===`);
 
-  // 1. Traer TOP 5.000 más vistos en español (películas, documentales, Archive/Vimeo, música, deportes, tutoriales)
-  const [moviesYt, docsYt, archiveEs, vimeoEs, sportsYt, tutYt, musicYt, existingSet, auditedChSet] = await Promise.all([
-    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 1800),
-    fetchCandidatesFromIndex('doc-curado', 'youtube', 1200),
-    fetchCandidatesFromIndex('es-curado', 'archive', 800),
-    fetchCandidatesFromIndex('es-curado', 'vimeo', 400),
-    fetchCandidatesFromIndex('deportes-curado', 'youtube', 600),
-    fetchCandidatesFromIndex('tutorial-curado', 'youtube', 500),
-    fetchCandidatesFromIndex('musica-curada', 'youtube', 800),
+  // 1. Traer TOP 18.000 más vistos en español (películas, documentales, Archive/Vimeo, música, deportes, tutoriales y cultura general)
+  const [moviesYt, docsYt, archiveEs, vimeoEs, sportsYt, tutYt, musicYt, generalEsYt, existingSet, auditedChSet] = await Promise.all([
+    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 4000),
+    fetchCandidatesFromIndex('doc-curado', 'youtube', 3000),
+    fetchCandidatesFromIndex('es-curado', 'archive', 2000),
+    fetchCandidatesFromIndex('es-curado', 'vimeo', 1200),
+    fetchCandidatesFromIndex('deportes-curado', 'youtube', 1500),
+    fetchCandidatesFromIndex('tutorial-curado', 'youtube', 1200),
+    fetchCandidatesFromIndex('musica-curada', 'youtube', 2000),
+    fetchCandidatesFromIndex('es-curado', 'youtube', 3000),
     fetchAlreadySummarizedIds(),
     fetchAlreadyAuditedChannels()
   ]);
 
-  const allRowsForChannels = [...moviesYt, ...docsYt, ...sportsYt, ...tutYt, ...musicYt, ...archiveEs, ...vimeoEs];
+  const allRowsForChannels = [...moviesYt, ...docsYt, ...sportsYt, ...tutYt, ...musicYt, ...generalEsYt, ...archiveEs, ...vimeoEs];
   const combined = [];
   const seen = new Set();
-  for (const r of [...moviesYt, ...docsYt, ...archiveEs, ...vimeoEs, ...tutYt, ...sportsYt, ...musicYt]) {
+  for (const r of [...moviesYt, ...docsYt, ...archiveEs, ...vimeoEs, ...tutYt, ...sportsYt, ...musicYt, ...generalEsYt]) {
     const vid = String(r?.video_id || '').trim();
     if (!vid || seen.has(vid) || existingSet.has(vid) || !r?.title) continue;
     seen.add(vid);

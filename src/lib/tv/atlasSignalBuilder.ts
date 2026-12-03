@@ -2434,6 +2434,7 @@ export function convertAtlasDraftToCustomSignal(
     autoRefreshLive?: boolean;
     bgMood?: string;
     bgVolume?: number;
+    bgVideoId?: string;
   }
 ): CustomSignal {
   const nowIso = new Date().toISOString();
@@ -2480,6 +2481,7 @@ export function convertAtlasDraftToCustomSignal(
     lastAutoRefreshAt: options?.autoRefreshLive ? nowIso : undefined,
     bgMood: options?.bgMood && options.bgMood !== 'none' ? options.bgMood : undefined,
     bgVolume: typeof options?.bgVolume === 'number' ? options.bgVolume : 22,
+    bgVideoId: options?.bgVideoId && /^[A-Za-z0-9_-]{11}$/.test(options.bgVideoId) ? options.bgVideoId : undefined,
     created_at: nowIso,
     updated_at: nowIso,
     schedule
@@ -2497,6 +2499,7 @@ export function buildShareableSignalUrl(signal: {
   schedule?: ScheduleBlock[];
   bgMood?: string;
   bgVolume?: number;
+  bgVideoId?: string;
 }): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
@@ -2511,7 +2514,10 @@ export function buildShareableSignalUrl(signal: {
   params.set('sharedSignal', '1');
   if (signal.name) params.set('t', signal.name.slice(0, 80));
   if (ids.length > 0) params.set('ids', ids.join(','));
-  if (signal.bgMood && signal.bgMood !== 'none') {
+  if (signal.bgVideoId && /^[A-Za-z0-9_-]{11}$/.test(signal.bgVideoId)) {
+    params.set('bgVid', signal.bgVideoId);
+    params.set('bgVol', String(Math.round(signal.bgVolume || 22)));
+  } else if (signal.bgMood && signal.bgMood !== 'none') {
     params.set('bg', signal.bgMood);
     params.set('bgVol', String(Math.round(signal.bgVolume || 22)));
   }

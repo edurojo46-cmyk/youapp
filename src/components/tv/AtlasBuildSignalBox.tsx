@@ -235,6 +235,14 @@ export function AtlasBuildSignalBox({
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [autoRefreshLive, setAutoRefreshLive] = useState(false);
   const [bgMood, setBgMood] = useState<AmbientMoodId>('none');
+  const [bgVideoInput, setBgVideoInput] = useState('');
+  const extractYtId = (raw: string): string => {
+    const s = raw.trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    const m = s.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : '';
+  };
+  const parsedBgVideoId = extractYtId(bgVideoInput);
   const [swappingIdx, setSwappingIdx] = useState<number | null>(null);
   // #1 Mezcla multi-tema con porcentajes (hasta 2 bloques extra sumados al tema principal = 100%)
   const [extraBlocks, setExtraBlocks] = useState<Array<{ topic: string; percent: number }>>([]);
@@ -454,7 +462,8 @@ export function AtlasBuildSignalBox({
         subtitle: customSubtitle,
         visibility,
         autoRefreshLive,
-        bgMood,
+        bgMood: parsedBgVideoId ? 'none' : bgMood,
+        bgVideoId: parsedBgVideoId || undefined,
         bgVolume: 22
       });
       // Reordenar si el usuario eligió una portada distinta para que lidere el mosaico
@@ -485,7 +494,11 @@ export function AtlasBuildSignalBox({
       }
       setDraft(null);
       onSignalLaunched?.(builtSignal.id);
-      const bgQuery = bgMood !== 'none' ? `&bg=${encodeURIComponent(bgMood)}&bgVol=22` : '';
+      const bgQuery = parsedBgVideoId
+        ? `&bgVid=${encodeURIComponent(parsedBgVideoId)}&bgVol=22`
+        : bgMood !== 'none'
+          ? `&bg=${encodeURIComponent(bgMood)}&bgVol=22`
+          : '';
       navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}${bgQuery}`);
     } catch {
       setErrorMsg('No se pudo abrir la señal. Intentá de nuevo.');
@@ -757,23 +770,45 @@ export function AtlasBuildSignalBox({
               </div>
 
               {/* CLIMA / MÚSICA DE FONDO COMPARTIBLE (viaja en el enlace de WhatsApp) */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.68)' }}>
-                  🎵 Fondo:
-                </span>
-                {AMBIENT_MOOD_OPTIONS.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={`abx-studio-pill ${bgMood === m.id && m.id !== 'none' ? 'is-on' : ''}`}
-                    onClick={() => setBgMood(m.id)}
-                    style={{ padding: '3px 9px', fontSize: 10.5 }}
-                    title={m.label}
-                  >
-                    <span>{m.emoji}</span>
-                    <span>{m.shortLabel}</span>
-                  </button>
-                ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.68)' }}>
+                    🎵 Fondo:
+                  </span>
+                  {AMBIENT_MOOD_OPTIONS.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`abx-studio-pill ${!parsedBgVideoId && bgMood === m.id && m.id !== 'none' ? 'is-on' : ''}`}
+                      onClick={() => {
+                        setBgMood(m.id);
+                        if (m.id !== 'none') setBgVideoInput('');
+                      }}
+                      style={{ padding: '3px 9px', fontSize: 10.5 }}
+                      title={m.label}
+                    >
+                      <span>{m.emoji}</span>
+                      <span>{m.shortLabel}</span>
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  value={bgVideoInput}
+                  onChange={(e) => setBgVideoInput(e.target.value)}
+                  placeholder="O pegá un link de YouTube para música de fondo…"
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 10,
+                    border: parsedBgVideoId
+                      ? '1px solid rgba(52,211,153,0.65)'
+                      : '1px solid rgba(255,255,255,0.16)',
+                    background: 'rgba(10,14,24,0.55)',
+                    color: '#ffffff',
+                    fontSize: 11.5,
+                    outline: 'none'
+                  }}
+                />
               </div>
 
               <div className="abx-preview-actions">
@@ -817,7 +852,8 @@ export function AtlasBuildSignalBox({
                       subtitle: customSubtitle,
                       visibility,
                       autoRefreshLive,
-                      bgMood,
+                      bgMood: parsedBgVideoId ? 'none' : bgMood,
+                      bgVideoId: parsedBgVideoId || undefined,
                       bgVolume: 22
                     });
                     const url = buildShareableSignalUrl(builtSignal);

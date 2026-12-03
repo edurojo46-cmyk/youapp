@@ -353,7 +353,8 @@ export function AtlasBuildSignalBox({
       setCustomTitle(built.title);
       setCustomSubtitle(built.subtitle);
       setAddedVideoIds({});
-    } catch {
+    } catch (err) {
+      console.error('[AtlasBuildSignalBox] Error al armar señal:', err);
       setErrorMsg('No se pudo armar la señal en este momento. Intentá de nuevo.');
     } finally {
       setIsBuilding(false);

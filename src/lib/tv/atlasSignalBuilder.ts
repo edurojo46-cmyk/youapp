@@ -2330,10 +2330,12 @@ export async function buildAtlasDraftSignal(opts: {
 
   // Presencia multiplataforma real (1 Vimeo + 1 Archive.org de rápida reproducción dentro de los primeros 15)
   if (effectiveStyle !== 'noticias' && !isSingleExplicitChannel && targetCount >= 6) {
+    const mpTokens = tokenize(cleanTopic);
+    const mpLang: 'es' | 'en' = activeCountry.language === 'en' ? 'en' : 'es';
     const mpPicks = await queryFastMultiPlatformPicks(
       cleanTopic,
-      topicTokens,
-      preferredLang
+      mpTokens,
+      mpLang
     ).catch(() => [] as AtlasDraftVideo[]);
     if (mpPicks.length > 0) {
       const existingSet = new Set(diverseFinal.map((v) => v.videoId));

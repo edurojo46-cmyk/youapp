@@ -113,11 +113,34 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
         enablejsapi: 1
       };
 
-      if (item.startOffsetSec !== undefined) {
-        playerVars.start = Math.floor(item.startOffsetSec);
+      let effectiveStart = item.startOffsetSec;
+      let effectiveEnd = item.endOffsetSec;
+      if (typeof window !== 'undefined' && (effectiveStart === undefined || effectiveEnd === undefined)) {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const urlV = (sp.get('v') || '').trim();
+          const urlIdsFirst = (sp.get('ids') || '').split(',')[0]?.trim() || '';
+          const matchesUrlClip = !urlV || urlV === vidId || urlIdsFirst === vidId;
+          if (matchesUrlClip) {
+            if (effectiveStart === undefined) {
+              const tVal = Number(sp.get('t'));
+              if (Number.isFinite(tVal) && tVal > 0) effectiveStart = Math.floor(tVal);
+            }
+            if (effectiveEnd === undefined) {
+              const endVal = Number(sp.get('end'));
+              if (Number.isFinite(endVal) && endVal > 0) effectiveEnd = Math.floor(endVal);
+            }
+          }
+        } catch {
+          // ignore
+        }
       }
-      if (item.endOffsetSec !== undefined) {
-        playerVars.end = Math.ceil(item.endOffsetSec);
+
+      if (effectiveStart !== undefined) {
+        playerVars.start = Math.floor(effectiveStart);
+      }
+      if (effectiveEnd !== undefined && (effectiveStart === undefined || effectiveEnd > effectiveStart)) {
+        playerVars.end = Math.ceil(effectiveEnd);
       }
 
       this.player = new window.YT.Player(host, {

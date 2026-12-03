@@ -197,7 +197,23 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
     }
 
     const clean = new URL(parsed.pathname || '/', CANONICAL_SHARE_ORIGIN);
-    const keepParams = ['signal', 'v', 't', 'add', 'canal', 'tab', 'senal', 'q', 'bgVid', 'bgVol', 'voice'];
+    const keepParams = [
+      'signal',
+      'v',
+      't',
+      'end',
+      'add',
+      'canal',
+      'tab',
+      'senal',
+      'q',
+      'ch',
+      'bgVid',
+      'bgVol',
+      'voice',
+      'msg',
+      'marks'
+    ];
     for (const key of keepParams) {
       const val = parsed.searchParams.get(key);
       if (val) clean.searchParams.set(key, val);
@@ -818,7 +834,42 @@ export const GlobalShareSheet: React.FC = () => {
   const [voiceUploading, setVoiceUploading] = useState(false);
   const [voiceSeconds, setVoiceSeconds] = useState(0);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  // Estudio Remix: Dedicatoria + Recorte Inicio/Fin + Marcadores + Mini-Cápsula (2-3 videos)
+  const [remixMsg, setRemixMsg] = useState<string>('');
+  const [remixStudioOpen, setRemixStudioOpen] = useState(false);
+  const [clipStartInput, setClipStartInput] = useState<string>('');
+  const [clipEndInput, setClipEndInput] = useState<string>('');
+  const [remixMarks, setRemixMarks] = useState<Array<{ sec: number; label: string }>>([]);
+  const [markTimeInput, setMarkTimeInput] = useState<string>('');
+  const [markLabelInput, setMarkLabelInput] = useState<string>('');
+  const [capsuleExtraIds, setCapsuleExtraIds] = useState<string[]>([]);
+  const [capsuleInput, setCapsuleInput] = useState<string>('');
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+
+  const parseClockInput = (raw: string): number | null => {
+    const s = raw.trim();
+    if (!s) return null;
+    if (/^\d+$/.test(s)) return Math.max(0, Number(s));
+    const parts = s.split(':').map((p) => Number(p.trim()));
+    if (parts.some((n) => !Number.isFinite(n) || n < 0)) return null;
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    return null;
+  };
+
+  const formatMmSs = (sec: number): string => {
+    const s = Math.max(0, Math.floor(sec));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${m}:${r < 10 ? '0' : ''}${r}`;
+  };
+
+  const extractYtIdQuick = (raw: string): string => {
+    const s = raw.trim();
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    const m = s.match(/(?:[?&]v=|youtu\.be\/|shorts\/|embed\/)([A-Za-z0-9_-]{11})/);
+    return m?.[1] || '';
+  };
   const voiceChunksRef = useRef<Blob[]>([]);
   const voiceTimerRef = useRef<number | null>(null);
   const voiceStreamRef = useRef<MediaStream | null>(null);
@@ -962,6 +1013,15 @@ export const GlobalShareSheet: React.FC = () => {
 
   useEffect(() => {
     clearVoiceNote();
+    setRemixMsg('');
+    setRemixStudioOpen(false);
+    setClipStartInput('');
+    setClipEndInput('');
+    setRemixMarks([]);
+    setMarkTimeInput('');
+    setMarkLabelInput('');
+    setCapsuleExtraIds([]);
+    setCapsuleInput('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [payload?.url]);
   const [cardNotice, setCardNotice] = useState<string | null>(null);
@@ -1066,11 +1126,49 @@ export const GlobalShareSheet: React.FC = () => {
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
   const baseRichShareUrl = buildCleanShortShareUrl(payload.url);
+  const parsedClipStart = parseClockInput(clipStartInput);
+  const parsedClipEnd = parseClockInput(clipEndInput);
   const richShareUrl = (() => {
-    if (!voiceNoteId) return baseRichShareUrl;
     try {
       const u = new URL(baseRichShareUrl);
-      u.searchParams.set('voice', voiceNoteId);
+      // Si el usuario armó una Mini-Cápsula de 2-3 videos, empaquetar en /mitv?ids=...
+      if (capsuleExtraIds.length > 0) {
+        const primaryVid =
+          u.searchParams.get('v') ||
+          extractYouTubeIdFromShareUrl(payload.url) ||
+          usePlayerStore.getState().currentBlock?.contentItem?.providerId ||
+          '';
+        const allIds = Array.from(
+          new Set([primaryVid, ...capsuleExtraIds].filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id)))
+        ).slice(0, 3);
+        if (allIds.length >= 2) {
+          u.pathname = '/mitv';
+          u.searchParams.delete('v');
+          u.searchParams.set('ids', allIds.join(','));
+          u.searchParams.set('ch', (remixMsg.trim() || cleanTitle || 'Cápsula YOUAPP').slice(0, 40));
+        }
+      }
+      if (parsedClipStart !== null && parsedClipStart > 0) {
+        u.searchParams.set('t', String(parsedClipStart));
+      }
+      if (parsedClipEnd !== null && parsedClipEnd > (parsedClipStart || 0)) {
+        u.searchParams.set('end', String(parsedClipEnd));
+      }
+      if (remixMsg.trim()) {
+        u.searchParams.set('msg', remixMsg.trim().slice(0, 90));
+      }
+      if (remixMarks.length > 0) {
+        u.searchParams.set(
+          'marks',
+          remixMarks
+            .slice(0, 3)
+            .map((m) => `${m.sec}:${m.label.replace(/[|:]/g, ' ').trim().slice(0, 36)}`)
+            .join('|')
+        );
+      }
+      if (voiceNoteId) {
+        u.searchParams.set('voice', voiceNoteId);
+      }
       return u.toString();
     } catch {
       return baseRichShareUrl;
@@ -1081,14 +1179,18 @@ export const GlobalShareSheet: React.FC = () => {
   const shareTitle = `${displayTitle} · YOUAPP TV`;
   const hasBgMusic = /[?&]bgVid=[A-Za-z0-9_-]{11}/.test(richShareUrl);
   const hasVoiceNote = Boolean(voiceNoteId) || /[?&]voice=v_[a-f0-9]{12}\./i.test(richShareUrl);
+  const hasClipTrim = parsedClipEnd !== null && parsedClipEnd > (parsedClipStart || 0);
   const extrasTags = [
     hasBgMusic ? '🎵 Con música de fondo' : '',
-    hasVoiceNote ? '🎙️ Con mensaje de audio' : ''
+    hasVoiceNote ? '🎙️ Con mensaje de audio' : '',
+    hasClipTrim ? `✂️ Clip ${formatMmSs(parsedClipStart || 0)}→${formatMmSs(parsedClipEnd || 0)}` : '',
+    capsuleExtraIds.length > 0 ? `🎁 Cápsula (${capsuleExtraIds.length + 1} videos)` : ''
   ].filter(Boolean);
+  const msgPrefix = remixMsg.trim() ? `💬 «${remixMsg.trim()}»\n` : '';
   const shareSummaryText =
     extrasTags.length > 0
-      ? `📺 ${displayTitle} · ${extrasTags.join(' · ')}\n${YOUAPP_TV_SHORT_DESC}`
-      : `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
+      ? `${msgPrefix}📺 ${displayTitle} · ${extrasTags.join(' · ')}\n${YOUAPP_TV_SHORT_DESC}`
+      : `${msgPrefix}📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
   const fullShareMessage = `${shareSummaryText}\n${richShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(fullShareMessage)}`;
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(shareSummaryText)}`;
@@ -1537,6 +1639,289 @@ export const GlobalShareSheet: React.FC = () => {
 
           {voiceError && (
             <span style={{ width: '100%', fontSize: 11, color: '#fca5a5' }}>{voiceError}</span>
+          )}
+        </div>
+
+        {/* DEDICATORIA + ESTUDIO REMIX (Recorte · Marcadores · Mini-Cápsula) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              type="text"
+              maxLength={90}
+              value={remixMsg}
+              onChange={(e) => setRemixMsg(e.target.value)}
+              placeholder="💬 Agregá una dedicatoria o frase (opcional)…"
+              style={{
+                flex: 1,
+                padding: '7px 11px',
+                borderRadius: 12,
+                border: remixMsg.trim()
+                  ? '1px solid rgba(56, 189, 248, 0.55)'
+                  : '1px solid rgba(255, 255, 255, 0.12)',
+                background: 'rgba(255, 255, 255, 0.05)',
+                color: '#f8fafc',
+                fontSize: 12,
+                outline: 'none'
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setRemixStudioOpen((v) => !v)}
+              style={{
+                padding: '7px 10px',
+                borderRadius: 12,
+                border: remixStudioOpen || hasClipTrim || remixMarks.length > 0 || capsuleExtraIds.length > 0
+                  ? '1px solid rgba(56, 189, 248, 0.55)'
+                  : '1px solid rgba(255, 255, 255, 0.14)',
+                background: remixStudioOpen
+                  ? 'rgba(56, 189, 248, 0.18)'
+                  : 'rgba(255, 255, 255, 0.06)',
+                color: '#e0f2fe',
+                fontSize: 11,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+              title="Recortar escena, marcar minutos clave o sumar videos a una mini-cápsula"
+            >
+              ✂️ Editar clip
+            </button>
+          </div>
+
+          {remixStudioOpen && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 8,
+                padding: '9px 11px',
+                borderRadius: 14,
+                background: 'rgba(15, 23, 42, 0.65)',
+                border: '1px solid rgba(56, 189, 248, 0.28)'
+              }}
+            >
+              {/* 1. RECORTE INICIO -> FIN */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: '#fde68a' }}>✂️ Recorte:</span>
+                <input
+                  type="text"
+                  value={clipStartInput}
+                  onChange={(e) => setClipStartInput(e.target.value)}
+                  placeholder="Desde 0:30"
+                  style={{
+                    width: 78,
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    background: 'rgba(0,0,0,0.35)',
+                    color: '#fff',
+                    fontSize: 11
+                  }}
+                />
+                <span style={{ fontSize: 11, color: 'rgba(226,232,240,0.6)' }}>→</span>
+                <input
+                  type="text"
+                  value={clipEndInput}
+                  onChange={(e) => setClipEndInput(e.target.value)}
+                  placeholder="Hasta 1:15"
+                  style={{
+                    width: 78,
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    background: 'rgba(0,0,0,0.35)',
+                    color: '#fff',
+                    fontSize: 11
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nowSec = Math.floor(usePlayerStore.getState().currentTime || 0);
+                    setClipStartInput(formatMmSs(nowSec));
+                    if (!clipEndInput) setClipEndInput(formatMmSs(nowSec + 45));
+                  }}
+                  style={{
+                    padding: '4px 8px',
+                    borderRadius: 8,
+                    border: 0,
+                    background: 'rgba(251, 191, 36, 0.2)',
+                    color: '#fde68a',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Usar actual
+                </button>
+              </div>
+
+              {/* 2. MARCADORES COMENTADOS */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#bae6fd' }}>📌 Momento:</span>
+                  <input
+                    type="text"
+                    value={markTimeInput}
+                    onChange={(e) => setMarkTimeInput(e.target.value)}
+                    placeholder="2:15"
+                    style={{
+                      width: 54,
+                      padding: '4px 7px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      background: 'rgba(0,0,0,0.35)',
+                      color: '#fff',
+                      fontSize: 11
+                    }}
+                  />
+                  <input
+                    type="text"
+                    maxLength={36}
+                    value={markLabelInput}
+                    onChange={(e) => setMarkLabelInput(e.target.value)}
+                    placeholder="Ej: Acá está la clave"
+                    style={{
+                      flex: 1,
+                      minWidth: 105,
+                      padding: '4px 8px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      background: 'rgba(0,0,0,0.35)',
+                      color: '#fff',
+                      fontSize: 11
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (remixMarks.length >= 3) return;
+                      const sec =
+                        parseClockInput(markTimeInput) ??
+                        Math.floor(usePlayerStore.getState().currentTime || 0);
+                      const label = markLabelInput.trim() || 'Momento clave';
+                      setRemixMarks((prev) => [...prev, { sec, label }].slice(0, 3));
+                      setMarkTimeInput('');
+                      setMarkLabelInput('');
+                    }}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: 8,
+                      border: 0,
+                      background: 'rgba(56, 189, 248, 0.25)',
+                      color: '#e0f2fe',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + Marcar
+                  </button>
+                </div>
+                {remixMarks.length > 0 && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {remixMarks.map((m, idx) => (
+                      <span
+                        key={`${m.sec}-${idx}`}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '2px 7px',
+                          borderRadius: 999,
+                          background: 'rgba(56,189,248,0.18)',
+                          color: '#e0f2fe',
+                          fontSize: 10.5
+                        }}
+                      >
+                        📌 {formatMmSs(m.sec)} {m.label}
+                        <button
+                          type="button"
+                          onClick={() => setRemixMarks((prev) => prev.filter((_, i) => i !== idx))}
+                          style={{ background: 'none', border: 0, color: '#fca5a5', cursor: 'pointer', padding: 0 }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. MINI-CÁPSULA (2-3 VIDEOS) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: '#a7f3d0', whiteSpace: 'nowrap' }}>
+                    🎁 Cápsula:
+                  </span>
+                  <input
+                    type="text"
+                    value={capsuleInput}
+                    onChange={(e) => setCapsuleInput(e.target.value)}
+                    placeholder="Pegá otro link de YouTube (hasta +2 videos)…"
+                    style={{
+                      flex: 1,
+                      padding: '4px 8px',
+                      borderRadius: 8,
+                      border: '1px solid rgba(255,255,255,0.16)',
+                      background: 'rgba(0,0,0,0.35)',
+                      color: '#fff',
+                      fontSize: 11
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (capsuleExtraIds.length >= 2) return;
+                      const vid = extractYtIdQuick(capsuleInput);
+                      if (!vid) return;
+                      setCapsuleExtraIds((prev) => Array.from(new Set([...prev, vid])).slice(0, 2));
+                      setCapsuleInput('');
+                    }}
+                    style={{
+                      padding: '4px 8px',
+                      borderRadius: 8,
+                      border: 0,
+                      background: 'rgba(16, 185, 129, 0.25)',
+                      color: '#a7f3d0',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    + Sumar
+                  </button>
+                </div>
+                {capsuleExtraIds.length > 0 && (
+                  <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                    {capsuleExtraIds.map((vid, idx) => (
+                      <span
+                        key={vid}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 4,
+                          padding: '2px 7px',
+                          borderRadius: 999,
+                          background: 'rgba(16,185,129,0.18)',
+                          color: '#a7f3d0',
+                          fontSize: 10.5
+                        }}
+                      >
+                        🎬 Video #{idx + 2} ({vid.slice(0, 6)}…)
+                        <button
+                          type="button"
+                          onClick={() => setCapsuleExtraIds((prev) => prev.filter((x) => x !== vid))}
+                          style={{ background: 'none', border: 0, color: '#fca5a5', cursor: 'pointer', padding: 0 }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
           )}
         </div>
 

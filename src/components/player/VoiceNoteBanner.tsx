@@ -1,12 +1,28 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, Pause, Play, X } from 'lucide-react';
+import { Bookmark, MessageSquareQuote, Mic, Pause, Play, Sparkles, X } from 'lucide-react';
 import {
   getBackgroundAudioState,
   setBackgroundAudioVolume
 } from './BackgroundAudioPlayer';
+import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 const VOICE_ID_RE = /^v_[a-f0-9]{12}\.(webm|m4a|ogg|mp3|wav)$/i;
 const DEFAULT_SUPABASE_URL = 'https://jtnurafmngaxdwlzpvxv.supabase.co';
+
+export interface SharedMarker {
+  sec: number;
+  label: string;
+}
+
+interface SharedRemixState {
+  voiceId: string;
+  msg: string;
+  marks: SharedMarker[];
+  startSec: number | null;
+  endSec: number | null;
+  hasBgVid: boolean;
+}
 
 function getVoicePublicUrl(voiceId: string): string {
   const base = String(
@@ -18,13 +34,39 @@ function getVoicePublicUrl(voiceId: string): string {
   return `${base}/storage/v1/object/public/youapp-voice-notes/${encodeURIComponent(voiceId)}`;
 }
 
-function readVoiceParamFromUrl(): string {
-  if (typeof window === 'undefined') return '';
+function parseMarksParam(raw: string): SharedMarker[] {
+  if (!raw) return [];
+  const out: SharedMarker[] = [];
+  for (const part of raw.split('|').slice(0, 4)) {
+    const idx = part.indexOf(':');
+    if (idx <= 0) continue;
+    const sec = Number(part.slice(0, idx));
+    const label = part.slice(idx + 1).trim().slice(0, 42);
+    if (Number.isFinite(sec) && sec >= 0 && label) {
+      out.push({ sec: Math.floor(sec), label });
+    }
+  }
+  return out;
+}
+
+function readRemixFromUrl(): SharedRemixState {
+  if (typeof window === 'undefined') {
+    return { voiceId: '', msg: '', marks: [], startSec: null, endSec: null, hasBgVid: false };
+  }
   try {
-    const raw = (new URLSearchParams(window.location.search).get('voice') || '').trim();
-    return VOICE_ID_RE.test(raw) ? raw : '';
+    const sp = new URLSearchParams(window.location.search);
+    const rawVoice = (sp.get('voice') || '').trim();
+    const voiceId = VOICE_ID_RE.test(rawVoice) ? rawVoice : '';
+    const msg = (sp.get('msg') || '').trim().slice(0, 100);
+    const marks = parseMarksParam((sp.get('marks') || '').trim());
+    const tRaw = Number(sp.get('t'));
+    const endRaw = Number(sp.get('end'));
+    const startSec = Number.isFinite(tRaw) && tRaw > 0 ? Math.floor(tRaw) : null;
+    const endSec = Number.isFinite(endRaw) && endRaw > 0 ? Math.floor(endRaw) : null;
+    const hasBgVid = /^[A-Za-z0-9_-]{11}$/.test((sp.get('bgVid') || '').trim());
+    return { voiceId, msg, marks, startSec, endSec, hasBgVid };
   } catch {
-    return '';
+    return { voiceId: '', msg: '', marks: [], startSec: null, endSec: null, hasBgVid: false };
   }
 }
 
@@ -37,7 +79,7 @@ function formatClock(sec: number): string {
 }
 
 export const VoiceNoteBanner: React.FC = () => {
-  const [voiceId, setVoiceId] = useState<string>(() => readVoiceParamFromUrl());
+  const [remix, setRemix] = useState<SharedRemixState>(() => readRemixFromUrl());
   const [dismissed, setDismissed] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -48,15 +90,20 @@ export const VoiceNoteBanner: React.FC = () => {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sync = () => {
-      const next = readVoiceParamFromUrl();
-      if (next && next !== voiceId) {
-        setVoiceId(next);
-        setDismissed(false);
-      }
+      const next = readRemixFromUrl();
+      setRemix((prev) => {
+        const changed =
+          prev.voiceId !== next.voiceId ||
+          prev.msg !== next.msg ||
+          prev.marks.length !== next.marks.length ||
+          prev.endSec !== next.endSec;
+        if (changed) setDismissed(false);
+        return changed ? next : prev;
+      });
     };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, [voiceId]);
+  }, []);
 
   const restoreBgVolume = () => {
     if (savedBgVolRef.current !== null) {
@@ -74,11 +121,10 @@ export const VoiceNoteBanner: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!voiceId || dismissed) return;
+    if (!remix.voiceId || dismissed) return;
     const audio = audioRef.current;
     if (!audio) return;
 
-    // Intentar autoplay al abrir el enlace compartido
     const tryPlay = () => {
       void audio
         .play()
@@ -87,7 +133,7 @@ export const VoiceNoteBanner: React.FC = () => {
           duckBgVolume();
         })
         .catch(() => {
-          // Si el navegador exige gesto del usuario, queda listo para reproducir al tocar la burbuja
+          // Queda listo para iniciar al tocar la burbuja si el navegador bloqueó autoplay
         });
     };
     const timer = window.setTimeout(tryPlay, 450);
@@ -95,11 +141,14 @@ export const VoiceNoteBanner: React.FC = () => {
       window.clearTimeout(timer);
       restoreBgVolume();
     };
-  }, [voiceId, dismissed]);
+  }, [remix.voiceId, dismissed]);
 
-  if (!voiceId || dismissed) return null;
+  const hasContent = Boolean(
+    remix.voiceId || remix.msg || remix.marks.length > 0 || remix.endSec
+  );
+  if (!hasContent || dismissed) return null;
 
-  const src = getVoicePublicUrl(voiceId);
+  const src = remix.voiceId ? getVoicePublicUrl(remix.voiceId) : '';
   const pct = duration > 0 ? Math.min(100, Math.round((currentTime / duration) * 100)) : 0;
 
   const togglePlay = () => {
@@ -120,89 +169,212 @@ export const VoiceNoteBanner: React.FC = () => {
     }
   };
 
+  const jumpToMarker = (sec: number) => {
+    try {
+      const api = usePlayerStore.getState().playerApi;
+      if (api?.seekTo) {
+        api.seekTo(sec);
+        api.play?.();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleOpenRemixVersion = () => {
+    if (typeof window === 'undefined') return;
+    try {
+      const u = new URL(window.location.href);
+      // Limpiar dedicatoria/audio anterior para que el receptor grabe su propia versión
+      u.searchParams.delete('voice');
+      u.searchParams.delete('msg');
+      const curBlock = usePlayerStore.getState().currentBlock;
+      const curVid = curBlock?.contentItem?.providerId || curBlock?.contentItem?.id || '';
+      const thumb =
+        /^[A-Za-z0-9_-]{11}$/.test(curVid)
+          ? `https://i.ytimg.com/vi/${curVid}/hqdefault.jpg`
+          : curBlock?.contentItem?.thumbnail || undefined;
+      void shareContentUniversal({
+        title:
+          curBlock?.contentItem?.title ||
+          document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() ||
+          'YOUAPP TV',
+        text: YOUAPP_TV_SHORT_DESC,
+        url: u.toString(),
+        thumbnailUrl: thumb,
+        badge: 'Tu versión · YOUAPP TV'
+      });
+    } catch {
+      // ignore
+    }
+  };
+
   return (
-    <div className="yapp-vn-wrap" role="region" aria-label="Mensaje de audio compartido">
-      <audio
-        ref={audioRef}
-        src={src}
-        preload="auto"
-        onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
-        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
-        onEnded={() => {
-          setIsPlaying(false);
-          setCurrentTime(0);
-          restoreBgVolume();
-        }}
-        onPause={() => {
-          setIsPlaying(false);
-          restoreBgVolume();
-        }}
-      />
-
-      <div className="yapp-vn-pill">
-        <button
-          type="button"
-          className={`yapp-vn-play ${isPlaying ? 'is-playing' : ''}`}
-          onClick={togglePlay}
-          aria-label={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
-          title={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
-        >
-          {isPlaying ? <Pause size={14} fill="#ffffff" /> : <Play size={14} fill="#ffffff" />}
-        </button>
-
-        <div className="yapp-vn-body" onClick={togglePlay}>
-          <div className="yapp-vn-head">
-            <Mic size={12} color="#34d399" />
-            <span>{isPlaying ? 'Escuchando mensaje de audio…' : 'Te dejaron un mensaje de audio'}</span>
-            <span className="yapp-vn-time">
-              {formatClock(currentTime)}
-              {duration > 0 ? ` / ${formatClock(duration)}` : ''}
-            </span>
-          </div>
-          <div className="yapp-vn-track">
-            <div className="yapp-vn-fill" style={{ width: `${pct}%` }} />
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="yapp-vn-close"
-          onClick={() => {
-            audioRef.current?.pause();
+    <div className="yapp-vn-wrap" role="region" aria-label="Experiencia compartida de YOUAPP">
+      {src && (
+        <audio
+          ref={audioRef}
+          src={src}
+          preload="auto"
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime || 0)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setCurrentTime(0);
             restoreBgVolume();
-            setDismissed(true);
           }}
-          aria-label="Cerrar mensaje de audio"
-          title="Cerrar"
-        >
-          <X size={13} />
-        </button>
+          onPause={() => {
+            setIsPlaying(false);
+            restoreBgVolume();
+          }}
+        />
+      )}
+
+      <div className="yapp-vn-card">
+        {/* DEDICATORIA / TITULAR PROPIO */}
+        {remix.msg && (
+          <div className="yapp-vn-msg-row">
+            <MessageSquareQuote size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
+            <span className="yapp-vn-msg-text">«{remix.msg}»</span>
+            {!remix.voiceId && (
+              <button
+                type="button"
+                className="yapp-vn-close"
+                onClick={() => setDismissed(true)}
+                aria-label="Cerrar aviso"
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* MENSAJE DE AUDIO */}
+        {remix.voiceId && (
+          <div className="yapp-vn-audio-row">
+            <button
+              type="button"
+              className={`yapp-vn-play ${isPlaying ? 'is-playing' : ''}`}
+              onClick={togglePlay}
+              aria-label={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
+              title={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
+            >
+              {isPlaying ? <Pause size={14} fill="#ffffff" /> : <Play size={14} fill="#ffffff" />}
+            </button>
+
+            <div className="yapp-vn-body" onClick={togglePlay}>
+              <div className="yapp-vn-head">
+                <Mic size={12} color="#34d399" />
+                <span>{isPlaying ? 'Escuchando mensaje de audio…' : 'Te dejaron un mensaje de audio'}</span>
+                <span className="yapp-vn-time">
+                  {formatClock(currentTime)}
+                  {duration > 0 ? ` / ${formatClock(duration)}` : ''}
+                </span>
+              </div>
+              <div className="yapp-vn-track">
+                <div className="yapp-vn-fill" style={{ width: `${pct}%` }} />
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="yapp-vn-close"
+              onClick={() => {
+                audioRef.current?.pause();
+                restoreBgVolume();
+                setDismissed(true);
+              }}
+              aria-label="Cerrar mensaje de audio"
+              title="Cerrar"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        )}
+
+        {/* MARCADORES CLICKEABLES + RECORTE + CTA VIRAL «HACÉ TU VERSIÓN» */}
+        <div className="yapp-vn-footer">
+          {remix.endSec && (
+            <span className="yapp-vn-clip-tag">
+              ✂️ Clip {formatClock(remix.startSec || 0)} → {formatClock(remix.endSec)}
+            </span>
+          )}
+          {remix.marks.map((m, i) => (
+            <button
+              key={`${m.sec}-${i}`}
+              type="button"
+              className="yapp-vn-mark-pill"
+              onClick={() => jumpToMarker(m.sec)}
+              title={`Saltar al ${formatClock(m.sec)}`}
+            >
+              <Bookmark size={11} />
+              <strong>{formatClock(m.sec)}</strong>
+              <span>{m.label}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className="yapp-vn-remix-btn"
+            onClick={handleOpenRemixVersion}
+            title="Cambiá la música, grabá tu audio o recortá otra escena y reenvialo"
+          >
+            <Sparkles size={11} />
+            <span>Hacé tu versión</span>
+          </button>
+          {!remix.voiceId && !remix.msg && (
+            <button
+              type="button"
+              className="yapp-vn-close"
+              onClick={() => setDismissed(true)}
+              aria-label="Cerrar"
+            >
+              <X size={13} />
+            </button>
+          )}
+        </div>
       </div>
 
       <style>{`
         .yapp-vn-wrap {
           position: fixed;
-          top: 12px;
-          left: 12px;
-          right: 12px;
+          top: 10px;
+          left: 10px;
+          right: 10px;
           z-index: 980;
-          max-width: 420px;
+          max-width: 460px;
           margin: 0 auto;
           pointer-events: auto;
         }
-        .yapp-vn-pill {
+        .yapp-vn-card {
           display: flex;
-          align-items: center;
-          gap: 10px;
-          padding: 8px 11px;
-          border-radius: 999px;
+          flex-direction: column;
+          gap: 7px;
+          padding: 9px 12px;
+          border-radius: 18px;
           background: rgba(8, 12, 22, 0.94);
-          border: 1px solid rgba(52, 211, 153, 0.5);
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(52, 211, 153, 0.14);
+          border: 1px solid rgba(56, 189, 248, 0.42);
+          box-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
           backdrop-filter: blur(20px) saturate(180%);
           -webkit-backdrop-filter: blur(20px) saturate(180%);
           color: #f8fafc;
           font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+        }
+        .yapp-vn-msg-row {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+        }
+        .yapp-vn-msg-text {
+          flex: 1;
+          font-size: 12.5px;
+          font-weight: 700;
+          color: #f0f9ff;
+          line-height: 1.3;
+        }
+        .yapp-vn-audio-row {
+          display: flex;
+          align-items: center;
+          gap: 10px;
         }
         .yapp-vn-play {
           width: 34px;
@@ -257,9 +429,53 @@ export const VoiceNoteBanner: React.FC = () => {
           background: linear-gradient(90deg, #34d399, #38bdf8);
           transition: width 0.15s linear;
         }
+        .yapp-vn-footer {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .yapp-vn-clip-tag {
+          font-size: 10.5px;
+          font-weight: 700;
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: rgba(251, 191, 36, 0.16);
+          border: 1px solid rgba(251, 191, 36, 0.4);
+          color: #fde68a;
+        }
+        .yapp-vn-mark-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 3px 8px;
+          border-radius: 999px;
+          border: 1px solid rgba(56, 189, 248, 0.4);
+          background: rgba(56, 189, 248, 0.14);
+          color: #e0f2fe;
+          font-size: 10.5px;
+          cursor: pointer;
+        }
+        .yapp-vn-mark-pill:hover {
+          background: rgba(56, 189, 248, 0.28);
+        }
+        .yapp-vn-remix-btn {
+          margin-left: auto;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 0;
+          background: linear-gradient(135deg, #38bdf8, #818cf8);
+          color: #ffffff;
+          font-size: 10.5px;
+          font-weight: 750;
+          cursor: pointer;
+        }
         .yapp-vn-close {
-          width: 26px;
-          height: 26px;
+          width: 24px;
+          height: 24px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.16);
           background: rgba(255, 255, 255, 0.08);

@@ -127,10 +127,15 @@ const MiSenalPublicOrProtectedRoute = () => {
   );
 };
 
-// Permite abrir una programación compartida de MiTV (?shared=...) o agregar desde Share (?add=...) sin pedir login
+// Permite abrir una programación o video compartido de MiTV (?shared=..., ?v=..., ?ids=..., ?add=...) sin pedir login
 const MiTvPublicOrProtectedRoute = () => {
   const [searchParams] = useSearchParams();
-  const isPublicOrShareAdd = Boolean(searchParams.get('shared') || searchParams.get('add'));
+  const isPublicOrShareAdd = Boolean(
+    searchParams.get('shared') ||
+      searchParams.get('add') ||
+      searchParams.get('v') ||
+      searchParams.get('ids')
+  );
   if (isPublicOrShareAdd) {
     return <ProgramarTV />;
   }

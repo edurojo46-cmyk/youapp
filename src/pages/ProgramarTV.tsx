@@ -622,6 +622,49 @@ export default function ProgramarTV() {
       .catch(() => {});
   }, []);
 
+  // Soporte de video compartido por URL (?v=<youtubeId>&bgVid=...) en MiTV
+  const handledVParamRef = useRef<string | null>(null);
+  useEffect(() => {
+    const vParam = searchParams.get('v')?.trim() || '';
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vParam)) return;
+    if (handledVParamRef.current === vParam) return;
+    handledVParamRef.current = vParam;
+
+    const curChannel =
+      workspace.channels.find((c) => c.id === workspace.activeChannelId) || workspace.channels[0];
+    const existingIdx = curChannel
+      ? curChannel.items.findIndex((it) => it.providerId === vParam || it.id === vParam)
+      : -1;
+
+    if (existingIdx >= 0) {
+      setSharedChannel(null);
+      setCastIncomingItem(null);
+      setIsViewingOfficialLive(false);
+      setCurrentIndex(existingIdx);
+      return;
+    }
+
+    let cancelled = false;
+    resolveMiTvPointer(vParam, 'Ahora')
+      .then((res) => {
+        if (cancelled || !res.ok) return;
+        setCastIncomingItem(null);
+        setIsViewingOfficialLive(false);
+        setSharedChannel({
+          id: `shared-v-${vParam}`,
+          name: res.item.title || 'Video compartido',
+          items: [res.item],
+          updatedAt: new Date().toISOString()
+        });
+        setCurrentIndex(0);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [searchParams, workspace.activeChannelId, workspace.channels]);
+
   // Soporte de grilla compartida por URL (?ch=Nombre&ids=id1,id2...)
   useEffect(() => {
     const idsParam = searchParams.get('ids')?.trim();

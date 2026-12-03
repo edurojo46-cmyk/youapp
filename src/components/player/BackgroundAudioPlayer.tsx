@@ -179,6 +179,10 @@ const BackgroundAudioBarUI: React.FC<{ state: BackgroundAudioState; docked?: boo
             const curYtId = currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '';
             if (/^[A-Za-z0-9_-]{11}$/.test(curYtId)) {
               pushThumb(curYtId);
+              // Si estamos en MiTV o una ruta sin ?signal= ni ?v=, fijar el video exacto que se está viendo
+              if (!url.searchParams.has('signal') && !url.searchParams.has('v')) {
+                url.searchParams.set('v', curYtId);
+              }
             } else if (currentBlock?.contentItem?.thumbnail) {
               pushThumb(currentBlock.contentItem.thumbnail);
             }

@@ -72,6 +72,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openRemixEditor } from '../components/player/RemixEditorDrawer';
+import { startInstantYouTrailer } from '../components/player/YouTrailerOverlay';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscoveryBanner';
@@ -4217,16 +4218,16 @@ export default function MiSenal1() {
                   type="button"
                   className="ms-continuous-pill"
                   onClick={() =>
-                    openRemixEditor({
+                    startInstantYouTrailer({
                       videoId: currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '',
                       title: currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal',
                       thumbnailUrl: currentBlock?.contentItem?.thumbnail,
                       url: window.location.href,
-                      autoTrailer: true
+                      targetSeconds: 120
                     })
                   }
-                  title="Generar YOU Trailer de 2 minutos con lo esencial de este video"
-                  aria-label="Crear YOU Trailer de 2 minutos"
+                  title="Ver resumen YOU Trailer de 2 minutos al instante (sin abrir menús)"
+                  aria-label="Ver YOU Trailer de 2 minutos"
                   style={{ padding: '0 8px', gap: 4, fontSize: 11, fontWeight: 700 }}
                 >
                   <span>🎬</span>

@@ -5,6 +5,7 @@ import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { VoiceNoteBanner } from './VoiceNoteBanner';
 import { openRemixEditor, RemixEditorDrawer } from './RemixEditorDrawer';
+import { YouTrailerOverlay } from './YouTrailerOverlay';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -386,6 +387,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
     return (
       <>
         <VoiceNoteBanner />
+        <YouTrailerOverlay />
         <RemixEditorDrawer />
       </>
     );
@@ -398,6 +400,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
   return (
     <>
       <VoiceNoteBanner />
+      <YouTrailerOverlay />
       <RemixEditorDrawer />
       <iframe
         ref={iframeRef}

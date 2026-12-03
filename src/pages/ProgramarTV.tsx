@@ -38,6 +38,7 @@ import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openRemixEditor } from '../components/player/RemixEditorDrawer';
+import { startInstantYouTrailer } from '../components/player/YouTrailerOverlay';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { SmartBar } from '../components/smartbar/SmartBar';
@@ -2364,7 +2365,7 @@ export default function ProgramarTV() {
                             type="button"
                             className="mitv-top-icon-btn"
                             onClick={() =>
-                              openRemixEditor({
+                              startInstantYouTrailer({
                                 videoId: currentItem.providerId || '',
                                 title: currentItem.title,
                                 thumbnailUrl: currentItem.thumbnailUrl,
@@ -2372,11 +2373,11 @@ export default function ProgramarTV() {
                                   currentItem.provider === 'youtube' && currentItem.providerId
                                     ? `https://youapptv.com/mitv?v=${currentItem.providerId}`
                                     : window.location.href,
-                                autoTrailer: true
+                                targetSeconds: 120
                               })
                             }
-                            title="Generar YOU Trailer de 2 minutos con lo esencial de este video"
-                            aria-label="Crear YOU Trailer de 2 minutos"
+                            title="Ver resumen YOU Trailer de 2 minutos al instante (sin abrir menús)"
+                            aria-label="Ver YOU Trailer de 2 minutos"
                             style={{ padding: '0 8px', width: 'auto', gap: 4, fontSize: 11, fontWeight: 700 }}
                           >
                             <span>🎬</span>

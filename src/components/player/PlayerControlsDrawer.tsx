@@ -932,24 +932,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           transform: scale(1.1);
           box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
         }
-        /* Bloque cuadrado glaseado minimalista a la izquierda del punto blanco (intriga en reposo; se revela al tocar) */
+        /* Bloque cuadrado glaseado minimalista a la izquierda del punto blanco (fichero simétrico, mismo ancho que derecha) */
         .yapp-pcd-summary-zone {
           position: absolute;
-          left: 12px;
           right: calc(50% + 28px);
-          top: 4px;
-          bottom: 4px;
-          border-radius: 8px;
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          width: min(136px, calc(50% - 76px));
+          top: 2px;
+          bottom: 8px;
+          border-radius: 7px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
           backdrop-filter: blur(12px) saturate(140%);
           -webkit-backdrop-filter: blur(12px) saturate(140%);
           display: inline-flex;
           align-items: center;
           justify-content: center;
           gap: 6px;
-          padding: 0 10px;
+          padding: 0 8px;
           color: #ffffff;
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
@@ -958,11 +958,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           overflow: hidden;
         }
         .yapp-pcd-summary-zone.has-edit-left {
-          left: 86px;
+          width: min(136px, calc(50% - 114px));
         }
         .yapp-pcd-summary-zone:hover {
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
-          border-color: rgba(255, 255, 255, 0.22);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
+          border-color: rgba(255, 255, 255, 0.24);
         }
         .yapp-pcd-summary-zone:active {
           transform: scale(0.98);
@@ -989,20 +989,20 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        /* Bloque cuadrado glaseado minimalista a la derecha del punto blanco (simétrico al de Resumen; revela x2/x4/x16 al tocar) */
+        /* Bloque cuadrado glaseado minimalista a la derecha del punto blanco (fichero simétrico exacto) */
         .yapp-pcd-speed-zone {
           position: absolute;
           left: calc(50% + 28px);
-          right: 46px;
-          top: 4px;
-          bottom: 4px;
-          border-radius: 8px;
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          width: min(136px, calc(50% - 76px));
+          top: 2px;
+          bottom: 8px;
+          border-radius: 7px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
           backdrop-filter: blur(12px) saturate(140%);
           -webkit-backdrop-filter: blur(12px) saturate(140%);
-          padding: 0 10px;
+          padding: 0 8px;
           display: inline-flex;
           align-items: center;
           justify-content: center;

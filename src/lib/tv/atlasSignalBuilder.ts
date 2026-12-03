@@ -19,6 +19,53 @@ import {
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
+// Memoria viva de reputación de canales aprendida por ATLAS (`public.atlas_channel_reputation`)
+const LEARNED_CHANNEL_TIERS = new Map<string, 'oro' | 'normal' | 'spam'>();
+let learnedReputationLoaded = false;
+let learnedReputationPromise: Promise<void> | null = null;
+
+function normChannelKey(raw: string): string {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function ensureLearnedChannelReputation(): Promise<void> {
+  if (learnedReputationLoaded) return Promise.resolve();
+  if (learnedReputationPromise) return learnedReputationPromise;
+  learnedReputationPromise = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('atlas_channel_reputation')
+        .select('channel_key,tier')
+        .in('tier', ['oro', 'spam'])
+        .limit(3000);
+      if (!error && Array.isArray(data)) {
+        for (const r of data) {
+          const k = String((r as any).channel_key || '').trim();
+          const t = (r as any).tier;
+          if (k && (t === 'oro' || t === 'spam')) {
+            LEARNED_CHANNEL_TIERS.set(k, t);
+          }
+        }
+      }
+      learnedReputationLoaded = true;
+    } catch {
+      // non-blocking
+    }
+  })();
+  return learnedReputationPromise;
+}
+
+export function getLearnedChannelTier(channelName: string): 'oro' | 'normal' | 'spam' | null {
+  const k = normChannelKey(channelName);
+  if (!k) return null;
+  return LEARNED_CHANNEL_TIERS.get(k) || null;
+}
+
 export type AtlasSignalStyle =
   | 'general'
   | 'noticias'
@@ -1687,6 +1734,7 @@ export async function buildAtlasDraftSignal(opts: {
   }
 
   opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
+  void ensureLearnedChannelReputation();
 
   const axes = extractSemanticAxes(rawClean, effectiveStyle);
   const isArgentinaNews = effectiveStyle === 'noticias' && activeCountry.code === 'AR';
@@ -1702,6 +1750,10 @@ export async function buildAtlasDraftSignal(opts: {
     for (const it of items) {
       if (seen.has(it.videoId)) continue;
       if (isChannelMutedByUser(it.channelName)) continue;
+      const learnedTier = getLearnedChannelTier(it.channelName);
+      if (learnedTier === 'spam' && !normSemantic(rawClean).includes(normChannelKey(it.channelName))) {
+        continue;
+      }
       if (isShortAcronymFalsePositive(`${it.title} ${it.channelName}`, rawClean)) continue;
       if (effectiveStyle === 'musica' && axes.explicitFormat !== 'entrevista') {
         const musicHay = `${it.title} ${it.channelName}`;
@@ -1738,8 +1790,9 @@ export async function buildAtlasDraftSignal(opts: {
         axes.decadeHint && new RegExp(`\\b(19${axes.decadeHint}|${axes.decadeHint}s?|a[nñ]os\\s*${axes.decadeHint})\\b`, 'i').test(it.title)
           ? 45
           : 0;
+      const learnedOroBonus = learnedTier === 'oro' ? 55 : 0;
       const durBonus = scoreEditorialDurationFit(it.durationSec, effectiveStyle, axes, isFreshFootballTopic);
-      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus + decadeBonus + officialChBonus;
+      const styleScore = scoreStyleFit(it, effectiveStyle, cleanTopic) + durBonus + decadeBonus + officialChBonus + learnedOroBonus;
       seen.add(it.videoId);
       scoredPool.push({ video: it, score: rel, styleScore });
     }

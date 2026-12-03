@@ -41,8 +41,47 @@ if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_KEY) {
 }
 
 const MAX_CALLS = Number(process.argv.find((a) => a.startsWith('--maxCalls='))?.split('=')[1] || 25);
+const CHANNEL_CALLS = Number(process.argv.find((a) => a.startsWith('--channelCalls='))?.split('=')[1] || 2);
 const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 20);
 let callsUsed = 0;
+
+function normChannelKey(raw) {
+  return String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+async function fetchAlreadyAuditedChannels() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_channel_reputation?select=channel_key&limit=10000`, {
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
+  }).catch(() => null);
+  if (!res || !res.ok) return new Set();
+  const rows = await res.json().catch(() => []);
+  return new Set(Array.isArray(rows) ? rows.map((r) => String(r.channel_key)) : []);
+}
+
+async function upsertChannelReputation(rows) {
+  if (rows.length === 0) return 0;
+  const dedup = new Map();
+  for (const r of rows) {
+    if (r.channel_key) dedup.set(r.channel_key, r);
+  }
+  const list = Array.from(dedup.values());
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_channel_reputation`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SERVICE_KEY,
+      Authorization: `Bearer ${SERVICE_KEY}`,
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    },
+    body: JSON.stringify(list)
+  }).catch(() => null);
+  return res && res.ok ? list.length : 0;
+}
 
 async function callGeminiJson(prompt) {
   if (callsUsed >= MAX_CALLS) return null;
@@ -121,14 +160,18 @@ async function upsertSummaries(rows) {
 async function main() {
   console.log(`=== ATLAS Curador por Lotes con Gemini Flash Lite | Tope: ${MAX_CALLS} llamadas ===`);
 
-  // 1. Traer top películas, documentales y Archive.org en español
-  const [moviesYt, docsYt, archiveEs, existingSet] = await Promise.all([
-    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 300),
-    fetchCandidatesFromIndex('doc-curado', 'youtube', 300),
+  // 1. Traer top películas, documentales, música, deportes y Archive.org en español
+  const [moviesYt, docsYt, musicYt, esGoldYt, archiveEs, existingSet, auditedChSet] = await Promise.all([
+    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 350),
+    fetchCandidatesFromIndex('doc-curado', 'youtube', 350),
+    fetchCandidatesFromIndex('musica-curada', 'youtube', 400),
+    fetchCandidatesFromIndex('es-curado', 'youtube', 800),
     fetchCandidatesFromIndex('es-curado', 'archive', 200),
-    fetchAlreadySummarizedIds()
+    fetchAlreadySummarizedIds(),
+    fetchAlreadyAuditedChannels()
   ]);
 
+  const allRowsForChannels = [...moviesYt, ...docsYt, ...musicYt, ...esGoldYt, ...archiveEs];
   const combined = [];
   const seen = new Set();
   for (const r of [...moviesYt, ...docsYt, ...archiveEs]) {
@@ -137,23 +180,46 @@ async function main() {
     seen.add(vid);
     combined.push(r);
   }
-  console.log(`Candidatos frescos para pre-resumir: ${combined.length} (ya cacheados: ${existingSet.size})`);
+  console.log(`Candidatos frescos para pre-resumir: ${combined.length} (ya cacheados: ${existingSet.size}) | Canales ya aprendidos: ${auditedChSet.size}`);
 
-  // FASE A: Auditoría de canales en 2 llamadas (120 canales c/u)
+  // FASE A: Enseñanza de reputación de canales a ATLAS (`atlas_channel_reputation`, 120 canales por llamada)
   const uniqueChannels = Array.from(
-    new Set(combined.map((r) => String(r.creator_name || '').trim()).filter((c) => c.length >= 2))
-  ).slice(0, 240);
+    new Set(
+      allRowsForChannels
+        .map((r) => String(r.creator_name || '').trim())
+        .filter((c) => c.length >= 2 && !auditedChSet.has(normChannelKey(c)))
+    )
+  ).slice(0, CHANNEL_CALLS * 120);
   const goldChannels = [];
   const spamChannels = [];
+  let savedReputationCount = 0;
 
-  for (let i = 0; i < uniqueChannels.length && callsUsed < Math.min(2, MAX_CALLS); i += 120) {
+  for (let i = 0; i < uniqueChannels.length && callsUsed < Math.min(CHANNEL_CALLS, MAX_CALLS); i += 120) {
     const slice = uniqueChannels.slice(i, i + 120);
-    const prompt = `Sos el curador editorial de YOUAPP TV. Clasificá estos canales en "oro" (documentales reales, cine, cultura, música oficial, ciencia, historia, medios serios) o "spam" (clickbait, bots IA, contenido basura). Devolvé JSON exacto: {"oro": [...], "spam": [...]}\n\nCanales:\n${slice.join('\n')}`;
+    const prompt = `Sos el curador editorial de YOUAPP TV. Clasificá estos canales en "oro" (documentales reales, cine, cultura, música oficial, ciencia, historia, deportes reales, medios serios, educación) o "spam" (clickbait, bots IA, resúmenes falsos, contenido basura o ajeno). Devolvé JSON exacto: {"oro": [...], "spam": [...]}\n\nCanales:\n${slice.join('\n')}`;
     const audited = await callGeminiJson(prompt);
     if (audited) {
-      if (Array.isArray(audited.oro)) goldChannels.push(...audited.oro);
-      if (Array.isArray(audited.spam)) spamChannels.push(...audited.spam);
-      console.log(`[FASE A · CANALES] Llamada #${callsUsed} | ORO: ${goldChannels.length} | SPAM: ${spamChannels.length}`);
+      const repRows = [];
+      if (Array.isArray(audited.oro)) {
+        for (const name of audited.oro) {
+          const clean = String(name || '').trim();
+          const key = normChannelKey(clean);
+          if (!key) continue;
+          goldChannels.push(clean);
+          repRows.push({ channel_key: key, channel_name: clean.slice(0, 120), tier: 'oro', source: 'gemini_teacher' });
+        }
+      }
+      if (Array.isArray(audited.spam)) {
+        for (const name of audited.spam) {
+          const clean = String(name || '').trim();
+          const key = normChannelKey(clean);
+          if (!key) continue;
+          spamChannels.push(clean);
+          repRows.push({ channel_key: key, channel_name: clean.slice(0, 120), tier: 'spam', source: 'gemini_teacher' });
+        }
+      }
+      savedReputationCount += await upsertChannelReputation(repRows);
+      console.log(`[FASE A · ATLAS APRENDE CANALES] Llamada #${callsUsed} | ORO: ${goldChannels.length} | SPAM: ${spamChannels.length} | Guardados en Supabase: ${savedReputationCount}`);
     }
     await new Promise((r) => setTimeout(r, 4000));
   }

@@ -1036,19 +1036,48 @@ export default function ProgramarTV() {
       mountEl.style.height = '100%';
       ytHostRef.current.appendChild(mountEl);
 
+      // Leer recorte exacto de escena (?t=<startSec>&end=<endSec>) si corresponde al video activo
+      let clipStartSec: number | undefined;
+      let clipEndSec: number | undefined;
+      if (typeof window !== 'undefined') {
+        try {
+          const sp = new URLSearchParams(window.location.search);
+          const urlV = (sp.get('v') || '').trim();
+          const urlIdsFirst = (sp.get('ids') || '').split(',')[0]?.trim() || '';
+          const isTargetVideo =
+            urlV === activeYouTubeVideoId ||
+            urlIdsFirst === activeYouTubeVideoId ||
+            (!urlV && !urlIdsFirst);
+          if (isTargetVideo) {
+            const tVal = Number(sp.get('t'));
+            const endVal = Number(sp.get('end'));
+            if (Number.isFinite(tVal) && tVal > 0) clipStartSec = Math.floor(tVal);
+            if (Number.isFinite(endVal) && endVal > (clipStartSec || 0)) {
+              clipEndSec = Math.ceil(endVal);
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      const playerVars: Record<string, unknown> = {
+        autoplay: 1,
+        controls: 0,
+        iv_load_policy: 3,
+        rel: 0,
+        modestbranding: 1,
+        playsinline: 1,
+        origin: typeof window !== 'undefined' ? window.location.origin : undefined
+      };
+      if (clipStartSec !== undefined) playerVars.start = clipStartSec;
+      if (clipEndSec !== undefined) playerVars.end = clipEndSec;
+
       const player = new YT.Player(mountEl, {
         width: '100%',
         height: '100%',
         videoId: activeYouTubeVideoId,
-        playerVars: {
-          autoplay: 1,
-          controls: 0,
-          iv_load_policy: 3,
-          rel: 0,
-          modestbranding: 1,
-          playsinline: 1,
-          origin: typeof window !== 'undefined' ? window.location.origin : undefined
-        },
+        playerVars,
         events: {
           onReady: (ev: any) => {
             if (cancelled) return;
@@ -1060,6 +1089,9 @@ export default function ProgramarTV() {
               p.unMute();
               p.setVolume(volume > 0 ? volume : 100);
               setIsMuted(false);
+              if (clipStartSec !== undefined && clipStartSec > 0) {
+                p.seekTo(clipStartSec, true);
+              }
               p.playVideo();
             } catch {
               // ignore
@@ -1068,6 +1100,11 @@ export default function ProgramarTV() {
               try {
                 const ct = Number(p.getCurrentTime?.() || 0);
                 const dur = Number(p.getDuration?.() || 0);
+                if (clipEndSec !== undefined && ct >= clipEndSec - 0.25) {
+                  p.seekTo(clipStartSec || 0, true);
+                  p.playVideo();
+                  return;
+                }
                 if (Number.isFinite(ct) && Number.isFinite(dur)) {
                   progressRef.current = {
                     currentTime: Math.max(0, ct),
@@ -1080,7 +1117,7 @@ export default function ProgramarTV() {
               } catch {
                 // ignore
               }
-            }, 500);
+            }, 350);
           },
           onStateChange: (ev: any) => {
             if (cancelled) return;

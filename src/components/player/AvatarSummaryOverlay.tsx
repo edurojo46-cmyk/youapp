@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { getMomentsForVideo } from '../../lib/moments/momentEngine';
 import { usePlayerStore } from '../../store/usePlayerStore';
 
@@ -251,6 +251,33 @@ export const AvatarSummaryOverlay: React.FC = () => {
     let dbCreator = rawChannel;
     let dbTags: string[] = [];
     let semanticMoments: Array<{ startSec: number; title: string; summary?: string }> = [];
+
+    // 1. Consultar primero nuestra Edge Function `video-smart-summary` (transcripción real + capítulos + descripción + Wikipedia ES)
+    if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+      try {
+        const smartRes = await fetch(`${supabaseUrl}/functions/v1/video-smart-summary`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`
+          },
+          body: JSON.stringify({ videoId: vid, title: rawTitle, durationSec: dur })
+        });
+        if (smartRes.ok) {
+          const smart = await smartRes.json().catch(() => null);
+          if (smart?.ok && Array.isArray(smart.beats) && smart.beats.length >= 2) {
+            setBeats(smart.beats);
+            beatsRef.current = smart.beats;
+            setLoading(false);
+            playBeat(0);
+            return;
+          }
+        }
+      } catch {
+        // continuar con Supabase local
+      }
+    }
 
     if (vid) {
       try {

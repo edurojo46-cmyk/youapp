@@ -637,7 +637,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
-        {/* BLOQUE GLASEADO DISIMULADO A LA IZQUIERDA DEL PUNTO BLANCO -> ACTIVA EL CURADOR DE RESUMEN (1 MIN) */}
+        {/* BLOQUE GLASEADO MINIMALISTA A LA IZQUIERDA DEL PUNTO BLANCO (solo cristal en reposo; al tocar muestra punto rojo + Resumiendo…) */}
         <button
           type="button"
           className={`yapp-pcd-summary-zone ${isOpen ? 'has-edit-left' : ''} ${avatarActive ? 'is-active' : ''}`}
@@ -656,13 +656,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           title={
             avatarActive
               ? 'Resumen en 1 minuto activo (tocar para cerrar)'
-              : 'Tocar para activar el curador de resumen (1 min con Avatar)'
+              : 'Resumen inteligente (1 min)'
           }
         >
-          <span className="yapp-pcd-summary-dot" aria-hidden="true" />
-          <span className="yapp-pcd-summary-lbl">
-            {avatarActive ? 'Resumiendo…' : 'Resumen 1m'}
-          </span>
+          {avatarActive && (
+            <>
+              <span className="yapp-pcd-summary-dot" aria-hidden="true" />
+              <span className="yapp-pcd-summary-lbl">Resumiendo…</span>
+            </>
+          )}
         </button>
 
         <button
@@ -930,16 +932,17 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           transform: scale(1.1);
           box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
         }
-        /* Bloque glaseado disimulado a la izquierda del punto blanco (Curador de Resumen 1m) */
+        /* Bloque cuadrado glaseado minimalista a la izquierda del punto blanco (intriga en reposo; se revela al tocar) */
         .yapp-pcd-summary-zone {
           position: absolute;
           left: 12px;
           right: calc(50% + 28px);
           top: 4px;
           bottom: 4px;
-          border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          background: rgba(255, 255, 255, 0.07);
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
           backdrop-filter: blur(12px) saturate(140%);
           -webkit-backdrop-filter: blur(12px) saturate(140%);
           display: inline-flex;
@@ -947,10 +950,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           justify-content: center;
           gap: 6px;
           padding: 0 10px;
-          color: rgba(248, 250, 252, 0.7);
+          color: #ffffff;
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
-          transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+          transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
           z-index: 1;
           overflow: hidden;
         }
@@ -958,25 +961,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           left: 86px;
         }
         .yapp-pcd-summary-zone:hover {
-          background: rgba(255, 255, 255, 0.13);
-          border-color: rgba(255, 255, 255, 0.26);
-          color: rgba(255, 255, 255, 0.92);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
+          border-color: rgba(255, 255, 255, 0.22);
         }
         .yapp-pcd-summary-zone:active {
           transform: scale(0.98);
         }
         .yapp-pcd-summary-zone.is-active {
-          background: rgba(255, 59, 48, 0.22);
-          border-color: rgba(255, 90, 82, 0.65);
+          background: rgba(255, 59, 48, 0.24);
+          border-color: rgba(255, 90, 82, 0.72);
           color: #ffffff;
-          box-shadow: 0 0 12px rgba(255, 59, 48, 0.32);
+          box-shadow: 0 0 14px rgba(255, 59, 48, 0.38);
         }
         .yapp-pcd-summary-dot {
-          width: 6px;
-          height: 6px;
+          width: 7px;
+          height: 7px;
           border-radius: 999px;
-          background: rgba(255, 90, 82, 0.85);
-          box-shadow: 0 0 6px rgba(255, 59, 48, 0.7);
+          background: #ff3b30;
+          box-shadow: 0 0 8px rgba(255, 59, 48, 0.9);
           flex-shrink: 0;
         }
         .yapp-pcd-summary-lbl {

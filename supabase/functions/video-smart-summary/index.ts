@@ -343,6 +343,169 @@ async function fetchYouTubeWatchMetadata(videoId: string): Promise<{
   return { title: '', author: '', durSec: 0, shortDesc: '', captionTracks: [] };
 }
 
+interface CachedSummary {
+  expiresAt: number;
+  payload: Record<string, unknown>;
+}
+const SUMMARY_CACHE = new Map<string, CachedSummary>();
+
+async function callOpenAiPresenterSummary(prompt: string, safeDur: number): Promise<{ beats: Beat[]; scenes: Scene[] } | null> {
+  const apiKey = (Deno.env.get('OPENAI_API_KEY') || '').trim();
+  if (!apiKey) return null;
+  try {
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0.4,
+        max_tokens: 700,
+        response_format: { type: 'json_object' },
+        messages: [{ role: 'user', content: prompt }]
+      }),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const rawText = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!rawText) return null;
+    const parsed = JSON.parse(rawText);
+    if (Array.isArray(parsed?.beats) && parsed.beats.length >= 3) {
+      const beats: Beat[] = parsed.beats
+        .slice(0, 4)
+        .map((b: any, idx: number) => ({
+          label: String(b?.label || `${idx + 1} · Clave`).slice(0, 26),
+          seekSec: Math.max(
+            0,
+            Math.min(safeDur - 10, Math.floor(Number(b?.seekSec) || Math.floor(safeDur * (idx * 0.25 + 0.04))))
+          ),
+          text: String(b?.text || '').trim().slice(0, 260)
+        }))
+        .filter((b: Beat) => b.text.length >= 15);
+      if (beats.length >= 3) {
+        const scenes: Scene[] = beats.map((b) => ({
+          start: b.seekSec,
+          end: Math.min(safeDur - 2, b.seekSec + 25),
+          label: b.label.replace(/^\d+\s*·\s*/, '')
+        }));
+        return { beats, scenes };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+async function callGeminiPresenterSummary(params: {
+  title: string;
+  author: string;
+  durSec: number;
+  shortDesc: string;
+  chaptersText: string;
+  transcriptExcerpt: string;
+  wikiText: string;
+}): Promise<{ beats: Beat[]; scenes: Scene[]; provider: string } | { errorCodes: string[] }> {
+  const apiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
+  const errorCodes: string[] = [];
+  const safeDur = params.durSec > 60 ? params.durSec : 480;
+  const mins = Math.max(1, Math.round(safeDur / 60));
+  const contextParts = [
+    `Título: ${params.title}`,
+    params.author ? `Canal / Autor: ${params.author}` : '',
+    `Duración aproximada: ${mins} minutos (${safeDur} segundos)`,
+    params.shortDesc ? `Descripción oficial:\n${params.shortDesc.slice(0, 1200)}` : '',
+    params.chaptersText ? `Capítulos:\n${params.chaptersText.slice(0, 600)}` : '',
+    params.transcriptExcerpt ? `Fragmentos reales hablados:\n${params.transcriptExcerpt.slice(0, 1800)}` : '',
+    params.wikiText ? `Contexto enciclopédico:\n${params.wikiText.slice(0, 900)}` : ''
+  ].filter(Boolean);
+
+  const prompt = `Sos el presentador estrella de YOUAPP TV. Tu trabajo es contarle a un espectador en 1 MINUTO EXACTO (4 bloques hablados de ~25-32 palabras cada uno, en español natural de Argentina/LATAM, tono cálido, claro y atrapante) de qué trata esta película o video.
+
+REGLAS ESTRICTAS:
+- Explicá de verdad la historia, el conflicto, las ideas clave o qué va a ver el espectador (NUNCA digas frases vacías como "en esta etapa se plantea el eje principal").
+- Si es una película, documental, banda, personaje histórico o tema conocido, explicá claramente su trama, contexto y por qué vale la pena verlo (sin arruinar el final).
+- NO inventes actores, fechas ni hechos falsos si no los conocés con certeza.
+- Devolvé ÚNICAMENTE JSON válido con esta estructura exacta (sin markdown ni texto afuera):
+{
+  "beats": [
+    { "label": "1 · Presentación", "seekSec": ${Math.min(18, Math.floor(safeDur * 0.04))}, "text": "..." },
+    { "label": "2 · La historia", "seekSec": ${Math.floor(safeDur * 0.28)}, "text": "..." },
+    { "label": "3 · Lo más atrapante", "seekSec": ${Math.floor(safeDur * 0.56)}, "text": "..." },
+    { "label": "4 · Por qué verla", "seekSec": ${Math.floor(safeDur * 0.80)}, "text": "..." }
+  ]
+}
+
+DATOS DEL VIDEO:
+${contextParts.join('\n\n')}`;
+
+  if (apiKey) {
+    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    for (const model of models) {
+      try {
+        const genConfig: Record<string, unknown> = {
+          temperature: 0.4,
+          maxOutputTokens: 1200,
+          responseMimeType: 'application/json'
+        };
+        if (model.startsWith('gemini-2.5')) {
+          genConfig.thinkingConfig = { thinkingBudget: 0 };
+        }
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: genConfig
+            }),
+            signal: AbortSignal.timeout(15000)
+          }
+        );
+        if (!res.ok) {
+          errorCodes.push(`${model}:${res.status}`);
+          continue;
+        }
+        const data = await res.json().catch(() => null);
+        const rawText = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        if (!rawText) {
+          errorCodes.push(`${model}:empty`);
+          continue;
+        }
+        const cleanedJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(cleanedJson);
+        if (Array.isArray(parsed?.beats) && parsed.beats.length >= 3) {
+          const beats: Beat[] = parsed.beats.slice(0, 4).map((b: any, idx: number) => ({
+            label: String(b?.label || `${idx + 1} · Clave`).slice(0, 26),
+            seekSec: Math.max(0, Math.min(safeDur - 10, Math.floor(Number(b?.seekSec) || Math.floor(safeDur * (idx * 0.25 + 0.04))))),
+            text: String(b?.text || '').trim().slice(0, 260)
+          })).filter((b: Beat) => b.text.length >= 15);
+          if (beats.length >= 3) {
+            const scenes: Scene[] = beats.map((b) => ({
+              start: b.seekSec,
+              end: Math.min(safeDur - 2, b.seekSec + 25),
+              label: b.label.replace(/^\d+\s*·\s*/, '')
+            }));
+            return { beats, scenes, provider: model };
+          }
+        }
+      } catch {
+        errorCodes.push(`${model}:exc`);
+      }
+    }
+  } else {
+    errorCodes.push('gemini:missing_key');
+  }
+  const oa = await callOpenAiPresenterSummary(prompt, safeDur);
+  if (oa) return { ...oa, provider: 'gpt-4o-mini' };
+  errorCodes.push('openai:failed');
+  return { errorCodes };
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: CORS_HEADERS });
@@ -366,6 +529,15 @@ Deno.serve(async (req) => {
       });
     }
 
+    // 0. Caché en memoria (evita llamadas repetidas a Gemini para el mismo video)
+    const cached = SUMMARY_CACHE.get(videoId);
+    if (cached && cached.expiresAt > Date.now()) {
+      return new Response(JSON.stringify({ ...cached.payload, cached: true }), {
+        status: 200,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+
     // 1. Extraer metadatos reales, descripción, capítulos y subtítulos de la página de YouTube
     const meta = await fetchYouTubeWatchMetadata(videoId);
     const title = meta.title || fallbackTitle || 'Video';
@@ -373,6 +545,65 @@ Deno.serve(async (req) => {
     const durSec = meta.durSec || fallbackDur || 0;
     const shortDesc = meta.shortDesc || '';
     const captionTracks = meta.captionTracks || [];
+
+    // 1b. Extraer transcripción y capítulos si existen para darle contexto real a Gemini
+    let transcriptExcerpt = '';
+    if (captionTracks.length > 0) {
+      const esTrack =
+        captionTracks.find((t) => /^es\b/i.test(String(t?.languageCode || '')) && t?.kind !== 'asr') ||
+        captionTracks.find((t) => /^es\b/i.test(String(t?.languageCode || ''))) ||
+        captionTracks[0];
+      if (esTrack?.baseUrl) {
+        const capUrl = /^es\b/i.test(String(esTrack.languageCode || ''))
+          ? esTrack.baseUrl
+          : `${esTrack.baseUrl}&tlang=es`;
+        const capRes = await fetch(capUrl).catch(() => null);
+        if (capRes && capRes.ok) {
+          const segs = parseTimedTextXml(await capRes.text());
+          if (segs.length > 0) {
+            const step = Math.max(1, Math.floor(segs.length / 40));
+            transcriptExcerpt = segs
+              .filter((_, i) => i % step === 0)
+              .map((s) => `[${s.start}s] ${s.text}`)
+              .join(' ')
+              .slice(0, 1800);
+          }
+        }
+      }
+    }
+    const chaptersFound = extractChaptersFromDescription(shortDesc, durSec);
+    const chaptersText = chaptersFound.map((c) => `${c.sec}s: ${c.title}`).join('\n');
+    const wikiQuick = await fetchWikipediaEsSynopsis(title);
+    const wikiText = wikiQuick ? `${wikiQuick.wikiTitle}: ${wikiQuick.sentences.join(' ')}` : '';
+
+    // 1c. Motor principal de IA: Gemini Flash (autorizado por el Director)
+    const aiSummary = await callGeminiPresenterSummary({
+      title,
+      author,
+      durSec,
+      shortDesc,
+      chaptersText,
+      transcriptExcerpt,
+      wikiText
+    });
+    if ('beats' in aiSummary) {
+      const resultPayload = {
+        ok: true,
+        source: 'gemini',
+        provider: aiSummary.provider,
+        title,
+        author,
+        durationSec: durSec,
+        beats: aiSummary.beats,
+        scenes: aiSummary.scenes
+      };
+      SUMMARY_CACHE.set(videoId, { expiresAt: Date.now() + 6 * 3600 * 1000, payload: resultPayload });
+      return new Response(JSON.stringify(resultPayload), {
+        status: 200,
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+      });
+    }
+    const aiErrorCodes = aiSummary.errorCodes;
 
     // 2. Intentar transcripción real en español (nativa o auto-traducida tlang=es)
     if (captionTracks.length > 0) {
@@ -531,6 +762,7 @@ Deno.serve(async (req) => {
       JSON.stringify({
         ok: false,
         source: 'none',
+        aiErrorCodes,
         title,
         author,
         durationSec: durSec

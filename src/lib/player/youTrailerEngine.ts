@@ -49,7 +49,7 @@ export async function generateYouTrailerScenes(params: {
         const smart = await smartRes.json().catch(() => null);
         if (
           smart?.ok &&
-          (smart.source === 'transcript' || smart.source === 'chapters') &&
+          (smart.source === 'gemini' || smart.source === 'transcript' || smart.source === 'chapters') &&
           Array.isArray(smart.scenes) &&
           smart.scenes.length >= 3
         ) {

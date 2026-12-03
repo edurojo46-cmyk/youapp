@@ -4942,88 +4942,6 @@ export default function MiSenal1() {
 
                 return (
                   <div key={group.key} className="ms-channel-group">
-                    <div className="ms-channel-head">
-                      <button
-                        type="button"
-                        className="ms-channel-title-wrap ms-channel-open-btn"
-                        onClick={openChannelPage}
-                        title={`Abrir página de ${group.name} en YOUAPP`}
-                      >
-                        <div className="ms-channel-name-col">
-                          <span className="ms-channel-name">{group.name}</span>
-                          <span className="ms-channel-latest-tag">
-                            {hasLive && (
-                              <span className="ms-channel-live-pill">
-                                <span className="ms-channel-live-dot" /> EN VIVO
-                              </span>
-                            )}
-                            {visibleBlocks.length + supplementalVideos.length === 1
-                              ? 'Canal original · Último video'
-                              : isExpanded
-                              ? `Canal original · ${nonLiveScheduleBlocks.length} videos`
-                              : 'Canal original · Últimos 2 videos'}
-                          </span>
-                        </div>
-                      </button>
-
-                      <div className="ms-channel-head-actions">
-                        {!curatedActiveDef && channelGroups.length > 1 && (
-                          <div className="ms-channel-order-btns" aria-label={`Ordenar ${group.name}`}>
-                            <button
-                              type="button"
-                              className="ms-ch-ctrl-btn"
-                              disabled={groupOrderIdx <= 0}
-                              onClick={() => moveChannelGroup(group.key, 'up')}
-                              title="Subir canal"
-                              aria-label={`Subir ${group.name}`}
-                            >
-                              <ChevronUp size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="ms-ch-ctrl-btn"
-                              disabled={groupOrderIdx >= channelGroups.length - 1}
-                              onClick={() => moveChannelGroup(group.key, 'down')}
-                              title="Bajar canal"
-                              aria-label={`Bajar ${group.name}`}
-                            >
-                              <ChevronDown size={13} />
-                            </button>
-                          </div>
-                        )}
-
-                        {!curatedActiveDef && (
-                          <button
-                            type="button"
-                            className="ms-ch-ctrl-btn danger"
-                            onClick={() => {
-                              removeChannelGroup(group.key);
-                              setCuratedToast(`Canal «${group.name}» quitado de tu señal.`);
-                            }}
-                            title={`Quitar el canal ${group.name} de tu señal`}
-                            aria-label={`Quitar el canal ${group.name}`}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        )}
-
-                        {hiddenCount > 0 && (
-                          <button
-                            type="button"
-                            className="ms-channel-more-btn"
-                            onClick={() =>
-                              setExpandedChannels((prev) => ({
-                                ...prev,
-                                [group.key]: !prev[group.key]
-                              }))
-                            }
-                          >
-                            {isExpanded ? 'Ver 2' : `+${hiddenCount} más`}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
                     <div className="ms-channel-videos">
                       {/* Tarjeta EN VIVO si el canal está transmitiendo en directo */}
                       {liveBlockInSchedule && (
@@ -7152,13 +7070,13 @@ export default function MiSenal1() {
           width: 100%;
           max-width: none;
           box-sizing: border-box;
-          gap: 10px;
-          padding: 0 0 10px;
-          border-radius: 14px;
-          background: rgba(255, 255, 255, 0.78);
-          border: 1px solid rgba(0, 0, 0, 0.06);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
-          overflow: hidden;
+          gap: 6px;
+          padding: 0;
+          border-radius: 0;
+          background: transparent;
+          border: none;
+          box-shadow: none;
+          overflow: visible;
         }
         .ms-channel-banner {
           position: relative;
@@ -7338,7 +7256,7 @@ export default function MiSenal1() {
           gap: 6px;
           width: 100%;
           box-sizing: border-box;
-          padding: 0 4px;
+          padding: 0;
         }
 
         .ms-program-card {
@@ -8262,8 +8180,8 @@ export default function MiSenal1() {
           color: rgba(245, 245, 247, 0.78);
         }
         .ms-channel-group {
-          background: rgba(18, 22, 30, 0.46);
-          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: transparent;
+          border: none;
           box-shadow: none;
         }
         .ms-channel-banner {

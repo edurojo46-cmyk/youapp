@@ -4942,42 +4942,6 @@ export default function MiSenal1() {
 
                 return (
                   <div key={group.key} className="ms-channel-group">
-                    {/* Portada del canal: clic reproduce el primer video arriba sin salir de Mi Señal */}
-                    <div
-                      className={`ms-channel-banner ${group.coverUrl ? 'has-img' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={playFirstChannelVideo}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.preventDefault();
-                          playFirstChannelVideo();
-                        }
-                      }}
-                      style={{ cursor: 'pointer' }}
-                      title={`Reproducir ${group.name} arriba en Mi Señal`}
-                    >
-                      {group.coverUrl && (
-                        <img
-                          src={group.coverUrl}
-                          alt={`Portada de ${group.name}`}
-                          className="ms-channel-banner-img"
-                        />
-                      )}
-                      {group.originUrl && (
-                        <a
-                          href={group.originUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="ms-channel-ext-link"
-                          title={`Abrir canal oficial de ${group.name} en YouTube`}
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          ↗
-                        </a>
-                      )}
-                    </div>
-
                     <div className="ms-channel-head">
                       <button
                         type="button"

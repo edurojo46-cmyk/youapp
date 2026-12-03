@@ -44,6 +44,7 @@ const MAX_CALLS = Number(process.argv.find((a) => a.startsWith('--maxCalls='))?.
 const CHANNEL_CALLS = Number(process.argv.find((a) => a.startsWith('--channelCalls='))?.split('=')[1] || 2);
 const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 20);
 let callsUsed = 0;
+let hitQuota429 = false;
 
 function normChannelKey(raw) {
   return String(raw || '')
@@ -84,62 +85,91 @@ async function upsertChannelReputation(rows) {
 }
 
 async function callGeminiJson(prompt) {
-  if (callsUsed >= MAX_CALLS) return null;
+  if (callsUsed >= MAX_CALLS || hitQuota429) return null;
   callsUsed += 1;
   const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${GEMINI_KEY}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.35,
-        maxOutputTokens: 8192,
-        responseMimeType: 'application/json'
-      }
-    }),
-    signal: AbortSignal.timeout(45000)
-  }).catch(() => null);
 
-  if (!res || !res.ok) {
-    console.log(`[GEMINI] HTTP ${res?.status || 'ERR'} en llamada #${callsUsed}`);
-    return null;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.35,
+          maxOutputTokens: 8192,
+          responseMimeType: 'application/json'
+        }
+      }),
+      signal: AbortSignal.timeout(45000)
+    }).catch(() => null);
+
+    if (res && res.status === 429) {
+      console.log(`[GEMINI] Límite diario gratuito (HTTP 429) alcanzado en llamada #${callsUsed}. Deteniendo limpiamente (US$ 0).`);
+      hitQuota429 = true;
+      return null;
+    }
+    if (res && (res.status === 503 || res.status === 500) && attempt < 3) {
+      await new Promise((r) => setTimeout(r, 5000 * attempt));
+      continue;
+    }
+    if (!res || !res.ok) {
+      console.log(`[GEMINI] HTTP ${res?.status || 'ERR'} en llamada #${callsUsed}`);
+      return null;
+    }
+    const data = await res.json().catch(() => null);
+    const txt = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+    if (!txt) return null;
+    const cleaned = txt.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+    try {
+      return JSON.parse(cleaned);
+    } catch {
+      return null;
+    }
   }
-  const data = await res.json().catch(() => null);
-  const txt = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-  if (!txt) return null;
-  const cleaned = txt.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-  try {
-    return JSON.parse(cleaned);
-  } catch {
-    return null;
-  }
+  return null;
 }
 
-async function fetchCandidatesFromIndex(tag, provider, limit) {
-  const qs = new URLSearchParams({
-    select: 'video_id,title,creator_name,duration_seconds,provider,views',
-    provider: `eq.${provider}`,
-    embeddable: 'eq.true',
-    order: 'views.desc.nullslast',
-    limit: String(limit)
-  });
-  if (tag) qs.set('tags', `cs.{${tag}}`);
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?${qs.toString()}`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-  }).catch(() => null);
-  if (!res || !res.ok) return [];
-  const rows = await res.json().catch(() => []);
-  return Array.isArray(rows) ? rows : [];
+async function fetchCandidatesFromIndex(tag, provider, totalLimit) {
+  const out = [];
+  const pageSize = 500;
+  for (let offset = 0; offset < totalLimit; offset += pageSize) {
+    const take = Math.min(pageSize, totalLimit - offset);
+    const qs = new URLSearchParams({
+      select: 'video_id,title,creator_name,duration_seconds,provider,views',
+      provider: `eq.${provider}`,
+      embeddable: 'eq.true',
+      order: 'views.desc.nullslast',
+      limit: String(take),
+      offset: String(offset)
+    });
+    if (tag) qs.set('tags', `cs.{${tag}}`);
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?${qs.toString()}`, {
+      headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
+    }).catch(() => null);
+    if (!res || !res.ok) break;
+    const rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    out.push(...rows);
+    if (rows.length < take) break;
+  }
+  return out;
 }
 
 async function fetchAlreadySummarizedIds() {
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_video_summaries?select=video_id&limit=5000`, {
-    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
-  }).catch(() => null);
-  if (!res || !res.ok) return new Set();
-  const rows = await res.json().catch(() => []);
-  return new Set(Array.isArray(rows) ? rows.map((r) => String(r.video_id)) : []);
+  const set = new Set();
+  for (let offset = 0; offset < 15000; offset += 1000) {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/atlas_video_summaries?select=video_id&limit=1000&offset=${offset}`,
+      { headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` } }
+    ).catch(() => null);
+    if (!res || !res.ok) break;
+    const rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const r of rows) set.add(String(r.video_id));
+    if (rows.length < 1000) break;
+  }
+  return set;
 }
 
 async function upsertSummaries(rows) {
@@ -160,21 +190,23 @@ async function upsertSummaries(rows) {
 async function main() {
   console.log(`=== ATLAS Curador por Lotes con Gemini Flash Lite | Tope: ${MAX_CALLS} llamadas ===`);
 
-  // 1. Traer top películas, documentales, música, deportes y Archive.org en español
-  const [moviesYt, docsYt, musicYt, esGoldYt, archiveEs, existingSet, auditedChSet] = await Promise.all([
-    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 350),
-    fetchCandidatesFromIndex('doc-curado', 'youtube', 350),
-    fetchCandidatesFromIndex('musica-curada', 'youtube', 400),
-    fetchCandidatesFromIndex('es-curado', 'youtube', 800),
-    fetchCandidatesFromIndex('es-curado', 'archive', 200),
+  // 1. Traer TOP 5.000 más vistos en español (películas, documentales, Archive/Vimeo, música, deportes, tutoriales)
+  const [moviesYt, docsYt, archiveEs, vimeoEs, sportsYt, tutYt, musicYt, existingSet, auditedChSet] = await Promise.all([
+    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 1800),
+    fetchCandidatesFromIndex('doc-curado', 'youtube', 1200),
+    fetchCandidatesFromIndex('es-curado', 'archive', 800),
+    fetchCandidatesFromIndex('es-curado', 'vimeo', 400),
+    fetchCandidatesFromIndex('deportes-curado', 'youtube', 600),
+    fetchCandidatesFromIndex('tutorial-curado', 'youtube', 500),
+    fetchCandidatesFromIndex('musica-curada', 'youtube', 800),
     fetchAlreadySummarizedIds(),
     fetchAlreadyAuditedChannels()
   ]);
 
-  const allRowsForChannels = [...moviesYt, ...docsYt, ...musicYt, ...esGoldYt, ...archiveEs];
+  const allRowsForChannels = [...moviesYt, ...docsYt, ...sportsYt, ...tutYt, ...musicYt, ...archiveEs, ...vimeoEs];
   const combined = [];
   const seen = new Set();
-  for (const r of [...moviesYt, ...docsYt, ...archiveEs]) {
+  for (const r of [...moviesYt, ...docsYt, ...archiveEs, ...vimeoEs, ...tutYt, ...sportsYt, ...musicYt]) {
     const vid = String(r?.video_id || '').trim();
     if (!vid || seen.has(vid) || existingSet.has(vid) || !r?.title) continue;
     seen.add(vid);
@@ -194,7 +226,7 @@ async function main() {
   const spamChannels = [];
   let savedReputationCount = 0;
 
-  for (let i = 0; i < uniqueChannels.length && callsUsed < Math.min(CHANNEL_CALLS, MAX_CALLS); i += 120) {
+  for (let i = 0; i < uniqueChannels.length && callsUsed < Math.min(CHANNEL_CALLS, MAX_CALLS) && !hitQuota429; i += 120) {
     const slice = uniqueChannels.slice(i, i + 120);
     const prompt = `Sos el curador editorial de YOUAPP TV. Clasificá estos canales en "oro" (documentales reales, cine, cultura, música oficial, ciencia, historia, deportes reales, medios serios, educación) o "spam" (clickbait, bots IA, resúmenes falsos, contenido basura o ajeno). Devolvé JSON exacto: {"oro": [...], "spam": [...]}\n\nCanales:\n${slice.join('\n')}`;
     const audited = await callGeminiJson(prompt);
@@ -226,7 +258,7 @@ async function main() {
 
   // FASE B: Pre-resúmenes de 1 minuto (4 bloques) por lotes de BATCH_SIZE videos
   let totalSaved = 0;
-  for (let i = 0; i < combined.length && callsUsed < MAX_CALLS; i += BATCH_SIZE) {
+  for (let i = 0; i < combined.length && callsUsed < MAX_CALLS && !hitQuota429; i += BATCH_SIZE) {
     const batch = combined.slice(i, i + BATCH_SIZE);
     const itemsText = batch
       .map((r, idx) => `${idx + 1}. id="${r.video_id}" | titulo="${String(r.title).slice(0, 110)}" | canal="${String(r.creator_name || '').slice(0, 45)}" | durSec=${Number(r.duration_seconds) || 3600}`)

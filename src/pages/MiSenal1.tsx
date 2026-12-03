@@ -3935,6 +3935,49 @@ export default function MiSenal1() {
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
+          {/* CADENA DE SEÑALES (bucle viral discreto solo cuando el visitante llega por ?sharedSignal=1) */}
+          {isSharedSignalView && !showAtlasBuilderDrawer && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '9px 14px',
+                borderRadius: 16,
+                background: 'linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.12))',
+                border: '1px solid rgba(52,211,153,0.34)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)'
+              }}
+            >
+              <span style={{ fontSize: 12.5, fontWeight: 650, color: 'rgba(245,245,247,0.92)' }}>
+                ✨ ¿Te gustó esta señal? Armá tu propia señal en 10 segundos
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignalToolsHubOpen(true);
+                  setShowAtlasBuilderDrawer(true);
+                }}
+                style={{
+                  flexShrink: 0,
+                  padding: '6px 13px',
+                  borderRadius: 999,
+                  border: 0,
+                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  color: '#ffffff',
+                  fontSize: 12,
+                  fontWeight: 750,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                Armar mi señal
+              </button>
+            </div>
+          )}
+
           {signalToolsHubOpen && (
             <>
               {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}

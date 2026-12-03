@@ -1286,7 +1286,8 @@ async function searchYouAppIndexDirect(
 
 async function fetchFastMultiPlatformSearchItems(
   categoryTag: string | null,
-  tokens: string[]
+  tokens: string[],
+  rotateOffset = 0
 ): Promise<SearchVideoItem[]> {
   const fetchOne = async (prov: 'vimeo' | 'archive'): Promise<SearchVideoItem | null> => {
     try {
@@ -1317,11 +1318,12 @@ async function fetchFastMultiPlatformSearchItems(
         req = req.contains('tags', [mapped]);
       }
 
+      const safeOff = safeTokens.length > 0 ? 0 : Math.max(0, Math.min(40, rotateOffset));
       const { data, error } = await req
         .order('views', { ascending: false, nullsFirst: false })
-        .limit(5);
+        .range(safeOff, safeOff + 4);
       if (error || !Array.isArray(data) || data.length === 0) return null;
-      const r = data[0];
+      const r = data[Math.floor(Math.random() * Math.min(3, data.length))] || data[0];
       const vid = String(r?.video_id || '').trim();
       if (!vid || !r?.title) return null;
 
@@ -1432,9 +1434,13 @@ async function fetchMyAlgorithmFeed(
       ? normText(lastQuery).split(/\s+/).find((t) => t.length >= 4 && !STOP_WORDS.has(t)) || ''
       : '';
 
-  // Desplazamiento rotativo por visita / renovación para nunca repetir siempre los mismos videos
-  const rotOffset = Math.floor(Math.random() * 140);
-  const movieOffset = Math.floor(Math.random() * 1500);
+  // Desplazamiento rotativo profundo sobre la base real (+482K videos en español) para nunca mostrar la misma grilla estática
+  const liveOffset = Math.floor(Math.random() * 28);
+  const musicOffset = Math.floor(Math.random() * 2400);
+  const docOffset = Math.floor(Math.random() * 450);
+  const sportsOffset = Math.floor(Math.random() * 350);
+  const movieOffset = Math.floor(Math.random() * 1800);
+  const esCuratedOffset = Math.floor(Math.random() * 4000);
   const totalTopicSum = (Object.values(topicMix) as number[]).reduce((a, b) => a + Math.max(0, b || 0), 0);
   const isTopicEnabled = (k: AlgorithmTopicKey) =>
     totalTopicSum <= 0 ? true : (topicMix[k] ?? 0) > 0;
@@ -1462,31 +1468,31 @@ async function fetchMyAlgorithmFeed(
     affRes
   ] = await Promise.all([
     isTopicEnabled('noticias')
-      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 20) })
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-cable-noticias'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 20), offset: liveOffset })
       : emptyBucket,
     isTopicEnabled('noticias')
-      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-tv-de-aire'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 18) })
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-tv-de-aire'], order: 'created_at.desc', limit: bucketLimitFor('noticias', 18), offset: liveOffset })
       : emptyBucket,
     isTopicEnabled('musica')
-      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'rock-curado'], order: 'views.desc', limit: bucketLimitFor('musica', 24), offset: rotOffset })
+      ? fetchPublicAlgoBucket({ tags: ['musica-curada'], order: 'created_at.desc', limit: bucketLimitFor('musica', 28), offset: musicOffset })
       : emptyBucket,
     isTopicEnabled('documentales')
-      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'documentales-curados'], order: 'views.desc', limit: bucketLimitFor('documentales', 24), offset: rotOffset })
+      ? fetchPublicAlgoBucket({ tags: ['doc-curado'], order: 'created_at.desc', limit: bucketLimitFor('documentales', 28), offset: docOffset })
       : emptyBucket,
     isTopicEnabled('streaming')
-      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: bucketLimitFor('streaming', 20) })
+      ? fetchPublicAlgoBucket({ source: 'live_tv_rss_sync', tags: ['livecat-streams-en-vivo'], order: 'created_at.desc', limit: bucketLimitFor('streaming', 20), offset: liveOffset })
       : emptyBucket,
     isTopicEnabled('deportes')
-      ? fetchPublicAlgoBucket({ source: 'futbol_rss_sync', tags: ['futbol-verificado'], order: 'created_at.desc', limit: bucketLimitFor('deportes', 24) })
+      ? fetchPublicAlgoBucket({ tags: ['deportes-curado'], order: 'created_at.desc', limit: bucketLimitFor('deportes', 24), offset: sportsOffset })
       : emptyBucket,
     isTopicEnabled('cine')
       ? fetchPublicAlgoBucket({ tags: ['pelicula-verificada'], order: 'created_at.desc', limit: bucketLimitFor('cine', 24), offset: movieOffset })
       : emptyBucket,
     isTopicEnabled('ia_ciencia')
-      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'es-curado', 'ia-cursos'], order: 'views.desc', limit: bucketLimitFor('ia_ciencia', 20), offset: rotOffset % 80 })
+      ? fetchPublicAlgoBucket({ tags: ['es-curado', 'canal-oro'], order: 'created_at.desc', limit: bucketLimitFor('ia_ciencia', 24), offset: esCuratedOffset })
       : emptyBucket,
     isTopicEnabled('historia')
-      ? fetchPublicAlgoBucket({ tags: ['atlas-pointer-compact', 'historia-curada'], order: 'views.desc', limit: bucketLimitFor('historia', 20), offset: rotOffset % 80 })
+      ? fetchPublicAlgoBucket({ tags: ['es-curado', 'edad-adultos'], order: 'created_at.desc', limit: bucketLimitFor('historia', 24), offset: Math.floor(Math.random() * 3000) })
       : emptyBucket,
     isTopicEnabled('religioso')
       ? fetchPublicAlgoBucket({ tags: ['religioso'], order: 'created_at.desc', limit: bucketLimitFor('religioso', 30) })
@@ -1690,14 +1696,27 @@ async function fetchMyAlgorithmFeed(
     accum.set(bestTopic, (accum.get(bestTopic) || 0) - 100);
   }
 
+  // Memoria anti-repetición de sesión: mandar al fondo los videos ya mostrados recientemente
+  let recentlyShownIds = new Set<string>();
+  try {
+    const rawSeen = sessionStorage.getItem('youapp_algo_seen_v1');
+    if (rawSeen) {
+      const parsed = JSON.parse(rawSeen);
+      if (Array.isArray(parsed)) recentlyShownIds = new Set(parsed.map(String));
+    }
+  } catch {
+    // ignore storage errors
+  }
+
   const out: SearchVideoItem[] = [];
+  const deferredSeen: SearchVideoItem[] = [];
   const emittedIds = new Set<string>();
   for (const r of orderedRows) {
     const vid = String(r.video_id).trim();
     if (!vid || emittedIds.has(vid)) continue;
     emittedIds.add(vid);
     const durLabel = formatDurationLabel(r?.duration_text, r?.duration_seconds);
-    out.push({
+    const item: SearchVideoItem = {
       videoId: vid,
       title: String(r?.title || 'Video de YouTube'),
       channelName: String(r?.creator_name || 'YouTube'),
@@ -1710,14 +1729,37 @@ async function fetchMyAlgorithmFeed(
       publishedAt: r?.published_at || r?.created_at ? String(r?.published_at || r?.created_at) : undefined,
       sourceLabel: 'Mi Algoritmo (0 cuota)',
       tags: Array.isArray(r?.tags) ? r.tags.map(String) : []
-    });
-    if (out.length >= targetFeedSize) break;
+    };
+    if (recentlyShownIds.has(vid)) deferredSeen.push(item);
+    else out.push(item);
+  }
+  const finalOut = [...out, ...deferredSeen].slice(0, targetFeedSize);
+
+  // Intercalar 1 Vimeo + 1 Archive.org rápidos (0 anuncios) dentro de los primeros 15 videos de Mi Algoritmo
+  if (finalOut.length >= 6) {
+    const mpAlgo = await fetchFastMultiPlatformSearchItems(
+      'todos',
+      [],
+      Math.floor(Math.random() * 35)
+    ).catch(() => [] as SearchVideoItem[]);
+    if (mpAlgo[0]) finalOut.splice(Math.min(3, finalOut.length), 0, mpAlgo[0]);
+    if (mpAlgo[1]) finalOut.splice(Math.min(9, finalOut.length), 0, mpAlgo[1]);
+  }
+  const trimmedOut = finalOut.slice(0, targetFeedSize);
+
+  try {
+    const nextSeen = Array.from(
+      new Set([...trimmedOut.slice(0, 30).map((x) => x.videoId), ...Array.from(recentlyShownIds)])
+    ).slice(0, 120);
+    sessionStorage.setItem('youapp_algo_seen_v1', JSON.stringify(nextSeen));
+  } catch {
+    // ignore
   }
 
-  if (out.length > 0) {
-    SEARCH_RAM_CACHE.set(cacheKey, { items: out, hasMore: true, expires: Date.now() + SEARCH_CACHE_TTL_MS });
+  if (trimmedOut.length > 0) {
+    SEARCH_RAM_CACHE.set(cacheKey, { items: trimmedOut, hasMore: true, expires: Date.now() + 60_000 });
   }
-  return out;
+  return trimmedOut;
 }
 
 const SHORT_VERTICAL_TAGS = new Set([

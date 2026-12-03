@@ -474,13 +474,44 @@ Deno.serve(async (req) => {
       });
     }
 
-    // 0. Caché en memoria (evita llamadas repetidas a Gemini para el mismo video)
+    // 0. Caché en memoria + caché permanente en Supabase (`atlas_video_summaries`, < 50 ms a US$ 0)
     const cached = SUMMARY_CACHE.get(videoId);
     if (cached && cached.expiresAt > Date.now()) {
       return new Response(JSON.stringify({ ...cached.payload, cached: true }), {
         status: 200,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
       });
+    }
+
+    const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+    const sbService = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+    if (sbUrl && sbService) {
+      try {
+        const dbRes = await fetch(
+          `${sbUrl}/rest/v1/atlas_video_summaries?select=video_id,title,provider,source,beats,scenes&video_id=eq.${encodeURIComponent(videoId)}&limit=1`,
+          { headers: { apikey: sbService, Authorization: `Bearer ${sbService}` } }
+        );
+        if (dbRes.ok) {
+          const rows = await dbRes.json().catch(() => []);
+          if (Array.isArray(rows) && rows[0]?.beats?.length >= 3) {
+            const dbPayload = {
+              ok: true,
+              source: rows[0].source || 'gemini',
+              cached: true,
+              title: rows[0].title || fallbackTitle,
+              beats: rows[0].beats,
+              scenes: rows[0].scenes || []
+            };
+            SUMMARY_CACHE.set(videoId, { expiresAt: Date.now() + 6 * 3600 * 1000, payload: dbPayload });
+            return new Response(JSON.stringify(dbPayload), {
+              status: 200,
+              headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
+            });
+          }
+        }
+      } catch {
+        // continuar con Gemini
+      }
     }
 
     // 1. Extraer metadatos reales, descripción, capítulos y subtítulos de la página de YouTube
@@ -543,6 +574,26 @@ Deno.serve(async (req) => {
         scenes: aiSummary.scenes
       };
       SUMMARY_CACHE.set(videoId, { expiresAt: Date.now() + 6 * 3600 * 1000, payload: resultPayload });
+      // Persistir en caché permanente de Supabase (0 llamadas futuras para este video)
+      if (sbUrl && sbService) {
+        fetch(`${sbUrl}/rest/v1/atlas_video_summaries`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: sbService,
+            Authorization: `Bearer ${sbService}`,
+            Prefer: 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify({
+            video_id: videoId,
+            title,
+            provider: 'youtube',
+            source: 'gemini',
+            beats: aiSummary.beats,
+            scenes: aiSummary.scenes
+          })
+        }).catch(() => {});
+      }
       return new Response(JSON.stringify(resultPayload), {
         status: 200,
         headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }

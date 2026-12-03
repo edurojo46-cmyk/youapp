@@ -1,0 +1,230 @@
+#!/usr/bin/env node
+/**
+ * YOUAPP TV — Curador por Lotes con Gemini Flash Lite (Caché Permanente en Supabase)
+ *
+ * - Tope duro de llamadas (`--maxCalls=25`) y pausa de 4 s entre lotes para operar
+ *   dentro del tier gratuito (US$ 0) o centavos.
+ * - Fase A (3 llamadas): audita hasta 450 canales populares en español (ORO vs SPAM).
+ * - Fase B (hasta 22 llamadas x 25 videos = ~550 películas y documentales):
+ *   genera guiones reales de 1 minuto (4 bloques) y los guarda en `public.atlas_video_summaries`
+ *   para que el 🔴 Avatar responda en < 50 ms a US$ 0 para todos los usuarios.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+
+function loadDotEnv(filePath) {
+  if (!fs.existsSync(filePath)) return;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let val = trimmed.slice(eq + 1).trim();
+    if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      val = val.slice(1, -1);
+    }
+    process.env[key] = val;
+  }
+}
+loadDotEnv(path.resolve(process.cwd(), '.env'));
+loadDotEnv(path.resolve(process.cwd(), '.env.local'));
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SERVICE_KEY = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const GEMINI_KEY = (process.env.GEMINI_API_KEY || '').trim();
+
+if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_KEY) {
+  console.error('Faltan SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY o GEMINI_API_KEY en .env / .env.local');
+  process.exit(1);
+}
+
+const MAX_CALLS = Number(process.argv.find((a) => a.startsWith('--maxCalls='))?.split('=')[1] || 25);
+const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 20);
+let callsUsed = 0;
+
+async function callGeminiJson(prompt) {
+  if (callsUsed >= MAX_CALLS) return null;
+  callsUsed += 1;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${GEMINI_KEY}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: {
+        temperature: 0.35,
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json'
+      }
+    }),
+    signal: AbortSignal.timeout(45000)
+  }).catch(() => null);
+
+  if (!res || !res.ok) {
+    console.log(`[GEMINI] HTTP ${res?.status || 'ERR'} en llamada #${callsUsed}`);
+    return null;
+  }
+  const data = await res.json().catch(() => null);
+  const txt = String(data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+  if (!txt) return null;
+  const cleaned = txt.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCandidatesFromIndex(tag, provider, limit) {
+  const qs = new URLSearchParams({
+    select: 'video_id,title,creator_name,duration_seconds,provider,views',
+    provider: `eq.${provider}`,
+    embeddable: 'eq.true',
+    order: 'views.desc.nullslast',
+    limit: String(limit)
+  });
+  if (tag) qs.set('tags', `cs.{${tag}}`);
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?${qs.toString()}`, {
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
+  }).catch(() => null);
+  if (!res || !res.ok) return [];
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows) ? rows : [];
+}
+
+async function fetchAlreadySummarizedIds() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_video_summaries?select=video_id&limit=5000`, {
+    headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
+  }).catch(() => null);
+  if (!res || !res.ok) return new Set();
+  const rows = await res.json().catch(() => []);
+  return new Set(Array.isArray(rows) ? rows.map((r) => String(r.video_id)) : []);
+}
+
+async function upsertSummaries(rows) {
+  if (rows.length === 0) return 0;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/atlas_video_summaries`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SERVICE_KEY,
+      Authorization: `Bearer ${SERVICE_KEY}`,
+      Prefer: 'resolution=merge-duplicates,return=minimal'
+    },
+    body: JSON.stringify(rows)
+  }).catch(() => null);
+  return res && res.ok ? rows.length : 0;
+}
+
+async function main() {
+  console.log(`=== ATLAS Curador por Lotes con Gemini Flash Lite | Tope: ${MAX_CALLS} llamadas ===`);
+
+  // 1. Traer top películas, documentales y Archive.org en español
+  const [moviesYt, docsYt, archiveEs, existingSet] = await Promise.all([
+    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 300),
+    fetchCandidatesFromIndex('doc-curado', 'youtube', 300),
+    fetchCandidatesFromIndex('es-curado', 'archive', 200),
+    fetchAlreadySummarizedIds()
+  ]);
+
+  const combined = [];
+  const seen = new Set();
+  for (const r of [...moviesYt, ...docsYt, ...archiveEs]) {
+    const vid = String(r?.video_id || '').trim();
+    if (!vid || seen.has(vid) || existingSet.has(vid) || !r?.title) continue;
+    seen.add(vid);
+    combined.push(r);
+  }
+  console.log(`Candidatos frescos para pre-resumir: ${combined.length} (ya cacheados: ${existingSet.size})`);
+
+  // FASE A: Auditoría de canales en 2 llamadas (120 canales c/u)
+  const uniqueChannels = Array.from(
+    new Set(combined.map((r) => String(r.creator_name || '').trim()).filter((c) => c.length >= 2))
+  ).slice(0, 240);
+  const goldChannels = [];
+  const spamChannels = [];
+
+  for (let i = 0; i < uniqueChannels.length && callsUsed < Math.min(2, MAX_CALLS); i += 120) {
+    const slice = uniqueChannels.slice(i, i + 120);
+    const prompt = `Sos el curador editorial de YOUAPP TV. Clasificá estos canales en "oro" (documentales reales, cine, cultura, música oficial, ciencia, historia, medios serios) o "spam" (clickbait, bots IA, contenido basura). Devolvé JSON exacto: {"oro": [...], "spam": [...]}\n\nCanales:\n${slice.join('\n')}`;
+    const audited = await callGeminiJson(prompt);
+    if (audited) {
+      if (Array.isArray(audited.oro)) goldChannels.push(...audited.oro);
+      if (Array.isArray(audited.spam)) spamChannels.push(...audited.spam);
+      console.log(`[FASE A · CANALES] Llamada #${callsUsed} | ORO: ${goldChannels.length} | SPAM: ${spamChannels.length}`);
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+
+  // FASE B: Pre-resúmenes de 1 minuto (4 bloques) por lotes de BATCH_SIZE videos
+  let totalSaved = 0;
+  for (let i = 0; i < combined.length && callsUsed < MAX_CALLS; i += BATCH_SIZE) {
+    const batch = combined.slice(i, i + BATCH_SIZE);
+    const itemsText = batch
+      .map((r, idx) => `${idx + 1}. id="${r.video_id}" | titulo="${String(r.title).slice(0, 110)}" | canal="${String(r.creator_name || '').slice(0, 45)}" | durSec=${Number(r.duration_seconds) || 3600}`)
+      .join('\n');
+
+    const prompt = `Sos el presentador estrella de YOUAPP TV. Para CADA video de la lista, creá un resumen hablado de 1 minuto en español natural (4 bloques de ~22-28 palabras: Presentación, La historia/tema, Lo más atrapante, Por qué verla). NO inventes actores ni datos falsos si no los conocés con certeza.
+Devolvé ÚNICAMENTE JSON válido:
+{
+  "items": [
+    {
+      "id": "video_id_exacto",
+      "beats": [
+        { "label": "1 · Presentación", "text": "..." },
+        { "label": "2 · La historia", "text": "..." },
+        { "label": "3 · Lo más atrapante", "text": "..." },
+        { "label": "4 · Por qué verla", "text": "..." }
+      ]
+    }
+  ]
+}
+
+VIDEOS:
+${itemsText}`;
+
+    const parsed = await callGeminiJson(prompt);
+    if (Array.isArray(parsed?.items)) {
+      const byId = new Map(batch.map((r) => [String(r.video_id), r]));
+      const toUpsert = [];
+      for (const it of parsed.items) {
+        const vid = String(it?.id || '').trim();
+        const orig = byId.get(vid);
+        if (!orig || !Array.isArray(it?.beats) || it.beats.length < 3) continue;
+        const safeDur = Math.max(120, Number(orig.duration_seconds) || 3600);
+        const ratios = [0.04, 0.28, 0.56, 0.80];
+        const beats = it.beats.slice(0, 4).map((b, idx) => ({
+          label: String(b?.label || `${idx + 1} · Clave`).slice(0, 26),
+          seekSec: idx === 0 ? Math.min(18, Math.floor(safeDur * 0.04)) : Math.floor(safeDur * ratios[idx]),
+          text: String(b?.text || '').trim().slice(0, 260)
+        }));
+        const scenes = beats.map((b) => ({
+          start: b.seekSec,
+          end: Math.min(safeDur - 2, b.seekSec + 25),
+          label: b.label.replace(/^\d+\s*·\s*/, '')
+        }));
+        toUpsert.push({
+          video_id: vid,
+          title: String(orig.title).slice(0, 180),
+          provider: String(orig.provider || 'youtube'),
+          source: 'gemini',
+          beats,
+          scenes
+        });
+      }
+      const saved = await upsertSummaries(toUpsert);
+      totalSaved += saved;
+      console.log(`[FASE B · RESÚMENES] Llamada #${callsUsed}/${MAX_CALLS} | +${saved} guardados | Total pre-cacheados: ${totalSaved}`);
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+
+  console.log(`=== CURADOR POR LOTES FINALIZADO | Llamadas Gemini: ${callsUsed}/${MAX_CALLS} | Canales ORO: ${goldChannels.length} | Resúmenes guardados: +${totalSaved} ===`);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(1);
+});

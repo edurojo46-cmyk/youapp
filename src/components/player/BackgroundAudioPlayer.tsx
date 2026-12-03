@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Music2, Pause, Play, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
+import { useSignalStore } from '../../lib/tv/signalStore';
+import { usePlayerStore } from '../../store/usePlayerStore';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -153,11 +155,59 @@ const BackgroundAudioBarUI: React.FC<{ state: BackgroundAudioState; docked?: boo
             const url = new URL(window.location.href);
             url.searchParams.set('bgVid', state.track.videoId);
             url.searchParams.set('bgVol', String(state.volume));
+            const activeSignal = useSignalStore.getState().activeSignal;
+            const currentBlock = usePlayerStore.getState().currentBlock;
+            const isSignalRoute =
+              /\/misenal1/i.test(url.pathname) || url.searchParams.has('signal') || url.searchParams.has('ids');
+
+            const railThumbs: string[] = [];
+            const seenThumb = new Set<string>();
+            const pushThumb = (rawIdOrUrl?: string) => {
+              const s = String(rawIdOrUrl || '').trim();
+              if (!s) return;
+              const thumbUrl = /^[A-Za-z0-9_-]{11}$/.test(s)
+                ? `https://i.ytimg.com/vi/${s}/hqdefault.jpg`
+                : /^https?:\/\//i.test(s)
+                  ? s
+                  : '';
+              if (thumbUrl && !seenThumb.has(thumbUrl)) {
+                seenThumb.add(thumbUrl);
+                railThumbs.push(thumbUrl);
+              }
+            };
+
+            const curYtId = currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '';
+            if (/^[A-Za-z0-9_-]{11}$/.test(curYtId)) {
+              pushThumb(curYtId);
+            } else if (currentBlock?.contentItem?.thumbnail) {
+              pushThumb(currentBlock.contentItem.thumbnail);
+            }
+
+            if (isSignalRoute && activeSignal?.schedule?.length) {
+              for (const blk of activeSignal.schedule) {
+                if (railThumbs.length >= 4) break;
+                const bId = blk?.contentItem?.providerId || blk?.contentItem?.id || '';
+                if (/^[A-Za-z0-9_-]{11}$/.test(bId)) pushThumb(bId);
+                else if (blk?.contentItem?.thumbnail) pushThumb(blk.contentItem.thumbnail);
+              }
+            }
+
+            const shareTitle = isSignalRoute
+              ? activeSignal?.name ||
+                currentBlock?.contentItem?.title ||
+                document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() ||
+                'YOUAPP TV'
+              : currentBlock?.contentItem?.title ||
+                document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() ||
+                'YOUAPP TV';
+
             void shareContentUniversal({
-              title: document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() || 'YOUAPP TV',
+              title: shareTitle,
               text: `🎵 Con música en segundo plano · ${YOUAPP_TV_SHORT_DESC}`,
               url: url.toString(),
-              badge: 'Video + Música · YOUAPP TV'
+              thumbnailUrl: railThumbs[0],
+              railThumbnails: isSignalRoute && railThumbs.length > 0 ? railThumbs.slice(0, 4) : undefined,
+              badge: isSignalRoute ? 'Señal + Música · YOUAPP TV' : 'Video + Música · YOUAPP TV'
             });
           } catch {
             // ignore
@@ -264,19 +314,45 @@ export const BackgroundAudioPlayer: React.FC = () => {
 
   const trackVideoId = state.track?.videoId || '';
 
+  const applyPlaybackNow = () => {
+    const s = stateRef.current;
+    if (!s.track) return;
+    postYtCommand('unMute');
+    postYtCommand('setVolume', [s.isMuted ? 0 : s.volume]);
+    if (s.isPlaying) postYtCommand('playVideo');
+  };
+
   useEffect(() => {
     if (!trackVideoId) return;
-    const applyInitial = () => {
-      const s = stateRef.current;
-      postYtCommand('unMute');
-      postYtCommand('setVolume', [s.isMuted ? 0 : s.volume]);
-      if (s.isPlaying) postYtCommand('playVideo');
+    const t1 = window.setTimeout(applyPlaybackNow, 500);
+    const t2 = window.setTimeout(applyPlaybackNow, 1400);
+    const t3 = window.setTimeout(applyPlaybackNow, 2800);
+
+    // Si el navegador bloqueó el autoplay con audio al abrir desde WhatsApp,
+    // desbloquear inmediatamente en el primer toque/clic en cualquier parte de la pantalla.
+    let unlocked = false;
+    const unlockOnFirstGesture = () => {
+      if (unlocked) return;
+      unlocked = true;
+      applyPlaybackNow();
+      window.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+      window.removeEventListener('touchstart', unlockOnFirstGesture, true);
+      window.removeEventListener('click', unlockOnFirstGesture, true);
+      window.removeEventListener('keydown', unlockOnFirstGesture, true);
     };
-    const t1 = window.setTimeout(applyInitial, 900);
-    const t2 = window.setTimeout(applyInitial, 2200);
+    window.addEventListener('pointerdown', unlockOnFirstGesture, true);
+    window.addEventListener('touchstart', unlockOnFirstGesture, true);
+    window.addEventListener('click', unlockOnFirstGesture, true);
+    window.addEventListener('keydown', unlockOnFirstGesture, true);
+
     return () => {
       window.clearTimeout(t1);
       window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.removeEventListener('pointerdown', unlockOnFirstGesture, true);
+      window.removeEventListener('touchstart', unlockOnFirstGesture, true);
+      window.removeEventListener('click', unlockOnFirstGesture, true);
+      window.removeEventListener('keydown', unlockOnFirstGesture, true);
     };
   }, [trackVideoId]);
 
@@ -304,6 +380,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
         src={iframeSrc}
         title={`Música en segundo plano: ${state.track.title}`}
         allow="autoplay; encrypted-media"
+        onLoad={applyPlaybackNow}
         className="yapp-bga-iframe"
       />
 

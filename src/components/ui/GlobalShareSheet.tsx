@@ -25,6 +25,8 @@ import {
 } from 'lucide-react';
 import { YouAppOfficialLogo } from './YouAppOfficialLogo';
 import { getBackgroundAudioState } from '../player/BackgroundAudioPlayer';
+import { useSignalStore } from '../../lib/tv/signalStore';
+import { usePlayerStore } from '../../store/usePlayerStore';
 import { encodeAnimatedGif } from '../../lib/share/gifEncoder';
 import {
   selectAtlasRedNodesForShare,
@@ -70,6 +72,30 @@ function extractSignalRailThumbnails(payload: ShareSheetPayload): string[] {
   }
   if (out.length === 0 && payload.thumbnailUrl) {
     push(payload.thumbnailUrl);
+  }
+  // Fallback real a los videos de la señal activa si el enlace trae ?signal= sin ?ids=
+  if (out.length < 4 && isSignalSharePayload(payload)) {
+    try {
+      const activeSignal = useSignalStore.getState().activeSignal;
+      const currentBlock = usePlayerStore.getState().currentBlock;
+      const curId = currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(curId)) {
+        push(`https://i.ytimg.com/vi/${curId}/hqdefault.jpg`);
+      }
+      if (activeSignal?.schedule?.length) {
+        for (const blk of activeSignal.schedule) {
+          if (out.length >= 4) break;
+          const vid = blk?.contentItem?.providerId || blk?.contentItem?.id || '';
+          if (/^[A-Za-z0-9_-]{11}$/.test(vid)) {
+            push(`https://i.ytimg.com/vi/${vid}/hqdefault.jpg`);
+          } else if (blk?.contentItem?.thumbnail) {
+            push(blk.contentItem.thumbnail);
+          }
+        }
+      }
+    } catch {
+      // ignore store read errors
+    }
   }
   return out.slice(0, 4);
 }
@@ -122,6 +148,22 @@ function resolveShareThumbnailUrl(payload: ShareSheetPayload): string {
   }
   const ytId = extractYouTubeIdFromShareUrl(payload.url);
   if (ytId) return `https://i.ytimg.com/vi/${ytId}/mqdefault.jpg`;
+  // Fallback a la portada real de la señal activa o video actual (evita foto ajena/vacía)
+  try {
+    const currentBlock = usePlayerStore.getState().currentBlock;
+    const curId = currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(curId)) {
+      return `https://i.ytimg.com/vi/${curId}/mqdefault.jpg`;
+    }
+    const activeSignal = useSignalStore.getState().activeSignal;
+    const firstBlk = activeSignal?.schedule?.[0];
+    const firstId = firstBlk?.contentItem?.providerId || firstBlk?.contentItem?.id || '';
+    if (/^[A-Za-z0-9_-]{11}$/.test(firstId)) {
+      return `https://i.ytimg.com/vi/${firstId}/mqdefault.jpg`;
+    }
+  } catch {
+    // ignore store read errors
+  }
   return '';
 }
 

@@ -131,8 +131,47 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
             try {
               e.target?.unMute?.();
               e.target?.setVolume?.(100);
+              if (item.autoplay) {
+                e.target?.playVideo?.();
+              }
             } catch {
               // ignore
+            }
+            if (item.autoplay) {
+              // Si el navegador bloqueó el autoplay con audio (ej. enlace frío desde WhatsApp),
+              // iniciar en silencio para que arranque el video al instante y activar audio al primer toque.
+              window.setTimeout(() => {
+                if (this.isDestroyed || currentGen !== this.generation) return;
+                try {
+                  const curState = e.target?.getPlayerState?.();
+                  if (curState !== 1 && curState !== 3) {
+                    e.target?.mute?.();
+                    e.target?.playVideo?.();
+                    let unmuted = false;
+                    const unlockAudio = () => {
+                      if (unmuted || this.isDestroyed || currentGen !== this.generation) return;
+                      unmuted = true;
+                      try {
+                        e.target?.unMute?.();
+                        e.target?.setVolume?.(100);
+                        e.target?.playVideo?.();
+                      } catch {
+                        // ignore
+                      }
+                      window.removeEventListener('pointerdown', unlockAudio, true);
+                      window.removeEventListener('touchstart', unlockAudio, true);
+                      window.removeEventListener('click', unlockAudio, true);
+                      window.removeEventListener('keydown', unlockAudio, true);
+                    };
+                    window.addEventListener('pointerdown', unlockAudio, true);
+                    window.addEventListener('touchstart', unlockAudio, true);
+                    window.addEventListener('click', unlockAudio, true);
+                    window.addEventListener('keydown', unlockAudio, true);
+                  }
+                } catch {
+                  // ignore
+                }
+              }, 750);
             }
             const st = e.target?.getPlayerState?.();
             const vd = e.target?.getVideoData?.();

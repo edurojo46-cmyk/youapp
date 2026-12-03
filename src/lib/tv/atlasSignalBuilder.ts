@@ -29,6 +29,9 @@ export type AtlasSignalStyle =
 
 export interface AtlasDraftVideo {
   videoId: string;
+  provider?: 'youtube' | 'vimeo' | 'archive';
+  watchUrl?: string;
+  embedUrl?: string;
   title: string;
   channelName: string;
   thumbnailUrl: string;
@@ -1321,6 +1324,89 @@ async function queryYouAppIndexStrict(
   return [...langHits, ...globalHits.filter((v) => !seenIds.has(v.videoId))].slice(0, limit);
 }
 
+/**
+ * Busca hasta 2 videos rápidos y embebibles de Vimeo + Archive.org (0 anuncios)
+ * relevantes al tema para dar presencia multiplataforma real dentro de los primeros 15 videos.
+ */
+async function queryFastMultiPlatformPicks(
+  phrase: string,
+  tokens: string[],
+  preferredLang: 'es' | 'en' | 'any' = 'es'
+): Promise<AtlasDraftVideo[]> {
+  const cleanPhrase = sanitizeTerm(phrase);
+  if (cleanPhrase.length < 2) return [];
+
+  const fetchProvider = async (prov: 'vimeo' | 'archive'): Promise<AtlasDraftVideo | null> => {
+    try {
+      const runFor = async (lang: 'es' | 'en' | null) => {
+        let req = supabase
+          .from('youapp_index')
+          .select('video_id,title,creator_name,thumbnail_url,duration_seconds,views,embed_url,url,embeddable,published_at')
+          .eq('provider', prov)
+          .eq('embeddable', true)
+          .gte('duration_seconds', 90)
+          .lte('duration_seconds', 5400);
+
+        if (lang) req = req.eq('language', lang);
+
+        const usableTokens = tokens.map(sanitizeTerm).filter((t) => t.length >= 3).slice(0, 2);
+        if (usableTokens.length > 0) {
+          const orParts = usableTokens
+            .map((t) => `title.ilike.%${t}%,creator_name.ilike.%${t}%`)
+            .join(',');
+          req = req.or(orParts);
+        } else {
+          req = req.or(`title.ilike.%${cleanPhrase}%,creator_name.ilike.%${cleanPhrase}%`);
+        }
+
+        const { data, error } = await req
+          .order('views', { ascending: false, nullsFirst: false })
+          .limit(6);
+        if (error || !Array.isArray(data) || data.length === 0) return null;
+        return data[0];
+      };
+
+      const row =
+        (preferredLang !== 'any' ? await runFor(preferredLang) : null) ||
+        (await runFor(null));
+      if (!row || !row.video_id || !row.title) return null;
+
+      const vid = String(row.video_id).trim();
+      const thumb =
+        String(row.thumbnail_url || '').trim() ||
+        (prov === 'archive' ? `https://archive.org/services/img/${encodeURIComponent(vid)}` : '');
+      const watchUrl =
+        String((row as any).url || '').trim() ||
+        (prov === 'vimeo' ? `https://vimeo.com/${vid}` : `https://archive.org/details/${encodeURIComponent(vid)}`);
+      const embedUrl =
+        String((row as any).embed_url || '').trim() ||
+        (prov === 'vimeo'
+          ? `https://player.vimeo.com/video/${vid}`
+          : `https://archive.org/embed/${encodeURIComponent(vid)}`);
+
+      return {
+        videoId: vid,
+        provider: prov,
+        watchUrl,
+        embedUrl,
+        title: String(row.title).trim().slice(0, 115),
+        channelName: `${String(row.creator_name || (prov === 'vimeo' ? 'Vimeo' : 'Archive.org')).trim().slice(0, 42)} · ${prov === 'vimeo' ? 'Vimeo' : 'Archive'}`,
+        thumbnailUrl: thumb,
+        durationSec: parseDurationString(row.duration_seconds) || 480,
+        viewsCount: Number(row.views || 0),
+        isVerified: true,
+        publishedLabel: '0 anuncios',
+        role: 'explainer' as const
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const [vimeoHit, archiveHit] = await Promise.all([fetchProvider('vimeo'), fetchProvider('archive')]);
+  return [vimeoHit, archiveHit].filter((x): x is AtlasDraftVideo => Boolean(x));
+}
+
 function logAtlasSearchGap(query: string, style: AtlasSignalStyle, localHits: number, countryCode: string): void {
   if (typeof window === 'undefined') return;
   if (!query || query.length < 2) return;
@@ -2238,9 +2324,28 @@ export async function buildAtlasDraftSignal(opts: {
   // Diversidad editorial obligatoria de canales (máx 2 videos por canal en señales de TV,
   // salvo que el usuario haya pedido un único canal/medio específico)
   const isSingleExplicitChannel = multiOutletReq.outlets.length === 1;
-  const diverseFinal = isSingleExplicitChannel
+  let diverseFinal = isSingleExplicitChannel
     ? effectiveFinal
     : enforceChannelDiversity(effectiveFinal, 2, targetCount);
+
+  // Presencia multiplataforma real (1 Vimeo + 1 Archive.org de rápida reproducción dentro de los primeros 15)
+  if (effectiveStyle !== 'noticias' && !isSingleExplicitChannel && targetCount >= 6) {
+    const mpPicks = await queryFastMultiPlatformPicks(
+      cleanTopic,
+      topicTokens,
+      preferredLang
+    ).catch(() => [] as AtlasDraftVideo[]);
+    if (mpPicks.length > 0) {
+      const existingSet = new Set(diverseFinal.map((v) => v.videoId));
+      const freshMp = mpPicks.filter((v) => !existingSet.has(v.videoId));
+      if (freshMp.length > 0) {
+        const merged = [...diverseFinal];
+        if (freshMp[0]) merged.splice(Math.min(3, merged.length), 0, freshMp[0]);
+        if (freshMp[1]) merged.splice(Math.min(8, merged.length), 0, freshMp[1]);
+        diverseFinal = merged;
+      }
+    }
+  }
 
   // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
   const picked = diverseFinal.slice(0, targetCount).map((v, idx) => ({
@@ -2443,6 +2548,13 @@ export function convertAtlasDraftToCustomSignal(
 
   const schedule: ScheduleBlock[] = draft.videos.map((v, idx) => {
     const dur = Math.max(60, v.durationSec || 420);
+    const prov = v.provider || 'youtube';
+    const resolvedVideoUrl =
+      prov === 'vimeo'
+        ? v.embedUrl || v.watchUrl || `https://player.vimeo.com/video/${v.videoId}`
+        : prov === 'archive'
+          ? v.embedUrl || v.watchUrl || `https://archive.org/embed/${encodeURIComponent(v.videoId)}`
+          : `https://www.youtube.com/watch?v=${v.videoId}`;
     const block: ScheduleBlock = {
       id: `${draft.id}-blk-${idx + 1}`,
       position: idx,
@@ -2454,14 +2566,14 @@ export function convertAtlasDraftToCustomSignal(
         id: v.videoId,
         providerId: v.videoId,
         type: 'video',
-        provider: 'youtube',
+        provider: prov,
         title: v.title,
         thumbnailUrl: v.thumbnailUrl,
         thumbnail: v.thumbnailUrl,
-        videoUrl: `https://www.youtube.com/watch?v=${v.videoId}`,
+        videoUrl: resolvedVideoUrl,
         channelName: v.channelName,
         channelTitle: v.channelName,
-        channelId: `yt-${v.videoId}`,
+        channelId: `${prov}-${v.videoId}`,
         durationSec: dur,
         isLive: false,
         isVerified: true

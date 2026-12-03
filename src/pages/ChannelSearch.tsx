@@ -1141,7 +1141,14 @@ async function searchYouAppIndexDirect(
       });
       if (out.length >= 50) break;
     }
-    return out;
+
+    // Presencia multiplataforma real en los primeros 15 resultados (1 Vimeo + 1 Archive.org de rápida reproducción)
+    if (!isNewsCategory && offset === 0 && out.length >= 6) {
+      const mpItems = await fetchFastMultiPlatformSearchItems(inferredCategoryTag, []);
+      if (mpItems[0]) out.splice(Math.min(3, out.length), 0, mpItems[0]);
+      if (mpItems[1]) out.splice(Math.min(9, out.length), 0, mpItems[1]);
+    }
+    return out.slice(0, 50);
   }
 
   if (!clean) return [];
@@ -1268,7 +1275,88 @@ async function searchYouAppIndexDirect(
   }
 
   scored.sort((a, b) => b.score - a.score);
-  return scored.slice(0, 50).map((s) => s.item);
+  const results = scored.slice(0, 50).map((s) => s.item);
+  if (offset === 0 && results.length >= 6) {
+    const mpItems = await fetchFastMultiPlatformSearchItems(categoryTag, coreTokens);
+    if (mpItems[0]) results.splice(Math.min(3, results.length), 0, mpItems[0]);
+    if (mpItems[1]) results.splice(Math.min(9, results.length), 0, mpItems[1]);
+  }
+  return results.slice(0, 50);
+}
+
+async function fetchFastMultiPlatformSearchItems(
+  categoryTag: string | null,
+  tokens: string[]
+): Promise<SearchVideoItem[]> {
+  const fetchOne = async (prov: 'vimeo' | 'archive'): Promise<SearchVideoItem | null> => {
+    try {
+      let req = supabase
+        .from('youapp_index')
+        .select('video_id,title,creator_name,tags,thumbnail_url,thumbnail,duration_text,duration_seconds,views,url,embed_url')
+        .eq('provider', prov)
+        .eq('embeddable', true)
+        .gte('duration_seconds', 90)
+        .lte('duration_seconds', 5400);
+
+      const safeTokens = tokens
+        .map((t) => t.replace(/[,%()]/g, '').trim())
+        .filter((t) => t.length >= 3)
+        .slice(0, 2);
+
+      if (safeTokens.length > 0) {
+        req = req.or(safeTokens.map((t) => `title.ilike.%${t}%,creator_name.ilike.%${t}%`).join(','));
+      } else if (categoryTag && categoryTag !== 'todos') {
+        const tagMap: Record<string, string> = {
+          'peliculas-completas': 'cine',
+          documentales: 'documentales',
+          historia: 'historia',
+          musica: 'musica',
+          deportes: 'deportes'
+        };
+        const mapped = tagMap[categoryTag] || categoryTag;
+        req = req.contains('tags', [mapped]);
+      }
+
+      const { data, error } = await req
+        .order('views', { ascending: false, nullsFirst: false })
+        .limit(5);
+      if (error || !Array.isArray(data) || data.length === 0) return null;
+      const r = data[0];
+      const vid = String(r?.video_id || '').trim();
+      if (!vid || !r?.title) return null;
+
+      const watchUrl =
+        String((r as any).url || '').trim() ||
+        (prov === 'vimeo' ? `https://vimeo.com/${vid}` : `https://archive.org/details/${encodeURIComponent(vid)}`);
+      const embedUrl =
+        String((r as any).embed_url || '').trim() ||
+        (prov === 'vimeo'
+          ? `https://player.vimeo.com/video/${vid}`
+          : `https://archive.org/embed/${encodeURIComponent(vid)}`);
+
+      return {
+        videoId: vid,
+        provider: prov,
+        title: String(r.title).trim(),
+        channelName: String(r.creator_name || (prov === 'vimeo' ? 'Vimeo' : 'Archive.org')).trim(),
+        thumbnail:
+          String(r.thumbnail_url || r.thumbnail || '').trim() ||
+          (prov === 'archive' ? `https://archive.org/services/img/${encodeURIComponent(vid)}` : ''),
+        watchUrl,
+        embedUrl,
+        duration: formatDurationLabel(r.duration_text, r.duration_seconds),
+        durationSeconds: parseDurationToSeconds(r.duration_text, r.duration_seconds),
+        views: typeof r.views === 'number' && r.views > 0 ? r.views : undefined,
+        sourceLabel: prov === 'vimeo' ? 'Vimeo · 0 anuncios' : 'Archive.org · 0 anuncios',
+        tags: Array.isArray(r.tags) ? r.tags.map(String) : []
+      };
+    } catch {
+      return null;
+    }
+  };
+
+  const [vimeoItem, archiveItem] = await Promise.all([fetchOne('vimeo'), fetchOne('archive')]);
+  return [vimeoItem, archiveItem].filter((x): x is SearchVideoItem => Boolean(x));
 }
 
 async function fetchMyAlgorithmFeed(

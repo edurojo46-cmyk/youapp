@@ -120,10 +120,67 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   });
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
+  const [knobDragX, setKnobDragX] = useState<number>(0);
+  const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
+  const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
 
   useEffect(() => {
     return subscribeAvatarSummary(setAvatarActive);
   }, []);
+
+  const triggerLiveAvatarSummary = () => {
+    const st = usePlayerStore.getState();
+    const blk = st.currentBlock;
+    toggleAvatarSummary({
+      videoId: quickSaveItem?.videoId || blk?.providerContentId || undefined,
+      title: quickSaveItem?.title || blk?.title || undefined,
+      channelName: quickSaveItem?.author || undefined,
+      durationSec: st.duration > 30 ? st.duration : blk?.durationSec || undefined
+    });
+  };
+
+  const handleKnobPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    knobStartRef.current = { x: e.clientX, moved: 0, pointerId: e.pointerId };
+    setIsDraggingKnob(true);
+    setKnobDragX(0);
+  };
+
+  const handleKnobPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = knobStartRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    const dx = e.clientX - st.x;
+    st.moved = Math.max(st.moved, Math.abs(dx));
+    const clamped = Math.max(-24, Math.min(24, dx));
+    setKnobDragX(clamped);
+  };
+
+  const finishKnobGesture = (e: React.PointerEvent<HTMLDivElement>) => {
+    const st = knobStartRef.current;
+    if (!st || st.pointerId !== e.pointerId) return;
+    const finalDx = Math.max(-24, Math.min(24, e.clientX - st.x));
+    const totalMoved = st.moved;
+    knobStartRef.current = null;
+    setIsDraggingKnob(false);
+    setKnobDragX(0);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+
+    if (finalDx <= -14) {
+      triggerLiveAvatarSummary();
+    } else if (finalDx >= 14) {
+      handleCycleSpeed();
+    } else if (totalMoved < 9) {
+      setIsOpen((v) => !v);
+    }
+  };
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
   const activeSignalId = useSignalStore((s) => s.activeSignal?.id || 'global');
@@ -637,68 +694,71 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
-        {/* BLOQUE GLASEADO MINIMALISTA A LA IZQUIERDA DEL PUNTO BLANCO (solo cristal en reposo; al tocar muestra punto rojo + Resumiendo…) */}
-        <button
-          type="button"
-          className={`yapp-pcd-summary-zone ${isOpen ? 'has-edit-left' : ''} ${avatarActive ? 'is-active' : ''}`}
-          onClick={() => {
-            const st = usePlayerStore.getState();
-            const blk = st.currentBlock;
-            toggleAvatarSummary({
-              videoId: quickSaveItem?.videoId || blk?.providerContentId || undefined,
-              title: quickSaveItem?.title || blk?.title || undefined,
-              channelName: quickSaveItem?.author || undefined,
-              durationSec: st.duration > 30 ? st.duration : blk?.durationSec || undefined
-            });
-          }}
-          aria-label="Activar curador de resumen en 1 minuto"
-          aria-pressed={avatarActive}
-          title={
-            avatarActive
-              ? 'Resumen en 1 minuto activo (tocar para cerrar)'
-              : 'Resumen inteligente (1 min)'
-          }
-        >
-          {avatarActive && (
-            <>
-              <span className="yapp-pcd-summary-dot" aria-hidden="true" />
-              <span className="yapp-pcd-summary-lbl">Resumiendo…</span>
-            </>
-          )}
-        </button>
+        {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = 🔴 Resumen 1m · Derecha (→) = ⚡ x2/x4/x16 */}
+        {handleVariant === 'white-dot' ? (
+          <div className="yapp-pcd-knob-host">
+            {avatarActive && (
+              <span className="yapp-pcd-knob-status is-left" aria-hidden="true">
+                <i className="yapp-pcd-summary-dot" />
+                <span>1m</span>
+              </span>
+            )}
 
-        <button
-          type="button"
-          className={
-            handleVariant === 'white-dot'
-              ? `yapp-pcd-dot-btn ${isOpen ? 'is-open' : ''}`
-              : 'yapp-pcd-white-btn'
-          }
-          onClick={() => setIsOpen((v) => !v)}
-          aria-expanded={isOpen}
-          aria-label={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente y controles'}
-          title={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente'}
-        >
-          {handleVariant === 'white-dot' ? (
-            <span className="yapp-pcd-dot-core" aria-hidden="true" />
-          ) : (
-            <>
-              <span className="yapp-pcd-grip" aria-hidden="true" />
-              {isOpen ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
-            </>
-          )}
-        </button>
+            <div
+              role="button"
+              tabIndex={0}
+              className={`yapp-pcd-knob-track ${isOpen ? 'is-open' : ''} ${
+                knobDragX <= -12 || avatarActive ? 'glow-left' : ''
+              } ${knobDragX >= 12 || speedRate > 1 ? 'glow-right' : ''}`}
+              onPointerDown={handleKnobPointerDown}
+              onPointerMove={handleKnobPointerMove}
+              onPointerUp={finishKnobGesture}
+              onPointerCancel={finishKnobGesture}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setIsOpen((v) => !v);
+                } else if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  triggerLiveAvatarSummary();
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  handleCycleSpeed();
+                }
+              }}
+              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para Resumen 1m o a la derecha para velocidad x2"
+              title="Tocá: barra · ← Izquierda: Resumen 1m · → Derecha: x2/x4/x16"
+            >
+              <span className="yapp-pcd-knob-pip is-left" aria-hidden="true" />
+              <span
+                className={`yapp-pcd-knob-thumb ${isDraggingKnob ? 'is-dragging' : ''} ${
+                  isOpen ? 'is-open' : ''
+                }`}
+                style={{ transform: `translateX(${knobDragX}px)` }}
+                aria-hidden="true"
+              />
+              <span className="yapp-pcd-knob-pip is-right" aria-hidden="true" />
+            </div>
 
-        {/* BARRA INVISIBLE DE VELOCIDAD AL LADO DEL PUNTO BLANCO (1 toque x2 -> x4 -> x16 -> 1x) */}
-        <button
-          type="button"
-          className={`yapp-pcd-speed-zone ${speedRate > 1 ? 'is-active' : ''}`}
-          onClick={handleCycleSpeed}
-          aria-label={`Velocidad de reproducción x${speedRate}. Tocar para cambiar`}
-          title={speedRate === 1 ? 'Tocar para acelerar (x2 · x4 · x16)' : `Velocidad x${speedRate} · Tocar para cambiar`}
-        >
-          {speedRate > 1 && <span className="yapp-pcd-speed-pill">x{speedRate}</span>}
-        </button>
+            {speedRate > 1 && (
+              <span className="yapp-pcd-knob-status is-right" aria-hidden="true">
+                x{speedRate}
+              </span>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="yapp-pcd-white-btn"
+            onClick={() => setIsOpen((v) => !v)}
+            aria-expanded={isOpen}
+            aria-label={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente y controles'}
+            title={isOpen ? 'Ocultar barra inteligente' : 'Desplegar barra inteligente'}
+          >
+            <span className="yapp-pcd-grip" aria-hidden="true" />
+            {isOpen ? <ChevronUp size={14} strokeWidth={2.5} /> : <ChevronDown size={14} strokeWidth={2.5} />}
+          </button>
+        )}
 
         {quickSaveItem && (!saved || atlasToast) && (
           <button
@@ -932,112 +992,101 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           transform: scale(1.1);
           box-shadow: 0 0 0 4px rgba(100, 210, 255, 0.42), 0 0 16px #ffffff;
         }
-        /* Bloque cuadrado glaseado minimalista a la izquierda del punto blanco (fichero simétrico, mismo ancho que derecha) */
-        .yapp-pcd-summary-zone {
-          position: absolute;
-          right: calc(50% + 28px);
-          width: min(136px, calc(50% - 76px));
-          top: 2px;
-          bottom: 8px;
-          border-radius: 7px;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
-          backdrop-filter: blur(12px) saturate(140%);
-          -webkit-backdrop-filter: blur(12px) saturate(140%);
+        /* Perilla de cristal líquido única estilo Apple (Tap=Barra · ←=Resumen 1m · →=Velocidad x2) */
+        .yapp-pcd-knob-host {
+          position: relative;
+          z-index: 2;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
-          padding: 0 8px;
-          color: #ffffff;
-          cursor: pointer;
+          gap: 8px;
+        }
+        .yapp-pcd-knob-track {
+          position: relative;
+          width: 82px;
+          height: 24px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 4px 14px rgba(0, 0, 0, 0.28);
+          backdrop-filter: blur(14px) saturate(160%);
+          -webkit-backdrop-filter: blur(14px) saturate(160%);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: grab;
+          touch-action: none;
+          user-select: none;
+          -webkit-user-select: none;
           -webkit-tap-highlight-color: transparent;
-          transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
-          z-index: 1;
-          overflow: hidden;
+          transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
         }
-        .yapp-pcd-summary-zone.has-edit-left {
-          width: min(136px, calc(50% - 114px));
+        .yapp-pcd-knob-track:active {
+          cursor: grabbing;
         }
-        .yapp-pcd-summary-zone:hover {
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.06) 100%);
-          border-color: rgba(255, 255, 255, 0.24);
-        }
-        .yapp-pcd-summary-zone:active {
-          transform: scale(0.98);
-        }
-        .yapp-pcd-summary-zone.is-active {
-          background: rgba(255, 59, 48, 0.24);
+        .yapp-pcd-knob-track.glow-left {
           border-color: rgba(255, 90, 82, 0.72);
+          background: linear-gradient(90deg, rgba(255, 59, 48, 0.28) 0%, rgba(255, 255, 255, 0.06) 65%);
+          box-shadow: 0 0 14px rgba(255, 59, 48, 0.36);
+        }
+        .yapp-pcd-knob-track.glow-right {
+          border-color: rgba(100, 210, 255, 0.72);
+          background: linear-gradient(270deg, rgba(10, 132, 255, 0.28) 0%, rgba(255, 255, 255, 0.06) 65%);
+          box-shadow: 0 0 14px rgba(10, 132, 255, 0.36);
+        }
+        .yapp-pcd-knob-pip {
+          position: absolute;
+          width: 4px;
+          height: 4px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.26);
+          pointer-events: none;
+        }
+        .yapp-pcd-knob-pip.is-left { left: 10px; }
+        .yapp-pcd-knob-pip.is-right { right: 10px; }
+        .yapp-pcd-knob-thumb {
+          width: 17px;
+          height: 17px;
+          border-radius: 999px;
+          background: #ffffff;
+          box-shadow: 0 1px 6px rgba(0, 0, 0, 0.42), 0 0 12px rgba(255, 255, 255, 0.75);
+          transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.16s ease;
+          pointer-events: none;
+        }
+        .yapp-pcd-knob-thumb.is-dragging {
+          transition: none;
+        }
+        .yapp-pcd-knob-thumb.is-open {
+          box-shadow: 0 0 0 3px rgba(100, 210, 255, 0.45), 0 0 14px #ffffff;
+        }
+        .yapp-pcd-knob-status {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          height: 20px;
+          padding: 0 8px;
+          border-radius: 999px;
+          font-size: 10.5px;
+          font-weight: 800;
           color: #ffffff;
-          box-shadow: 0 0 14px rgba(255, 59, 48, 0.38);
+          letter-spacing: -0.01em;
+        }
+        .yapp-pcd-knob-status.is-left {
+          background: rgba(255, 59, 48, 0.28);
+          border: 1px solid rgba(255, 90, 82, 0.65);
+        }
+        .yapp-pcd-knob-status.is-right {
+          background: linear-gradient(135deg, #0071e3, #0a84ff);
+          border: 1px solid rgba(255, 255, 255, 0.65);
+          box-shadow: 0 2px 8px rgba(10, 132, 255, 0.55);
         }
         .yapp-pcd-summary-dot {
-          width: 7px;
-          height: 7px;
+          width: 6px;
+          height: 6px;
           border-radius: 999px;
           background: #ff3b30;
           box-shadow: 0 0 8px rgba(255, 59, 48, 0.9);
           flex-shrink: 0;
-        }
-        .yapp-pcd-summary-lbl {
-          font-size: 10.5px;
-          font-weight: 700;
-          letter-spacing: 0.01em;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        /* Bloque cuadrado glaseado minimalista a la derecha del punto blanco (fichero simétrico exacto) */
-        .yapp-pcd-speed-zone {
-          position: absolute;
-          left: calc(50% + 28px);
-          width: min(136px, calc(50% - 76px));
-          top: 2px;
-          bottom: 8px;
-          border-radius: 7px;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.09) 0%, rgba(255, 255, 255, 0.03) 100%);
-          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.15);
-          backdrop-filter: blur(12px) saturate(140%);
-          -webkit-backdrop-filter: blur(12px) saturate(140%);
-          padding: 0 8px;
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          cursor: pointer;
-          -webkit-tap-highlight-color: transparent;
-          transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
-          z-index: 1;
-          overflow: hidden;
-        }
-        .yapp-pcd-speed-zone:hover {
-          background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
-          border-color: rgba(255, 255, 255, 0.22);
-        }
-        .yapp-pcd-speed-zone:active {
-          transform: scale(0.98);
-        }
-        .yapp-pcd-speed-zone.is-active {
-          background: rgba(10, 132, 255, 0.24);
-          border-color: rgba(100, 210, 255, 0.7);
-          box-shadow: 0 0 14px rgba(10, 132, 255, 0.36);
-        }
-        .yapp-pcd-speed-pill {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          height: 21px;
-          padding: 0 9px;
-          border-radius: 999px;
-          background: linear-gradient(135deg, #0071e3, #0a84ff);
-          border: 1px solid rgba(255, 255, 255, 0.75);
-          color: #ffffff;
-          font-size: 11px;
-          font-weight: 850;
-          letter-spacing: -0.02em;
-          box-shadow: 0 2px 10px rgba(10, 132, 255, 0.65);
         }
         .yapp-pcd-save-btn {
           position: absolute;

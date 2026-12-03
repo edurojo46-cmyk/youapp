@@ -8,19 +8,22 @@
  * No degradar a miniaturas chicas (mqdefault 320x180) ni bypassear `shareContentUniversal`.
  * Ver especificación congelada: docs/standards/YOUAPP_UNIVERSAL_SHARE_STANDARD_V1.md
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Copy,
   Download,
   ExternalLink,
   MessageCircle,
+  Mic,
   QrCode,
   RadioTower,
   Send,
   Share2,
   Smartphone,
   Sparkles,
+  Square,
+  Trash2,
   X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from './YouAppOfficialLogo';
@@ -193,7 +196,7 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
     }
 
     const clean = new URL(parsed.pathname || '/', CANONICAL_SHARE_ORIGIN);
-    const keepParams = ['signal', 'v', 't', 'add', 'canal', 'tab', 'senal', 'q', 'bgVid', 'bgVol'];
+    const keepParams = ['signal', 'v', 't', 'add', 'canal', 'tab', 'senal', 'q', 'bgVid', 'bgVol', 'voice'];
     for (const key of keepParams) {
       const val = parsed.searchParams.get(key);
       if (val) clean.searchParams.set(key, val);
@@ -808,6 +811,142 @@ export const GlobalShareSheet: React.FC = () => {
   const [savingGif, setSavingGif] = useState(false);
   const [readyGifFile, setReadyGifFile] = useState<File | null>(null);
   const [readyThumbFile, setReadyThumbFile] = useState<File | null>(null);
+  const [voiceNoteId, setVoiceNoteId] = useState<string>('');
+  const [voicePreviewUrl, setVoicePreviewUrl] = useState<string>('');
+  const [voiceRecording, setVoiceRecording] = useState(false);
+  const [voiceUploading, setVoiceUploading] = useState(false);
+  const [voiceSeconds, setVoiceSeconds] = useState(0);
+  const [voiceError, setVoiceError] = useState<string | null>(null);
+  const voiceRecorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunksRef = useRef<Blob[]>([]);
+  const voiceTimerRef = useRef<number | null>(null);
+  const voiceStreamRef = useRef<MediaStream | null>(null);
+
+  const stopVoiceTimerAndStream = () => {
+    if (voiceTimerRef.current) {
+      window.clearInterval(voiceTimerRef.current);
+      voiceTimerRef.current = null;
+    }
+    if (voiceStreamRef.current) {
+      voiceStreamRef.current.getTracks().forEach((t) => t.stop());
+      voiceStreamRef.current = null;
+    }
+  };
+
+  const clearVoiceNote = () => {
+    try {
+      if (voiceRecorderRef.current && voiceRecorderRef.current.state !== 'inactive') {
+        voiceRecorderRef.current.stop();
+      }
+    } catch {
+      // ignore
+    }
+    stopVoiceTimerAndStream();
+    if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+    setVoiceRecording(false);
+    setVoiceUploading(false);
+    setVoiceNoteId('');
+    setVoicePreviewUrl('');
+    setVoiceSeconds(0);
+    setVoiceError(null);
+  };
+
+  const startVoiceRecording = async () => {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('Tu navegador no permite grabar audio.');
+      return;
+    }
+    clearVoiceNote();
+    setVoiceError(null);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      voiceStreamRef.current = stream;
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : '';
+      const recorder = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 }) : new MediaRecorder(stream);
+      voiceRecorderRef.current = recorder;
+      voiceChunksRef.current = [];
+
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) voiceChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        stopVoiceTimerAndStream();
+        setVoiceRecording(false);
+        const blob = new Blob(voiceChunksRef.current, { type: recorder.mimeType || mime || 'audio/webm' });
+        if (blob.size < 300) {
+          setVoiceError('Audio muy corto, intentá de nuevo.');
+          return;
+        }
+        const preview = URL.createObjectURL(blob);
+        setVoicePreviewUrl(preview);
+        setVoiceUploading(true);
+        try {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result || ''));
+            fr.onerror = () => reject(new Error('read'));
+            fr.readAsDataURL(blob);
+          });
+          const resp = await fetch('/api/share/voice-note', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audioBase64: base64,
+              mimeType: blob.type || 'audio/webm'
+            })
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok || !data?.ok || !data?.id) {
+            throw new Error(data?.error || 'No se pudo subir el audio');
+          }
+          setVoiceNoteId(String(data.id));
+        } catch (err: unknown) {
+          setVoiceError(err instanceof Error ? err.message : 'No se pudo subir el mensaje de audio.');
+          URL.revokeObjectURL(preview);
+          setVoicePreviewUrl('');
+        } finally {
+          setVoiceUploading(false);
+        }
+      };
+
+      recorder.start(250);
+      setVoiceRecording(true);
+      setVoiceSeconds(0);
+      const startedAt = Date.now();
+      voiceTimerRef.current = window.setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        setVoiceSeconds(elapsed);
+        if (elapsed >= 30 && voiceRecorderRef.current?.state === 'recording') {
+          voiceRecorderRef.current.stop();
+        }
+      }, 250);
+    } catch {
+      stopVoiceTimerAndStream();
+      setVoiceError('Necesitás permitir el micrófono para grabar audio.');
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    try {
+      if (voiceRecorderRef.current && voiceRecorderRef.current.state === 'recording') {
+        voiceRecorderRef.current.stop();
+      }
+    } catch {
+      stopVoiceTimerAndStream();
+      setVoiceRecording(false);
+    }
+  };
+
+  useEffect(() => {
+    clearVoiceNote();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [payload?.url]);
   const [cardNotice, setCardNotice] = useState<string | null>(null);
 
   useEffect(() => {
@@ -909,14 +1048,30 @@ export const GlobalShareSheet: React.FC = () => {
     typeof window !== 'undefined' &&
     (Boolean((window as unknown as { YouAppAndroidPiP?: unknown }).YouAppAndroidPiP) ||
       /;\s*wv\)/i.test(navigator.userAgent || ''));
-  const richShareUrl = buildCleanShortShareUrl(payload.url);
+  const baseRichShareUrl = buildCleanShortShareUrl(payload.url);
+  const richShareUrl = (() => {
+    if (!voiceNoteId) return baseRichShareUrl;
+    try {
+      const u = new URL(baseRichShareUrl);
+      u.searchParams.set('voice', voiceNoteId);
+      return u.toString();
+    } catch {
+      return baseRichShareUrl;
+    }
+  })();
   const xShareUrl = richShareUrl;
   const displayTitle = cleanTitle || payload.title?.trim() || 'YOUAPP TV';
   const shareTitle = `${displayTitle} · YOUAPP TV`;
   const hasBgMusic = /[?&]bgVid=[A-Za-z0-9_-]{11}/.test(richShareUrl);
-  const shareSummaryText = hasBgMusic
-    ? `📺 ${displayTitle} · 🎵 Con música de fondo\n${YOUAPP_TV_SHORT_DESC}`
-    : `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
+  const hasVoiceNote = Boolean(voiceNoteId) || /[?&]voice=v_[a-f0-9]{12}\./i.test(richShareUrl);
+  const extrasTags = [
+    hasBgMusic ? '🎵 Con música de fondo' : '',
+    hasVoiceNote ? '🎙️ Con mensaje de audio' : ''
+  ].filter(Boolean);
+  const shareSummaryText =
+    extrasTags.length > 0
+      ? `📺 ${displayTitle} · ${extrasTags.join(' · ')}\n${YOUAPP_TV_SHORT_DESC}`
+      : `📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
   const fullShareMessage = `${shareSummaryText}\n${richShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(fullShareMessage)}`;
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(shareSummaryText)}`;
@@ -1247,6 +1402,126 @@ export const GlobalShareSheet: React.FC = () => {
             </span>
           </button>
         )}
+
+        {/* MENSAJE DE AUDIO OPCIONAL (viaja pegado en el enlace de WhatsApp) */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            flexWrap: 'wrap',
+            padding: '7px 11px',
+            borderRadius: 14,
+            background: voiceNoteId
+              ? 'rgba(16, 185, 129, 0.14)'
+              : voiceRecording
+                ? 'rgba(239, 68, 68, 0.16)'
+                : 'rgba(255, 255, 255, 0.05)',
+            border: voiceNoteId
+              ? '1px solid rgba(52, 211, 153, 0.45)'
+              : voiceRecording
+                ? '1px solid rgba(248, 113, 113, 0.55)'
+                : '1px solid rgba(255, 255, 255, 0.12)'
+          }}
+        >
+          {!voiceRecording && !voiceUploading && !voiceNoteId && (
+            <button
+              type="button"
+              onClick={() => void startVoiceRecording()}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                background: 'transparent',
+                border: 0,
+                color: '#e2e8f0',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                padding: 0,
+                width: '100%'
+              }}
+            >
+              <Mic size={14} color="#34d399" />
+              <span>Grabar mensaje de audio (hasta 30 s)</span>
+            </button>
+          )}
+
+          {voiceRecording && (
+            <>
+              <span style={{ fontSize: 12, fontWeight: 700, color: '#fecaca', flex: 1 }}>
+                ● Grabando audio… 0:{voiceSeconds < 10 ? `0${voiceSeconds}` : voiceSeconds} / 0:30
+              </span>
+              <button
+                type="button"
+                onClick={stopVoiceRecording}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '4px 10px',
+                  borderRadius: 999,
+                  border: 0,
+                  background: '#ef4444',
+                  color: '#ffffff',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <Square size={11} fill="#ffffff" />
+                <span>Detener</span>
+              </button>
+            </>
+          )}
+
+          {voiceUploading && (
+            <span style={{ fontSize: 12, fontWeight: 650, color: '#bae6fd' }}>
+              Subiendo mensaje de audio…
+            </span>
+          )}
+
+          {voiceNoteId && !voiceUploading && (
+            <>
+              <Mic size={14} color="#34d399" style={{ flexShrink: 0 }} />
+              <span style={{ fontSize: 11.5, fontWeight: 700, color: '#a7f3d0' }}>
+                Audio listo ({voiceSeconds}s)
+              </span>
+              {voicePreviewUrl && (
+                <audio
+                  src={voicePreviewUrl}
+                  controls
+                  style={{ height: 28, flex: '1 1 130px', minWidth: 110 }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={clearVoiceNote}
+                title="Quitar mensaje de audio"
+                aria-label="Quitar mensaje de audio"
+                style={{
+                  background: 'rgba(255,255,255,0.08)',
+                  border: 0,
+                  borderRadius: 999,
+                  width: 26,
+                  height: 26,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  color: '#fecaca',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
+
+          {voiceError && (
+            <span style={{ width: '100%', fontSize: 11, color: '#fca5a5' }}>{voiceError}</span>
+          )}
+        </div>
 
         {/* CÁPSULA DE ENLACE + COPIAR */}
         <div className="ya-share-link-pill">

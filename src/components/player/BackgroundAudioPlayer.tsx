@@ -3,6 +3,7 @@ import { Music2, Pause, Play, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { VoiceNoteBanner } from './VoiceNoteBanner';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -370,7 +371,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
     postYtCommand(state.isPlaying ? 'playVideo' : 'pauseVideo');
   }, [state.isPlaying, trackVideoId]);
 
-  if (!state.track) return null;
+  if (!state.track) return <VoiceNoteBanner />;
 
   const originParam =
     typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
@@ -378,6 +379,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
 
   return (
     <>
+      <VoiceNoteBanner />
       <iframe
         ref={iframeRef}
         key={state.track.videoId}

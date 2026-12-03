@@ -82,6 +82,12 @@ import { DigitalAntennaModal } from '../components/tv/DigitalAntennaModal';
 import { SignalInviteFollowersModal } from '../components/tv/SignalInviteFollowersModal';
 import { SignalLiveMapModal } from '../components/tv/SignalLiveMapModal';
 import {
+  AMBIENT_MOOD_OPTIONS,
+  ambientSoundEngine,
+  isValidAmbientMood,
+  type AmbientMoodId
+} from '../lib/audio/ambientSoundEngine';
+import {
   recordBridgeFollow,
   recordBridgeVisit,
   recordCreatorPlayStart,
@@ -441,6 +447,32 @@ export default function MiSenal1() {
   const requestedChannelsParam = searchParams.get('channels') || '';
   const requestedQuick15Param = searchParams.get('quick15') === '1';
   const isSharedSignalView = searchParams.get('sharedSignal') === '1';
+  const urlBgParam = searchParams.get('bg') || '';
+  const urlBgVolParam = Number(searchParams.get('bgVol') || 22);
+  const [ambientMood, setAmbientMood] = useState<AmbientMoodId>(() =>
+    isValidAmbientMood(urlBgParam) ? urlBgParam : 'none'
+  );
+  const [ambientPlaying, setAmbientPlaying] = useState(false);
+  const [ambientVol, setAmbientVol] = useState<number>(() =>
+    Number.isFinite(urlBgVolParam) ? Math.max(5, Math.min(60, Math.round(urlBgVolParam))) : 22
+  );
+  const [ambientBarOpen, setAmbientBarOpen] = useState<boolean>(() =>
+    isValidAmbientMood(urlBgParam) && urlBgParam !== 'none'
+  );
+
+  useEffect(() => {
+    const rawMood = searchParams.get('bg') || (activeSignal as any)?.bgMood || '';
+    if (isValidAmbientMood(rawMood) && rawMood !== 'none') {
+      setAmbientMood(rawMood);
+      setAmbientBarOpen(true);
+    }
+  }, [searchParams, activeSignal]);
+
+  useEffect(() => {
+    return () => {
+      ambientSoundEngine.stop();
+    };
+  }, []);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
@@ -3935,6 +3967,118 @@ export default function MiSenal1() {
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
+          {/* BARRA DE MÚSICA / CLIMA DE FONDO COMPARTIBLE (Web Audio sin anuncios, 100% compatible con celular) */}
+          {ambientBarOpen && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                flexWrap: 'wrap',
+                padding: '8px 12px',
+                borderRadius: 16,
+                background: 'rgba(15, 23, 42, 0.72)',
+                border: '1px solid rgba(125, 211, 252, 0.28)',
+                backdropFilter: 'blur(14px)',
+                WebkitBackdropFilter: 'blur(14px)'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetMood: AmbientMoodId = ambientMood === 'none' ? 'piano' : ambientMood;
+                    if (ambientPlaying) {
+                      ambientSoundEngine.stop();
+                      setAmbientPlaying(false);
+                    } else {
+                      setAmbientMood(targetMood);
+                      ambientSoundEngine.start(targetMood, ambientVol);
+                      setAmbientPlaying(true);
+                    }
+                  }}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                    border: 0,
+                    background: ambientPlaying
+                      ? 'linear-gradient(135deg, #10b981, #059669)'
+                      : 'linear-gradient(135deg, #0ea5e9, #0284c7)',
+                    color: '#ffffff',
+                    fontSize: 11.5,
+                    fontWeight: 750,
+                    cursor: 'pointer'
+                  }}
+                >
+                  {ambientPlaying ? '⏸ Pausar fondo' : '▶ Activar música de fondo'}
+                </button>
+                {AMBIENT_MOOD_OPTIONS.filter((m) => m.id !== 'none').map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setAmbientMood(m.id);
+                      ambientSoundEngine.start(m.id, ambientVol);
+                      setAmbientPlaying(true);
+                    }}
+                    style={{
+                      padding: '4px 9px',
+                      borderRadius: 999,
+                      border:
+                        ambientMood === m.id
+                          ? '1px solid rgba(56,189,248,0.75)'
+                          : '1px solid rgba(255,255,255,0.16)',
+                      background:
+                        ambientMood === m.id ? 'rgba(56,189,248,0.22)' : 'rgba(255,255,255,0.06)',
+                      color: '#f8fafc',
+                      fontSize: 11,
+                      fontWeight: 650,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {m.emoji} {m.shortLabel}
+                  </button>
+                ))}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 10.5, color: 'rgba(226,232,240,0.72)' }}>Vol {ambientVol}%</span>
+                <input
+                  type="range"
+                  min={5}
+                  max={60}
+                  value={ambientVol}
+                  onChange={(e) => {
+                    const nextV = Number(e.target.value);
+                    setAmbientVol(nextV);
+                    ambientSoundEngine.setVolume(nextV);
+                  }}
+                  aria-label="Volumen de música de fondo"
+                  style={{ width: 72, accentColor: '#38bdf8' }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    ambientSoundEngine.stop();
+                    setAmbientPlaying(false);
+                    setAmbientBarOpen(false);
+                  }}
+                  aria-label="Cerrar música de fondo"
+                  style={{
+                    background: 'transparent',
+                    border: 0,
+                    color: 'rgba(226,232,240,0.68)',
+                    cursor: 'pointer',
+                    fontSize: 14,
+                    padding: '2px 5px'
+                  }}
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* CADENA DE SEÑALES (bucle viral discreto solo cuando el visitante llega por ?sharedSignal=1) */}
           {isSharedSignalView && !showAtlasBuilderDrawer && (
             <div
@@ -4191,6 +4335,17 @@ export default function MiSenal1() {
                   aria-label="Compartir señal"
                 >
                   <Share2 size={13} />
+                </button>
+
+                <button
+                  type="button"
+                  className={`ms-continuous-pill ${ambientPlaying ? 'on' : ''}`}
+                  onClick={() => setAmbientBarOpen((v) => !v)}
+                  title="Música / clima de fondo compartible (Piano, Lo-Fi, Jazz, Lluvia)"
+                  aria-label="Música de fondo"
+                  style={{ padding: '0 8px', minWidth: 30, justifyContent: 'center' }}
+                >
+                  <span>🎵</span>
                 </button>
 
                 {(() => {

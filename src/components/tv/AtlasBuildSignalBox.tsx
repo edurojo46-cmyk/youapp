@@ -36,6 +36,7 @@ import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { getActiveCountryProfile } from '../../lib/geo/userCountry';
 import { recordUserTasteEvent } from '../../lib/tv/userTasteProfile';
+import { AMBIENT_MOOD_OPTIONS, type AmbientMoodId } from '../../lib/audio/ambientSoundEngine';
 
 interface Props {
   compact?: boolean;
@@ -233,6 +234,7 @@ export function AtlasBuildSignalBox({
   const [customSubtitle, setCustomSubtitle] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'private'>('public');
   const [autoRefreshLive, setAutoRefreshLive] = useState(false);
+  const [bgMood, setBgMood] = useState<AmbientMoodId>('none');
   const [swappingIdx, setSwappingIdx] = useState<number | null>(null);
   // #1 Mezcla multi-tema con porcentajes (hasta 2 bloques extra sumados al tema principal = 100%)
   const [extraBlocks, setExtraBlocks] = useState<Array<{ topic: string; percent: number }>>([]);
@@ -451,7 +453,9 @@ export function AtlasBuildSignalBox({
       const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle, {
         subtitle: customSubtitle,
         visibility,
-        autoRefreshLive
+        autoRefreshLive,
+        bgMood,
+        bgVolume: 22
       });
       // Reordenar si el usuario eligió una portada distinta para que lidere el mosaico
       if (draft.coverVideoId && builtSignal.schedule && builtSignal.schedule.length > 1) {
@@ -481,7 +485,8 @@ export function AtlasBuildSignalBox({
       }
       setDraft(null);
       onSignalLaunched?.(builtSignal.id);
-      navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}`);
+      const bgQuery = bgMood !== 'none' ? `&bg=${encodeURIComponent(bgMood)}&bgVol=22` : '';
+      navigate(`/misenal1?signal=${encodeURIComponent(builtSignal.id)}${bgQuery}`);
     } catch {
       setErrorMsg('No se pudo abrir la señal. Intentá de nuevo.');
     } finally {
@@ -751,6 +756,26 @@ export function AtlasBuildSignalBox({
                 </button>
               </div>
 
+              {/* CLIMA / MÚSICA DE FONDO COMPARTIBLE (viaja en el enlace de WhatsApp) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.68)' }}>
+                  🎵 Fondo:
+                </span>
+                {AMBIENT_MOOD_OPTIONS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`abx-studio-pill ${bgMood === m.id && m.id !== 'none' ? 'is-on' : ''}`}
+                    onClick={() => setBgMood(m.id)}
+                    style={{ padding: '3px 9px', fontSize: 10.5 }}
+                    title={m.label}
+                  >
+                    <span>{m.emoji}</span>
+                    <span>{m.shortLabel}</span>
+                  </button>
+                ))}
+              </div>
+
               <div className="abx-preview-actions">
                 {onAppendVideosToCurrentSignal && (
                   <button
@@ -791,7 +816,9 @@ export function AtlasBuildSignalBox({
                     const builtSignal = convertAtlasDraftToCustomSignal(draft, customTitle, {
                       subtitle: customSubtitle,
                       visibility,
-                      autoRefreshLive
+                      autoRefreshLive,
+                      bgMood,
+                      bgVolume: 22
                     });
                     const url = buildShareableSignalUrl(builtSignal);
                     const railThumbs = Array.from(

@@ -7071,12 +7071,12 @@ export default function MiSenal1() {
           max-width: none;
           box-sizing: border-box;
           gap: 6px;
-          padding: 0;
-          border-radius: 0;
-          background: transparent;
-          border: none;
-          box-shadow: none;
-          overflow: visible;
+          padding: 20px 6px 8px;
+          border-radius: 16px;
+          background: rgba(14, 17, 24, 0.56);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+          overflow: hidden;
         }
         .ms-channel-banner {
           position: relative;
@@ -8180,9 +8180,9 @@ export default function MiSenal1() {
           color: rgba(245, 245, 247, 0.78);
         }
         .ms-channel-group {
-          background: transparent;
-          border: none;
-          box-shadow: none;
+          background: rgba(12, 15, 22, 0.62);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
         }
         .ms-channel-banner {
           background: rgba(255, 255, 255, 0.06);

@@ -6,6 +6,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import { VoiceNoteBanner } from './VoiceNoteBanner';
 import { openRemixEditor, RemixEditorDrawer } from './RemixEditorDrawer';
 import { YouTrailerOverlay } from './YouTrailerOverlay';
+import { AvatarSummaryOverlay } from './AvatarSummaryOverlay';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -388,6 +389,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
       <>
         <VoiceNoteBanner />
         <YouTrailerOverlay />
+        <AvatarSummaryOverlay />
         <RemixEditorDrawer />
       </>
     );
@@ -401,6 +403,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
     <>
       <VoiceNoteBanner />
       <YouTrailerOverlay />
+      <AvatarSummaryOverlay />
       <RemixEditorDrawer />
       <iframe
         ref={iframeRef}

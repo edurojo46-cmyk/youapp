@@ -1,0 +1,651 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { getMomentsForVideo } from '../../lib/moments/momentEngine';
+import { usePlayerStore } from '../../store/usePlayerStore';
+
+const AVATAR_EVENT = 'youapp:avatar-summary-toggle';
+const AVATAR_STATE_EVENT = 'youapp:avatar-summary-state';
+
+export interface AvatarSummaryPayload {
+  videoId?: string;
+  title?: string;
+  channelName?: string;
+  durationSec?: number;
+}
+
+interface SummaryBeat {
+  label: string;
+  text: string;
+  seekSec: number;
+}
+
+let avatarIsActive = false;
+
+export function isAvatarSummaryActive(): boolean {
+  return avatarIsActive;
+}
+
+export function subscribeAvatarSummary(cb: (active: boolean) => void): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => cb(avatarIsActive);
+  window.addEventListener(AVATAR_STATE_EVENT, handler);
+  return () => window.removeEventListener(AVATAR_STATE_EVENT, handler);
+}
+
+export function toggleAvatarSummary(payload?: AvatarSummaryPayload): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(AVATAR_EVENT, { detail: payload || {} }));
+}
+
+function setAvatarActiveFlag(next: boolean) {
+  avatarIsActive = next;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(AVATAR_STATE_EVENT));
+  }
+}
+
+function cleanDescriptionForSpeech(raw?: string | null): string[] {
+  if (!raw) return [];
+  const cleaned = String(raw)
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/#\S+/g, ' ')
+    .replace(/@\S+/g, ' ')
+    .replace(/[•►▶🔥👇👉✅⭐🎬📺🎵🔔]+/g, ' ')
+    .replace(/\b(suscrib[ií]te|dale like|seguinos en|redes sociales|instagram|tiktok|twitter|facebook|patre[oó]n|mercadopago|cafecito|contacto comercial)[^.\n]*/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!cleaned) return [];
+  return cleaned
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 25 && s.length <= 210)
+    .slice(0, 4);
+}
+
+function formatDurationSpoken(sec: number): string {
+  if (!sec || sec < 60) return 'menos de un minuto';
+  const mins = Math.round(sec / 60);
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h} hora${h > 1 ? 's' : ''} y ${m} minutos` : `${h} hora${h > 1 ? 's' : ''}`;
+  }
+  return `${mins} minutos`;
+}
+
+function pickBestSpanishVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices() || [];
+  const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
+  if (esVoices.length === 0) return null;
+  // Priorizar voces naturales/neuronales en español (AR / MX / US / ES)
+  const natural = esVoices.find((v) => /natural|neural|google|elena|tomas|paulina|monica|dalia/i.test(v.name));
+  if (natural) return natural;
+  const arOrLatam = esVoices.find((v) => /es-(AR|MX|419|US|UY|CO)/i.test(v.lang));
+  return arOrLatam || esVoices[0];
+}
+
+export const AvatarSummaryOverlay: React.FC = () => {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [title, setTitle] = useState('');
+  const [beats, setBeats] = useState<SummaryBeat[]>([]);
+  const [beatIdx, setBeatIdx] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+
+  const beatsRef = useRef<SummaryBeat[]>([]);
+  const voiceMutedRef = useRef(false);
+  const openRef = useRef(false);
+  const fallbackTimerRef = useRef<number | null>(null);
+  const wasVideoMutedRef = useRef(false);
+
+  useEffect(() => {
+    beatsRef.current = beats;
+  }, [beats]);
+
+  useEffect(() => {
+    voiceMutedRef.current = voiceMuted;
+  }, [voiceMuted]);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  const stopSpeechAndTimers = () => {
+    if (fallbackTimerRef.current) {
+      window.clearTimeout(fallbackTimerRef.current);
+      fallbackTimerRef.current = null;
+    }
+    try {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    } catch {
+      // ignore
+    }
+    setIsSpeaking(false);
+  };
+
+  const restoreVideoAudio = () => {
+    try {
+      if (!wasVideoMutedRef.current) {
+        const api = usePlayerStore.getState().playerApi;
+        api?.unmute?.();
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const closeOverlay = () => {
+    stopSpeechAndTimers();
+    restoreVideoAudio();
+    setOpen(false);
+    setAvatarActiveFlag(false);
+  };
+
+  const playBeat = (idx: number) => {
+    const list = beatsRef.current;
+    if (!openRef.current || idx < 0 || idx >= list.length) {
+      setIsSpeaking(false);
+      return;
+    }
+    stopSpeechAndTimers();
+    setBeatIdx(idx);
+    setIsPaused(false);
+    const beat = list[idx];
+
+    // Mover el video de fondo a la escena correspondiente (silenciado para que no pise al Avatar)
+    try {
+      const api = usePlayerStore.getState().playerApi;
+      api?.mute?.();
+      api?.seekTo?.(beat.seekSec);
+      api?.play?.();
+    } catch {
+      // ignore
+    }
+
+    const advanceNext = () => {
+      if (!openRef.current) return;
+      if (idx + 1 < beatsRef.current.length) {
+        playBeat(idx + 1);
+      } else {
+        setIsSpeaking(false);
+      }
+    };
+
+    const canSpeak =
+      !voiceMutedRef.current &&
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined';
+
+    if (canSpeak) {
+      try {
+        const utter = new SpeechSynthesisUtterance(beat.text);
+        utter.lang = 'es-AR';
+        utter.rate = 1.04;
+        utter.pitch = 1.0;
+        const voice = pickBestSpanishVoice();
+        if (voice) utter.voice = voice;
+        utter.onstart = () => setIsSpeaking(true);
+        utter.onend = () => {
+          setIsSpeaking(false);
+          fallbackTimerRef.current = window.setTimeout(advanceNext, 450);
+        };
+        utter.onerror = () => {
+          setIsSpeaking(false);
+          fallbackTimerRef.current = window.setTimeout(advanceNext, 7500);
+        };
+        window.speechSynthesis.speak(utter);
+        setIsSpeaking(true);
+        return;
+      } catch {
+        // fallback visual cronometrado
+      }
+    }
+
+    // Si la voz está silenciada o el dispositivo no tiene TTS, avanza leyendo subtítulos (11 s por acto)
+    setIsSpeaking(true);
+    fallbackTimerRef.current = window.setTimeout(advanceNext, 11000);
+  };
+
+  const buildAndLaunch = async (payload: AvatarSummaryPayload) => {
+    const st = usePlayerStore.getState();
+    const vid =
+      payload.videoId ||
+      st.currentBlock?.contentItem?.providerId ||
+      st.currentBlock?.contentItem?.id ||
+      '';
+    const rawTitle = payload.title || st.currentBlock?.contentItem?.title || 'este video';
+    const rawChannel = payload.channelName || st.currentBlock?.contentItem?.channelTitle || '';
+    const dur =
+      payload.durationSec && payload.durationSec > 30
+        ? payload.durationSec
+        : st.duration && st.duration > 30
+          ? st.duration
+          : st.currentBlock?.durationSec && st.currentBlock.durationSec > 30
+            ? st.currentBlock.durationSec
+            : 480;
+
+    wasVideoMutedRef.current = Boolean(st.isMuted);
+    setTitle(rawTitle);
+    setOpen(true);
+    openRef.current = true;
+    setAvatarActiveFlag(true);
+    setLoading(true);
+
+    let dbDescription = '';
+    let dbCreator = rawChannel;
+    let dbTags: string[] = [];
+    let semanticMoments: Array<{ startSec: number; title: string; summary?: string }> = [];
+
+    if (vid) {
+      try {
+        const [idxRes, momRes] = await Promise.all([
+          supabase
+            .from('youapp_index')
+            .select('title,description,creator_name,tags,duration_seconds')
+            .eq('video_id', vid)
+            .maybeSingle(),
+          getMomentsForVideo({
+            blockId: `avatar-${vid}`,
+            provider: 'youtube',
+            providerContentId: vid,
+            title: rawTitle,
+            durationSec: dur,
+            autoplay: false
+          })
+        ]);
+        if (idxRes.data) {
+          dbDescription = String((idxRes.data as any).description || '');
+          if (!dbCreator && (idxRes.data as any).creator_name) {
+            dbCreator = String((idxRes.data as any).creator_name);
+          }
+          if (Array.isArray((idxRes.data as any).tags)) {
+            dbTags = (idxRes.data as any).tags.map(String);
+          }
+        }
+        if (momRes && !momRes.isFallback && momRes.moments.length > 0) {
+          semanticMoments = momRes.moments;
+        }
+      } catch {
+        // continuar con datos del reproductor
+      }
+    }
+
+    const descSentences = cleanDescriptionForSpeech(dbDescription);
+    const cleanTags = dbTags
+      .filter(
+        (t) =>
+          !/^(es-curado|en-curado|canal-oro|edad-|30-50|atlas-|sin-anuncios|vimeo-|archive-)/i.test(t)
+      )
+      .slice(0, 3);
+    const topicHint = cleanTags.length > 0 ? ` dentro de ${cleanTags.join(', ')}` : '';
+    const byLine = dbCreator ? ` de ${dbCreator}` : '';
+
+    const generated: SummaryBeat[] = [
+      {
+        label: '1 · Presentación',
+        seekSec: Math.min(18, Math.floor(dur * 0.04)),
+        text: `Hola, te resumo en un minuto «${rawTitle}»${byLine}${topicHint}. El video completo dura ${formatDurationSpoken(dur)}.`
+      },
+      {
+        label: '2 · De qué trata',
+        seekSec: semanticMoments[0]?.startSec ?? Math.floor(dur * 0.28),
+        text:
+          descSentences[0] ||
+          (semanticMoments[0]?.summary
+            ? `En la primera parte aborda: ${semanticMoments[0].summary}.`
+            : `En esta primera etapa se plantea el eje principal de «${rawTitle}» y el contexto clave para entender lo que viene.`)
+      },
+      {
+        label: '3 · Punto clave',
+        seekSec: semanticMoments[1]?.startSec ?? Math.floor(dur * 0.56),
+        text:
+          descSentences[1] ||
+          (semanticMoments[1]?.title
+            ? `El momento central del video gira alrededor de: ${semanticMoments[1].title}.`
+            : `Hacia la mitad llega el tramo más intenso y decisivo de la propuesta, que es el que estás viendo pasar ahora en pantalla.`)
+      },
+      {
+        label: '4 · Cierre',
+        seekSec: semanticMoments[2]?.startSec ?? Math.floor(dur * 0.82),
+        text:
+          descSentences[2]
+            ? `${descSentences[2]} Si te enganchó, tocá Ver completo para disfrutarlo con su audio original.`
+            : `Con esto ya tenés el panorama esencial en un minuto. Si te atrapó, tocá Ver completo para seguir mirando con el audio original.`
+      }
+    ];
+
+    setBeats(generated);
+    beatsRef.current = generated;
+    setLoading(false);
+    playBeat(0);
+  };
+
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      if (openRef.current) {
+        closeOverlay();
+        return;
+      }
+      const detail = (ev as CustomEvent<AvatarSummaryPayload>).detail || {};
+      void buildAndLaunch(detail);
+    };
+    window.addEventListener(AVATAR_EVENT, handler);
+    return () => {
+      window.removeEventListener(AVATAR_EVENT, handler);
+      stopSpeechAndTimers();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!open) return null;
+
+  const currentBeat = beats[beatIdx];
+
+  return (
+    <div className="yapp-av-wrap" role="region" aria-label="Avatar presentador YOUAPP · Resumen en 1 minuto">
+      <div className="yapp-av-card">
+        {/* PROGRESO 4 ACTOS */}
+        <div className="yapp-av-bars">
+          {[0, 1, 2, 3].map((i) => (
+            <button
+              key={i}
+              type="button"
+              className={`yapp-av-bar ${i < beatIdx ? 'is-done' : i === beatIdx ? 'is-now' : ''}`}
+              onClick={() => beats[i] && playBeat(i)}
+              aria-label={`Ir al bloque ${i + 1}`}
+            />
+          ))}
+        </div>
+
+        <div className="yapp-av-main">
+          {/* AVATAR PRESENTADOR ANIMADO */}
+          <div className={`yapp-av-face ${isSpeaking && !isPaused ? 'is-talking' : ''}`} aria-hidden="true">
+            <div className="yapp-av-ring" />
+            <div className="yapp-av-core">
+              <span className="yapp-av-eyes">
+                <i />
+                <i />
+              </span>
+              <span className="yapp-av-waves">
+                <b />
+                <b />
+                <b />
+                <b />
+              </span>
+            </div>
+            <span className="yapp-av-live-tag">ATLAS</span>
+          </div>
+
+          {/* SUBTÍTULO CINEMATOGRÁFICO EN VIVO */}
+          <div className="yapp-av-copy">
+            <div className="yapp-av-meta">
+              <span className="yapp-av-pill">🔴 RESUMEN 1 MIN</span>
+              <span className="yapp-av-step">{currentBeat?.label || 'Preparando…'}</span>
+            </div>
+            <p className="yapp-av-subtitle">
+              {loading ? `Preparando resumen de «${title}»…` : currentBeat?.text || ''}
+            </p>
+          </div>
+        </div>
+
+        {/* CONTROLES LIMPIOS */}
+        <div className="yapp-av-actions">
+          <button
+            type="button"
+            className="yapp-av-btn"
+            onClick={() => {
+              if (isPaused) {
+                setIsPaused(false);
+                try {
+                  window.speechSynthesis?.resume?.();
+                } catch {
+                  playBeat(beatIdx);
+                }
+              } else {
+                setIsPaused(true);
+                try {
+                  window.speechSynthesis?.pause?.();
+                } catch {
+                  // ignore
+                }
+              }
+            }}
+            title={isPaused ? 'Reanudar narración' : 'Pausar narración'}
+          >
+            {isPaused ? <Play size={13} fill="#fff" /> : <Pause size={13} fill="#fff" />}
+          </button>
+
+          <button
+            type="button"
+            className="yapp-av-btn"
+            onClick={() => playBeat((beatIdx + 1) % Math.max(1, beats.length))}
+            title="Siguiente bloque"
+          >
+            <SkipForward size={13} />
+          </button>
+
+          <button
+            type="button"
+            className="yapp-av-btn"
+            onClick={() => {
+              const nextMuted = !voiceMuted;
+              setVoiceMuted(nextMuted);
+              voiceMutedRef.current = nextMuted;
+              if (nextMuted) {
+                try {
+                  window.speechSynthesis?.cancel?.();
+                } catch {
+                  // ignore
+                }
+              } else {
+                playBeat(beatIdx);
+              }
+            }}
+            title={voiceMuted ? 'Activar voz del presentador' : 'Solo subtítulos (silenciar voz)'}
+          >
+            {voiceMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+          </button>
+
+          <button type="button" className="yapp-av-full-btn" onClick={closeOverlay}>
+            <span>▶ Ver completo</span>
+          </button>
+
+          <button type="button" className="yapp-av-btn is-close" onClick={closeOverlay} aria-label="Cerrar Avatar">
+            <X size={13} />
+          </button>
+        </div>
+      </div>
+
+      <style>{`
+        .yapp-av-wrap {
+          position: fixed;
+          left: 12px;
+          right: 12px;
+          bottom: 58px;
+          z-index: 988;
+          max-width: 500px;
+          margin: 0 auto;
+          pointer-events: auto;
+        }
+        .yapp-av-card {
+          display: flex;
+          flex-direction: column;
+          gap: 9px;
+          padding: 11px 13px;
+          border-radius: 20px;
+          background: rgba(8, 10, 18, 0.94);
+          border: 1px solid rgba(255, 59, 48, 0.55);
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 59, 48, 0.16);
+          backdrop-filter: blur(22px) saturate(180%);
+          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          color: #f8fafc;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+        }
+        .yapp-av-bars {
+          display: flex;
+          gap: 5px;
+        }
+        .yapp-av-bar {
+          flex: 1;
+          height: 4px;
+          border: 0;
+          padding: 0;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.18);
+          cursor: pointer;
+        }
+        .yapp-av-bar.is-done {
+          background: #ff3b30;
+        }
+        .yapp-av-bar.is-now {
+          background: linear-gradient(90deg, #ff3b30, #ff9f0a);
+        }
+        .yapp-av-main {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .yapp-av-face {
+          position: relative;
+          width: 56px;
+          height: 56px;
+          border-radius: 999px;
+          flex-shrink: 0;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: radial-gradient(circle at 30% 30%, #1e293b, #020617);
+          border: 2px solid rgba(255, 59, 48, 0.75);
+        }
+        .yapp-av-face.is-talking .yapp-av-ring {
+          position: absolute;
+          inset: -5px;
+          border-radius: 999px;
+          border: 2px solid rgba(255, 59, 48, 0.55);
+          animation: yappAvPulse 1.1s ease-out infinite;
+        }
+        @keyframes yappAvPulse {
+          0% { transform: scale(0.95); opacity: 0.85; }
+          100% { transform: scale(1.22); opacity: 0; }
+        }
+        .yapp-av-core {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 6px;
+        }
+        .yapp-av-eyes {
+          display: flex;
+          gap: 10px;
+        }
+        .yapp-av-eyes i {
+          width: 5px;
+          height: 5px;
+          border-radius: 999px;
+          background: #38bdf8;
+          box-shadow: 0 0 6px #38bdf8;
+        }
+        .yapp-av-waves {
+          display: flex;
+          align-items: flex-end;
+          gap: 2.5px;
+          height: 12px;
+        }
+        .yapp-av-waves b {
+          width: 3px;
+          height: 4px;
+          border-radius: 999px;
+          background: #ff453a;
+        }
+        .yapp-av-face.is-talking .yapp-av-waves b:nth-child(1) { animation: yappWave 0.55s ease-in-out infinite alternate; }
+        .yapp-av-face.is-talking .yapp-av-waves b:nth-child(2) { animation: yappWave 0.42s ease-in-out 0.1s infinite alternate; }
+        .yapp-av-face.is-talking .yapp-av-waves b:nth-child(3) { animation: yappWave 0.6s ease-in-out 0.2s infinite alternate; }
+        .yapp-av-face.is-talking .yapp-av-waves b:nth-child(4) { animation: yappWave 0.48s ease-in-out 0.05s infinite alternate; }
+        @keyframes yappWave {
+          0% { height: 3px; }
+          100% { height: 12px; }
+        }
+        .yapp-av-live-tag {
+          position: absolute;
+          bottom: -6px;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: #ff3b30;
+          color: #ffffff;
+          font-size: 8.5px;
+          font-weight: 850;
+          letter-spacing: 0.06em;
+        }
+        .yapp-av-copy {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+        }
+        .yapp-av-meta {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .yapp-av-pill {
+          font-size: 10px;
+          font-weight: 800;
+          color: #fca5a5;
+          letter-spacing: 0.03em;
+        }
+        .yapp-av-step {
+          font-size: 10.5px;
+          color: rgba(226, 232, 240, 0.72);
+          font-weight: 650;
+        }
+        .yapp-av-subtitle {
+          margin: 0;
+          font-size: 12.5px;
+          line-height: 1.38;
+          color: #ffffff;
+          font-weight: 600;
+        }
+        .yapp-av-actions {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .yapp-av-btn {
+          width: 28px;
+          height: 28px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.08);
+          color: #ffffff;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .yapp-av-btn.is-close:hover {
+          background: rgba(239, 68, 68, 0.35);
+        }
+        .yapp-av-full-btn {
+          margin-left: auto;
+          padding: 5px 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.1);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+        }
+      `}</style>
+    </div>
+  );
+};

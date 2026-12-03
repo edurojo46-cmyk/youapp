@@ -7,6 +7,11 @@ import {
   subscribeBackgroundAudio,
   type BackgroundAudioTrack
 } from '../player/BackgroundAudioPlayer';
+import {
+  isAvatarSummaryActive,
+  subscribeAvatarSummary,
+  toggleAvatarSummary
+} from '../player/AvatarSummaryOverlay';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { useStore } from '../../store/useStore';
 import { useSignalStore } from '../../lib/tv/signalStore';
@@ -161,10 +166,16 @@ export const SmartBar: React.FC<SmartBarProps> = ({
   const [scrubSec, setScrubSec] = useState<number | null>(null);
   const [hoverScrubSec, setHoverScrubSec] = useState<number | null>(null);
   const [bgTrack, setBgTrack] = useState<BackgroundAudioTrack | null>(() => getBackgroundAudioTrack());
+  const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
   const scrubTrackRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return subscribeBackgroundAudio(setBgTrack);
+    const u1 = subscribeBackgroundAudio(setBgTrack);
+    const u2 = subscribeAvatarSummary(setAvatarActive);
+    return () => {
+      u1();
+      u2();
+    };
   }, []);
 
   const effectiveDuration = duration > 0 ? duration : currentBlock?.durationSec || 0;
@@ -640,6 +651,29 @@ export const SmartBar: React.FC<SmartBarProps> = ({
               aria-label="Música en segundo plano"
               aria-pressed={Boolean(bgTrack)}
             />
+            <button
+              type="button"
+              className={`bv-dot bv-dot--avatar ${avatarActive ? 'active' : ''}`}
+              onClick={() => {
+                toggleAvatarSummary({
+                  videoId:
+                    backgroundAudioItem?.videoId ||
+                    currentBlock.providerContentId ||
+                    content.providerId ||
+                    content.id,
+                  title: content.title,
+                  channelName: content.channelTitle,
+                  durationSec: effectiveDuration
+                });
+              }}
+              title={
+                avatarActive
+                  ? 'Avatar Resumen 1 min activo (tocar para cerrar)'
+                  : '🔴 Avatar Presentador: te cuenta este video en 1 minuto'
+              }
+              aria-label="Avatar resumen en 1 minuto"
+              aria-pressed={avatarActive}
+            />
           </div>
 
           {/* Centro: solo Anterior · Play/Pausa · Siguiente */}
@@ -763,6 +797,30 @@ export const SmartBar: React.FC<SmartBarProps> = ({
             }
             aria-label="Música en segundo plano"
             aria-pressed={Boolean(bgTrack)}
+          />
+          <button
+            type="button"
+            className={`bv-dot bv-dot--avatar ${avatarActive ? 'active' : ''}`}
+            style={{ marginRight: 4, flexShrink: 0 }}
+            onClick={() => {
+              toggleAvatarSummary({
+                videoId:
+                  backgroundAudioItem?.videoId ||
+                  currentBlock.providerContentId ||
+                  content.providerId ||
+                  content.id,
+                title: content.title,
+                channelName: content.channelTitle,
+                durationSec: effectiveDuration
+              });
+            }}
+            title={
+              avatarActive
+                ? 'Avatar Resumen 1 min activo (tocar para cerrar)'
+                : '🔴 Avatar Presentador: te cuenta este video en 1 minuto'
+            }
+            aria-label="Avatar resumen en 1 minuto"
+            aria-pressed={avatarActive}
           />
           {(() => {
             const hasExternalStepper = Boolean(onNextBlock || onPreviousBlock);

@@ -1062,6 +1062,17 @@
   box-shadow: 0 0 0 2.5px rgba(100, 210, 255, 0.42), 0 0 12px rgba(100, 210, 255, 0.9);
 }
 
+.bv-dot--avatar {
+  background: #ff3b30;
+  box-shadow: 0 0 6px rgba(255, 59, 48, 0.55);
+}
+
+.bv-dot--avatar.active {
+  transform: scale(1.18);
+  background: #ff453a;
+  box-shadow: 0 0 0 2.5px rgba(255, 59, 48, 0.42), 0 0 12px rgba(255, 59, 48, 0.95);
+}
+
 .bv-apple-center {
   display: inline-flex;
   align-items: center;

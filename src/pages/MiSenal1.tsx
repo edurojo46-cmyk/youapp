@@ -459,20 +459,6 @@ export default function MiSenal1() {
   const [ambientBarOpen, setAmbientBarOpen] = useState<boolean>(() =>
     isValidAmbientMood(urlBgParam) && urlBgParam !== 'none'
   );
-
-  useEffect(() => {
-    const rawMood = searchParams.get('bg') || (activeSignal as any)?.bgMood || '';
-    if (isValidAmbientMood(rawMood) && rawMood !== 'none') {
-      setAmbientMood(rawMood);
-      setAmbientBarOpen(true);
-    }
-  }, [searchParams, activeSignal]);
-
-  useEffect(() => {
-    return () => {
-      ambientSoundEngine.stop();
-    };
-  }, []);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [playingVideoMeta, setPlayingVideoMeta] = useState<VideoPublicMeta | null>(null);
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
@@ -506,6 +492,20 @@ export default function MiSenal1() {
     remove,
     jumpTo
   } = useSignalStore();
+
+  useEffect(() => {
+    const rawMood = searchParams.get('bg') || (activeSignal as any)?.bgMood || '';
+    if (isValidAmbientMood(rawMood) && rawMood !== 'none') {
+      setAmbientMood(rawMood);
+      setAmbientBarOpen(true);
+    }
+  }, [searchParams, activeSignal]);
+
+  useEffect(() => {
+    return () => {
+      ambientSoundEngine.stop();
+    };
+  }, []);
 
   const [collabConfig, setCollabConfig] = useState<SignalCollabConfig>(() =>
     loadSignalCollabConfig(activeSignal?.id || '')

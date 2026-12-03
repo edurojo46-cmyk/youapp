@@ -989,22 +989,40 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           overflow: hidden;
           text-overflow: ellipsis;
         }
-        /* Zona táctil invisible a la derecha del punto blanco */
+        /* Bloque cuadrado glaseado minimalista a la derecha del punto blanco (simétrico al de Resumen; revela x2/x4/x16 al tocar) */
         .yapp-pcd-speed-zone {
           position: absolute;
           left: calc(50% + 28px);
           right: 46px;
-          top: 2px;
-          bottom: 2px;
-          border: 0;
-          padding: 0 8px;
-          background: transparent;
-          display: flex;
+          top: 4px;
+          bottom: 4px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.03) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          backdrop-filter: blur(12px) saturate(140%);
+          -webkit-backdrop-filter: blur(12px) saturate(140%);
+          padding: 0 10px;
+          display: inline-flex;
           align-items: center;
-          justify-content: flex-start;
+          justify-content: center;
           cursor: pointer;
           -webkit-tap-highlight-color: transparent;
+          transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
           z-index: 1;
+          overflow: hidden;
+        }
+        .yapp-pcd-speed-zone:hover {
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(255, 255, 255, 0.06) 100%);
+          border-color: rgba(255, 255, 255, 0.22);
+        }
+        .yapp-pcd-speed-zone:active {
+          transform: scale(0.98);
+        }
+        .yapp-pcd-speed-zone.is-active {
+          background: rgba(10, 132, 255, 0.24);
+          border-color: rgba(100, 210, 255, 0.7);
+          box-shadow: 0 0 14px rgba(10, 132, 255, 0.36);
         }
         .yapp-pcd-speed-pill {
           display: inline-flex;

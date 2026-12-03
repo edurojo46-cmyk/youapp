@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Music2, Pause, Play, Share2, Volume2, VolumeX, X } from 'lucide-react';
+import { Music2, Pause, Play, Scissors, Share2, Volume2, VolumeX, X } from 'lucide-react';
 import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { VoiceNoteBanner } from './VoiceNoteBanner';
+import { openRemixEditor, RemixEditorDrawer } from './RemixEditorDrawer';
 
 export interface BackgroundAudioTrack {
   videoId: string;
@@ -146,6 +147,16 @@ const BackgroundAudioBarUI: React.FC<{ state: BackgroundAudioState; docked?: boo
       <span className="yapp-bga-pct" aria-hidden="true">
         {isMuted ? '0%' : `${volume}%`}
       </span>
+
+      <button
+        type="button"
+        className="yapp-bga-btn"
+        onClick={() => openRemixEditor()}
+        title="Editar clip (recorte, audio, dedicatoria) antes de compartir"
+        aria-label="Editar antes de compartir"
+      >
+        <Scissors size={13} />
+      </button>
 
       <button
         type="button"
@@ -371,7 +382,14 @@ export const BackgroundAudioPlayer: React.FC = () => {
     postYtCommand(state.isPlaying ? 'playVideo' : 'pauseVideo');
   }, [state.isPlaying, trackVideoId]);
 
-  if (!state.track) return <VoiceNoteBanner />;
+  if (!state.track) {
+    return (
+      <>
+        <VoiceNoteBanner />
+        <RemixEditorDrawer />
+      </>
+    );
+  }
 
   const originParam =
     typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : '';
@@ -380,6 +398,7 @@ export const BackgroundAudioPlayer: React.FC = () => {
   return (
     <>
       <VoiceNoteBanner />
+      <RemixEditorDrawer />
       <iframe
         ref={iframeRef}
         key={state.track.videoId}

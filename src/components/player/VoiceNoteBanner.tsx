@@ -4,7 +4,7 @@ import {
   getBackgroundAudioState,
   setBackgroundAudioVolume
 } from './BackgroundAudioPlayer';
-import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
+import { openRemixEditor } from './RemixEditorDrawer';
 import { usePlayerStore } from '../../store/usePlayerStore';
 
 const VOICE_ID_RE = /^v_[a-f0-9]{12}\.(webm|m4a|ogg|mp3|wav)$/i;
@@ -185,7 +185,6 @@ export const VoiceNoteBanner: React.FC = () => {
     if (typeof window === 'undefined') return;
     try {
       const u = new URL(window.location.href);
-      // Limpiar dedicatoria/audio anterior para que el receptor grabe su propia versión
       u.searchParams.delete('voice');
       u.searchParams.delete('msg');
       const curBlock = usePlayerStore.getState().currentBlock;
@@ -194,15 +193,14 @@ export const VoiceNoteBanner: React.FC = () => {
         /^[A-Za-z0-9_-]{11}$/.test(curVid)
           ? `https://i.ytimg.com/vi/${curVid}/hqdefault.jpg`
           : curBlock?.contentItem?.thumbnail || undefined;
-      void shareContentUniversal({
+      openRemixEditor({
+        videoId: curVid,
         title:
           curBlock?.contentItem?.title ||
           document.title.replace(/\s*[·|-]\s*YOUAPP.*$/i, '').trim() ||
           'YOUAPP TV',
-        text: YOUAPP_TV_SHORT_DESC,
-        url: u.toString(),
         thumbnailUrl: thumb,
-        badge: 'Tu versión · YOUAPP TV'
+        url: u.toString()
       });
     } catch {
       // ignore

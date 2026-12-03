@@ -37,6 +37,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
+import { openRemixEditor } from '../components/player/RemixEditorDrawer';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { SmartBar } from '../components/smartbar/SmartBar';
@@ -2296,6 +2297,27 @@ export default function ProgramarTV() {
                         </div>
 
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
+                          <button
+                            type="button"
+                            className="mitv-top-icon-btn"
+                            onClick={() =>
+                              openRemixEditor({
+                                videoId: currentItem.providerId || '',
+                                title: currentItem.title,
+                                thumbnailUrl: currentItem.thumbnailUrl,
+                                url:
+                                  currentItem.provider === 'youtube' && currentItem.providerId
+                                    ? `https://youapptv.com/mitv?v=${currentItem.providerId}`
+                                    : window.location.href
+                              })
+                            }
+                            title="Editar antes de compartir (recorte, música, audio, frase)"
+                            aria-label="Editar antes de compartir"
+                            style={{ padding: '0 8px', width: 'auto', gap: 4, fontSize: 11, fontWeight: 700 }}
+                          >
+                            <span>✂️</span>
+                            <span>Editar</span>
+                          </button>
                           <button
                             type="button"
                             className="mitv-top-icon-btn"

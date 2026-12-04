@@ -77,8 +77,8 @@ export interface PlayerControlsDrawerProps {
   handleVariant?: 'pill' | 'white-dot';
 }
 
-type SpeedRate = 1 | 3;
-const SPEED_CYCLE: SpeedRate[] = [1, 3];
+type SpeedRate = 1 | 2;
+const SPEED_CYCLE: SpeedRate[] = [1, 2];
 
 function compressImageToDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -584,27 +584,6 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const ytNativeRate = speedRate === 1 ? 1 : 2;
     postYtCommand('setPlaybackRate', [ytNativeRate]);
 
-    if (nativeVideos.length === 0 && speedRate === 3) {
-      turboTimerRef.current = window.setInterval(() => {
-        const st = usePlayerStore.getState();
-        const baseTime =
-          turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
-            ? Math.max(turboCursorRef.current, st.currentTime)
-            : st.currentTime;
-        const nextSec = baseTime + 1.5;
-        if (st.duration > 0 && nextSec >= st.duration - 1) {
-          setSpeedRate(1);
-          return;
-        }
-        turboCursorRef.current = nextSec;
-        if (st.playerApi?.seek) {
-          void st.playerApi.seek(nextSec);
-        } else {
-          postYtCommand('seekTo', [nextSec, true]);
-        }
-      }, 500);
-    }
-
     return () => {
       if (turboTimerRef.current) {
         window.clearInterval(turboTimerRef.current);
@@ -1009,8 +988,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   handleCycleSpeed();
                 }
               }}
-              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para elegir Tráiler o Resumen, o a la derecha para velocidad x3"
-              title="Tocá: barra · ← Izquierda: Tráiler / Resumen · → Derecha: x3"
+              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para elegir Tráiler o Resumen, o a la derecha para velocidad x2"
+              title="Tocá: barra · ← Izquierda: Tráiler / Resumen · → Derecha: x2"
             >
               <span className="yapp-pcd-knob-pip is-left" aria-hidden="true" />
               <span

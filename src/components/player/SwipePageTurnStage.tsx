@@ -18,9 +18,9 @@ export interface SwipePageTurnStageProps {
   showSpeedRail?: boolean;
 }
 
-type SpeedRate = 1 | 3;
-const SPEED_OPTIONS: Array<{ rate: 3; label: string }> = [
-  { rate: 3, label: 'x3' }
+type SpeedRate = 1 | 2;
+const SPEED_OPTIONS: Array<{ rate: 2; label: string }> = [
+  { rate: 2, label: 'x2' }
 ];
 
 export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
@@ -96,30 +96,9 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
       }
     }
 
-    // YouTube soporta nativamente hasta 2x; para x3 combinamos 2x + avance suave de 1.5s cada 500ms
+    // YouTube y video nativo soportan 2x fluido con audio
     const ytNativeRate = rate === 1 ? 1 : 2;
     postYtToChildIframes('setPlaybackRate', [ytNativeRate]);
-
-    if (nativeVideos.length === 0 && rate === 3) {
-      turboTimerRef.current = window.setInterval(() => {
-        const st = usePlayerStore.getState();
-        const baseTime =
-          turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
-            ? Math.max(turboCursorRef.current, st.currentTime)
-            : st.currentTime;
-        const nextSec = baseTime + 1.5;
-        if (st.duration > 0 && nextSec >= st.duration - 1) {
-          setSpeedRate(1);
-          return;
-        }
-        turboCursorRef.current = nextSec;
-        if (st.playerApi?.seek) {
-          void st.playerApi.seek(nextSec);
-        } else {
-          postYtToChildIframes('seekTo', [nextSec, true]);
-        }
-      }, 500);
-    }
   };
 
   useEffect(() => {

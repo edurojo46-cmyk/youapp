@@ -18,11 +18,9 @@ export interface SwipePageTurnStageProps {
   showSpeedRail?: boolean;
 }
 
-type SpeedRate = 1 | 2 | 4 | 16;
-const SPEED_OPTIONS: Array<{ rate: 2 | 4 | 16; label: string }> = [
-  { rate: 2, label: 'x2' },
-  { rate: 4, label: 'x4' },
-  { rate: 16, label: 'x16' }
+type SpeedRate = 1 | 3;
+const SPEED_OPTIONS: Array<{ rate: 3; label: string }> = [
+  { rate: 3, label: 'x3' }
 ];
 
 export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
@@ -98,19 +96,18 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
       }
     }
 
-    // YouTube soporta nativamente hasta 2x; para 4x y 16x combinamos 2x + salto turbo fluido
+    // YouTube soporta nativamente hasta 2x; para x3 combinamos 2x + avance suave de 1.5s cada 500ms
     const ytNativeRate = rate === 1 ? 1 : 2;
     postYtToChildIframes('setPlaybackRate', [ytNativeRate]);
 
-    if (nativeVideos.length === 0 && (rate === 4 || rate === 16)) {
-      const extraJumpPerHalfSec = rate === 4 ? 1 : 7;
+    if (nativeVideos.length === 0 && rate === 3) {
       turboTimerRef.current = window.setInterval(() => {
         const st = usePlayerStore.getState();
         const baseTime =
           turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
             ? Math.max(turboCursorRef.current, st.currentTime)
             : st.currentTime;
-        const nextSec = baseTime + extraJumpPerHalfSec + 1;
+        const nextSec = baseTime + 1.5;
         if (st.duration > 0 && nextSec >= st.duration - 1) {
           setSpeedRate(1);
           return;
@@ -136,7 +133,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speedRate]);
 
-  const handleToggleSpeed = (target: 2 | 4 | 16) => {
+  const handleToggleSpeed = (target: 3) => {
     const next: SpeedRate = speedRate === target ? 1 : target;
     setSpeedRate(next);
     setIndicator(next === 1 ? '▶ Velocidad normal (1x)' : `⚡ Velocidad x${next}`);
@@ -295,7 +292,7 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           />
         )}
 
-        {/* CONTROLES DE VELOCIDAD A LA DERECHA (x2 · x4 · x16) */}
+        {/* CONTROL DE VELOCIDAD A LA DERECHA (x3) */}
         {showSpeedRail && (
           <div
             className="yapp-spts-speed-rail"

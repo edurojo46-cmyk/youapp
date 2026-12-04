@@ -66,8 +66,8 @@ export interface PlayerControlsDrawerProps {
   handleVariant?: 'pill' | 'white-dot';
 }
 
-type SpeedRate = 1 | 2 | 4 | 16;
-const SPEED_CYCLE: SpeedRate[] = [1, 2, 4, 16];
+type SpeedRate = 1 | 3;
+const SPEED_CYCLE: SpeedRate[] = [1, 3];
 
 function compressImageToDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -329,15 +329,14 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const ytNativeRate = speedRate === 1 ? 1 : 2;
     postYtCommand('setPlaybackRate', [ytNativeRate]);
 
-    if (nativeVideos.length === 0 && (speedRate === 4 || speedRate === 16)) {
-      const extraJumpPerHalfSec = speedRate === 4 ? 1 : 7;
+    if (nativeVideos.length === 0 && speedRate === 3) {
       turboTimerRef.current = window.setInterval(() => {
         const st = usePlayerStore.getState();
         const baseTime =
           turboCursorRef.current !== null && Math.abs(turboCursorRef.current - st.currentTime) < 12
             ? Math.max(turboCursorRef.current, st.currentTime)
             : st.currentTime;
-        const nextSec = baseTime + extraJumpPerHalfSec + 1;
+        const nextSec = baseTime + 1.5;
         if (st.duration > 0 && nextSec >= st.duration - 1) {
           setSpeedRate(1);
           return;
@@ -694,7 +693,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
-        {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = 🔴 Resumen 1m · Derecha (→) = ⚡ x2/x4/x16 */}
+        {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = 🔴 Resumen 1m · Derecha (→) = ⚡ x3 */}
         {handleVariant === 'white-dot' ? (
           <div className="yapp-pcd-knob-host">
             {avatarActive && (
@@ -726,8 +725,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   handleCycleSpeed();
                 }
               }}
-              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para Resumen 1m o a la derecha para velocidad x2"
-              title="Tocá: barra · ← Izquierda: Resumen 1m · → Derecha: x2/x4/x16"
+              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para Resumen 1m o a la derecha para velocidad x3"
+              title="Tocá: barra · ← Izquierda: Resumen 1m · → Derecha: x3"
             >
               <span className="yapp-pcd-knob-pip is-left" aria-hidden="true" />
               <span

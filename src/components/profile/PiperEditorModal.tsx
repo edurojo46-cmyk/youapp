@@ -137,19 +137,16 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
             </div>
 
             <div className="yapp-pm-field">
-              <span>Voz de locución (US$ 0)</span>
+              <span>Voz profesional Aura-2 Español (Deepgram)</span>
               <div className="yapp-pm-pills">
                 {(
                   [
-                    { id: 'ElenaNeural', label: 'Elena Neural · Argentina (Azure F0)' },
-                    { id: 'TomasNeural', label: 'Tomás Neural · Argentina (Azure F0)' },
+                    { id: 'Celeste', label: 'Celeste · Locutora latina cálida' },
+                    { id: 'Estrella', label: 'Estrella · Femenina clara' },
+                    { id: 'Sirio', label: 'Sirio · Locutor grave' },
+                    { id: 'Nestor', label: 'Néstor · Masculino ágil' },
                     { id: 'Dispositivo', label: 'Elena · Dispositivo (Edge)' },
-                    { id: 'DispositivoMasculino', label: 'Tomás · Dispositivo' },
-                    { id: 'Argentina', label: 'Nube · Argentina (es-AR)' },
-                    { id: 'Espana', label: 'Nube · España (es-ES)' },
-                    { id: 'Mexico', label: 'Nube · México (es-MX)' },
-                    { id: 'Aoede', label: 'Estudio · Aoede' },
-                    { id: 'Charon', label: 'Estudio · Charon' }
+                    { id: 'Argentina', label: 'Nube · Argentina (es-AR)' }
                   ] as const
                 ).map((v) => (
                   <button

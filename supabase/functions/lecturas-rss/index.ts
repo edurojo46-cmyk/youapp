@@ -499,16 +499,63 @@ Deno.serve(async (req: Request) => {
     }
 
     if (mode === 'tts') {
-      const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 750);
+      const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 950);
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
-      const reqVoice = (urlObj.searchParams.get('voice') || 'es-AR-ElenaNeural').trim();
+      const reqVoice = (urlObj.searchParams.get('voice') || 'Celeste').trim();
       const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
       const geminiVoice = allowedGeminiVoices.has(reqVoice) ? reqVoice : 'Aoede';
       if (!rawText) {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
 
-      // 0. Motor Oficial Microsoft Azure Speech Free F0 (500.000 chars/mes US$ 0 · es-AR-ElenaNeural / es-AR-TomasNeural)
+      // 0A. Motor Profesional Principal: Deepgram Aura-2 Español (200 USD crédito gratis · +100 horas · < 250ms)
+      const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
+      const deepgramMap: Record<string, string> = {
+        Celeste: 'aura-2-celeste-es',
+        Estrella: 'aura-2-estrella-es',
+        Sirio: 'aura-2-sirio-es',
+        Nestor: 'aura-2-nestor-es',
+        'aura-2-celeste-es': 'aura-2-celeste-es',
+        'aura-2-estrella-es': 'aura-2-estrella-es',
+        'aura-2-sirio-es': 'aura-2-sirio-es',
+        'aura-2-nestor-es': 'aura-2-nestor-es'
+      };
+      const dgModel = deepgramMap[reqVoice];
+      if (deepgramKey && dgModel) {
+        try {
+          const dgRes = await fetch(
+            `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(dgModel)}&encoding=mp3`,
+            {
+              method: 'POST',
+              headers: {
+                Authorization: `Token ${deepgramKey}`,
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({ text: rawText }),
+              signal: AbortSignal.timeout(10000)
+            }
+          );
+          if (dgRes.ok) {
+            const mp3 = new Uint8Array(await dgRes.arrayBuffer());
+            if (mp3.length >= 300) {
+              return new Response(mp3, {
+                status: 200,
+                headers: {
+                  ...corsHeaders,
+                  'Content-Type': 'audio/mpeg',
+                  'X-TTS-Engine': 'deepgram-aura-2',
+                  'X-TTS-Voice': dgModel,
+                  'Cache-Control': 'public, max-age=86400'
+                }
+              });
+            }
+          }
+        } catch {
+          // Fallback automático
+        }
+      }
+
+      // 0B. Motor Oficial Microsoft Azure Speech Free F0 (500.000 chars/mes US$ 0 · es-AR-ElenaNeural / es-AR-TomasNeural)
       const azureKey = (Deno.env.get('AZURE_SPEECH_KEY') || '').trim();
       const azureRegion = (Deno.env.get('AZURE_SPEECH_REGION') || 'brazilsouth').trim();
       const isAzureVoice =

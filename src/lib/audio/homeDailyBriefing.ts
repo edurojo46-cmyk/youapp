@@ -25,15 +25,28 @@ export interface HomeBriefingState {
 }
 
 const RSS_NEWS_FEEDS = [
-  'https://www.infobae.com/arc/outboundfeeds/rss/',
-  'https://www.clarin.com/rss/lo-ultimo/'
+  'https://www.clarin.com/rss/lo-ultimo/',
+  'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml',
+  'https://tn.com.ar/arc/outboundfeeds/rss/'
 ];
 
+const SILENT_WAV_DATA_URL =
+  'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
 let activeNonce = 0;
-let currentAudio: HTMLAudioElement | null = null;
+let sharedAudioEl: HTMLAudioElement | null = null;
 let currentBlobUrl: string | null = null;
 let currentTimer: number | null = null;
 let isBriefingActive = false;
+
+function getOrCreateAudioEl(): HTMLAudioElement {
+  if (!sharedAudioEl) {
+    sharedAudioEl = new Audio();
+    sharedAudioEl.preload = 'auto';
+    (sharedAudioEl as any).playsInline = true;
+  }
+  return sharedAudioEl;
+}
 
 function cleanHeadline(raw: string): string {
   return normalizeSpanishForSpeech(raw).slice(0, 145);
@@ -106,16 +119,15 @@ export function stopHomeDailyBriefing(onState?: (s: HomeBriefingState) => void):
     window.clearTimeout(currentTimer);
     currentTimer = null;
   }
-  if (currentAudio) {
+  if (sharedAudioEl) {
     try {
-      currentAudio.onended = null;
-      currentAudio.onerror = null;
-      currentAudio.pause();
-      currentAudio.src = '';
+      sharedAudioEl.onended = null;
+      sharedAudioEl.onerror = null;
+      sharedAudioEl.pause();
+      sharedAudioEl.removeAttribute('src');
     } catch {
       // ignore
     }
-    currentAudio = null;
   }
   if (currentBlobUrl) {
     try {
@@ -143,8 +155,18 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
 
   const myNonce = ++activeNonce;
   isBriefingActive = true;
+
+  // Desbloquear <audio> sincrónicamente dentro del toque del usuario (clave en iPhone y Android)
+  try {
+    const el = getOrCreateAudioEl();
+    el.src = SILENT_WAV_DATA_URL;
+    void el.play().catch(() => {});
+  } catch {
+    // ignore
+  }
+
   void ensurePiperVoiceReady();
-  onState({ active: true, loading: true, label: 'Preparando clima, noticias y agenda…', usingPiper: getPiperTtsStatus() === 'ready' });
+  onState({ active: true, loading: true, label: 'Preparando clima, noticias y agenda…', usingPiper: true });
 
   const cityKey = getPreferredUserCity();
   const [liveWeather, headlines] = await Promise.all([
@@ -227,8 +249,7 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
     }
 
     const blk = blocks[idx];
-    const piperReady = getPiperTtsStatus() === 'ready';
-    onState({ active: true, loading: false, label: blk.label, usingPiper: piperReady });
+    onState({ active: true, loading: false, label: blk.label, usingPiper: true });
 
     const next = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;
@@ -258,39 +279,34 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
       currentTimer = window.setTimeout(next, 5000);
     };
 
-    if (piperReady) {
-      const p = prefetchMap.get(idx) || synthesizePiperBlobUrl(blk.text);
-      prefetchMap.delete(idx);
-      if (blocks[idx + 1] && !prefetchMap.has(idx + 1)) {
-        prefetchMap.set(idx + 1, synthesizePiperBlobUrl(blocks[idx + 1].text));
-      }
-      void p.then((blobUrl) => {
-        if (!isBriefingActive || activeNonce !== myNonce) {
-          if (blobUrl) URL.revokeObjectURL(blobUrl);
-          return;
-        }
-        if (!blobUrl) {
-          runBrowserFallback();
-          return;
-        }
-        if (currentBlobUrl) {
-          try {
-            URL.revokeObjectURL(currentBlobUrl);
-          } catch {
-            // ignore
-          }
-        }
-        currentBlobUrl = blobUrl;
-        const audio = new Audio(blobUrl);
-        currentAudio = audio;
-        audio.onended = next;
-        audio.onerror = runBrowserFallback;
-        void audio.play().catch(runBrowserFallback);
-      });
-      return;
+    const p = prefetchMap.get(idx) || synthesizePiperBlobUrl(blk.text);
+    prefetchMap.delete(idx);
+    if (blocks[idx + 1] && !prefetchMap.has(idx + 1)) {
+      prefetchMap.set(idx + 1, synthesizePiperBlobUrl(blocks[idx + 1].text));
     }
-
-    runBrowserFallback();
+    void p.then((audioUrl) => {
+      if (!isBriefingActive || activeNonce !== myNonce) {
+        if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+        return;
+      }
+      if (!audioUrl) {
+        runBrowserFallback();
+        return;
+      }
+      if (currentBlobUrl && currentBlobUrl.startsWith('blob:')) {
+        try {
+          URL.revokeObjectURL(currentBlobUrl);
+        } catch {
+          // ignore
+        }
+      }
+      currentBlobUrl = audioUrl.startsWith('blob:') ? audioUrl : null;
+      const el = getOrCreateAudioEl();
+      el.onended = next;
+      el.onerror = runBrowserFallback;
+      el.src = audioUrl;
+      void el.play().catch(runBrowserFallback);
+    });
   };
 
   speakBlock(0);

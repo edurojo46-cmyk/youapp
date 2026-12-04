@@ -7,6 +7,8 @@
  * - Mientras descarga la primera vez (o si el navegador bloquea WASM), el llamador hace fallback inmediato a SpeechSynthesis.
  */
 
+import { supabaseUrl } from '../supabase';
+
 export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 
 const PIPER_ESM_URL = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm';
@@ -155,31 +157,41 @@ export function ensurePiperVoiceReady(): Promise<boolean> {
 }
 
 /**
- * Sintetiza una frase en español con Piper TTS en el navegador y devuelve una blob URL lista para `<audio>`.
- * Si Piper aún no está listo (ej. primera descarga en curso), devuelve null para no bloquear el audio.
+ * URL directa de audio MP3 en español claro (Edge Function `lecturas-rss?mode=tts`, US$ 0).
+ * Funciona 100 % idéntico en iPhone, Android y PC sin depender de voces rotas del celular ni descargas WASM.
+ */
+export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | null {
+  const clean = normalizeSpanishForSpeech(text).slice(0, 480);
+  const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!clean || !base) return null;
+  return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(clean)}`;
+}
+
+/**
+ * Sintetiza una frase en español con Piper TTS (si está listo) o con audio MP3 español en la nube (instantáneo en móvil).
  */
 export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
   const clean = normalizeSpanishForSpeech(text);
   if (!clean) return null;
 
-  // Si todavía no arrancó el warmup, iniciarlo en segundo plano
-  if (currentStatus === 'idle') {
+  if (currentStatus === 'ready') {
+    const mod = await loadPiperModule();
+    if (mod) {
+      try {
+        const wavBlob = await mod.predict({
+          text: clean,
+          voiceId: activeVoiceId
+        });
+        if (wavBlob && wavBlob.size >= 200) {
+          return URL.createObjectURL(wavBlob);
+        }
+      } catch {
+        // continuar al MP3 cloud
+      }
+    }
+  } else if (currentStatus === 'idle') {
     void ensurePiperVoiceReady();
-    return null;
   }
-  if (currentStatus !== 'ready') return null;
 
-  const mod = await loadPiperModule();
-  if (!mod) return null;
-
-  try {
-    const wavBlob = await mod.predict({
-      text: clean,
-      voiceId: activeVoiceId
-    });
-    if (!wavBlob || wavBlob.size < 200) return null;
-    return URL.createObjectURL(wavBlob);
-  } catch {
-    return null;
-  }
+  return buildCloudSpanishTtsUrl(clean, 'es-AR');
 }

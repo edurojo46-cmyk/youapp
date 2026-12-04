@@ -255,46 +255,44 @@ export const AvatarSummaryOverlay: React.FC = () => {
     };
 
     if (!voiceMutedRef.current) {
-      // Precalentar Piper en segundo plano; si ya está listo, sintetizar con voz Piper real
+      // Precalentar Piper en segundo plano; mientras tanto usar MP3 español en la nube (instantáneo en celular y PC)
       if (getPiperTtsStatus() === 'idle') {
         void ensurePiperVoiceReady();
       }
-      if (getPiperTtsStatus() === 'ready') {
-        setIsSpeaking(true);
-        const cachedPromise = piperPrefetchRef.current.get(idx) || synthesizePiperBlobUrl(beat.text);
-        piperPrefetchRef.current.delete(idx);
+      setIsSpeaking(true);
+      const cachedPromise = piperPrefetchRef.current.get(idx) || synthesizePiperBlobUrl(beat.text);
+      piperPrefetchRef.current.delete(idx);
 
-        // Prefetch del siguiente bloque mientras suena este (0 ms de pausa entre actos)
-        const nextBeat = list[idx + 1];
-        if (nextBeat && !piperPrefetchRef.current.has(idx + 1)) {
-          piperPrefetchRef.current.set(idx + 1, synthesizePiperBlobUrl(nextBeat.text));
-        }
-
-        void cachedPromise.then((blobUrl) => {
-          if (!openRef.current || playNonceRef.current !== myNonce) {
-            if (blobUrl) URL.revokeObjectURL(blobUrl);
-            return;
-          }
-          if (!blobUrl) {
-            speakWithBrowserFallback();
-            return;
-          }
-          piperAudioUrlRef.current = blobUrl;
-          const audio = new Audio(blobUrl);
-          piperAudioRef.current = audio;
-          audio.onended = () => {
-            setIsSpeaking(false);
-            fallbackTimerRef.current = window.setTimeout(advanceNext, 350);
-          };
-          audio.onerror = () => {
-            speakWithBrowserFallback();
-          };
-          void audio.play().catch(() => {
-            speakWithBrowserFallback();
-          });
-        });
-        return;
+      // Prefetch del siguiente bloque mientras suena este (0 ms de pausa entre actos)
+      const nextBeat = list[idx + 1];
+      if (nextBeat && !piperPrefetchRef.current.has(idx + 1)) {
+        piperPrefetchRef.current.set(idx + 1, synthesizePiperBlobUrl(nextBeat.text));
       }
+
+      void cachedPromise.then((audioUrl) => {
+        if (!openRef.current || playNonceRef.current !== myNonce) {
+          if (audioUrl && audioUrl.startsWith('blob:')) URL.revokeObjectURL(audioUrl);
+          return;
+        }
+        if (!audioUrl) {
+          speakWithBrowserFallback();
+          return;
+        }
+        piperAudioUrlRef.current = audioUrl.startsWith('blob:') ? audioUrl : null;
+        const audio = new Audio(audioUrl);
+        piperAudioRef.current = audio;
+        audio.onended = () => {
+          setIsSpeaking(false);
+          fallbackTimerRef.current = window.setTimeout(advanceNext, 350);
+        };
+        audio.onerror = () => {
+          speakWithBrowserFallback();
+        };
+        void audio.play().catch(() => {
+          speakWithBrowserFallback();
+        });
+      });
+      return;
     }
 
     speakWithBrowserFallback();

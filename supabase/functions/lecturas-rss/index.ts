@@ -498,6 +498,56 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (mode === 'tts') {
+      const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 520);
+      const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
+      if (!rawText) {
+        return new Response('missing text', { status: 400, headers: corsHeaders });
+      }
+      // Dividir en fragmentos <= 180 caracteres respetando palabras para concatenar MP3 limpio
+      const words = rawText.split(/\s+/);
+      const chunks: string[] = [];
+      let cur = '';
+      for (const w of words) {
+        if ((cur + ' ' + w).trim().length > 180) {
+          if (cur.trim()) chunks.push(cur.trim());
+          cur = w;
+        } else {
+          cur = (cur + ' ' + w).trim();
+        }
+      }
+      if (cur.trim()) chunks.push(cur.trim());
+
+      const buffers = await Promise.all(
+        chunks.slice(0, 4).map(async (chunk) => {
+          const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&tl=${encodeURIComponent(lang)}&client=tw-ob&q=${encodeURIComponent(chunk)}`;
+          const r = await fetch(ttsUrl, {
+            headers: { 'User-Agent': BROWSER_UA, Referer: 'https://translate.google.com/' }
+          });
+          if (!r.ok) return new Uint8Array(0);
+          return new Uint8Array(await r.arrayBuffer());
+        })
+      );
+      const totalLen = buffers.reduce((acc, b) => acc + b.length, 0);
+      if (totalLen < 200) {
+        return new Response('tts_unavailable', { status: 502, headers: corsHeaders });
+      }
+      const merged = new Uint8Array(totalLen);
+      let off = 0;
+      for (const b of buffers) {
+        merged.set(b, off);
+        off += b.length;
+      }
+      return new Response(merged, {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          'Content-Type': 'audio/mpeg',
+          'Cache-Control': 'public, max-age=86400'
+        }
+      });
+    }
+
     const rawUrl = (urlObj.searchParams.get('url') || '').trim();
     const limit = Math.max(1, Math.min(24, Number(urlObj.searchParams.get('limit') || 9) || 9));
 

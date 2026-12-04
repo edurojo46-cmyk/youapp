@@ -104,12 +104,16 @@ export default function Home() {
     offerSurprise: false
   });
   const [buildingSurprise, setBuildingSurprise] = useState(false);
+  const buildingSurpriseRef = useRef(false);
 
-  const handleAcceptSurpriseSignal = async (silentIntro = false) => {
-    if (buildingSurprise) return;
-    stopHomeDailyBriefing(setBriefing);
+  const handleAcceptSurpriseSignal = async (autoFromBriefing = false) => {
+    if (buildingSurpriseRef.current) return;
+    buildingSurpriseRef.current = true;
+    if (!autoFromBriefing) {
+      stopHomeDailyBriefing(setBriefing);
+    }
     setBuildingSurprise(true);
-    if (!silentIntro) {
+    if (!autoFromBriefing) {
       void speakPiperHostLine(
         'Dale, te armo una señal sorpresa con los mejores videos de música, documentales y cine. En segundos arrancamos.',
         true
@@ -123,7 +127,7 @@ export default function Home() {
       );
       const demo = buildDemographicSurpriseTopics(ageRange, gender);
 
-      const [musicDraft, docDraft, movieDraft] = await Promise.all([
+      let [musicDraft, docDraft, movieDraft] = await Promise.all([
         buildAtlasDraftSignal({
           topic: demo.musicTopic,
           style: 'musica',
@@ -140,6 +144,15 @@ export default function Home() {
           targetCount: 6
         }).catch(() => null)
       ]);
+
+      // Respaldo garantizado si algún subtema específico vino vacío
+      if (!musicDraft?.videos?.length && !docDraft?.videos?.length && !movieDraft?.videos?.length) {
+        [musicDraft, docDraft, movieDraft] = await Promise.all([
+          buildAtlasDraftSignal({ topic: 'rock nacional', style: 'musica', targetCount: 6 }).catch(() => null),
+          buildAtlasDraftSignal({ topic: 'documentales', style: 'documental', targetCount: 6 }).catch(() => null),
+          buildAtlasDraftSignal({ topic: 'peliculas completas', style: 'pelicula', targetCount: 6 }).catch(() => null)
+        ]);
+      }
 
       // Evitar repetir los últimos 48 videos mostrados en señales sorpresa anteriores
       const SEEN_KEY = 'youapp_surprise_seen_v1';
@@ -220,6 +233,7 @@ export default function Home() {
           }
         );
         useSignalStore.getState().setSignal(sig);
+        stopHomeDailyBriefing(setBriefing);
         void speakPiperHostLine(
           'Listo, tu señal sorpresa de música, documentales y cine ya está al aire.',
           true
@@ -229,6 +243,7 @@ export default function Home() {
     } catch {
       // silent
     } finally {
+      buildingSurpriseRef.current = false;
       setBuildingSurprise(false);
     }
   };

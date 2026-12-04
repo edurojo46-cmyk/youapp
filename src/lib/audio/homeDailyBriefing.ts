@@ -423,17 +423,16 @@ export async function toggleHomeDailyBriefing(
       return;
     }
     if (idx >= blocks.length) {
-      const shouldAutoLaunch = Boolean(cfg.hostEnabled && onAutoLaunchSurprise);
-      const keepSurprise = cfg.hostEnabled && !shouldAutoLaunch;
+      const keepSurprise = Boolean(cfg.hostEnabled && !onAutoLaunchSurprise);
       stopHomeDailyBriefing();
       onState({ active: false, loading: false, label: '', usingPiper: false, offerSurprise: keepSurprise });
-      if (shouldAutoLaunch && onAutoLaunchSurprise) {
-        onAutoLaunchSurprise();
-      }
       return;
     }
 
     const blk = blocks[idx];
+    const isFinalSurpriseBlock = Boolean(
+      cfg.hostEnabled && onAutoLaunchSurprise && idx === blocks.length - 1
+    );
     onState({
       active: true,
       loading: false,
@@ -441,6 +440,10 @@ export async function toggleHomeDailyBriefing(
       usingPiper: true,
       offerSurprise: cfg.hostEnabled && idx >= blocks.length - 2
     });
+    if (isFinalSurpriseBlock && onAutoLaunchSurprise) {
+      // Arrancar la curaduría en paralelo MIENTRAS Piper dice la última frase (0 ms de espera al terminar)
+      onAutoLaunchSurprise();
+    }
 
     const next = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;

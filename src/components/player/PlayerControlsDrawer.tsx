@@ -151,7 +151,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       videoId: vid,
       title: quickSaveItem?.title || blk?.title || undefined,
       thumbnailUrl: quickSaveItem?.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : undefined),
-      url: quickSaveItem?.sourceUrl || (vid ? `https://www.youtube.com/watch?v=${vid}` : undefined),
+      url: typeof window !== 'undefined' ? window.location.href : undefined,
       targetSeconds: 120
     });
   };

@@ -6,6 +6,7 @@ import {
   type YouTrailerScene
 } from '../../lib/player/youTrailerEngine';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import { useSignalStore } from '../../lib/tv/signalStore';
 import { shareContentUniversal, YOUAPP_TV_SHORT_DESC } from '../ui/GlobalShareSheet';
 import { openRemixEditor } from './RemixEditorDrawer';
 import { getBackgroundAudioState } from './BackgroundAudioPlayer';
@@ -221,8 +222,18 @@ export const YouTrailerOverlay: React.FC = () => {
   const handleShareTrailerNow = () => {
     if (typeof window === 'undefined') return;
     try {
-      const u = new URL(meta.url || window.location.href, window.location.origin);
-      if (meta.videoId && /^[A-Za-z0-9_-]{11}$/.test(meta.videoId) && !u.searchParams.has('signal')) {
+      const activeSignal = useSignalStore.getState().activeSignal;
+      const curPath = window.location.pathname || '';
+      const isMiTv = /^\/mitv\b/i.test(curPath);
+      const basePath = isMiTv ? '/mitv' : '/misenal1';
+      const u = new URL(basePath, window.location.origin);
+
+      const curParams = new URLSearchParams(window.location.search);
+      const signalParam = curParams.get('signal') || (!isMiTv && activeSignal?.id ? activeSignal.id : '');
+      if (!isMiTv && signalParam) {
+        u.searchParams.set('signal', signalParam);
+      }
+      if (meta.videoId && /^[A-Za-z0-9_-]{11}$/.test(meta.videoId)) {
         u.searchParams.set('v', meta.videoId);
       }
       u.searchParams.set('cuts', scenes.map((s) => `${s.start}-${s.end}`).join(','));
@@ -234,11 +245,26 @@ export const YouTrailerOverlay: React.FC = () => {
         u.searchParams.set('bgVid', bg.track.videoId);
         u.searchParams.set('bgVol', String(bg.volume || 22));
       }
+
+      const scheduleThumbs = (activeSignal?.schedule || [])
+        .map((b: any) => String(b?.contentItem?.thumbnailUrl || b?.contentItem?.thumbnail || '').trim())
+        .filter(Boolean);
+      const coverThumb =
+        meta.thumbnailUrl ||
+        (meta.videoId && /^[A-Za-z0-9_-]{11}$/.test(meta.videoId)
+          ? `https://i.ytimg.com/vi/${meta.videoId}/hqdefault.jpg`
+          : '') ||
+        scheduleThumbs[0] ||
+        '';
+      const railThumbnails = Array.from(new Set([coverThumb, ...scheduleThumbs].filter(Boolean))).slice(0, 4);
+
       void shareContentUniversal({
-        title: meta.title || 'YOU Trailer',
+        title: meta.title || activeSignal?.name || 'YOU Trailer',
         text: `🎬 YOU Trailer (${formatClock(totalTrailerSec)}) · ${YOUAPP_TV_SHORT_DESC}`,
         url: u.toString(),
-        thumbnailUrl: meta.thumbnailUrl,
+        thumbnailUrl: coverThumb || undefined,
+        railThumbnails: railThumbnails.length > 0 ? railThumbnails : undefined,
+        subtitle: activeSignal?.name ? `${activeSignal.name} · YOUAPP TV` : 'YOUAPP TV',
         badge: 'YOU Trailer · YOUAPP TV'
       });
     } catch {

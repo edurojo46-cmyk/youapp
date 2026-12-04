@@ -29,7 +29,7 @@ export async function generateYouTrailerScenes(params: {
   const targetSec = Math.min(Math.floor(safeDur * 0.72), params.targetSeconds || 120);
   const prov = params.provider || 'youtube';
 
-  // 0. Consultar capítulos/transcripción real desde `video-smart-summary` (US$ 0)
+  // 0. Consultar capítulos/transcripción real desde `video-smart-summary` (US$ 0, timeout 2.2s para no frenar nunca)
   if (prov === 'youtube' && /^[A-Za-z0-9_-]{11}$/.test(params.videoId || '')) {
     try {
       const smartRes = await fetch(`${supabaseUrl}/functions/v1/video-smart-summary`, {
@@ -43,7 +43,8 @@ export async function generateYouTrailerScenes(params: {
           videoId: params.videoId,
           title: params.title || '',
           durationSec: safeDur
-        })
+        }),
+        signal: AbortSignal.timeout(2200)
       });
       if (smartRes.ok) {
         const smart = await smartRes.json().catch(() => null);

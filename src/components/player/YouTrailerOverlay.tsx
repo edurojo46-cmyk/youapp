@@ -44,36 +44,89 @@ export const YouTrailerOverlay: React.FC = () => {
   const scenesRef = useRef<YouTrailerScene[]>([]);
   const sceneIdxRef = useRef(0);
   const lastJumpAtRef = useRef(0);
+  const sceneStartedAtRef = useRef(0);
+  const [wallElapsedSec, setWallElapsedSec] = useState(0);
 
   useEffect(() => {
     scenesRef.current = scenes;
   }, [scenes]);
+
+  const seekActiveMedia = (targetStart: number) => {
+    try {
+      const api = usePlayerStore.getState().playerApi as any;
+      if (typeof api?.seek === 'function') {
+        void api.seek(targetStart);
+      } else if (typeof api?.seekTo === 'function') {
+        void api.seekTo(targetStart);
+      }
+      if (typeof api?.play === 'function') {
+        void api.play();
+      }
+    } catch {
+      // ignore
+    }
+    // Respaldo universal para YouTube iframes y <video> nativos (MiTV / MiSenal1 / Archive)
+    try {
+      const videos = document.querySelectorAll('video');
+      videos.forEach((v) => {
+        if (Number.isFinite(v.duration) && v.duration > 10) {
+          v.currentTime = Math.min(targetStart, Math.max(0, v.duration - 2));
+          void v.play().catch(() => {});
+        }
+      });
+      const iframes = document.querySelectorAll('iframe[src*="youtube.com/embed"]');
+      const seekPayload = JSON.stringify({ event: 'command', func: 'seekTo', args: [targetStart, true] });
+      const playPayload = JSON.stringify({ event: 'command', func: 'playVideo', args: [] });
+      iframes.forEach((ifr) => {
+        try {
+          (ifr as HTMLIFrameElement).contentWindow?.postMessage(seekPayload, '*');
+          (ifr as HTMLIFrameElement).contentWindow?.postMessage(playPayload, '*');
+        } catch {
+          // ignore
+        }
+      });
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     sceneIdxRef.current = sceneIdx;
   }, [sceneIdx]);
 
   const triggerFadeAndSeek = (targetStart: number, nextIdx: number) => {
-    lastJumpAtRef.current = Date.now();
+    const now = Date.now();
+    lastJumpAtRef.current = now;
+    sceneStartedAtRef.current = now;
+    setWallElapsedSec(0);
     setFadeFlash(true);
     setSceneIdx(nextIdx);
     sceneIdxRef.current = nextIdx;
-    try {
-      const api = usePlayerStore.getState().playerApi;
-      api?.seekTo?.(targetStart);
-      api?.play?.();
-    } catch {
-      // ignore
-    }
+    seekActiveMedia(targetStart);
     window.setTimeout(() => setFadeFlash(false), 260);
+  };
+
+  const buildInstantFallbackScenes = (dur: number, targetSec: number): YouTrailerScene[] => {
+    const safeDur = Math.max(60, Math.floor(dur || 600));
+    const clampedTarget = Math.min(Math.floor(safeDur * 0.72), targetSec || 120);
+    const count = safeDur >= 220 ? 5 : safeDur >= 130 ? 4 : 3;
+    const segLen = Math.max(10, Math.min(48, Math.round(clampedTarget / count)));
+    const ratios = count === 5 ? [0.03, 0.24, 0.48, 0.72, 0.88] : count === 4 ? [0.04, 0.28, 0.56, 0.82] : [0.03, 0.42, 0.78];
+    const labels = count === 5 ? ['Gancho', 'Contexto', 'Clave', 'Clímax', 'Cierre'] : count === 4 ? ['Gancho', 'Desarrollo', 'Clímax', 'Cierre'] : ['Inicio', 'Clave', 'Final'];
+    return ratios.map((r, i) => {
+      const s = Math.max(0, Math.min(safeDur - 10, Math.floor(safeDur * r)));
+      const e = Math.min(safeDur - 2, s + segLen);
+      return { start: s, end: e > s + 4 ? e : Math.min(safeDur - 1, s + 12), label: labels[i] };
+    });
   };
 
   const launchTrailer = async (payload: StartYouTrailerPayload, desiredSec: YouTrailerPresetSec) => {
     const st = usePlayerStore.getState();
     const vid =
       payload.videoId ||
-      st.currentBlock?.contentItem?.providerId ||
-      st.currentBlock?.contentItem?.id ||
+      st.currentBlock?.providerContentId ||
+      (st.currentBlock as any)?.contentItem?.providerId ||
+      (st.currentBlock as any)?.contentItem?.id ||
       '';
     const dur =
       st.duration && st.duration > 30
@@ -81,16 +134,10 @@ export const YouTrailerOverlay: React.FC = () => {
         : st.currentBlock?.durationSec && st.currentBlock.durationSec > 30
           ? st.currentBlock.durationSec
           : 600;
-    const title = payload.title || st.currentBlock?.contentItem?.title || 'YOUAPP TV';
+    const title = payload.title || st.currentBlock?.title || (st.currentBlock as any)?.contentItem?.title || 'YOUAPP TV';
 
-    const res = await generateYouTrailerScenes({
-      videoId: vid,
-      durationSec: dur,
-      targetSeconds: desiredSec,
-      title
-    });
-    if (res.scenes.length === 0) return;
-
+    // 1. Abrir AL INSTANTE (0 ms) con escenas inmediatas para que nunca parezca muerto
+    const instantScenes = buildInstantFallbackScenes(dur, desiredSec);
     setMeta({
       ...payload,
       videoId: vid,
@@ -99,13 +146,32 @@ export const YouTrailerOverlay: React.FC = () => {
         payload.thumbnailUrl ||
         (/^[A-Za-z0-9_-]{11}$/.test(vid)
           ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
-          : st.currentBlock?.contentItem?.thumbnail)
+          : (st.currentBlock as any)?.contentItem?.thumbnail)
     });
     setPresetSec(desiredSec);
-    setScenes(res.scenes);
-    scenesRef.current = res.scenes;
+    setScenes(instantScenes);
+    scenesRef.current = instantScenes;
     setActive(true);
-    triggerFadeAndSeek(res.scenes[0].start, 0);
+    triggerFadeAndSeek(instantScenes[0].start, 0);
+
+    // 2. En segundo plano (máx. 2.2s), si hay escenas semánticas/Gemini pre-cacheadas, refinarlas sin cortar
+    try {
+      const res = await generateYouTrailerScenes({
+        videoId: vid,
+        durationSec: dur,
+        targetSeconds: desiredSec,
+        title
+      });
+      if (res.source === 'semantic' && res.scenes.length >= 3) {
+        setScenes(res.scenes);
+        scenesRef.current = res.scenes;
+        if (sceneIdxRef.current === 0) {
+          triggerFadeAndSeek(res.scenes[0].start, 0);
+        }
+      }
+    } catch {
+      // mantener escenas instantáneas
+    }
   };
 
   useEffect(() => {
@@ -118,18 +184,24 @@ export const YouTrailerOverlay: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Motor en vivo que salta suavemente de escena en escena cada 250 ms
+  // Motor en vivo que salta suavemente de escena en escena cada 250 ms (por currentTime O por reloj real)
   useEffect(() => {
     if (!active) return;
     const iv = window.setInterval(() => {
       const list = scenesRef.current;
       if (list.length === 0) return;
-      if (Date.now() - lastJumpAtRef.current < 900) return;
+      const now = Date.now();
       const idx = sceneIdxRef.current;
       const cur = list[idx];
       if (!cur) return;
+      const elapsed = Math.max(0, (now - (sceneStartedAtRef.current || now)) / 1000);
+      setWallElapsedSec(elapsed);
+      if (now - lastJumpAtRef.current < 900) return;
       const ct = usePlayerStore.getState().currentTime || 0;
-      if (ct >= cur.end - 0.25) {
+      const sceneDur = Math.max(5, cur.end - cur.start);
+      const reachedByPlayer = ct >= cur.end - 0.25 && ct >= cur.start;
+      const reachedByClock = elapsed >= sceneDur;
+      if (reachedByPlayer || reachedByClock) {
         const nextIdx = (idx + 1) % list.length;
         triggerFadeAndSeek(list[nextIdx].start, nextIdx);
       }
@@ -141,10 +213,9 @@ export const YouTrailerOverlay: React.FC = () => {
 
   const curScene = scenes[sceneIdx] || scenes[0];
   const curLen = Math.max(1, curScene.end - curScene.start);
-  const curProgressPct = Math.max(
-    0,
-    Math.min(100, Math.round(((currentTime - curScene.start) / curLen) * 100))
-  );
+  const playerRel = currentTime >= curScene.start && currentTime <= curScene.end + 1 ? currentTime - curScene.start : -1;
+  const effectiveElapsed = playerRel >= 0 ? playerRel : wallElapsedSec;
+  const curProgressPct = Math.max(0, Math.min(100, Math.round((effectiveElapsed / curLen) * 100)));
   const totalTrailerSec = scenes.reduce((acc, s) => acc + Math.max(0, s.end - s.start), 0);
 
   const handleShareTrailerNow = () => {

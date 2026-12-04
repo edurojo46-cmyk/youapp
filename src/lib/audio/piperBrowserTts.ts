@@ -177,3 +177,70 @@ export async function synthesizePiperBlobUrl(text: string): Promise<string | nul
   if (!clean) return null;
   return buildCloudSpanishTtsUrl(clean, 'es-AR');
 }
+
+const HOST_AUDIO_RAM_CACHE = new Map<string, string>();
+let activeHostAudio: HTMLAudioElement | null = null;
+
+export function stopPiperHostLine(): void {
+  if (activeHostAudio) {
+    try {
+      activeHostAudio.pause();
+      activeHostAudio.removeAttribute('src');
+    } catch {
+      // ignore
+    }
+    activeHostAudio = null;
+  }
+}
+
+/**
+ * Reproduce una intervención corta de la voz anfitriona (con caché RAM para cuidar cuota gratuita US$ 0).
+ */
+export async function speakPiperHostLine(text: string, force = false): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const cfg = loadPiperProfileConfig();
+  if (!force && !cfg.hostEnabled) return;
+  const clean = normalizeSpanishForSpeech(text).slice(0, 260);
+  if (!clean) return;
+
+  stopPiperHostLine();
+  const cacheKey = `${cfg.voice}:${clean}`;
+  let playUrl = HOST_AUDIO_RAM_CACHE.get(cacheKey) || '';
+
+  if (!playUrl) {
+    const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
+    if (!rawUrl) return;
+    try {
+      const r = await fetch(rawUrl);
+      if (r.ok) {
+        const b = await r.blob();
+        playUrl = URL.createObjectURL(b);
+        if (HOST_AUDIO_RAM_CACHE.size > 24) {
+          const oldest = HOST_AUDIO_RAM_CACHE.keys().next().value;
+          if (oldest) {
+            const oldUrl = HOST_AUDIO_RAM_CACHE.get(oldest);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            HOST_AUDIO_RAM_CACHE.delete(oldest);
+          }
+        }
+        HOST_AUDIO_RAM_CACHE.set(cacheKey, playUrl);
+      } else {
+        playUrl = rawUrl;
+      }
+    } catch {
+      playUrl = rawUrl;
+    }
+  }
+
+  try {
+    const audio = new Audio(playUrl);
+    audio.playbackRate = 1.02;
+    activeHostAudio = audio;
+    audio.onended = () => {
+      if (activeHostAudio === audio) activeHostAudio = null;
+    };
+    await audio.play();
+  } catch {
+    // silencioso si el navegador bloqueó autoplay sin gesto
+  }
+}

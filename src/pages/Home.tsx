@@ -21,10 +21,17 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import {
+  pickSurpriseSignalIdea,
   stopHomeDailyBriefing,
   toggleHomeDailyBriefing,
   type HomeBriefingState
 } from '../lib/audio/homeDailyBriefing';
+import { speakPiperHostLine } from '../lib/audio/piperBrowserTts';
+import {
+  buildAtlasDraftSignal,
+  convertAtlasDraftToCustomSignal
+} from '../lib/tv/atlasSignalBuilder';
+import { useSignalStore } from '../lib/tv/signalStore';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -88,8 +95,38 @@ export default function Home() {
     active: false,
     loading: false,
     label: '',
-    usingPiper: false
+    usingPiper: false,
+    offerSurprise: false
   });
+  const [buildingSurprise, setBuildingSurprise] = useState(false);
+
+  const handleAcceptSurpriseSignal = async () => {
+    if (buildingSurprise) return;
+    stopHomeDailyBriefing(setBriefing);
+    setBuildingSurprise(true);
+    const idea = pickSurpriseSignalIdea();
+    void speakPiperHostLine(`Dale, te armo una señal sorpresa de ${idea.label}. En segundos arrancamos.`, true);
+    try {
+      const draft = await buildAtlasDraftSignal({
+        topic: idea.topic,
+        style: idea.style,
+        targetCount: 10
+      });
+      if (draft && draft.videos.length > 0) {
+        const sig = convertAtlasDraftToCustomSignal(draft, draft.title, {
+          subtitle: draft.subtitle,
+          visibility: 'public'
+        });
+        useSignalStore.getState().setSignal(sig);
+        void speakPiperHostLine(`Listo, tu señal sorpresa de ${idea.label} ya está al aire. ¡Que la disfrutes!`, true);
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingSurprise(false);
+    }
+  };
   useEffect(() => {
     return () => {
       stopHomeDailyBriefing();
@@ -422,17 +459,32 @@ export default function Home() {
               </button>
               <span>Armá tu señal de TV</span>
             </h1>
-            {briefing.active && (
-              <button
-                type="button"
-                className="home-briefing-pill"
-                onClick={() => stopHomeDailyBriefing(setBriefing)}
-                title="Tocá para detener"
-              >
-                <span className="home-briefing-dot" aria-hidden="true" />
-                <span>{briefing.label || 'Hablando…'}</span>
-                {briefing.usingPiper && <span className="home-briefing-tag">PIPER</span>}
-              </button>
+            {(briefing.active || briefing.offerSurprise || buildingSurprise) && (
+              <div className="home-briefing-row">
+                {briefing.active && (
+                  <button
+                    type="button"
+                    className="home-briefing-pill"
+                    onClick={() => stopHomeDailyBriefing(setBriefing)}
+                    title="Tocá para detener"
+                  >
+                    <span className="home-briefing-dot" aria-hidden="true" />
+                    <span>{briefing.label || 'Hablando…'}</span>
+                    {briefing.usingPiper && <span className="home-briefing-tag">VOZ</span>}
+                  </button>
+                )}
+                {(briefing.offerSurprise || buildingSurprise) && (
+                  <button
+                    type="button"
+                    className="home-surprise-btn"
+                    disabled={buildingSurprise}
+                    onClick={() => void handleAcceptSurpriseSignal()}
+                  >
+                    <Sparkles size={12} />
+                    <span>{buildingSurprise ? 'Armando tu sorpresa…' : 'Sí, sorprendeme'}</span>
+                  </button>
+                )}
+              </div>
             )}
             <p className="home-hero-subtitle">
               Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
@@ -1163,6 +1215,37 @@ export default function Home() {
         .home-hero-tower-ico {
           flex-shrink: 0;
           filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.5));
+        }
+        .home-briefing-row {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-top: 4px;
+        }
+        .home-surprise-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(125, 211, 252, 0.72);
+          background: linear-gradient(135deg, rgba(0, 113, 227, 0.85), rgba(14, 165, 233, 0.85));
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 750;
+          cursor: pointer;
+          box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+          transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .home-surprise-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 8px 24px rgba(14, 165, 233, 0.52);
+        }
+        .home-surprise-btn:disabled {
+          opacity: 0.72;
+          cursor: wait;
         }
         .home-briefing-pill {
           display: inline-flex;

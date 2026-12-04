@@ -163,6 +163,14 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
               <label className="yapp-pm-check">
                 <input
                   type="checkbox"
+                  checked={cfg.hostEnabled}
+                  onChange={(e) => persist({ ...cfg, hostEnabled: e.target.checked })}
+                />
+                <span>Voz anfitriona activa (presenta señales y sorpresas)</span>
+              </label>
+              <label className="yapp-pm-check">
+                <input
+                  type="checkbox"
                   checked={cfg.includeWeather}
                   onChange={(e) => persist({ ...cfg, includeWeather: e.target.checked })}
                 />

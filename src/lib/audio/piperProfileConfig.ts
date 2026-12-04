@@ -23,6 +23,7 @@ export type PiperStudioVoice = 'Aoede' | 'Charon' | 'Kore' | 'Puck';
 export interface PiperProfileConfig {
   userName: string;
   voice: PiperStudioVoice;
+  hostEnabled: boolean;
   city: ArgentinaCityKey;
   includeWeather: boolean;
   includeDollar: boolean;
@@ -38,6 +39,7 @@ const STORAGE_KEY = 'youapp_piper_profile_v1';
 export const DEFAULT_PIPER_CONFIG: PiperProfileConfig = {
   userName: '',
   voice: 'Aoede',
+  hostEnabled: true,
   city: 'caba',
   includeWeather: true,
   includeDollar: false,
@@ -67,6 +69,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     return {
       userName: String(parsed?.userName || '').trim().slice(0, 40),
       voice,
+      hostEnabled: parsed?.hostEnabled !== false,
       city,
       includeWeather: parsed?.includeWeather !== false,
       includeDollar: Boolean(parsed?.includeDollar),
@@ -86,6 +89,7 @@ export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileCon
     userName: String(cfg.userName || '').trim().slice(0, 40),
     voice:
       cfg.voice === 'Charon' || cfg.voice === 'Kore' || cfg.voice === 'Puck' ? cfg.voice : 'Aoede',
+    hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),
     includeDollar: Boolean(cfg.includeDollar),

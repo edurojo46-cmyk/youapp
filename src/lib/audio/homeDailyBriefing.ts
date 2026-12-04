@@ -22,6 +22,42 @@ export interface HomeBriefingState {
   loading: boolean;
   label: string;
   usingPiper: boolean;
+  offerSurprise?: boolean;
+}
+
+export interface SurpriseSignalIdea {
+  topic: string;
+  style: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
+  label: string;
+}
+
+export function pickSurpriseSignalIdea(): SurpriseSignalIdea {
+  const cfg = loadPiperProfileConfig();
+  if (cfg.specialTopic && Math.random() < 0.45) {
+    return {
+      topic: cfg.specialTopic,
+      style: 'general',
+      label: cfg.specialTopic
+    };
+  }
+  const h = new Date().getHours();
+  const morningPool: SurpriseSignalIdea[] = [
+    { topic: 'rock nacional argentino', style: 'musica', label: 'Rock Nacional' },
+    { topic: 'noticias argentina', style: 'noticias', label: 'Actualidad Argentina' },
+    { topic: 'historia argentina', style: 'documental', label: 'Historia Argentina' }
+  ];
+  const afternoonPool: SurpriseSignalIdea[] = [
+    { topic: 'ciencia y universo', style: 'documental', label: 'Ciencia y Universo' },
+    { topic: 'documentales historia', style: 'documental', label: 'Documentales de Historia' },
+    { topic: 'musica clasica y jazz', style: 'musica', label: 'Música Clásica y Jazz' }
+  ];
+  const nightPool: SurpriseSignalIdea[] = [
+    { topic: 'peliculas completas', style: 'pelicula', label: 'Cine Completo' },
+    { topic: 'cine suspenso thriller', style: 'pelicula', label: 'Cine de Suspenso' },
+    { topic: 'documentales misterio', style: 'documental', label: 'Documentales de Misterio' }
+  ];
+  const pool = h >= 6 && h < 13 ? morningPool : h >= 13 && h < 20 ? afternoonPool : nightPool;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
 
 const RSS_NEWS_FEEDS = [
@@ -289,6 +325,14 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
     });
   }
 
+  // 5. Invitación anfitriona: ¿Querés que te sorprenda y te arme una señal?
+  if (cfg.hostEnabled) {
+    blocks.push({
+      label: '¿Te sorprendo con una señal?',
+      text: '¿Querés que te sorprenda y te arme una señal especial para ahora? Tocá Sorprendeme y arrancamos.'
+    });
+  }
+
   const prefetchMap = new Map<number, Promise<string | null>>();
 
   const prefetchAudioBlob = async (text: string): Promise<string | null> => {
@@ -308,12 +352,21 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
   const speakBlock = (idx: number) => {
     if (!isBriefingActive || activeNonce !== myNonce) return;
     if (idx >= blocks.length) {
-      stopHomeDailyBriefing(onState);
+      // Mantener visible el botón "Sí, sorprendeme" unos segundos al terminar si el anfitrión está activo
+      const keepSurprise = cfg.hostEnabled;
+      stopHomeDailyBriefing();
+      onState({ active: false, loading: false, label: '', usingPiper: false, offerSurprise: keepSurprise });
       return;
     }
 
     const blk = blocks[idx];
-    onState({ active: true, loading: false, label: blk.label, usingPiper: true });
+    onState({
+      active: true,
+      loading: false,
+      label: blk.label,
+      usingPiper: true,
+      offerSurprise: cfg.hostEnabled && idx >= blocks.length - 2
+    });
 
     const next = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;

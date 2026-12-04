@@ -10,12 +10,15 @@ import {
   ImagePlus,
   MapPin,
   Megaphone,
+  Mic,
   Pencil,
   Repeat2,
   Share2,
+  Square,
   Trash2,
   X
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
@@ -55,6 +58,13 @@ import {
   toggleAvatarSummary
 } from './AvatarSummaryOverlay';
 import { startInstantYouTrailer } from './YouTrailerOverlay';
+import {
+  clearPendingShareVoiceNote,
+  getPendingShareVoiceNote,
+  setPendingShareVoiceNote,
+  subscribePendingShareVoiceNote,
+  type PendingShareVoiceNote
+} from './VoiceNoteBanner';
 
 export interface PlayerControlsDrawerProps {
   children: React.ReactNode;
@@ -201,6 +211,201 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
   };
   const [atlasToast, setAtlasToast] = useState<string | null>(null);
+  const [pendingVoice, setPendingVoice] = useState<PendingShareVoiceNote | null>(() => getPendingShareVoiceNote());
+  const [micRecording, setMicRecording] = useState(false);
+  const [micUploading, setMicUploading] = useState(false);
+  const [micSeconds, setMicSeconds] = useState(0);
+  const [micPlayingPreview, setMicPlayingPreview] = useState(false);
+  const micRecorderRef = useRef<MediaRecorder | null>(null);
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micChunksRef = useRef<Blob[]>([]);
+  const micTimerRef = useRef<number | null>(null);
+  const micPreviewAudioRef = useRef<HTMLAudioElement | null>(null);
+  const micMutedPrevRef = useRef<boolean | null>(null);
+
+  useEffect(() => {
+    return subscribePendingShareVoiceNote(setPendingVoice);
+  }, []);
+
+  const stopMicHardware = () => {
+    if (micTimerRef.current) {
+      window.clearInterval(micTimerRef.current);
+      micTimerRef.current = null;
+    }
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (micMutedPrevRef.current !== null) {
+      try {
+        usePlayerStore.getState().setIsMuted(micMutedPrevRef.current, true);
+      } catch {
+        // ignore
+      }
+      micMutedPrevRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      stopMicHardware();
+      if (micPreviewAudioRef.current) {
+        micPreviewAudioRef.current.pause();
+        micPreviewAudioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleToggleQuickMic = async () => {
+    // Si ya está grabando -> detener y subir
+    if (micRecording) {
+      try {
+        if (micRecorderRef.current && micRecorderRef.current.state === 'recording') {
+          micRecorderRef.current.stop();
+        }
+      } catch {
+        stopMicHardware();
+        setMicRecording(false);
+      }
+      return;
+    }
+    if (micUploading) return;
+
+    // Si ya hay un mensaje grabado -> reproducir/pausar vista previa
+    if (pendingVoice?.previewUrl) {
+      if (micPlayingPreview && micPreviewAudioRef.current) {
+        micPreviewAudioRef.current.pause();
+        setMicPlayingPreview(false);
+        return;
+      }
+      try {
+        if (micPreviewAudioRef.current) {
+          micPreviewAudioRef.current.pause();
+        }
+        const audio = new Audio(pendingVoice.previewUrl);
+        micPreviewAudioRef.current = audio;
+        audio.onended = () => setMicPlayingPreview(false);
+        audio.onerror = () => setMicPlayingPreview(false);
+        setMicPlayingPreview(true);
+        await audio.play();
+      } catch {
+        setMicPlayingPreview(false);
+      }
+      return;
+    }
+
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setAtlasToast('Tu navegador no permite grabar audio');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      micStreamRef.current = stream;
+      micChunksRef.current = [];
+      const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : MediaRecorder.isTypeSupported('audio/webm')
+            ? 'audio/webm'
+            : '';
+      const recorder = mime
+        ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 32000 })
+        : new MediaRecorder(stream);
+      micRecorderRef.current = recorder;
+
+      // Silenciar video suavemente mientras habla para evitar eco
+      try {
+        const pst = usePlayerStore.getState();
+        micMutedPrevRef.current = pst.isMuted;
+        if (!pst.isMuted) pst.setIsMuted(true, true);
+      } catch {
+        // ignore
+      }
+
+      const startedAt = Date.now();
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) micChunksRef.current.push(ev.data);
+      };
+      recorder.onstop = async () => {
+        const finalSec = Math.max(1, Math.min(30, Math.round((Date.now() - startedAt) / 1000)));
+        stopMicHardware();
+        setMicRecording(false);
+        const blob = new Blob(micChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        micChunksRef.current = [];
+        if (blob.size < 300) return;
+
+        const previewUrl = URL.createObjectURL(blob);
+        setMicUploading(true);
+        try {
+          const cleanMime = String(blob.type || 'audio/webm').split(';')[0].trim().toLowerCase();
+          const ext = cleanMime.includes('mp4') || cleanMime.includes('m4a')
+            ? 'm4a'
+            : cleanMime.includes('ogg')
+              ? 'ogg'
+              : cleanMime.includes('mpeg') || cleanMime.includes('mp3')
+                ? 'mp3'
+                : cleanMime.includes('wav')
+                  ? 'wav'
+                  : 'webm';
+          const hexBytes = new Uint8Array(6);
+          if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+            crypto.getRandomValues(hexBytes);
+          } else {
+            for (let i = 0; i < 6; i += 1) hexBytes[i] = Math.floor(Math.random() * 256);
+          }
+          const hex = Array.from(hexBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+          const fileName = `v_${hex}.${ext}`;
+
+          const { error: uploadErr } = await supabase.storage
+            .from('youapp-voice-notes')
+            .upload(fileName, blob, {
+              contentType: cleanMime.startsWith('audio/') ? cleanMime : 'audio/webm',
+              upsert: false
+            });
+          if (uploadErr) throw new Error(uploadErr.message || 'No se pudo subir el audio');
+
+          setPendingShareVoiceNote({
+            fileName,
+            previewUrl,
+            seconds: finalSec,
+            videoKey: quickSaveItem?.videoId || quickSaveItem?.id || undefined
+          });
+          setAtlasToast('🎙️ Audio listo · se enviará al compartir');
+        } catch {
+          URL.revokeObjectURL(previewUrl);
+          setAtlasToast('No se pudo guardar el audio');
+        } finally {
+          setMicUploading(false);
+        }
+      };
+
+      recorder.start(250);
+      setMicRecording(true);
+      setMicSeconds(0);
+      micTimerRef.current = window.setInterval(() => {
+        const el = Math.floor((Date.now() - startedAt) / 1000);
+        setMicSeconds(el);
+        if (el >= 30 && micRecorderRef.current?.state === 'recording') {
+          micRecorderRef.current.stop();
+        }
+      }, 250);
+    } catch {
+      stopMicHardware();
+      setAtlasToast('Permití el micrófono para grabar tu voz');
+    }
+  };
+
+  const handleClearQuickMic = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (micPreviewAudioRef.current) {
+      micPreviewAudioRef.current.pause();
+      setMicPlayingPreview(false);
+    }
+    clearPendingShareVoiceNote();
+    setAtlasToast('Audio quitado');
+  };
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
   const activeSignalId = useSignalStore((s) => s.activeSignal?.id || 'global');
   const subtitleKey = resolveVideoSubtitleKey(quickSaveItem);
@@ -297,6 +502,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setSaved(isAtlasQuickSaved(quickSaveItem));
     setSpeedRate(1);
     setLeftMenuOpen(false);
+    const curVid = quickSaveItem?.videoId || quickSaveItem?.id || '';
+    const existingVoice = getPendingShareVoiceNote();
+    if (existingVoice && existingVoice.videoKey && curVid && existingVoice.videoKey !== curVid) {
+      clearPendingShareVoiceNote();
+    }
     const key = resolveVideoSubtitleKey(quickSaveItem);
     setActiveSubtitleVideoKey(key);
     setSavedSubtitleEntry(getVideoSubtitleEntry(key));
@@ -807,19 +1017,72 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
-        {quickSaveItem && (!saved || atlasToast) && (
-          <button
-            type="button"
-            className={`yapp-pcd-save-btn ${saved ? 'is-saved' : ''}`}
-            onClick={saved ? undefined : handleQuickSaveClick}
-            disabled={saved}
-            aria-label="Guardar en Mis Listas con ATLAS"
-            title="Guardar en Mis Listas (ATLAS organiza solo)"
-          >
-            {!saved && <Bookmark size={15} fill="none" strokeWidth={2.1} />}
-            {atlasToast && <span className="yapp-pcd-toast-txt">{atlasToast}</span>}
-          </button>
-        )}
+        <div className="yapp-pcd-right-group">
+          <div className="yapp-pcd-mic-wrap">
+            <button
+              type="button"
+              className={`yapp-pcd-mic-btn ${micRecording ? 'is-rec' : ''} ${pendingVoice ? 'is-ready' : ''} ${micPlayingPreview ? 'is-playing' : ''}`}
+              onClick={() => void handleToggleQuickMic()}
+              disabled={micUploading}
+              aria-label={
+                micRecording
+                  ? 'Detener grabación de voz'
+                  : pendingVoice
+                    ? 'Escuchar mensaje de voz guardado para compartir'
+                    : 'Grabar mensaje de voz para cuando compartas este video'
+              }
+              title={
+                micRecording
+                  ? 'Tocá para terminar (máx. 30 s)'
+                  : pendingVoice
+                    ? `Mensaje de voz listo (${pendingVoice.seconds}s) · se enviará al compartir`
+                    : 'Grabar mensaje de voz (se escucha al compartir)'
+              }
+            >
+              {micRecording ? (
+                <>
+                  <span className="yapp-pcd-mic-dot" aria-hidden="true" />
+                  <span className="yapp-pcd-mic-time">
+                    0:{String(micSeconds).padStart(2, '0')}
+                  </span>
+                  <Square size={9} fill="currentColor" />
+                </>
+              ) : micUploading ? (
+                <span className="yapp-pcd-mic-time">…</span>
+              ) : (
+                <Mic size={15} strokeWidth={2.1} />
+              )}
+            </button>
+            {pendingVoice && !micRecording && !micUploading && (
+              <button
+                type="button"
+                className="yapp-pcd-mic-clear"
+                onClick={handleClearQuickMic}
+                aria-label="Quitar mensaje de voz"
+                title="Quitar mensaje de voz"
+              >
+                <X size={10} strokeWidth={2.6} />
+              </button>
+            )}
+          </div>
+
+          {quickSaveItem && (!saved || atlasToast) && (
+            <button
+              type="button"
+              className={`yapp-pcd-save-btn ${saved ? 'is-saved' : ''}`}
+              onClick={saved ? undefined : handleQuickSaveClick}
+              disabled={saved}
+              aria-label="Guardar en Mis Listas con ATLAS"
+              title="Guardar en Mis Listas (ATLAS organiza solo)"
+            >
+              {!saved && <Bookmark size={15} fill="none" strokeWidth={2.1} />}
+              {atlasToast && <span className="yapp-pcd-toast-txt">{atlasToast}</span>}
+            </button>
+          )}
+          {!quickSaveItem && atlasToast && (
+            <span className="yapp-pcd-toast-txt">{atlasToast}</span>
+          )}
+        </div>
       </div>
 
       <BackgroundAudioInlineBar />
@@ -1183,10 +1446,90 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           box-shadow: 0 0 8px rgba(255, 59, 48, 0.9);
           flex-shrink: 0;
         }
-        .yapp-pcd-save-btn {
+        .yapp-pcd-right-group {
           position: absolute;
           right: 12px;
           z-index: 2;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .yapp-pcd-mic-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+        }
+        .yapp-pcd-mic-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          height: 26px;
+          padding: 0 4px;
+          border: none;
+          border-radius: 999px;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.88);
+          cursor: pointer;
+          transition: transform 0.14s ease, color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+        }
+        .yapp-pcd-mic-btn:hover { transform: translateY(-1px); color: #ffffff; }
+        .yapp-pcd-mic-btn:active { transform: scale(0.92); }
+        .yapp-pcd-mic-btn.is-rec {
+          padding: 0 8px;
+          height: 22px;
+          background: rgba(255, 59, 48, 0.28);
+          border: 1px solid rgba(255, 90, 82, 0.72);
+          color: #ffffff;
+          box-shadow: 0 0 12px rgba(255, 59, 48, 0.42);
+        }
+        .yapp-pcd-mic-btn.is-ready {
+          padding: 0 6px;
+          height: 22px;
+          background: rgba(52, 211, 153, 0.22);
+          border: 1px solid rgba(52, 211, 153, 0.65);
+          color: #a7f3d0;
+          box-shadow: 0 0 10px rgba(52, 211, 153, 0.32);
+        }
+        .yapp-pcd-mic-btn.is-playing {
+          background: rgba(56, 189, 248, 0.28);
+          border-color: rgba(125, 211, 252, 0.75);
+          color: #ffffff;
+        }
+        .yapp-pcd-mic-dot {
+          width: 6px;
+          height: 6px;
+          border-radius: 999px;
+          background: #ff453a;
+          box-shadow: 0 0 8px #ff453a;
+          animation: yappPcdMicPulse 1s ease-in-out infinite;
+        }
+        @keyframes yappPcdMicPulse {
+          0%, 100% { opacity: 1; transform: scale(1); }
+          50% { opacity: 0.45; transform: scale(0.82); }
+        }
+        .yapp-pcd-mic-time {
+          font-size: 10.5px;
+          font-weight: 750;
+          font-variant-numeric: tabular-nums;
+          color: #ffffff;
+        }
+        .yapp-pcd-mic-clear {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 16px;
+          height: 16px;
+          padding: 0;
+          border: none;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.14);
+          color: rgba(255, 255, 255, 0.85);
+          cursor: pointer;
+        }
+        .yapp-pcd-mic-clear:hover { background: rgba(255, 69, 58, 0.45); color: #ffffff; }
+        .yapp-pcd-save-btn {
+          position: relative;
           display: inline-flex;
           align-items: center;
           justify-content: center;

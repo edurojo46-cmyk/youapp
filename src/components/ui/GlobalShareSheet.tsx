@@ -31,6 +31,10 @@ import { getBackgroundAudioState } from '../player/BackgroundAudioPlayer';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { supabase } from '../../lib/supabase';
+import {
+  clearPendingShareVoiceNote,
+  getPendingShareVoiceNote
+} from '../player/VoiceNoteBanner';
 import { encodeAnimatedGif } from '../../lib/share/gifEncoder';
 import {
   selectAtlasRedNodesForShare,
@@ -897,13 +901,16 @@ export const GlobalShareSheet: React.FC = () => {
       // ignore
     }
     stopVoiceTimerAndStream();
-    if (voicePreviewUrl) URL.revokeObjectURL(voicePreviewUrl);
+    if (voicePreviewUrl && voicePreviewUrl !== getPendingShareVoiceNote()?.previewUrl) {
+      URL.revokeObjectURL(voicePreviewUrl);
+    }
     setVoiceRecording(false);
     setVoiceUploading(false);
     setVoiceNoteId('');
     setVoicePreviewUrl('');
     setVoiceSeconds(0);
     setVoiceError(null);
+    clearPendingShareVoiceNote();
   };
 
   const startVoiceRecording = async () => {
@@ -1015,7 +1022,16 @@ export const GlobalShareSheet: React.FC = () => {
   };
 
   useEffect(() => {
-    clearVoiceNote();
+    const preRecorded = getPendingShareVoiceNote();
+    if (preRecorded?.fileName) {
+      setVoiceNoteId(preRecorded.fileName);
+      setVoicePreviewUrl(preRecorded.previewUrl || '');
+      setVoiceSeconds(preRecorded.seconds || 0);
+      setVoiceError(null);
+      setVoiceUploading(false);
+    } else {
+      clearVoiceNote();
+    }
     setRemixMsg('');
     setRemixStudioOpen(false);
     setClipStartInput('');

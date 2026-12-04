@@ -10,6 +10,49 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 const VOICE_ID_RE = /^v_[a-f0-9]{12}\.(webm|m4a|ogg|mp3|wav)$/i;
 const DEFAULT_SUPABASE_URL = 'https://jtnurafmngaxdwlzpvxv.supabase.co';
 
+export interface PendingShareVoiceNote {
+  fileName: string;
+  previewUrl: string;
+  seconds: number;
+  videoKey?: string;
+}
+
+let pendingShareVoiceNote: PendingShareVoiceNote | null = null;
+const pendingVoiceListeners = new Set<(note: PendingShareVoiceNote | null) => void>();
+
+export function getPendingShareVoiceNote(): PendingShareVoiceNote | null {
+  return pendingShareVoiceNote;
+}
+
+export function setPendingShareVoiceNote(note: PendingShareVoiceNote | null): void {
+  if (
+    pendingShareVoiceNote?.previewUrl &&
+    pendingShareVoiceNote.previewUrl !== note?.previewUrl &&
+    pendingShareVoiceNote.previewUrl.startsWith('blob:')
+  ) {
+    try {
+      URL.revokeObjectURL(pendingShareVoiceNote.previewUrl);
+    } catch {
+      // ignore
+    }
+  }
+  pendingShareVoiceNote = note;
+  pendingVoiceListeners.forEach((cb) => cb(note));
+}
+
+export function clearPendingShareVoiceNote(): void {
+  setPendingShareVoiceNote(null);
+}
+
+export function subscribePendingShareVoiceNote(
+  cb: (note: PendingShareVoiceNote | null) => void
+): () => void {
+  pendingVoiceListeners.add(cb);
+  return () => {
+    pendingVoiceListeners.delete(cb);
+  };
+}
+
 export interface SharedMarker {
   sec: number;
   label: string;

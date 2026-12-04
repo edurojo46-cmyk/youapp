@@ -8,6 +8,7 @@
  */
 
 import { supabaseUrl } from '../supabase';
+import { loadPiperProfileConfig } from './piperProfileConfig';
 
 export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 
@@ -161,37 +162,18 @@ export function ensurePiperVoiceReady(): Promise<boolean> {
  * Funciona 100 % idéntico en iPhone, Android y PC sin depender de voces rotas del celular ni descargas WASM.
  */
 export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | null {
-  const clean = normalizeSpanishForSpeech(text).slice(0, 480);
+  const clean = normalizeSpanishForSpeech(text).slice(0, 720);
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!clean || !base) return null;
-  return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(clean)}`;
+  const voice = loadPiperProfileConfig().voice || 'Aoede';
+  return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(lang)}&voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(clean)}`;
 }
 
 /**
- * Sintetiza una frase en español con Piper TTS (si está listo) o con audio MP3 español en la nube (instantáneo en móvil).
+ * Sintetiza una frase en español con voz profesional de estudio (Gemini Studio 24kHz WAV vía Edge Function, US$ 0).
  */
 export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
   const clean = normalizeSpanishForSpeech(text);
   if (!clean) return null;
-
-  if (currentStatus === 'ready') {
-    const mod = await loadPiperModule();
-    if (mod) {
-      try {
-        const wavBlob = await mod.predict({
-          text: clean,
-          voiceId: activeVoiceId
-        });
-        if (wavBlob && wavBlob.size >= 200) {
-          return URL.createObjectURL(wavBlob);
-        }
-      } catch {
-        // continuar al MP3 cloud
-      }
-    }
-  } else if (currentStatus === 'idle') {
-    void ensurePiperVoiceReady();
-  }
-
   return buildCloudSpanishTtsUrl(clean, 'es-AR');
 }

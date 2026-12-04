@@ -369,7 +369,7 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
       el.onended = next;
       el.onerror = runBrowserFallback;
       el.src = audioUrl;
-      el.playbackRate = 1.12;
+      el.playbackRate = 1.02;
       void el.play().catch(runBrowserFallback);
     });
   };

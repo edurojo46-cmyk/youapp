@@ -136,6 +136,29 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
               </label>
             </div>
 
+            <div className="yapp-pm-field">
+              <span>Voz profesional de estudio (US$ 0)</span>
+              <div className="yapp-pm-pills">
+                {(
+                  [
+                    { id: 'Aoede', label: 'Aoede · Locutora cálida' },
+                    { id: 'Charon', label: 'Charon · Locutor grave' },
+                    { id: 'Kore', label: 'Kore · Femenina clara' },
+                    { id: 'Puck', label: 'Puck · Masculino ágil' }
+                  ] as const
+                ).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className={`yapp-pm-pill ${cfg.voice === v.id ? 'is-on' : ''}`}
+                    onClick={() => persist({ ...cfg, voice: v.id })}
+                  >
+                    {v.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="yapp-pm-toggles">
               <label className="yapp-pm-check">
                 <input

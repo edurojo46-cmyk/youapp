@@ -499,12 +499,94 @@ Deno.serve(async (req: Request) => {
     }
 
     if (mode === 'tts') {
-      const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 520);
+      const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 750);
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
+      const reqVoice = (urlObj.searchParams.get('voice') || 'Aoede').trim();
+      const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
+      const geminiVoice = allowedGeminiVoices.has(reqVoice) ? reqVoice : 'Aoede';
       if (!rawText) {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
-      // Dividir respetando finales de oración / cláusulas (<= 175 chars) para entonación fluida sin cortes bruscos
+
+      // 1. Voz Profesional de Estudio US$ 0: Gemini 2.5 Flash Preview TTS (24kHz WAV)
+      const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
+      if (geminiKey) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    parts: [
+                      {
+                        text: `Leé exactamente el siguiente texto en español de Argentina con tono natural, cálido y fluido de locutor profesional de radio (sin agregar ni quitar palabras):\n\n${rawText}`
+                      }
+                    ]
+                  }
+                ],
+                generationConfig: {
+                  responseModalities: ['AUDIO'],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: { voiceName: geminiVoice }
+                    }
+                  }
+                }
+              }),
+              signal: AbortSignal.timeout(12000)
+            }
+          );
+
+          if (gRes.ok) {
+            const gJson = await gRes.json().catch(() => null);
+            const inline = gJson?.candidates?.[0]?.content?.parts?.[0]?.inlineData;
+            if (inline?.data && typeof inline.data === 'string') {
+              const binStr = atob(inline.data);
+              const pcm = new Uint8Array(binStr.length);
+              for (let i = 0; i < binStr.length; i += 1) pcm[i] = binStr.charCodeAt(i);
+
+              // Envolver PCM 24kHz 16-bit mono en encabezado RIFF/WAV estándar de 44 bytes
+              const wav = new Uint8Array(44 + pcm.length);
+              const view = new DataView(wav.buffer);
+              const writeStr = (off: number, s: string) => {
+                for (let i = 0; i < s.length; i += 1) view.setUint8(off + i, s.charCodeAt(i));
+              };
+              writeStr(0, 'RIFF');
+              view.setUint32(4, 36 + pcm.length, true);
+              writeStr(8, 'WAVE');
+              writeStr(12, 'fmt ');
+              view.setUint32(16, 16, true);
+              view.setUint16(20, 1, true); // PCM
+              view.setUint16(22, 1, true); // Mono
+              view.setUint32(24, 24000, true); // Sample rate 24kHz
+              view.setUint32(28, 24000 * 2, true); // Byte rate
+              view.setUint16(32, 2, true); // Block align
+              view.setUint16(34, 16, true); // Bits per sample
+              writeStr(36, 'data');
+              view.setUint32(40, pcm.length, true);
+              wav.set(pcm, 44);
+
+              return new Response(wav, {
+                status: 200,
+                headers: {
+                  ...corsHeaders,
+                  'Content-Type': 'audio/wav',
+                  'X-TTS-Engine': 'gemini-studio',
+                  'X-TTS-Voice': geminiVoice,
+                  'Cache-Control': 'public, max-age=86400'
+                }
+              });
+            }
+          }
+        } catch {
+          // Fallback automático al motor MP3 de respaldo
+        }
+      }
+
+      // 2. Respaldo automático: dividir respetando finales de oración / cláusulas (<= 175 chars)
       const sentences = rawText
         .split(/(?<=[.!?;:])\s+/)
         .map((s) => s.trim())

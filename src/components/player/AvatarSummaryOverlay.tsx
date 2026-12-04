@@ -280,7 +280,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         }
         piperAudioUrlRef.current = audioUrl.startsWith('blob:') ? audioUrl : null;
         const audio = new Audio(audioUrl);
-        audio.playbackRate = 1.1;
+        audio.playbackRate = 1.02;
         piperAudioRef.current = audio;
         audio.onended = () => {
           setIsSpeaking(false);

@@ -41,7 +41,10 @@ if (!SUPABASE_URL || !SERVICE_KEY || !GEMINI_KEY) {
 }
 
 const MAX_CALLS = Number(process.argv.find((a) => a.startsWith('--maxCalls='))?.split('=')[1] || 25);
-const CHANNEL_CALLS = Number(process.argv.find((a) => a.startsWith('--channelCalls='))?.split('=')[1] || 2);
+const MOVIES_ONLY = process.argv.includes('--moviesOnly');
+const CHANNEL_CALLS = MOVIES_ONLY
+  ? 0
+  : Number(process.argv.find((a) => a.startsWith('--channelCalls='))?.split('=')[1] || 2);
 const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 20);
 let callsUsed = 0;
 let hitQuota429 = false;
@@ -144,12 +147,12 @@ async function fetchCandidatesFromIndex(tag, provider, totalLimit) {
     const take = Math.min(pageSize, totalLimit - offset);
     const qs = new URLSearchParams({
       select: 'video_id,title,creator_name,duration_seconds,provider,views',
-      provider: `eq.${provider}`,
       embeddable: 'eq.true',
       order: 'views.desc.nullslast',
       limit: String(take),
       offset: String(offset)
     });
+    if (provider) qs.set('provider', `eq.${provider}`);
     if (tag) qs.set('tags', `cs.{${tag}}`);
     const res = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?${qs.toString()}`, {
       headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` }
@@ -197,19 +200,32 @@ async function upsertSummaries(rows) {
 async function main() {
   console.log(`=== ATLAS Curador por Lotes con Gemini Flash Lite | Tope: ${MAX_CALLS} llamadas ===`);
 
-  // 1. Traer TOP 18.000 más vistos en español (películas, documentales, Archive/Vimeo, música, deportes, tutoriales y cultura general)
-  const [moviesYt, docsYt, archiveEs, vimeoEs, sportsYt, tutYt, musicYt, generalEsYt, existingSet, auditedChSet] = await Promise.all([
-    fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 4000),
-    fetchCandidatesFromIndex('doc-curado', 'youtube', 3000),
-    fetchCandidatesFromIndex('es-curado', 'archive', 2000),
-    fetchCandidatesFromIndex('es-curado', 'vimeo', 1200),
-    fetchCandidatesFromIndex('deportes-curado', 'youtube', 1500),
-    fetchCandidatesFromIndex('tutorial-curado', 'youtube', 1200),
-    fetchCandidatesFromIndex('musica-curada', 'youtube', 2000),
-    fetchCandidatesFromIndex('es-curado', 'youtube', 3000),
-    fetchAlreadySummarizedIds(),
-    fetchAlreadyAuditedChannels()
-  ]);
+  // 1. Traer candidatos (o 100% de películas verificadas si se pasa --moviesOnly)
+  const [moviesYt, docsYt, archiveEs, vimeoEs, sportsYt, tutYt, musicYt, generalEsYt, existingSet, auditedChSet] = MOVIES_ONLY
+    ? await Promise.all([
+        fetchCandidatesFromIndex('pelicula-verificada', null, 6000),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        Promise.resolve([]),
+        fetchAlreadySummarizedIds(),
+        Promise.resolve(new Set())
+      ])
+    : await Promise.all([
+        fetchCandidatesFromIndex('pelicula-verificada', 'youtube', 4000),
+        fetchCandidatesFromIndex('doc-curado', 'youtube', 3000),
+        fetchCandidatesFromIndex('es-curado', 'archive', 2000),
+        fetchCandidatesFromIndex('es-curado', 'vimeo', 1200),
+        fetchCandidatesFromIndex('deportes-curado', 'youtube', 1500),
+        fetchCandidatesFromIndex('tutorial-curado', 'youtube', 1200),
+        fetchCandidatesFromIndex('musica-curada', 'youtube', 2000),
+        fetchCandidatesFromIndex('es-curado', 'youtube', 3000),
+        fetchAlreadySummarizedIds(),
+        fetchAlreadyAuditedChannels()
+      ]);
 
   const allRowsForChannels = [...moviesYt, ...docsYt, ...sportsYt, ...tutYt, ...musicYt, ...generalEsYt, ...archiveEs, ...vimeoEs];
   const combined = [];

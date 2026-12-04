@@ -501,15 +501,71 @@ Deno.serve(async (req: Request) => {
     if (mode === 'tts') {
       const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 750);
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
-      const reqVoice = (urlObj.searchParams.get('voice') || 'Aoede').trim();
+      const reqVoice = (urlObj.searchParams.get('voice') || 'es-AR-ElenaNeural').trim();
       const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
       const geminiVoice = allowedGeminiVoices.has(reqVoice) ? reqVoice : 'Aoede';
       if (!rawText) {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
 
+      // 0. Motor Oficial Microsoft Azure Speech Free F0 (500.000 chars/mes US$ 0 · es-AR-ElenaNeural / es-AR-TomasNeural)
+      const azureKey = (Deno.env.get('AZURE_SPEECH_KEY') || '').trim();
+      const azureRegion = (Deno.env.get('AZURE_SPEECH_REGION') || 'brazilsouth').trim();
+      const isAzureVoice =
+        reqVoice === 'es-AR-ElenaNeural' ||
+        reqVoice === 'es-AR-TomasNeural' ||
+        reqVoice === 'ElenaNeural' ||
+        reqVoice === 'TomasNeural';
+      if (azureKey && isAzureVoice) {
+        const azureVoiceName =
+          reqVoice === 'es-AR-TomasNeural' || reqVoice === 'TomasNeural'
+            ? 'es-AR-TomasNeural'
+            : 'es-AR-ElenaNeural';
+        const xmlEsc = rawText
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+        const ssml =
+          `<speak version='1.0' xml:lang='es-AR'>` +
+          `<voice xml:lang='es-AR' name='${azureVoiceName}'><prosody rate='+2%'>${xmlEsc}</prosody></voice></speak>`;
+        try {
+          const azRes = await fetch(
+            `https://${encodeURIComponent(azureRegion)}.tts.speech.microsoft.com/cognitiveservices/v1`,
+            {
+              method: 'POST',
+              headers: {
+                'Ocp-Apim-Subscription-Key': azureKey,
+                'Content-Type': 'application/ssml+xml',
+                'X-Microsoft-OutputFormat': 'audio-24khz-48kbitrate-mono-mp3',
+                'User-Agent': 'YOUAPPTV-TTS'
+              },
+              body: ssml,
+              signal: AbortSignal.timeout(10000)
+            }
+          );
+          if (azRes.ok) {
+            const mp3 = new Uint8Array(await azRes.arrayBuffer());
+            if (mp3.length >= 300) {
+              return new Response(mp3, {
+                status: 200,
+                headers: {
+                  ...corsHeaders,
+                  'Content-Type': 'audio/mpeg',
+                  'X-TTS-Engine': 'azure-neural-f0',
+                  'X-TTS-Voice': azureVoiceName,
+                  'Cache-Control': 'public, max-age=86400'
+                }
+              });
+            }
+          }
+        } catch {
+          // Fallback automático
+        }
+      }
+
       // 1. Voz Profesional de Estudio US$ 0: Gemini 2.5 Flash Preview TTS (24kHz WAV)
-      const useClassicArgentina = reqVoice === 'Argentina';
+      const useClassicArgentina = reqVoice === 'Argentina' || isAzureVoice;
       const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
       if (geminiKey && !useClassicArgentina) {
         try {

@@ -167,7 +167,14 @@ export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | 
   if (!clean || !base) return null;
   const voice = loadPiperProfileConfig().voice || 'Dispositivo';
   const effectiveLang = voice === 'Espana' ? 'es-ES' : voice === 'Mexico' ? 'es-MX' : lang;
-  const edgeVoiceParam = voice === 'Espana' || voice === 'Mexico' ? 'Argentina' : voice;
+  const edgeVoiceParam =
+    voice === 'ElenaNeural'
+      ? 'es-AR-ElenaNeural'
+      : voice === 'TomasNeural'
+        ? 'es-AR-TomasNeural'
+        : voice === 'Espana' || voice === 'Mexico'
+          ? 'Argentina'
+          : voice;
   return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(effectiveLang)}&voice=${encodeURIComponent(edgeVoiceParam)}&text=${encodeURIComponent(clean)}`;
 }
 

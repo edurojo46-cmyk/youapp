@@ -21,7 +21,7 @@ import {
   toggleAmplifyOnda,
   type OndaVivaItem
 } from '../lib/tv/ondaVivaStore';
-import { useSignalStore } from '../store/useSignalStore';
+import { useSignalStore } from '../lib/tv/signalStore';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { loadPiperProfileConfig } from '../lib/audio/piperProfileConfig';
 

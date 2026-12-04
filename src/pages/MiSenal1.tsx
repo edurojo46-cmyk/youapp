@@ -2236,7 +2236,59 @@ export default function MiSenal1() {
     setCuratedToast(`Clonaste «${activeSignal.name}» en tu cuenta. Ya podés editarla.`);
   };
 
+  const [repeaterHandoff, setRepeaterHandoff] = useState<{
+    id: string;
+    title: string;
+    coverVideoId?: string;
+    secondsLeft: number;
+  } | null>(null);
+
+  useEffect(() => {
+    setRepeaterHandoff(null);
+  }, [activeSignalKey, currentBlockIndex]);
+
+  useEffect(() => {
+    if (!repeaterHandoff) return;
+    if (repeaterHandoff.secondsLeft <= 0) {
+      const targetId = repeaterHandoff.id;
+      setRepeaterHandoff(null);
+      usePlayerStore.getState().setIsMuted(false, true);
+      navigate(
+        `/misenal1?signal=${encodeURIComponent(targetId)}&src=repetidora&from_signal=${encodeURIComponent(
+          activeSignalKey
+        )}&autoplay=1`
+      );
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setRepeaterHandoff((prev) =>
+        prev ? { ...prev, secondsLeft: prev.secondsLeft - 1 } : null
+      );
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [repeaterHandoff, activeSignalKey, navigate]);
+
   const handleVideoEndedWithContinuousMode = useCallback(() => {
+    const totalBlocks = activeSignal?.schedule?.length || 0;
+    const isLastBlock = totalBlocks > 0 && currentBlockIndex >= totalBlocks - 1;
+    if (isLastBlock && !continuousChannelMode) {
+      const nextRepeaters = suggestRelatedSignals100(
+        activeSignal?.name || '',
+        activeSignal?.id || activeSignalKey,
+        rawSchedule.map((b) => b.contentItem?.title || ''),
+        3
+      ).filter((r) => r.id && r.id !== activeSignalKey);
+      if (nextRepeaters.length > 0) {
+        const picked = nextRepeaters[0];
+        setRepeaterHandoff({
+          id: picked.id,
+          title: picked.title,
+          coverVideoId: picked.coverVideoId,
+          secondsLeft: 5
+        });
+        return;
+      }
+    }
     if (!continuousChannelMode || channelGroups.length <= 1 || !currentBlock) {
       next();
       return;
@@ -2262,7 +2314,19 @@ export default function MiSenal1() {
     } else {
       next();
     }
-  }, [activeSignal?.name, channelGroups, continuousChannelMode, currentBlock, jumpTo, next]);
+  }, [
+    activeSignal?.id,
+    activeSignal?.name,
+    activeSignal?.schedule?.length,
+    activeSignalKey,
+    channelGroups,
+    continuousChannelMode,
+    currentBlock,
+    currentBlockIndex,
+    jumpTo,
+    next,
+    rawSchedule
+  ]);
 
   const curatedActiveDef = findCuratedSignalById(activeSignal?.id);
   const isViewingOtherSignal = Boolean(curatedActiveDef || isSharedSignalView);
@@ -3545,6 +3609,82 @@ export default function MiSenal1() {
               </div>
             )}
           </div>
+
+          {repeaterHandoff && (
+            <div
+              role="status"
+              aria-live="polite"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                padding: '8px 12px',
+                margin: '6px 0 2px',
+                borderRadius: 14,
+                border: '1px solid rgba(100, 210, 255, 0.42)',
+                background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(14, 116, 144, 0.32))',
+                backdropFilter: 'blur(14px)',
+                color: '#f8fafc',
+                fontSize: 12.5,
+                flexWrap: 'wrap'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                <Radio size={15} color="#64d2ff" />
+                <span>
+                  Fin de señal · Sintonizando repetidora <strong>{repeaterHandoff.title}</strong> en{' '}
+                  <strong>{repeaterHandoff.secondsLeft}s</strong>
+                </span>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const targetId = repeaterHandoff.id;
+                    setRepeaterHandoff(null);
+                    usePlayerStore.getState().setIsMuted(false, true);
+                    navigate(
+                      `/misenal1?signal=${encodeURIComponent(targetId)}&src=repetidora&from_signal=${encodeURIComponent(
+                        activeSignalKey
+                      )}&autoplay=1`
+                    );
+                  }}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: 999,
+                    border: 'none',
+                    background: '#0a84ff',
+                    color: '#fff',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Ir ahora
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRepeaterHandoff(null);
+                    next();
+                  }}
+                  style={{
+                    padding: '5px 10px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    background: 'rgba(255,255,255,0.08)',
+                    color: '#e2e8f0',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Repetir señal
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON PUNTO BLANCO */}
           <PlayerControlsDrawer

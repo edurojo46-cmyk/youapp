@@ -866,7 +866,7 @@ async function queryAtlasSemanticRpc(
     return rows
       .filter((r: any) => typeof r?.video_id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(r.video_id))
       .map((r: any): AtlasDraftVideo => {
-        const ts = parsePublishedTimestamp(r.published_at || r.created_at);
+        const ts = parsePublishedTimestamp(r.published_at);
         return {
           videoId: r.video_id,
           title: String(r.title || 'Video').trim().slice(0, 115),

@@ -5116,7 +5116,6 @@ export default function MiSenal1() {
                           hydratedMeta?.publishedAt ||
                           (block.contentItem as any).publishedAt ||
                           (block.contentItem as any).publishedLabel ||
-                          (block.contentItem as any).createdAt ||
                           '';
                         const createdDateLabel =
                           formatPublishedDateEs(createdRaw) || hydratedMeta?.publishedText || '';

@@ -13,6 +13,7 @@ import {
   Bookmark,
   Clock,
   Play,
+  Sparkles,
   Star,
   User
 } from 'lucide-react';

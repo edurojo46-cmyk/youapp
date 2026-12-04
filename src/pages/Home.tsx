@@ -36,6 +36,10 @@ import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
 } from '../lib/tv/atlasSignalBuilder';
+import {
+  buildAgeDjMusicSignal,
+  pickDjMusicQueryForAge
+} from '../lib/tv/atlasMusicDjEngine';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
@@ -105,6 +109,35 @@ export default function Home() {
   });
   const [buildingSurprise, setBuildingSurprise] = useState(false);
   const buildingSurpriseRef = useRef(false);
+  const [buildingDj, setBuildingDj] = useState(false);
+
+  const handleLaunchAgeDj = async () => {
+    if (buildingDj || buildingSurpriseRef.current) return;
+    stopHomeDailyBriefing(setBriefing);
+    setBuildingDj(true);
+    const piperCfg = loadPiperProfileConfig();
+    const { ageRange, gender } = inferUserDemographics(
+      piperCfg,
+      (user?.user_metadata as Record<string, unknown> | undefined) || null
+    );
+    void speakPiperHostLine('Preparando tu set musical de DJ para tu edad. En segundos subimos el volumen.', true);
+    try {
+      const res = await buildAgeDjMusicSignal({ ageRange, gender, targetCount: 12 });
+      if (res) {
+        useSignalStore.getState().setSignal(res.signal);
+        const top3 = res.artists.slice(0, 3).join(', ');
+        void speakPiperHostLine(
+          `Arranca tu set DJ de ${res.eraLabel}, con ${top3}. ¡Que suene fuerte!`,
+          true
+        );
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingDj(false);
+    }
+  };
 
   const handleAcceptSurpriseSignal = async (autoFromBriefing = false) => {
     if (buildingSurpriseRef.current) return;
@@ -126,10 +159,11 @@ export default function Home() {
         (user?.user_metadata as Record<string, unknown> | undefined) || null
       );
       const demo = buildDemographicSurpriseTopics(ageRange, gender);
+      const djMusic = pickDjMusicQueryForAge(ageRange, gender);
 
       let [musicDraft, docDraft, movieDraft] = await Promise.all([
         buildAtlasDraftSignal({
-          topic: demo.musicTopic,
+          topic: djMusic.query || demo.musicTopic,
           style: 'musica',
           targetCount: 6
         }).catch(() => null),
@@ -597,7 +631,7 @@ export default function Home() {
               <button
                 type="button"
                 className="home-surprise-btn"
-                disabled={buildingSurprise}
+                disabled={buildingSurprise || buildingDj}
                 onClick={() => void handleAcceptSurpriseSignal()}
                 title="ATLAS arma al instante una señal con los mejores 12 videos curados"
               >
@@ -609,6 +643,16 @@ export default function Home() {
                       ? 'Sí, sorprendeme'
                       : 'Sorprendeme'}
                 </span>
+              </button>
+              <button
+                type="button"
+                className="home-surprise-btn"
+                disabled={buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchAgeDj()}
+                title="Motor DJ ATLAS: 12 clásicos curados según tu edad y la hora del día"
+              >
+                <Music size={12} />
+                <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ para mi edad'}</span>
               </button>
             </div>
             <p className="home-hero-subtitle">

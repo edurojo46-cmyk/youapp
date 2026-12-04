@@ -325,6 +325,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
 
       const startedAt = Date.now();
+      const recordedAtSec = Math.max(0, Math.floor(usePlayerStore.getState().currentTime || 0));
       recorder.ondataavailable = (ev) => {
         if (ev.data && ev.data.size > 0) micChunksRef.current.push(ev.data);
       };
@@ -370,9 +371,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             fileName,
             previewUrl,
             seconds: finalSec,
+            atSec: recordedAtSec > 2 ? recordedAtSec : 0,
             videoKey: quickSaveItem?.videoId || quickSaveItem?.id || undefined
           });
-          setAtlasToast('🎙️ Audio listo · se enviará al compartir');
+          const minStr = Math.floor(recordedAtSec / 60);
+          const secStr = String(recordedAtSec % 60).padStart(2, '0');
+          setAtlasToast(
+            recordedAtSec > 2
+              ? `🎙️ Audio en ${minStr}:${secStr} · sonará ahí al compartir`
+              : '🎙️ Audio listo · se enviará al compartir'
+          );
         } catch {
           URL.revokeObjectURL(previewUrl);
           setAtlasToast('No se pudo guardar el audio');

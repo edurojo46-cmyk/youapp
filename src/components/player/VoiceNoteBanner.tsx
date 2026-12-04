@@ -14,6 +14,7 @@ export interface PendingShareVoiceNote {
   fileName: string;
   previewUrl: string;
   seconds: number;
+  atSec?: number;
   videoKey?: string;
 }
 
@@ -66,6 +67,7 @@ interface SharedPoll {
 
 interface SharedRemixState {
   voiceId: string;
+  voiceAtSec: number | null;
   msg: string;
   marks: SharedMarker[];
   cuts: Array<{ start: number; end: number }>;
@@ -103,12 +105,14 @@ function parseMarksParam(raw: string): SharedMarker[] {
 
 function readRemixFromUrl(): SharedRemixState {
   if (typeof window === 'undefined') {
-    return { voiceId: '', msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', voiceAtSec: null, msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
   try {
     const sp = new URLSearchParams(window.location.search);
     const rawVoice = (sp.get('voice') || '').trim();
     const voiceId = VOICE_ID_RE.test(rawVoice) ? rawVoice : '';
+    const voiceAtRaw = Number(sp.get('voiceAt'));
+    const voiceAtSec = Number.isFinite(voiceAtRaw) && voiceAtRaw > 2 ? Math.floor(voiceAtRaw) : null;
     const msg = (sp.get('msg') || '').trim().slice(0, 100);
     const marks = parseMarksParam((sp.get('marks') || '').trim());
     const cuts: Array<{ start: number; end: number }> = [];
@@ -141,9 +145,9 @@ function readRemixFromUrl(): SharedRemixState {
     const startSec = Number.isFinite(tRaw) && tRaw > 0 ? Math.floor(tRaw) : null;
     const endSec = Number.isFinite(endRaw) && endRaw > 0 ? Math.floor(endRaw) : null;
     const hasBgVid = /^[A-Za-z0-9_-]{11}$/.test((sp.get('bgVid') || '').trim());
-    return { voiceId, msg, marks, cuts, isTrailer, poll, startSec, endSec, hasBgVid };
+    return { voiceId, voiceAtSec, msg, marks, cuts, isTrailer, poll, startSec, endSec, hasBgVid };
   } catch {
-    return { voiceId: '', msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
+    return { voiceId: '', voiceAtSec: null, msg: '', marks: [], cuts: [], isTrailer: false, poll: null, startSec: null, endSec: null, hasBgVid: false };
   }
 }
 
@@ -171,8 +175,11 @@ export const VoiceNoteBanner: React.FC = () => {
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [waitingForCue, setWaitingForCue] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const savedBgVolRef = useRef<number | null>(null);
+  const cueTriggeredRef = useRef(false);
+  const videoCurrentTime = usePlayerStore((s) => s.currentTime);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -181,6 +188,7 @@ export const VoiceNoteBanner: React.FC = () => {
       setRemix((prev) => {
         const changed =
           prev.voiceId !== next.voiceId ||
+          prev.voiceAtSec !== next.voiceAtSec ||
           prev.msg !== next.msg ||
           prev.marks.length !== next.marks.length ||
           prev.endSec !== next.endSec;
@@ -208,7 +216,19 @@ export const VoiceNoteBanner: React.FC = () => {
   };
 
   useEffect(() => {
-    if (!remix.voiceId || dismissed) return;
+    cueTriggeredRef.current = false;
+    if (!remix.voiceId || dismissed) {
+      setWaitingForCue(false);
+      return;
+    }
+    // Si tiene momento exacto (?voiceAt=SEG), NO suena al principio: espera al segundo exacto del video
+    if (remix.voiceAtSec && remix.voiceAtSec > 2) {
+      setWaitingForCue(true);
+      return () => {
+        restoreBgVolume();
+      };
+    }
+    setWaitingForCue(false);
     const audio = audioRef.current;
     if (!audio) return;
 
@@ -228,7 +248,32 @@ export const VoiceNoteBanner: React.FC = () => {
       window.clearTimeout(timer);
       restoreBgVolume();
     };
-  }, [remix.voiceId, dismissed]);
+  }, [remix.voiceId, remix.voiceAtSec, dismissed]);
+
+  // Disparo sincronizado al segundo exacto del video donde se activó el micrófono (?voiceAt=)
+  useEffect(() => {
+    if (!remix.voiceId || !remix.voiceAtSec || dismissed || cueTriggeredRef.current) return;
+    if (videoCurrentTime >= remix.voiceAtSec - 0.35 && videoCurrentTime <= remix.voiceAtSec + 12) {
+      cueTriggeredRef.current = true;
+      setWaitingForCue(false);
+      const audio = audioRef.current;
+      if (!audio) return;
+      try {
+        audio.currentTime = 0;
+        void audio
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            duckBgVolume();
+          })
+          .catch(() => {
+            // Queda listo para tocar si el navegador bloqueó autoplay
+          });
+      } catch {
+        // ignore
+      }
+    }
+  }, [videoCurrentTime, remix.voiceId, remix.voiceAtSec, dismissed]);
 
   const hasContent = Boolean(
     remix.voiceId || remix.msg || remix.marks.length > 0 || remix.cuts.length > 0 || remix.poll || remix.endSec
@@ -334,8 +379,40 @@ export const VoiceNoteBanner: React.FC = () => {
           </div>
         )}
 
-        {/* MENSAJE DE AUDIO */}
-        {remix.voiceId && (
+        {/* MENSAJE DE AUDIO (solo aparece al llegar al momento exacto si tiene ?voiceAt=, con aviso sutil mientras espera) */}
+        {remix.voiceId && waitingForCue && remix.voiceAtSec && !isPlaying ? (
+          <div className="yapp-vn-audio-row">
+            <button
+              type="button"
+              className="yapp-vn-play"
+              onClick={() => {
+                try {
+                  const api = usePlayerStore.getState().playerApi as any;
+                  if (typeof api?.seek === 'function') void api.seek(remix.voiceAtSec!);
+                  else if (typeof api?.seekTo === 'function') void api.seekTo(remix.voiceAtSec!);
+                } catch {
+                  // ignore
+                }
+              }}
+              title={`Ir al minuto ${formatClock(remix.voiceAtSec)} donde está el mensaje de voz`}
+            >
+              <Mic size={13} />
+            </button>
+            <div className="yapp-vn-mid">
+              <span className="yapp-vn-label">
+                Audio en <strong>{formatClock(remix.voiceAtSec)}</strong> · sonará ahí automáticamente
+              </span>
+            </div>
+            <button
+              type="button"
+              className="yapp-vn-close"
+              onClick={() => setDismissed(true)}
+              aria-label="Cerrar aviso"
+            >
+              <X size={13} />
+            </button>
+          </div>
+        ) : remix.voiceId && (
           <div className="yapp-vn-audio-row">
             <button
               type="button"

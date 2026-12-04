@@ -836,6 +836,7 @@ export const GlobalShareSheet: React.FC = () => {
   const [readyGifFile, setReadyGifFile] = useState<File | null>(null);
   const [readyThumbFile, setReadyThumbFile] = useState<File | null>(null);
   const [voiceNoteId, setVoiceNoteId] = useState<string>('');
+  const [voiceAtSec, setVoiceAtSec] = useState<number>(0);
   const [voicePreviewUrl, setVoicePreviewUrl] = useState<string>('');
   const [voiceRecording, setVoiceRecording] = useState(false);
   const [voiceUploading, setVoiceUploading] = useState(false);
@@ -907,6 +908,7 @@ export const GlobalShareSheet: React.FC = () => {
     setVoiceRecording(false);
     setVoiceUploading(false);
     setVoiceNoteId('');
+    setVoiceAtSec(0);
     setVoicePreviewUrl('');
     setVoiceSeconds(0);
     setVoiceError(null);
@@ -1025,6 +1027,7 @@ export const GlobalShareSheet: React.FC = () => {
     const preRecorded = getPendingShareVoiceNote();
     if (preRecorded?.fileName) {
       setVoiceNoteId(preRecorded.fileName);
+      setVoiceAtSec(preRecorded.atSec || 0);
       setVoicePreviewUrl(preRecorded.previewUrl || '');
       setVoiceSeconds(preRecorded.seconds || 0);
       setVoiceError(null);
@@ -1187,6 +1190,9 @@ export const GlobalShareSheet: React.FC = () => {
       }
       if (voiceNoteId) {
         u.searchParams.set('voice', voiceNoteId);
+        if (voiceAtSec > 2) {
+          u.searchParams.set('voiceAt', String(voiceAtSec));
+        }
       }
       return u.toString();
     } catch {

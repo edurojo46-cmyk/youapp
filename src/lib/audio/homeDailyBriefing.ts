@@ -7,9 +7,9 @@
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import {
   fetchArgentinaLiveData,
-  getPreferredUserCity,
   listUpcomingAgendaItems
 } from '../tv/signalStationExtrasStore';
+import { loadPiperProfileConfig } from './piperProfileConfig';
 import {
   ensurePiperVoiceReady,
   getPiperTtsStatus,
@@ -54,13 +54,17 @@ function cleanHeadline(raw: string): string {
 
 const NOISY_HEADLINE_RE = /\b(hor[oó]scopo|signo del zod[ií]aco|quiniela|loter[ií]a|gran hermano|wanda|icardi|china su[aá]rez|far[aá]ndula|receta de|truco casero)\b/i;
 
-async function fetchTodayNewsHeadlines(): Promise<string[]> {
+async function fetchTodayNewsHeadlines(limit: number, specialTopic = ''): Promise<string[]> {
+  if (limit <= 0) return [];
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!base) return [];
+  const allTitles: string[] = [];
+  const seen = new Set<string>();
+
   for (const rssUrl of RSS_NEWS_FEEDS) {
     try {
       const res = await fetch(
-        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}`,
+        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=14`,
         {
           headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
           signal: AbortSignal.timeout(3500)
@@ -68,25 +72,38 @@ async function fetchTodayNewsHeadlines(): Promise<string[]> {
       );
       if (!res.ok) continue;
       const json = await res.json().catch(() => null);
-      if (Array.isArray(json?.items) && json.items.length > 0) {
-        const titles = json.items
-          .map((it: any) => cleanHeadline(it?.title || ''))
-          .filter((t: string) => t.length >= 22 && !NOISY_HEADLINE_RE.test(t))
-          .slice(0, 3);
-        if (titles.length > 0) return titles;
+      if (Array.isArray(json?.items)) {
+        for (const it of json.items) {
+          const t = cleanHeadline(it?.title || '');
+          const key = t.toLowerCase().slice(0, 40);
+          if (t.length >= 22 && !NOISY_HEADLINE_RE.test(t) && !seen.has(key)) {
+            seen.add(key);
+            allTitles.push(t);
+          }
+        }
       }
+      if (allTitles.length >= limit + 6) break;
     } catch {
       // probar siguiente medio
     }
   }
-  return [];
+
+  const topicClean = specialTopic.trim().toLowerCase();
+  if (topicClean) {
+    const topicWords = topicClean.split(/\s+/).filter((w) => w.length >= 3);
+    const matching = allTitles.filter((t) => topicWords.some((w) => t.toLowerCase().includes(w)));
+    const rest = allTitles.filter((t) => !matching.includes(t));
+    return [...matching, ...rest].slice(0, limit);
+  }
+  return allTitles.slice(0, limit);
 }
 
-function getGreetingEs(): string {
+function getGreetingEs(userName = ''): string {
   const h = new Date().getHours();
-  if (h >= 5 && h < 12) return '¡Hola! Buenos días.';
-  if (h >= 12 && h < 20) return '¡Hola! Buenas tardes.';
-  return '¡Hola! Buenas noches.';
+  const who = userName.trim() ? ` ${userName.trim()}` : '';
+  if (h >= 5 && h < 12) return `¡Hola${who}! Buenos días.`;
+  if (h >= 12 && h < 20) return `¡Hola${who}! Buenas tardes.`;
+  return `¡Hola${who}! Buenas noches.`;
 }
 
 async function pickBestSpanishVoiceAsync(): Promise<SpeechSynthesisVoice | null> {
@@ -168,57 +185,70 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
   void ensurePiperVoiceReady();
   onState({ active: true, loading: true, label: 'Preparando clima, noticias y agenda…', usingPiper: true });
 
-  const cityKey = getPreferredUserCity();
+  const cfg = loadPiperProfileConfig();
   const [liveWeather, headlines] = await Promise.all([
-    fetchArgentinaLiveData(cityKey).catch(() => null),
-    fetchTodayNewsHeadlines().catch(() => [] as string[])
+    cfg.includeWeather || cfg.includeDollar
+      ? fetchArgentinaLiveData(cfg.city).catch(() => null)
+      : Promise.resolve(null),
+    fetchTodayNewsHeadlines(cfg.newsCount, cfg.specialTopic).catch(() => [] as string[])
   ]);
 
   if (!isBriefingActive || activeNonce !== myNonce) return;
 
-  const agenda = listUpcomingAgendaItems();
   const todayIso = new Date().toISOString().slice(0, 10);
+  const combinedAgenda = [
+    ...cfg.agenda.filter((a) => !a.date || a.date >= todayIso),
+    ...listUpcomingAgendaItems()
+  ].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
   const blocks: Array<{ label: string; text: string }> = [];
 
-  // 1. Saludo + Clima
-  if (liveWeather && liveWeather.tempC !== null) {
-    blocks.push({
-      label: `Clima · ${liveWeather.cityLabel} (${Math.round(liveWeather.tempC)}°C)`,
-      text: `${getGreetingEs()} En ${liveWeather.cityLabel} hace ${Math.round(liveWeather.tempC)} grados, con cielo ${liveWeather.weatherLabel.toLowerCase()}.`
-    });
-  } else {
-    blocks.push({
-      label: 'Resumen del día',
-      text: `${getGreetingEs()} Te traigo tu resumen actualizado de hoy en YOUAPP.`
-    });
+  // 1. Saludo + Clima + Dólar opcional
+  const partsIntro: string[] = [getGreetingEs(cfg.userName)];
+  if (cfg.includeWeather && liveWeather && liveWeather.tempC !== null) {
+    partsIntro.push(
+      `En ${liveWeather.cityLabel} hace ${Math.round(liveWeather.tempC)} grados, con cielo ${liveWeather.weatherLabel.toLowerCase()}.`
+    );
+  }
+  if (cfg.includeDollar && liveWeather?.dollars?.length) {
+    const oficial = liveWeather.dollars.find((d) => /oficial/i.test(d.casa));
+    const blue = liveWeather.dollars.find((d) => /blue/i.test(d.casa));
+    const dParts: string[] = [];
+    if (oficial?.venta) dParts.push(`el dólar oficial está a ${Math.round(oficial.venta)} pesos`);
+    if (blue?.venta) dParts.push(`el blue a ${Math.round(blue.venta)} pesos`);
+    if (dParts.length > 0) partsIntro.push(`En cotizaciones, ${dParts.join(' y ')}.`);
+  }
+  blocks.push({
+    label:
+      cfg.includeWeather && liveWeather && liveWeather.tempC !== null
+        ? `Clima · ${liveWeather.cityLabel} (${Math.round(liveWeather.tempC)}°C)`
+        : 'Resumen del día',
+    text: partsIntro.join(' ')
+  });
+
+  // 2. Noticias actualizadas de hoy (según newsCount y tema especial)
+  if (cfg.newsCount > 0 && headlines.length > 0) {
+    for (let i = 0; i < headlines.length; i += 2) {
+      const pair = headlines.slice(i, i + 2);
+      const prefix =
+        i === 0
+          ? cfg.specialTopic
+            ? `En las noticias de hoy sobre ${cfg.specialTopic} y actualidad: `
+            : 'En las noticias actualizadas de hoy: '
+          : 'Más noticias de hoy: ';
+      blocks.push({
+        label: `Noticias de hoy (${Math.min(i + pair.length, headlines.length)}/${headlines.length})`,
+        text: `${prefix}${pair.join('. Además, ')}.`
+      });
+    }
   }
 
-  // 2. Noticias actualizadas de hoy
-  if (headlines.length > 0) {
-    const joined =
-      headlines.length === 1
-        ? headlines[0]
-        : headlines.length === 2
-          ? `${headlines[0]}. Además, ${headlines[1]}`
-          : `${headlines[0]}. También, ${headlines[1]}. Y por último, ${headlines[2]}`;
-    blocks.push({
-      label: 'Noticias de hoy',
-      text: `En las noticias actualizadas de hoy: ${joined}.`
-    });
-  } else {
-    blocks.push({
-      label: 'Noticias de hoy',
-      text: 'Podés explorar todas las noticias de último momento escribiendo cualquier tema en el armador.'
-    });
-  }
-
-  // 3. Agenda personal
-  if (agenda.length > 0) {
-    const todayItems = agenda.filter((a) => a.date === todayIso);
+  // 3. Agenda personal + Alarmas activas
+  if (combinedAgenda.length > 0) {
+    const todayItems = combinedAgenda.filter((a) => a.date === todayIso);
     if (todayItems.length > 0) {
       const desc = todayItems
-        .slice(0, 3)
+        .slice(0, 4)
         .map((a) => `${a.time ? `a las ${a.time}, ` : ''}${a.title}`)
         .join('; y ');
       blocks.push({
@@ -226,7 +256,7 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
         text: `En tu agenda de hoy tenés: ${desc}.`
       });
     } else {
-      const next = agenda[0];
+      const next = combinedAgenda[0];
       blocks.push({
         label: 'Tu próxima agenda',
         text: `Para hoy no tenés compromisos cargados. Tu próximo evento en agenda es ${next.title}${next.date ? ` el ${next.date}` : ''}${next.time ? ` a las ${next.time}` : ''}.`
@@ -235,7 +265,27 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
   } else {
     blocks.push({
       label: 'Tu agenda',
-      text: 'Por ahora no tenés compromisos agendados para hoy. ¡Que tengas una excelente jornada!'
+      text: 'Por ahora no tenés compromisos agendados para hoy.'
+    });
+  }
+
+  const activeAlarms = cfg.alarms.filter((a) => a.enabled);
+  if (activeAlarms.length > 0) {
+    const alDesc = activeAlarms
+      .slice(0, 3)
+      .map((a) => `a las ${a.time}, ${a.label}`)
+      .join('; y ');
+    blocks.push({
+      label: `Alarmas activas (${activeAlarms.length})`,
+      text: `Tenés ${activeAlarms.length === 1 ? 'una alarma activa' : `${activeAlarms.length} alarmas activas`}: ${alDesc}.`
+    });
+  }
+
+  // 4. Recordatorio o mensaje especial fijo
+  if (cfg.customNote) {
+    blocks.push({
+      label: 'Tu recordatorio',
+      text: `Y recordá tu nota personal: ${cfg.customNote}.`
     });
   }
 

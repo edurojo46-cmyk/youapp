@@ -80,6 +80,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
+import { PiperEditorModal } from '../components/profile/PiperEditorModal';
 import { Universe369Panel } from '../components/tv/Universe369Panel';
 import { SignalClipboardBanner } from '../components/tv/SignalCopyPasteOverlay';
 import { SignalCardMenu } from '../components/tv/SignalCardMenu';
@@ -266,6 +267,7 @@ export default function ChannelProfile() {
   // En /perfil el usuario actual es el dueño (si llega con ?view=public queda en modo solo lectura)
   const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
   const [isVisitorPreview, setIsVisitorPreview] = useState(false);
+  const [piperEditorOpen, setPiperEditorOpen] = useState(false);
   const isOwner = isRealOwner && !isVisitorPreview;
 
   const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
@@ -1199,6 +1201,17 @@ export default function ChannelProfile() {
               </div>
 
               <div className="fbp-cta-bar">
+                {isOwner && (
+                  <button
+                    type="button"
+                    className="fbp-btn-secondary"
+                    onClick={() => setPiperEditorOpen(true)}
+                    title="Configurar agenda, alarmas, noticias y clima de tu voz Piper"
+                  >
+                    <Radio size={13} color="#38bdf8" />
+                    <span>Editar Piper</span>
+                  </button>
+                )}
                 {isRealOwner && (
                   <button
                     type="button"
@@ -2326,6 +2339,8 @@ export default function ChannelProfile() {
           );
         })()}
       </main>
+
+      <PiperEditorModal open={piperEditorOpen} onClose={() => setPiperEditorOpen(false)} />
 
       <style>{`
         .fbp-page {

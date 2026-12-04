@@ -158,7 +158,13 @@ async function pickBestSpanishVoiceAsync(): Promise<SpeechSynthesisVoice | null>
   }
   const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
   if (esVoices.length === 0) return null;
-  const wantMale = loadPiperProfileConfig().voice === 'DispositivoMasculino';
+  const activeVoice = loadPiperProfileConfig().voice;
+  const wantMale =
+    activeVoice === 'DispositivoMasculino' ||
+    activeVoice === 'Elite' ||
+    activeVoice === 'Sirio' ||
+    activeVoice === 'Nestor' ||
+    activeVoice === 'TomasNeural';
   if (wantMale) {
     const male = esVoices.find((v) => /tomas|pablo|raul|diego|jorge|alvaro|male/i.test(v.name));
     if (male) return male;
@@ -245,7 +251,12 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
   const blocks: Array<{ label: string; text: string }> = [];
 
   // 1. Saludo + Clima + Dólar opcional
-  const partsIntro: string[] = [getGreetingEs(cfg.userName)];
+  const baseGreeting = getGreetingEs(cfg.userName);
+  const partsIntro: string[] = [
+    cfg.voice === 'Elite'
+      ? `${baseGreeting} Los sistemas de YouApp TV están en línea.`
+      : baseGreeting
+  ];
   if (cfg.includeWeather && liveWeather && liveWeather.tempC !== null) {
     partsIntro.push(
       `En ${liveWeather.cityLabel} hace ${Math.round(liveWeather.tempC)} grados, con cielo ${liveWeather.weatherLabel.toLowerCase()}.`

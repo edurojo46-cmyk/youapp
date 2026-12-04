@@ -503,7 +503,18 @@ Deno.serve(async (req: Request) => {
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
       const reqVoice = (urlObj.searchParams.get('voice') || 'Celeste').trim();
       const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
-      const geminiVoice = allowedGeminiVoices.has(reqVoice) ? reqVoice : 'Aoede';
+      const isMaleVoice =
+        reqVoice === 'Elite' ||
+        reqVoice === 'Sirio' ||
+        reqVoice === 'Nestor' ||
+        reqVoice === 'Charon' ||
+        reqVoice === 'TomasNeural' ||
+        reqVoice === 'es-AR-TomasNeural';
+      const geminiVoice = allowedGeminiVoices.has(reqVoice)
+        ? reqVoice
+        : isMaleVoice
+          ? 'Charon'
+          : 'Aoede';
       if (!rawText) {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
@@ -512,6 +523,7 @@ Deno.serve(async (req: Request) => {
       const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
       const deepgramMap: Record<string, string> = {
         Antonia: 'aura-2-antonia-es',
+        Elite: 'aura-2-sirio-es',
         Celeste: 'aura-2-celeste-es',
         Estrella: 'aura-2-estrella-es',
         Sirio: 'aura-2-sirio-es',
@@ -630,7 +642,10 @@ Deno.serve(async (req: Request) => {
                   {
                     parts: [
                       {
-                        text: `Leé exactamente el siguiente texto en español de Argentina con tono natural, cálido y fluido de locutor profesional de radio (sin agregar ni quitar palabras):\n\n${rawText}`
+                        text:
+                          reqVoice === 'Elite' || reqVoice === 'Charon'
+                            ? `Leé exactamente el siguiente texto en español neutro elegante con voz masculina grave, serena, precisa y cinematográfica, al estilo de un asistente de inteligencia artificial de alta gama (sin agregar ni quitar palabras):\n\n${rawText}`
+                            : `Leé exactamente el siguiente texto en español de Argentina con tono natural, cálido y fluido de locutor profesional de radio (sin agregar ni quitar palabras):\n\n${rawText}`
                       }
                     ]
                   }

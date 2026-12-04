@@ -111,33 +111,34 @@ async function fetchTodayNewsHeadlines(limit: number, specialTopic = ''): Promis
   const allTitles: string[] = [];
   const seen = new Set<string>();
 
-  for (const rssUrl of RSS_NEWS_FEEDS) {
-    try {
+  // Consultar todos los feeds argentinos en PARALELO (máx 2.2s en vez de esperar en serie)
+  const feedResults = await Promise.allSettled(
+    RSS_NEWS_FEEDS.map(async (rssUrl) => {
       const res = await fetch(
-        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=16`,
+        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=12`,
         {
           headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
-          signal: AbortSignal.timeout(3500)
+          signal: AbortSignal.timeout(2200)
         }
       );
-      if (!res.ok) continue;
+      if (!res.ok) return [] as Array<{ title?: string; link?: string }>;
       const json = await res.json().catch(() => null);
-      if (Array.isArray(json?.items)) {
-        for (const it of json.items) {
-          const link = String(it?.link || '');
-          if (FOREIGN_URL_RE.test(link)) continue;
-          const t = cleanHeadline(it?.title || '');
-          if (FOREIGN_HEADLINE_RE.test(t) && !ARGENTINA_MARKER_RE.test(t)) continue;
-          const key = t.toLowerCase().slice(0, 40);
-          if (t.length >= 22 && !NOISY_HEADLINE_RE.test(t) && !seen.has(key)) {
-            seen.add(key);
-            allTitles.push(t);
-          }
-        }
+      return Array.isArray(json?.items) ? (json.items as Array<{ title?: string; link?: string }>) : [];
+    })
+  );
+
+  for (const r of feedResults) {
+    if (r.status !== 'fulfilled') continue;
+    for (const it of r.value) {
+      const link = String(it?.link || '');
+      if (FOREIGN_URL_RE.test(link)) continue;
+      const t = cleanHeadline(it?.title || '');
+      if (FOREIGN_HEADLINE_RE.test(t) && !ARGENTINA_MARKER_RE.test(t)) continue;
+      const key = t.toLowerCase().slice(0, 40);
+      if (t.length >= 22 && !NOISY_HEADLINE_RE.test(t) && !seen.has(key)) {
+        seen.add(key);
+        allTitles.push(t);
       }
-      if (allTitles.length >= limit + 6) break;
-    } catch {
-      // probar siguiente medio
     }
   }
 
@@ -253,27 +254,9 @@ export async function toggleHomeDailyBriefing(
   }
 
   void ensurePiperVoiceReady();
-  onState({ active: true, loading: true, label: 'Preparando clima, noticias y agenda…', usingPiper: true });
-
   const cfg = loadPiperProfileConfig();
-  const [liveWeather, headlines] = await Promise.all([
-    cfg.includeWeather || cfg.includeDollar
-      ? fetchArgentinaLiveData(cfg.city).catch(() => null)
-      : Promise.resolve(null),
-    fetchTodayNewsHeadlines(cfg.newsCount, cfg.specialTopic).catch(() => [] as string[])
-  ]);
 
-  if (!isBriefingActive || activeNonce !== myNonce) return;
-
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const combinedAgenda = [
-    ...cfg.agenda.filter((a) => !a.date || a.date >= todayIso),
-    ...listUpcomingAgendaItems()
-  ].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
-
-  const blocks: Array<{ label: string; text: string }> = [];
-
-  // 1. Saludo + Hora exacta (estilo asistente cinematográfico) + Clima + Dólar opcional
+  // 1. Arrancar INMEDIATAMENTE la síntesis del saludo + hora exacta (0 ms de espera por clima/RSS)
   const now = new Date();
   const hh = now.getHours();
   const mm = now.getMinutes();
@@ -290,106 +273,10 @@ export async function toggleHomeDailyBriefing(
           ? `Son las ${hh} en punto.`
           : `Son las ${hh} y ${mm}.`;
   const baseGreeting = getGreetingEs(cfg.userName);
-  const partsIntro: string[] = [
+  const greetingText =
     cfg.voice === 'Elite'
       ? `${baseGreeting} ${exactTimeLine} Los sistemas de YouApp TV están en línea.`
-      : `${baseGreeting} ${exactTimeLine}`
-  ];
-  if (cfg.includeWeather && liveWeather && liveWeather.tempC !== null) {
-    partsIntro.push(
-      `En ${liveWeather.cityLabel} hace ${Math.round(liveWeather.tempC)} grados, con cielo ${liveWeather.weatherLabel.toLowerCase()}.`
-    );
-  }
-  if (cfg.includeDollar && liveWeather?.dollars?.length) {
-    const oficial = liveWeather.dollars.find((d) => /oficial/i.test(d.casa));
-    const blue = liveWeather.dollars.find((d) => /blue/i.test(d.casa));
-    const dParts: string[] = [];
-    if (oficial?.venta) dParts.push(`el dólar oficial está a ${Math.round(oficial.venta)} pesos`);
-    if (blue?.venta) dParts.push(`el blue a ${Math.round(blue.venta)} pesos`);
-    if (dParts.length > 0) partsIntro.push(`En cotizaciones, ${dParts.join(' y ')}.`);
-  }
-  blocks.push({
-    label:
-      cfg.includeWeather && liveWeather && liveWeather.tempC !== null
-        ? `Clima · ${liveWeather.cityLabel} (${Math.round(liveWeather.tempC)}°C)`
-        : 'Resumen del día',
-    text: partsIntro.join(' ')
-  });
-
-  // 2. Noticias actualizadas de hoy (según newsCount y tema especial)
-  if (cfg.newsCount > 0 && headlines.length > 0) {
-    for (let i = 0; i < headlines.length; i += 2) {
-      const pair = headlines.slice(i, i + 2);
-      const prefix =
-        i === 0
-          ? cfg.specialTopic
-            ? `En las noticias de hoy sobre ${cfg.specialTopic} y actualidad: `
-            : 'En las noticias actualizadas de hoy: '
-          : 'Más noticias de hoy: ';
-      blocks.push({
-        label: `Noticias de hoy (${Math.min(i + pair.length, headlines.length)}/${headlines.length})`,
-        text: `${prefix}${pair.join('. Además, ')}.`
-      });
-    }
-  }
-
-  // 3. Agenda personal + Alarmas activas
-  if (combinedAgenda.length > 0) {
-    const todayItems = combinedAgenda.filter((a) => a.date === todayIso);
-    if (todayItems.length > 0) {
-      const desc = todayItems
-        .slice(0, 4)
-        .map((a) => `${a.time ? `a las ${a.time}, ` : ''}${a.title}`)
-        .join('; y ');
-      blocks.push({
-        label: `Tu agenda de hoy (${todayItems.length})`,
-        text: `En tu agenda de hoy tenés: ${desc}.`
-      });
-    } else {
-      const next = combinedAgenda[0];
-      blocks.push({
-        label: 'Tu próxima agenda',
-        text: `Para hoy no tenés compromisos cargados. Tu próximo evento en agenda es ${next.title}${next.date ? ` el ${next.date}` : ''}${next.time ? ` a las ${next.time}` : ''}.`
-      });
-    }
-  } else {
-    blocks.push({
-      label: 'Tu agenda',
-      text: 'Por ahora no tenés compromisos agendados para hoy.'
-    });
-  }
-
-  const activeAlarms = cfg.alarms.filter((a) => a.enabled);
-  if (activeAlarms.length > 0) {
-    const alDesc = activeAlarms
-      .slice(0, 3)
-      .map((a) => `a las ${a.time}, ${a.label}`)
-      .join('; y ');
-    blocks.push({
-      label: `Alarmas activas (${activeAlarms.length})`,
-      text: `Tenés ${activeAlarms.length === 1 ? 'una alarma activa' : `${activeAlarms.length} alarmas activas`}: ${alDesc}.`
-    });
-  }
-
-  // 4. Recordatorio o mensaje especial fijo
-  if (cfg.customNote) {
-    blocks.push({
-      label: 'Tu recordatorio',
-      text: `Y recordá tu nota personal: ${cfg.customNote}.`
-    });
-  }
-
-  // 5. Anuncio automático de señal sorpresa (Música + Documentales + Películas)
-  if (cfg.hostEnabled) {
-    blocks.push({
-      label: 'Armando señal sorpresa automática…',
-      text: onAutoLaunchSurprise
-        ? 'Ahora te armo automáticamente tu señal sorpresa con los mejores videos de música, documentales y cine. En segundos estamos al aire.'
-        : '¿Querés que te sorprenda y te arme una señal de música, documentales y cine? Tocá Sorprendeme y arrancamos.'
-    });
-  }
-
-  const prefetchMap = new Map<number, Promise<string | null>>();
+      : `${baseGreeting} ${exactTimeLine}`;
 
   const prefetchAudioBlob = async (text: string): Promise<string | null> => {
     const rawUrl = await synthesizePiperBlobUrl(text);
@@ -405,8 +292,136 @@ export async function toggleHomeDailyBriefing(
     }
   };
 
+  // Disparar saludo, clima y noticias EN PARALELO desde el milisegundo 0
+  onState({ active: true, loading: true, label: 'Iniciando saludo…', usingPiper: true });
+  const greetingAudioPromise = prefetchAudioBlob(greetingText);
+  const dataPromise = Promise.all([
+    cfg.includeWeather || cfg.includeDollar
+      ? fetchArgentinaLiveData(cfg.city).catch(() => null)
+      : Promise.resolve(null),
+    fetchTodayNewsHeadlines(cfg.newsCount, cfg.specialTopic).catch(() => [] as string[])
+  ]);
+
+  const blocks: Array<{ label: string; text: string }> = [
+    { label: 'Saludo y hora', text: greetingText }
+  ];
+  const prefetchMap = new Map<number, Promise<string | null>>();
+  prefetchMap.set(0, greetingAudioPromise);
+  let tailReadyPromise: Promise<void> | null = null;
+
+  tailReadyPromise = dataPromise.then(([liveWeather, headlines]) => {
+    if (!isBriefingActive || activeNonce !== myNonce) return;
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const combinedAgenda = [
+      ...cfg.agenda.filter((a) => !a.date || a.date >= todayIso),
+      ...listUpcomingAgendaItems()
+    ].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+
+    // Clima + Dólar
+    const weatherParts: string[] = [];
+    if (cfg.includeWeather && liveWeather && liveWeather.tempC !== null) {
+      weatherParts.push(
+        `En ${liveWeather.cityLabel} hace ${Math.round(liveWeather.tempC)} grados, con cielo ${liveWeather.weatherLabel.toLowerCase()}.`
+      );
+    }
+    if (cfg.includeDollar && liveWeather?.dollars?.length) {
+      const oficial = liveWeather.dollars.find((d) => /oficial/i.test(d.casa));
+      const blue = liveWeather.dollars.find((d) => /blue/i.test(d.casa));
+      const dParts: string[] = [];
+      if (oficial?.venta) dParts.push(`el dólar oficial está a ${Math.round(oficial.venta)} pesos`);
+      if (blue?.venta) dParts.push(`el blue a ${Math.round(blue.venta)} pesos`);
+      if (dParts.length > 0) weatherParts.push(`En cotizaciones, ${dParts.join(' y ')}.`);
+    }
+    if (weatherParts.length > 0) {
+      blocks.push({
+        label:
+          cfg.includeWeather && liveWeather && liveWeather.tempC !== null
+            ? `Clima · ${liveWeather.cityLabel} (${Math.round(liveWeather.tempC)}°C)`
+            : 'Cotizaciones',
+        text: weatherParts.join(' ')
+      });
+    }
+
+    // Noticias de Argentina
+    if (cfg.newsCount > 0 && headlines.length > 0) {
+      for (let i = 0; i < headlines.length; i += 2) {
+        const pair = headlines.slice(i, i + 2);
+        const prefix =
+          i === 0
+            ? cfg.specialTopic
+              ? `En las noticias de hoy sobre ${cfg.specialTopic} en Argentina: `
+              : 'En las noticias de Argentina hoy: '
+            : 'Más noticias de Argentina: ';
+        blocks.push({
+          label: `Noticias de hoy (${Math.min(i + pair.length, headlines.length)}/${headlines.length})`,
+          text: `${prefix}${pair.join('. Además, ')}.`
+        });
+      }
+    }
+
+    // Agenda personal + Alarmas activas
+    if (combinedAgenda.length > 0) {
+      const todayItems = combinedAgenda.filter((a) => a.date === todayIso);
+      if (todayItems.length > 0) {
+        const desc = todayItems
+          .slice(0, 4)
+          .map((a) => `${a.time ? `a las ${a.time}, ` : ''}${a.title}`)
+          .join('; y ');
+        blocks.push({
+          label: `Tu agenda de hoy (${todayItems.length})`,
+          text: `En tu agenda de hoy tenés: ${desc}.`
+        });
+      } else {
+        const next = combinedAgenda[0];
+        blocks.push({
+          label: 'Tu próxima agenda',
+          text: `Para hoy no tenés compromisos cargados. Tu próximo evento en agenda es ${next.title}${next.date ? ` el ${next.date}` : ''}${next.time ? ` a las ${next.time}` : ''}.`
+        });
+      }
+    }
+
+    const activeAlarms = cfg.alarms.filter((a) => a.enabled);
+    if (activeAlarms.length > 0) {
+      const alDesc = activeAlarms
+        .slice(0, 3)
+        .map((a) => `a las ${a.time}, ${a.label}`)
+        .join('; y ');
+      blocks.push({
+        label: `Alarmas activas (${activeAlarms.length})`,
+        text: `Tenés ${activeAlarms.length === 1 ? 'una alarma activa' : `${activeAlarms.length} alarmas activas`}: ${alDesc}.`
+      });
+    }
+
+    if (cfg.customNote) {
+      blocks.push({
+        label: 'Tu recordatorio',
+        text: `Y recordá tu nota personal: ${cfg.customNote}.`
+      });
+    }
+
+    if (cfg.hostEnabled) {
+      blocks.push({
+        label: 'Armando señal sorpresa automática…',
+        text: onAutoLaunchSurprise
+          ? 'Ahora te armo automáticamente tu señal sorpresa con los mejores videos de música, documentales y cine. En segundos estamos al aire.'
+          : '¿Querés que te sorprenda y te arme una señal de música, documentales y cine? Tocá Sorprendeme y arrancamos.'
+      });
+    }
+
+    // Pre-sintetizar inmediatamente el bloque 1 mientras suena el saludo
+    if (blocks[1] && !prefetchMap.has(1)) {
+      prefetchMap.set(1, prefetchAudioBlob(blocks[1].text));
+    }
+  });
+
   const speakBlock = (idx: number) => {
     if (!isBriefingActive || activeNonce !== myNonce) return;
+    if (idx === 1 && tailReadyPromise) {
+      const pending = tailReadyPromise;
+      tailReadyPromise = null;
+      void pending.then(() => speakBlock(1));
+      return;
+    }
     if (idx >= blocks.length) {
       const shouldAutoLaunch = Boolean(cfg.hostEnabled && onAutoLaunchSurprise);
       const keepSurprise = cfg.hostEnabled && !shouldAutoLaunch;

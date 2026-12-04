@@ -141,19 +141,41 @@ export default function Home() {
         }).catch(() => null)
       ]);
 
+      // Evitar repetir los últimos 48 videos mostrados en señales sorpresa anteriores
+      const SEEN_KEY = 'youapp_surprise_seen_v1';
+      let recentSeenIds: string[] = [];
+      try {
+        const raw = localStorage.getItem(SEEN_KEY);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) recentSeenIds = parsed.map(String);
+      } catch {
+        recentSeenIds = [];
+      }
+      const recentSet = new Set(recentSeenIds);
+
       const pickTopDiverse = (
         draft: Awaited<ReturnType<typeof buildAtlasDraftSignal>> | null,
         maxCount: number,
         usedIds: Set<string>
       ) => {
         if (!draft || !draft.videos?.length) return [];
-        const ranked = [...draft.videos]
-          .filter((v) => v.videoId && !usedIds.has(v.videoId))
+        const pool = [...draft.videos].filter((v) => v.videoId && !usedIds.has(v.videoId));
+        // Priorizar videos que NO salieron en sorpresas recientes, con mezcla dinámica en el top
+        const fresh = pool.filter((v) => !recentSet.has(v.videoId));
+        const ordered = (fresh.length >= maxCount ? fresh : [...fresh, ...pool.filter((v) => recentSet.has(v.videoId))])
           .sort((a, b) => Number(b.viewCount || 0) - Number(a.viewCount || 0));
+        // Tomar top 12 candidatos y mezclar levemente para que cada señal sea distinta
+        const topSlice = ordered.slice(0, Math.max(maxCount * 3, 10));
+        for (let i = topSlice.length - 1; i > 0; i -= 1) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = topSlice[i];
+          topSlice[i] = topSlice[j];
+          topSlice[j] = tmp;
+        }
         const seenCh = new Set<string>();
-        const out: typeof ranked = [];
-        const rest: typeof ranked = [];
-        for (const v of ranked) {
+        const out: typeof topSlice = [];
+        const rest: typeof topSlice = [];
+        for (const v of topSlice) {
           const chKey = String(v.channelTitle || '').toLowerCase().trim();
           if (chKey && !seenCh.has(chKey)) {
             seenCh.add(chKey);
@@ -178,6 +200,13 @@ export default function Home() {
         if (topMusic[i]) bestVideos.push(topMusic[i]);
         if (topDocs[i]) bestVideos.push(topDocs[i]);
         if (topMovies[i]) bestVideos.push(topMovies[i]);
+      }
+
+      try {
+        const nextSeen = [...recentSeenIds, ...bestVideos.map((v) => v.videoId)].slice(-48);
+        localStorage.setItem(SEEN_KEY, JSON.stringify(nextSeen));
+      } catch {
+        // ignore
       }
 
       const baseDraft = musicDraft || docDraft || movieDraft;

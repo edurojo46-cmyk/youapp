@@ -266,8 +266,36 @@ export function inferUserDemographics(
   return { ageRange, gender };
 }
 
+const LAST_SURPRISE_PICKS_KEY = 'youapp_surprise_last_picks_v1';
+
+function pickFreshFromPool(pool: string[], slotKey: string): string {
+  if (pool.length <= 1) return pool[0] || '';
+  let lastMap: Record<string, string> = {};
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(LAST_SURPRISE_PICKS_KEY) : null;
+    if (raw) lastMap = JSON.parse(raw) || {};
+  } catch {
+    lastMap = {};
+  }
+  const prev = lastMap[slotKey] || '';
+  const candidates = pool.filter((item) => item !== prev);
+  const picked = (candidates.length > 0 ? candidates : pool)[
+    Math.floor(Math.random() * (candidates.length > 0 ? candidates.length : pool.length))
+  ];
+  try {
+    lastMap[slotKey] = picked;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem(LAST_SURPRISE_PICKS_KEY, JSON.stringify(lastMap));
+    }
+  } catch {
+    // ignore
+  }
+  return picked;
+}
+
 /**
- * Elige los 3 temas (Música + Documentales + Películas) adaptados a edad y sexo para Sorprendeme.
+ * Elige dinámicamente 3 temas distintos cada vez (Música + Documentales + Películas)
+ * adaptados a edad y sexo para Sorprendeme (sin repetir los temas anteriores).
  */
 export function buildDemographicSurpriseTopics(
   ageRange: PiperAgeRange,
@@ -276,92 +304,91 @@ export function buildDemographicSurpriseTopics(
   const isFem = gender === 'femenino';
   const isMasc = gender === 'masculino';
 
+  let musicPool: string[];
+  let docPool: string[];
+  let moviePool: string[];
+  let profileLabel = 'Dinámica';
+
   if (ageRange === '13-17') {
-    return {
-      musicTopic: isFem
-        ? 'pop latino argentino sesiones en vivo'
-        : 'trap rock urbano argentino sesiones en vivo',
-      docTopic: 'documentales espacio ciencia curiosidades español',
-      movieTopic: 'peliculas aventura ciencia ficcion completas en español',
-      profileLabel: 'Juvenil'
-    };
-  }
-  if (ageRange === '18-29') {
-    return {
-      musicTopic: isFem
-        ? 'indie pop latino argentino acústicos en vivo'
-        : 'indie rock alternativo argentino recitales en vivo',
-      docTopic: isFem
-        ? 'documentales psicología viajes cultura arte español'
-        : 'documentales tecnología universo ciencia misterio español',
-      movieTopic: isFem
-        ? 'peliculas drama suspenso romance completas en español'
-        : 'peliculas ciencia ficcion thriller accion completas en español',
-      profileLabel: '18-29'
-    };
-  }
-  if (ageRange === '30-44') {
-    return {
-      musicTopic: isFem
-        ? 'pop rock latino acústicos recitales en vivo'
-        : 'rock nacional argentino 90s 2000s recitales en vivo',
-      docTopic: isFem
-        ? 'documentales biografías viajes cultura naturaleza español'
-        : 'documentales ciencia historia moderna misterio español',
-      movieTopic: isFem
-        ? 'peliculas drama suspenso biografia completas en español'
-        : 'peliculas thriller accion suspenso completas en español',
-      profileLabel: '30-44'
-    };
-  }
-  if (ageRange === '45-59') {
-    return {
-      musicTopic: isFem
-        ? 'melodico latino pop clasico recitales en vivo'
-        : 'rock nacional argentino clasico recitales en vivo',
-      docTopic: isFem
-        ? 'documentales historia arte viajes biografías español'
-        : 'documentales historia mundial ciencia naturaleza español',
-      movieTopic: isFem
-        ? 'peliculas drama clasico suspenso completas en español'
-        : 'peliculas suspenso accion clasicas completas en español',
-      profileLabel: '45-59'
-    };
-  }
-  if (ageRange === '60+') {
-    return {
-      musicTopic: isFem
-        ? 'boleros tango melodico clasico en vivo'
-        : 'tango folklore rock clasico argentino en vivo',
-      docTopic: 'documentales historia argentina viajes cultura biografías',
-      movieTopic: isFem
-        ? 'peliculas cine clasico drama comedia completas en español'
-        : 'peliculas cine clasico suspenso historia completas en español',
-      profileLabel: '60+'
-    };
+    profileLabel = 'Juvenil';
+    musicPool = isFem
+      ? ['pop latino argentino sesiones en vivo', 'indie pop en español en vivo', 'acusticos pop modernos']
+      : ['trap urbano argentino sesiones en vivo', 'rock alternativo argentino en vivo', 'electronica musica en vivo'];
+    docPool = [
+      'documentales espacio universo astronomia español',
+      'documentales tecnologia futuro inteligencia artificial español',
+      'documentales naturaleza animales salvajes español',
+      'documentales misterios ciencia curiosidades español'
+    ];
+    moviePool = [
+      'peliculas aventura ciencia ficcion completas en español',
+      'peliculas accion fantasia completas en español',
+      'peliculas comedia aventura completas en español'
+    ];
+  } else if (ageRange === '18-29') {
+    profileLabel = '18-29';
+    musicPool = isFem
+      ? ['indie pop latino argentino acusticos en vivo', 'pop internacional conciertos en vivo', 'cantautoras latinas sesiones en vivo', 'rock pop argentino en vivo']
+      : ['indie rock argentino recitales en vivo', 'rock alternativo latino conciertos', 'sesiones acusticas rock en español', 'musica electronica live set'];
+    docPool = isFem
+      ? ['documentales viajes mundo culturas español', 'documentales psicologia mente humana español', 'documentales arte musica historia español', 'documentales naturaleza planeta tierra español']
+      : ['documentales universo espacio fisica español', 'documentales tecnologia innovacion español', 'documentales misterios historia antigua español', 'documentales deportes historias epicas español'];
+    moviePool = isFem
+      ? ['peliculas drama romance completas en español', 'peliculas suspenso psicologico completas en español', 'peliculas biograficas completas en español']
+      : ['peliculas ciencia ficcion completas en español', 'peliculas thriller suspenso completas en español', 'peliculas accion completas en español'];
+  } else if (ageRange === '30-44') {
+    profileLabel = '30-44';
+    musicPool = isFem
+      ? ['pop rock latino acusticos en vivo', 'rock nacional argentino melodico en vivo', 'soul jazz acustico en vivo', 'cantautores latinos recitales']
+      : ['rock nacional argentino 90s 2000s recitales', 'soda stereo charly spinetta en vivo', 'rock internacional clasico conciertos', 'blues jazz guitarras en vivo'];
+    docPool = isFem
+      ? ['documentales biografias inspiradoras español', 'documentales viajes destinos increibles español', 'documentales cultura gastronomia mundo español', 'documentales naturaleza 4k español']
+      : ['documentales ciencia universo cosmos español', 'documentales historia moderna guerras español', 'documentales arqueologia misterios español', 'documentales ingenieria megaestructuras español'];
+    moviePool = isFem
+      ? ['peliculas drama suspenso completas en español', 'peliculas historias reales completas en español', 'peliculas comedia romantica completas en español']
+      : ['peliculas thriller suspenso completas en español', 'peliculas accion crimen completas en español', 'peliculas ciencia ficcion drama completas en español'];
+  } else if (ageRange === '45-59') {
+    profileLabel = '45-59';
+    musicPool = isFem
+      ? ['melodico latino pop clasico conciertos', 'baladas rock en español acusticos', 'folklore argentino recitales en vivo', 'tango y musica rioplatense en vivo']
+      : ['rock nacional argentino clasico recitales', 'blues rock internacional conciertos en vivo', 'jazz clasico sesiones en vivo', 'folklore y rock argentino acusticos'];
+    docPool = isFem
+      ? ['documentales historia arte museos español', 'documentales viajes europa america español', 'documentales grandes biografias español', 'documentales naturaleza y vida salvaje español']
+      : ['documentales historia mundial imperios español', 'documentales segunda guerra mundial historia español', 'documentales ciencia universo astronomia español', 'documentales misterios arqueologia español'];
+    moviePool = isFem
+      ? ['peliculas drama clasico completas en español', 'peliculas suspenso misterio completas en español', 'peliculas biograficas historia completas en español']
+      : ['peliculas suspenso thriller completas en español', 'peliculas accion clasicas completas en español', 'peliculas drama historico completas en español'];
+  } else if (ageRange === '60+') {
+    profileLabel = '60+';
+    musicPool = isFem
+      ? ['boleros clasicos conciertos en vivo', 'tango argentino orquestas en vivo', 'musica clasica sinfonica conciertos', 'folklore argentino tradicional en vivo']
+      : ['tango argentino clasico en vivo', 'folklore argentino recitales', 'rock clasico 70s 80s en vivo', 'musica clasica y jazz en vivo'];
+    docPool = [
+      'documentales historia argentina completa',
+      'documentales viajes culturales mundo español',
+      'documentales grandes biografias historia español',
+      'documentales naturaleza paisajes del mundo español'
+    ];
+    moviePool = isFem
+      ? ['peliculas cine clasico drama completas en español', 'peliculas comedia clasica completas en español', 'peliculas romance clasico completas en español']
+      : ['peliculas cine clasico suspenso completas en español', 'peliculas western historia completas en español', 'peliculas cine clasico argentino completas'];
+  } else {
+    profileLabel = 'Personalizada';
+    musicPool = isFem
+      ? ['pop latino acusticos en vivo', 'rock argentino melodico recitales', 'tango y folklore argentino en vivo', 'jazz soul sesiones en vivo']
+      : ['rock nacional argentino recitales en vivo', 'blues rock clasico conciertos', 'folklore argentino en vivo', 'jazz y guitarras acusticas en vivo'];
+    docPool = isFem
+      ? ['documentales viajes y culturas del mundo español', 'documentales historia y arte español', 'documentales naturaleza salvaje español', 'documentales biografias notables español']
+      : ['documentales ciencia y universo español', 'documentales historia mundial imperios español', 'documentales misterios arqueologia español', 'documentales naturaleza extrema español'];
+    moviePool = isFem
+      ? ['peliculas drama suspenso completas en español', 'peliculas historias reales completas en español', 'peliculas cine clasico completas en español']
+      : ['peliculas suspenso thriller completas en español', 'peliculas accion aventura completas en español', 'peliculas ciencia ficcion completas en español'];
   }
 
-  // Sin edad configurada: adaptar por sexo si fue detectado
-  if (isFem) {
-    return {
-      musicTopic: 'pop latino rock argentino acústicos en vivo',
-      docTopic: 'documentales viajes historia cultura biografías español',
-      movieTopic: 'peliculas drama suspenso completas en español',
-      profileLabel: 'Personalizada'
-    };
-  }
-  if (isMasc) {
-    return {
-      musicTopic: 'rock nacional argentino recitales en vivo',
-      docTopic: 'documentales historia ciencia universo español',
-      movieTopic: 'peliculas suspenso accion completas en español',
-      profileLabel: 'Personalizada'
-    };
-  }
   return {
-    musicTopic: 'rock nacional argentino recitales en vivo',
-    docTopic: 'documentales historia ciencia naturaleza español',
-    movieTopic: 'peliculas completas en español',
-    profileLabel: 'General'
+    musicTopic: pickFreshFromPool(musicPool, 'music'),
+    docTopic: pickFreshFromPool(docPool, 'doc'),
+    movieTopic: pickFreshFromPool(moviePool, 'movie'),
+    profileLabel
   };
 }

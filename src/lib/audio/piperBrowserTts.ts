@@ -186,6 +186,22 @@ export async function synthesizePiperBlobUrl(text: string): Promise<string | nul
   if (!clean) return null;
   const v = loadPiperProfileConfig().voice;
   if (v === 'Dispositivo' || v === 'DispositivoMasculino') return null;
+  if (v === 'DanielaAR') {
+    try {
+      const ready = await ensurePiperVoiceReady();
+      if (ready) {
+        const mod = await loadPiperModule();
+        if (mod && typeof mod.predict === 'function') {
+          const blob = await mod.predict({ text: clean.slice(0, 520), voiceId: activeVoiceId });
+          if (blob && blob.size > 300) {
+            return URL.createObjectURL(blob);
+          }
+        }
+      }
+    } catch {
+      // fallback automático a voz en la nube si el navegador bloquea WASM
+    }
+  }
   return buildCloudSpanishTtsUrl(clean, 'es-AR');
 }
 
@@ -243,6 +259,16 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
   }
   const cacheKey = `${cfg.voice}:${clean}`;
   let playUrl = HOST_AUDIO_RAM_CACHE.get(cacheKey) || '';
+
+  if (!playUrl) {
+    if (cfg.voice === 'DanielaAR') {
+      const piperBlobUrl = await synthesizePiperBlobUrl(clean);
+      if (piperBlobUrl) {
+        playUrl = piperBlobUrl;
+        HOST_AUDIO_RAM_CACHE.set(cacheKey, playUrl);
+      }
+    }
+  }
 
   if (!playUrl) {
     const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');

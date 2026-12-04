@@ -141,15 +141,15 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
               <div className="yapp-pm-pills">
                 {(
                   [
+                    { id: 'DanielaAR', label: 'Daniela · Argentina real (Piper)' },
+                    { id: 'ElenaNeural', label: 'Elena · Argentina (Azure F0)' },
+                    { id: 'TomasNeural', label: 'Tomás · Argentina (Azure F0)' },
                     { id: 'Elite', label: 'Élite · Valerio grave (estilo Jarvis)' },
                     { id: 'Javier', label: 'Javier · Latino calmo profesional' },
                     { id: 'Selena', label: 'Selena · Latina neutra y calma' },
                     { id: 'Valentina', label: 'Gloria · Latina suave natural' },
                     { id: 'Antonia', label: 'Antonia · Argentina (Aura-2)' },
                     { id: 'Celeste', label: 'Celeste · Locutora cálida' },
-                    { id: 'Estrella', label: 'Estrella · Femenina clara' },
-                    { id: 'Sirio', label: 'Sirio · Locutor grave' },
-                    { id: 'Nestor', label: 'Néstor · Masculino ágil' },
                     { id: 'Dispositivo', label: 'Elena · Dispositivo (Edge)' }
                   ] as const
                 ).map((v) => (

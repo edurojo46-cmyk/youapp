@@ -2119,7 +2119,7 @@ export async function buildAtlasDraftSignal(opts: {
         (e) => intlNewsIds.has(e.video.videoId) || INTL_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`)
       ).length;
       if (intlMatchedCount < 2) {
-        const worldNewsItems = await searchYouTubeVideos('noticias internacionales hoy mundo', 10);
+        const worldNewsItems = await searchYouTubeVideos('noticias internacionales hoy mundo', 14, { sortByDate: true });
         for (const v of worldNewsItems) {
           if (!isCleanCandidate(v.videoId, v.title)) continue;
           if (seen.has(v.videoId)) continue;
@@ -2261,17 +2261,15 @@ export async function buildAtlasDraftSignal(opts: {
       if (ageDays <= 180) return 1;
       return 0;
     };
+    const arRecent7Count = arPool.filter((x) => (x.video.publishedTs || 0) >= nowMs - 7 * 86_400_000).length;
+    const arRecent30Count = arPool.filter((x) => (x.video.publishedTs || 0) >= nowMs - 30 * 86_400_000).length;
     const arSorted = [...arPool]
       .filter((e) => {
-        if (!isSpecificNewsTopic) return true;
-        const now = Date.now();
-        const recent7Count = arPool.filter((x) => (x.video.publishedTs || 0) >= now - 7 * 86_400_000).length;
-        if (recent7Count >= Math.min(targetCount, 4)) {
-          return (e.video.publishedTs || 0) >= now - 14 * 86_400_000;
+        if (arRecent7Count >= Math.min(arTarget, 4)) {
+          return (e.video.publishedTs || 0) >= nowMs - 7 * 86_400_000;
         }
-        const recent30Count = arPool.filter((x) => (x.video.publishedTs || 0) >= now - 30 * 86_400_000).length;
-        if (recent30Count >= Math.min(targetCount, 4)) {
-          return (e.video.publishedTs || 0) >= now - 45 * 86_400_000;
+        if (arRecent30Count >= Math.min(arTarget, 4)) {
+          return (e.video.publishedTs || 0) >= nowMs - 30 * 86_400_000;
         }
         return true;
       })
@@ -2315,8 +2313,14 @@ export async function buildAtlasDraftSignal(opts: {
       pickedIds.add(e.video.videoId);
     }
 
-    // Noticias internacionales finales (priorizando medios internacionales líderes: DW, BBC, CNN, France 24, RTVE, etc.)
-    const intlSorted = [...intlPool].sort((a, b) => {
+    // Noticias internacionales finales (100 % actualidad primero, luego medios líderes: DW, BBC, CNN, France 24, RTVE)
+    const intlRecent7Count = intlPool.filter((x) => (x.video.publishedTs || 0) >= nowMs - 7 * 86_400_000).length;
+    const intlSorted = [...intlPool]
+      .filter((e) => (intlRecent7Count >= intlTarget ? (e.video.publishedTs || 0) >= nowMs - 7 * 86_400_000 : true))
+      .sort((a, b) => {
+      const freshA = freshnessBucket(a.video.publishedTs);
+      const freshB = freshnessBucket(b.video.publishedTs);
+      if (freshB !== freshA) return freshB - freshA;
       const topA = TOP_INTL_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
       const topB = TOP_INTL_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
       if (topB !== topA) return topB - topA;

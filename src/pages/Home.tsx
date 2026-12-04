@@ -22,7 +22,6 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import {
-  pickSurpriseSignalIdea,
   stopHomeDailyBriefing,
   toggleHomeDailyBriefing,
   type HomeBriefingState
@@ -101,47 +100,87 @@ export default function Home() {
   });
   const [buildingSurprise, setBuildingSurprise] = useState(false);
 
-  const handleAcceptSurpriseSignal = async () => {
+  const handleAcceptSurpriseSignal = async (silentIntro = false) => {
     if (buildingSurprise) return;
     stopHomeDailyBriefing(setBriefing);
     setBuildingSurprise(true);
-    const idea = pickSurpriseSignalIdea();
-    void speakPiperHostLine(`Dale, te armo una señal sorpresa con los mejores videos de ${idea.label}. En segundos arrancamos.`, true);
+    if (!silentIntro) {
+      void speakPiperHostLine(
+        'Dale, te armo una señal sorpresa con los mejores videos de música, documentales y cine. En segundos arrancamos.',
+        true
+      );
+    }
     try {
-      const draft = await buildAtlasDraftSignal({
-        topic: idea.topic,
-        style: idea.style,
-        targetCount: 12
-      });
-      if (draft && draft.videos.length > 0) {
-        // Priorizar los videos con más vistas y variedad de canales (máx. 1 por canal al principio)
-        const ranked = [...draft.videos].sort(
-          (a, b) => Number(b.viewCount || 0) - Number(a.viewCount || 0)
-        );
+      const [musicDraft, docDraft, movieDraft] = await Promise.all([
+        buildAtlasDraftSignal({
+          topic: 'rock nacional argentino recitales en vivo',
+          style: 'musica',
+          targetCount: 6
+        }).catch(() => null),
+        buildAtlasDraftSignal({
+          topic: 'documentales historia ciencia naturaleza español',
+          style: 'documental',
+          targetCount: 6
+        }).catch(() => null),
+        buildAtlasDraftSignal({
+          topic: 'peliculas completas en español',
+          style: 'pelicula',
+          targetCount: 6
+        }).catch(() => null)
+      ]);
+
+      const pickTopDiverse = (
+        draft: Awaited<ReturnType<typeof buildAtlasDraftSignal>> | null,
+        maxCount: number,
+        usedIds: Set<string>
+      ) => {
+        if (!draft || !draft.videos?.length) return [];
+        const ranked = [...draft.videos]
+          .filter((v) => v.videoId && !usedIds.has(v.videoId))
+          .sort((a, b) => Number(b.viewCount || 0) - Number(a.viewCount || 0));
         const seenCh = new Set<string>();
-        const diverseTop: typeof ranked = [];
+        const out: typeof ranked = [];
         const rest: typeof ranked = [];
         for (const v of ranked) {
           const chKey = String(v.channelTitle || '').toLowerCase().trim();
           if (chKey && !seenCh.has(chKey)) {
             seenCh.add(chKey);
-            diverseTop.push(v);
+            out.push(v);
           } else {
             rest.push(v);
           }
         }
-        const bestVideos = [...diverseTop, ...rest].slice(0, 12);
+        const chosen = [...out, ...rest].slice(0, maxCount);
+        chosen.forEach((v) => usedIds.add(v.videoId));
+        return chosen;
+      };
+
+      const usedIds = new Set<string>();
+      const topMusic = pickTopDiverse(musicDraft, 4, usedIds);
+      const topDocs = pickTopDiverse(docDraft, 4, usedIds);
+      const topMovies = pickTopDiverse(movieDraft, 4, usedIds);
+
+      // Intercalar: Música -> Documental -> Película para una señal variada de primer nivel
+      const bestVideos: typeof topMusic = [];
+      for (let i = 0; i < 4; i++) {
+        if (topMusic[i]) bestVideos.push(topMusic[i]);
+        if (topDocs[i]) bestVideos.push(topDocs[i]);
+        if (topMovies[i]) bestVideos.push(topMovies[i]);
+      }
+
+      const baseDraft = musicDraft || docDraft || movieDraft;
+      if (baseDraft && bestVideos.length > 0) {
         const sig = convertAtlasDraftToCustomSignal(
-          { ...draft, videos: bestVideos },
-          `Sorpresa · ${idea.label}`,
+          { ...baseDraft, videos: bestVideos },
+          'Sorpresa YOUAPP · Música, Documentales y Cine',
           {
-            subtitle: `Curaduría automática ATLAS · Los mejores ${bestVideos.length} videos`,
+            subtitle: `Curaduría automática ATLAS · ${topMusic.length} música · ${topDocs.length} documentales · ${topMovies.length} películas`,
             visibility: 'public'
           }
         );
         useSignalStore.getState().setSignal(sig);
         void speakPiperHostLine(
-          `Listo, tu señal sorpresa de ${idea.label} con los mejores ${bestVideos.length} videos ya está al aire.`,
+          'Listo, tu señal sorpresa de música, documentales y cine ya está al aire.',
           true
         );
         navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
@@ -468,7 +507,9 @@ export default function Home() {
               <button
                 type="button"
                 className={`home-hero-tower-btn ${briefing.active ? 'is-live' : ''}`}
-                onClick={() => void toggleHomeDailyBriefing(setBriefing)}
+                onClick={() =>
+                  void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true))
+                }
                 title={
                   briefing.active
                     ? 'Detener resumen hablado'

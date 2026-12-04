@@ -70,9 +70,11 @@ export function pickSurpriseSignalIdea(): SurpriseSignalIdea {
 }
 
 const RSS_NEWS_FEEDS = [
-  'https://www.clarin.com/rss/lo-ultimo/',
-  'https://www.lanacion.com.ar/arc/outboundfeeds/rss/?outputType=xml',
-  'https://tn.com.ar/arc/outboundfeeds/rss/'
+  'https://www.clarin.com/rss/politica/',
+  'https://www.clarin.com/rss/economia/',
+  'https://www.clarin.com/rss/sociedad/',
+  'https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/politica/?outputType=xml',
+  'https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/economia/?outputType=xml'
 ];
 
 const SILENT_WAV_DATA_URL =
@@ -98,6 +100,9 @@ function cleanHeadline(raw: string): string {
 }
 
 const NOISY_HEADLINE_RE = /\b(hor[oó]scopo|signo del zod[ií]aco|quiniela|loter[ií]a|gran hermano|wanda|icardi|china su[aá]rez|far[aá]ndula|receta de|truco casero)\b/i;
+const FOREIGN_HEADLINE_RE = /\b(trump|biden|ee\.?\s?uu\.?|estados unidos|washington|nueva york|ucrania|zelenski|rusia|putin|gaza|israel|netanyahu|ir[aá]n|china|xi jinping|espa[ñn]a|madrid|barcelona|francia|par[ií]s|londres|reino unido|alemania|italia|roma|brasil|lula|bolsonaro|m[eé]xico|sheinbaum|colombia|petro|chile|boric|per[úu]|venezuela|maduro|cuba|ecuador|bolivia|paraguay|uruguay|vaticano|otan|onu|europa|medio oriente|corea|jap[oó]n|siria|l[ií]bano)\b/i;
+const FOREIGN_URL_RE = /\/(mundo|el-mundo|internacional|internacionales|estados-unidos|espana|europa|latinoamerica)\//i;
+const ARGENTINA_MARKER_RE = /\b(argentin[ao]s?|milei|buenos aires|caba|porte[ñn][ao]|conurbano|bcra|banco central|d[oó]lar|peso|congreso|senado|diputados|kicillof|macri|kirchner|villarruel|caputo|bullrich|boca|river|racing|independiente|selecci[oó]n|afa|rosario|c[oó]rdoba|mendoza|tucum[aá]n|mar del plata|patagonia|anses|arca|afip|ypf|indec|inflaci[oó]n|paritarias|jubilados|subte|colectivos|trenes)\b/i;
 
 async function fetchTodayNewsHeadlines(limit: number, specialTopic = ''): Promise<string[]> {
   if (limit <= 0) return [];
@@ -109,7 +114,7 @@ async function fetchTodayNewsHeadlines(limit: number, specialTopic = ''): Promis
   for (const rssUrl of RSS_NEWS_FEEDS) {
     try {
       const res = await fetch(
-        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=14`,
+        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=16`,
         {
           headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
           signal: AbortSignal.timeout(3500)
@@ -119,7 +124,10 @@ async function fetchTodayNewsHeadlines(limit: number, specialTopic = ''): Promis
       const json = await res.json().catch(() => null);
       if (Array.isArray(json?.items)) {
         for (const it of json.items) {
+          const link = String(it?.link || '');
+          if (FOREIGN_URL_RE.test(link)) continue;
           const t = cleanHeadline(it?.title || '');
+          if (FOREIGN_HEADLINE_RE.test(t) && !ARGENTINA_MARKER_RE.test(t)) continue;
           const key = t.toLowerCase().slice(0, 40);
           if (t.length >= 22 && !NOISY_HEADLINE_RE.test(t) && !seen.has(key)) {
             seen.add(key);
@@ -223,7 +231,10 @@ export function stopHomeDailyBriefing(onState?: (s: HomeBriefingState) => void):
   onState?.({ active: false, loading: false, label: '', usingPiper: false });
 }
 
-export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) => void): Promise<void> {
+export async function toggleHomeDailyBriefing(
+  onState: (s: HomeBriefingState) => void,
+  onAutoLaunchSurprise?: () => void
+): Promise<void> {
   if (isBriefingActive) {
     stopHomeDailyBriefing(onState);
     return;
@@ -368,11 +379,13 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
     });
   }
 
-  // 5. Invitación anfitriona: ¿Querés que te sorprenda y te arme una señal?
+  // 5. Anuncio automático de señal sorpresa (Música + Documentales + Películas)
   if (cfg.hostEnabled) {
     blocks.push({
-      label: '¿Te sorprendo con una señal?',
-      text: '¿Querés que te sorprenda y te arme una señal especial para ahora? Tocá Sorprendeme y arrancamos.'
+      label: 'Armando señal sorpresa automática…',
+      text: onAutoLaunchSurprise
+        ? 'Ahora te armo automáticamente tu señal sorpresa con los mejores videos de música, documentales y cine. En segundos estamos al aire.'
+        : '¿Querés que te sorprenda y te arme una señal de música, documentales y cine? Tocá Sorprendeme y arrancamos.'
     });
   }
 
@@ -395,10 +408,13 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
   const speakBlock = (idx: number) => {
     if (!isBriefingActive || activeNonce !== myNonce) return;
     if (idx >= blocks.length) {
-      // Mantener visible el botón "Sí, sorprendeme" unos segundos al terminar si el anfitrión está activo
-      const keepSurprise = cfg.hostEnabled;
+      const shouldAutoLaunch = Boolean(cfg.hostEnabled && onAutoLaunchSurprise);
+      const keepSurprise = cfg.hostEnabled && !shouldAutoLaunch;
       stopHomeDailyBriefing();
       onState({ active: false, loading: false, label: '', usingPiper: false, offerSurprise: keepSurprise });
+      if (shouldAutoLaunch && onAutoLaunchSurprise) {
+        onAutoLaunchSurprise();
+      }
       return;
     }
 

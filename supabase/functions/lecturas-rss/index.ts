@@ -509,8 +509,9 @@ Deno.serve(async (req: Request) => {
       }
 
       // 1. Voz Profesional de Estudio US$ 0: Gemini 2.5 Flash Preview TTS (24kHz WAV)
+      const useClassicArgentina = reqVoice === 'Argentina';
       const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
-      if (geminiKey) {
+      if (geminiKey && !useClassicArgentina) {
         try {
           const gRes = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${geminiKey}`,

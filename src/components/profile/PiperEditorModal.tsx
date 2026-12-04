@@ -141,6 +141,7 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
               <div className="yapp-pm-pills">
                 {(
                   [
+                    { id: 'Argentina', label: 'Argentina · Mujer es-AR' },
                     { id: 'Aoede', label: 'Aoede · Locutora cálida' },
                     { id: 'Charon', label: 'Charon · Locutor grave' },
                     { id: 'Kore', label: 'Kore · Femenina clara' },

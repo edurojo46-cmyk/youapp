@@ -18,7 +18,7 @@ export interface PiperAlarmEntry {
   enabled: boolean;
 }
 
-export type PiperStudioVoice = 'Aoede' | 'Charon' | 'Kore' | 'Puck';
+export type PiperStudioVoice = 'Argentina' | 'Aoede' | 'Charon' | 'Kore' | 'Puck';
 
 export interface PiperProfileConfig {
   userName: string;
@@ -65,7 +65,9 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
       rawCount === 0 || rawCount === 3 || rawCount === 5 || rawCount === 8 ? rawCount : 3;
     const rawVoice = String(parsed?.voice || 'Aoede');
     const voice: PiperStudioVoice =
-      rawVoice === 'Charon' || rawVoice === 'Kore' || rawVoice === 'Puck' ? rawVoice : 'Aoede';
+      rawVoice === 'Argentina' || rawVoice === 'Charon' || rawVoice === 'Kore' || rawVoice === 'Puck'
+        ? rawVoice
+        : 'Aoede';
     return {
       userName: String(parsed?.userName || '').trim().slice(0, 40),
       voice,
@@ -88,7 +90,9 @@ export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileCon
   const clean: PiperProfileConfig = {
     userName: String(cfg.userName || '').trim().slice(0, 40),
     voice:
-      cfg.voice === 'Charon' || cfg.voice === 'Kore' || cfg.voice === 'Puck' ? cfg.voice : 'Aoede',
+      cfg.voice === 'Argentina' || cfg.voice === 'Charon' || cfg.voice === 'Kore' || cfg.voice === 'Puck'
+        ? cfg.voice
+        : 'Aoede',
     hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),

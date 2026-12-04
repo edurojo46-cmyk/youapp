@@ -13,21 +13,49 @@
       (function() {
         var VERSION_KEY = 'youapp_live_version_v1';
         var RELOAD_GUARD_KEY = 'youapp_auto_reload_ts';
+
+        // Limpiar parámetro temporal _v de la URL después de una recarga forzada
+        try {
+          var curUrl = new URL(window.location.href);
+          if (curUrl.searchParams.has('_v')) {
+            curUrl.searchParams.delete('_v');
+            window.history.replaceState(null, '', curUrl.pathname + curUrl.search + curUrl.hash);
+          }
+        } catch (e) {}
+
         function purgeCaches() {
+          var tasks = [];
           try {
             if ('serviceWorker' in navigator) {
-              navigator.serviceWorker.getRegistrations().then(function(regs) {
-                for (var r of regs) { r.unregister(); }
-              }).catch(function() {});
+              tasks.push(
+                navigator.serviceWorker.getRegistrations().then(function(regs) {
+                  return Promise.all(regs.map(function(r) { return r.unregister(); }));
+                }).catch(function() {})
+              );
             }
             if ('caches' in window) {
-              caches.keys().then(function(names) {
-                for (var n of names) { caches.delete(n); }
-              }).catch(function() {});
+              tasks.push(
+                caches.keys().then(function(names) {
+                  return Promise.all(names.map(function(n) { return caches.delete(n); }));
+                }).catch(function() {})
+              );
             }
           } catch (e) {}
+          return Promise.all(tasks);
         }
         purgeCaches();
+
+        function forceFreshReload(ver) {
+          purgeCaches().finally(function() {
+            try {
+              var nextUrl = new URL(window.location.href);
+              nextUrl.searchParams.set('_v', String(ver || Date.now()).slice(0, 10));
+              window.location.replace(nextUrl.toString());
+            } catch (e) {
+              window.location.reload();
+            }
+          });
+        }
 
         function checkLiveVersion() {
           if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') return;
@@ -45,10 +73,9 @@
                 var lastReload = 0;
                 try { lastReload = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || '0'); } catch (e) {}
                 try { localStorage.setItem(VERSION_KEY, data.version); } catch (e) {}
-                if (Date.now() - lastReload > 15000) {
+                if (Date.now() - lastReload > 10000) {
                   try { sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now())); } catch (e) {}
-                  purgeCaches();
-                  window.location.reload();
+                  forceFreshReload(data.version);
                 }
               }
             })
@@ -59,7 +86,11 @@
         document.addEventListener('visibilitychange', function() {
           if (document.visibilityState === 'visible') checkLiveVersion();
         });
-        window.setInterval(checkLiveVersion, 180000);
+        window.addEventListener('focus', checkLiveVersion);
+        window.addEventListener('pageshow', function(ev) {
+          if (ev && ev.persisted) checkLiveVersion();
+        });
+        window.setInterval(checkLiveVersion, 25000);
       })();
     </script>
     <script>

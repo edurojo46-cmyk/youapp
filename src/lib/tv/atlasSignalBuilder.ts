@@ -1771,7 +1771,12 @@ export async function buildAtlasDraftSignal(opts: {
         }
       }
       if (effectiveStyle === 'noticias' && axes.era !== 'retro') {
-        if (isBlockedNewsCandidate(it.title, it.channelName, it.publishedTs)) {
+        const isSpecificTopicEarly =
+          cleanTopic.trim().length >= 3 &&
+          !/^(noticias?|actualidad|hoy|argentina|ultimo momento|último momento|noticias? de hoy|noticias? argentina)$/i.test(
+            cleanTopic.trim()
+          );
+        if (isBlockedNewsCandidate(it.title, it.channelName, isSpecificTopicEarly ? undefined : it.publishedTs)) {
           continue;
         }
       }
@@ -1823,7 +1828,14 @@ export async function buildAtlasDraftSignal(opts: {
         : null;
   const rpcMaxSec = effectiveStyle === 'noticias' || isFreshFootballTopic ? 3600 : null;
 
-  const newsMaxAgeDays = effectiveStyle === 'noticias' && axes.era !== 'retro' ? 14 : undefined;
+  const isSpecificNewsTopic =
+    effectiveStyle === 'noticias' &&
+    cleanTopic.trim().length >= 3 &&
+    !/^(noticias?|actualidad|hoy|argentina|ultimo momento|último momento|noticias? de hoy|noticias? argentina)$/i.test(
+      cleanTopic.trim()
+    );
+  const newsMaxAgeDays =
+    effectiveStyle === 'noticias' && !isSpecificNewsTopic && axes.era !== 'retro' ? 14 : undefined;
   const preferredIndexLang: 'es' | 'en' | 'any' =
     effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
   const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';
@@ -1875,7 +1887,7 @@ export async function buildAtlasDraftSignal(opts: {
   };
 
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
-    isGenericMovieQuery || (effectiveStyle === 'noticias' && axes.era !== 'retro')
+    isGenericMovieQuery || (effectiveStyle === 'noticias' && !isSpecificNewsTopic && axes.era !== 'retro')
       ? Promise.resolve([])
       : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferredIndexLang === 'es'),
     isGenericMovieQuery
@@ -1972,7 +1984,7 @@ export async function buildAtlasDraftSignal(opts: {
                 ? 'Buscando lo último y los videos oficiales más populares…'
                 : 'Buscando lo más actual y relevante para tu señal…'
   );
-  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
+  if (!((isGenericMovieQuery || isSpecificNewsTopic) && scoredPool.length >= targetCount)) try {
     const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
     const isDocMode = effectiveStyle === 'documental';

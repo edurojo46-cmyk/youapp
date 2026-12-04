@@ -1166,7 +1166,7 @@ async function searchYouAppIndexDirect(
     if (langFilter) {
       req = req.eq('language', langFilter);
     }
-    if (categoryTag) {
+    if (categoryTag && !(categoryTag === 'noticias' && andTokens.length > 0)) {
       req = req.contains('tags', [categoryTag]);
     }
     // AND estricto por cada palabra clave principal (en título o en nombre del canal)
@@ -1252,8 +1252,14 @@ async function searchYouAppIndexDirect(
     seen.add(videoId);
     const title = String(r?.title || 'Video de YouTube');
     const channelName = String(r?.creator_name || 'YouTube');
-    const score = scoreSemanticMatch({ title, channelName }, queryNorm);
+    let score = scoreSemanticMatch({ title, channelName }, queryNorm);
     if (score <= 0) continue; // Descarta resultados que no coinciden semánticamente
+    if (categoryTag === 'noticias') {
+      const chLow = normText(channelName);
+      if (/\b(c5n|todo noticias|tn|infobae|el destape|la nacion|ln\+|a24|telefe|cronica|america tv|canal 26|tv publica|dw|bbc|cnn|rtve|france 24|euronews)\b/.test(chLow)) {
+        score += 35;
+      }
+    }
 
     scored.push({
       score,

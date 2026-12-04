@@ -18,7 +18,7 @@ export interface PiperAlarmEntry {
   enabled: boolean;
 }
 
-export type PiperStudioVoice = 'Argentina' | 'Aoede' | 'Charon' | 'Kore' | 'Puck';
+export type PiperStudioVoice = 'Dispositivo' | 'DispositivoMasculino' | 'Argentina' | 'Espana' | 'Mexico' | 'Aoede' | 'Charon';
 
 export interface PiperProfileConfig {
   userName: string;
@@ -38,7 +38,7 @@ const STORAGE_KEY = 'youapp_piper_profile_v1';
 
 export const DEFAULT_PIPER_CONFIG: PiperProfileConfig = {
   userName: '',
-  voice: 'Aoede',
+  voice: 'Dispositivo',
   hostEnabled: true,
   city: 'caba',
   includeWeather: true,
@@ -63,11 +63,19 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     const rawCount = Number(parsed?.newsCount);
     const newsCount: 0 | 3 | 5 | 8 =
       rawCount === 0 || rawCount === 3 || rawCount === 5 || rawCount === 8 ? rawCount : 3;
-    const rawVoice = String(parsed?.voice || 'Aoede');
-    const voice: PiperStudioVoice =
-      rawVoice === 'Argentina' || rawVoice === 'Charon' || rawVoice === 'Kore' || rawVoice === 'Puck'
-        ? rawVoice
-        : 'Aoede';
+    const rawVoice = String(parsed?.voice || 'Dispositivo');
+    const validVoices: PiperStudioVoice[] = [
+      'Dispositivo',
+      'DispositivoMasculino',
+      'Argentina',
+      'Espana',
+      'Mexico',
+      'Aoede',
+      'Charon'
+    ];
+    const voice: PiperStudioVoice = validVoices.includes(rawVoice as PiperStudioVoice)
+      ? (rawVoice as PiperStudioVoice)
+      : 'Dispositivo';
     return {
       userName: String(parsed?.userName || '').trim().slice(0, 40),
       voice,
@@ -87,12 +95,18 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
 }
 
 export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileConfig {
+  const validVoices: PiperStudioVoice[] = [
+    'Dispositivo',
+    'DispositivoMasculino',
+    'Argentina',
+    'Espana',
+    'Mexico',
+    'Aoede',
+    'Charon'
+  ];
   const clean: PiperProfileConfig = {
     userName: String(cfg.userName || '').trim().slice(0, 40),
-    voice:
-      cfg.voice === 'Argentina' || cfg.voice === 'Charon' || cfg.voice === 'Kore' || cfg.voice === 'Puck'
-        ? cfg.voice
-        : 'Aoede',
+    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'Dispositivo',
     hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),

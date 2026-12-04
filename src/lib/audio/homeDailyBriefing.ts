@@ -158,8 +158,13 @@ async function pickBestSpanishVoiceAsync(): Promise<SpeechSynthesisVoice | null>
   }
   const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
   if (esVoices.length === 0) return null;
+  const wantMale = loadPiperProfileConfig().voice === 'DispositivoMasculino';
+  if (wantMale) {
+    const male = esVoices.find((v) => /tomas|pablo|raul|diego|jorge|alvaro|male/i.test(v.name));
+    if (male) return male;
+  }
   const natural = esVoices.find((v) =>
-    /elena|tomas|natural|neural|google espa|paulina|monica|dalia|sabina|helena|laura/i.test(v.name)
+    /elena|natural|neural|google espa|paulina|monica|dalia|sabina|helena|laura/i.test(v.name)
   );
   if (natural) return natural;
   return esVoices.find((v) => /es-(AR|MX|419|US|UY|ES)/i.test(v.lang)) || esVoices[0];

@@ -165,16 +165,20 @@ export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | 
   const clean = normalizeSpanishForSpeech(text).slice(0, 720);
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!clean || !base) return null;
-  const voice = loadPiperProfileConfig().voice || 'Aoede';
-  return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(lang)}&voice=${encodeURIComponent(voice)}&text=${encodeURIComponent(clean)}`;
+  const voice = loadPiperProfileConfig().voice || 'Dispositivo';
+  const effectiveLang = voice === 'Espana' ? 'es-ES' : voice === 'Mexico' ? 'es-MX' : lang;
+  const edgeVoiceParam = voice === 'Espana' || voice === 'Mexico' ? 'Argentina' : voice;
+  return `${base}/functions/v1/lecturas-rss?mode=tts&lang=${encodeURIComponent(effectiveLang)}&voice=${encodeURIComponent(edgeVoiceParam)}&text=${encodeURIComponent(clean)}`;
 }
 
 /**
- * Sintetiza una frase en español con voz profesional de estudio (Gemini Studio 24kHz WAV vía Edge Function, US$ 0).
+ * Sintetiza una frase en español con voz en la nube (o devuelve null para usar voz nativa Elena/Tomás del dispositivo).
  */
 export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
   const clean = normalizeSpanishForSpeech(text);
   if (!clean) return null;
+  const v = loadPiperProfileConfig().voice;
+  if (v === 'Dispositivo' || v === 'DispositivoMasculino') return null;
   return buildCloudSpanishTtsUrl(clean, 'es-AR');
 }
 
@@ -204,6 +208,32 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
   if (!clean) return;
 
   stopPiperHostLine();
+  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') {
+    try {
+      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+        window.speechSynthesis.cancel();
+        const voices = window.speechSynthesis.getVoices() || [];
+        const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
+        const wantMale = cfg.voice === 'DispositivoMasculino';
+        const best = wantMale
+          ? esVoices.find((v) => /tomas|pablo|raul|diego|jorge|alvaro|male/i.test(v.name)) ||
+            esVoices.find((v) => /es-AR/i.test(v.lang)) ||
+            esVoices[0]
+          : esVoices.find((v) => /elena|paulina|monica|dalia|sabina|helena|laura|google espa/i.test(v.name)) ||
+            esVoices.find((v) => /es-AR/i.test(v.lang)) ||
+            esVoices[0];
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = best?.lang || 'es-AR';
+        u.rate = 1.02;
+        u.pitch = wantMale ? 0.9 : 1.02;
+        if (best) u.voice = best;
+        window.speechSynthesis.speak(u);
+      }
+    } catch {
+      // ignore
+    }
+    return;
+  }
   const cacheKey = `${cfg.voice}:${clean}`;
   let playUrl = HOST_AUDIO_RAM_CACHE.get(cacheKey) || '';
 

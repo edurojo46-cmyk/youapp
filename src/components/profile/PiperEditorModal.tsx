@@ -137,15 +137,17 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
             </div>
 
             <div className="yapp-pm-field">
-              <span>Voz profesional de estudio (US$ 0)</span>
+              <span>Voz de locución (US$ 0)</span>
               <div className="yapp-pm-pills">
                 {(
                   [
-                    { id: 'Argentina', label: 'Argentina · Mujer es-AR' },
-                    { id: 'Aoede', label: 'Aoede · Locutora cálida' },
-                    { id: 'Charon', label: 'Charon · Locutor grave' },
-                    { id: 'Kore', label: 'Kore · Femenina clara' },
-                    { id: 'Puck', label: 'Puck · Masculino ágil' }
+                    { id: 'Dispositivo', label: 'Elena · Mujer Argentina' },
+                    { id: 'DispositivoMasculino', label: 'Tomás · Hombre Español' },
+                    { id: 'Argentina', label: 'Nube · Argentina (es-AR)' },
+                    { id: 'Espana', label: 'Nube · España (es-ES)' },
+                    { id: 'Mexico', label: 'Nube · México (es-MX)' },
+                    { id: 'Aoede', label: 'Estudio · Aoede (cuota)' },
+                    { id: 'Charon', label: 'Estudio · Charon (cuota)' }
                   ] as const
                 ).map((v) => (
                   <button

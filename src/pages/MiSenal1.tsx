@@ -453,7 +453,14 @@ export default function MiSenal1() {
   const [gridVideoMetaMap, setGridVideoMetaMap] = useState<
     Record<
       string,
-      { durationSec?: number; durationText?: string; publishedAt?: string; publishedText?: string; isLive?: boolean }
+      {
+        durationSec?: number;
+        durationText?: string;
+        publishedAt?: string;
+        publishedText?: string;
+        viewCount?: number;
+        isLive?: boolean;
+      }
     >
   >({});
 
@@ -1488,27 +1495,61 @@ export default function MiSenal1() {
     };
   }, [currentBlock?.id, currentBlock?.contentItem]);
 
-  // Hidrata duración real y fecha de publicación real de YouTube para todos los videos de la grilla (US$ 0)
+  // Hidrata duración real, vistas y fecha de publicación (1° instantáneo desde youapp_index, 2° fallback ytmeta US$ 0)
   useEffect(() => {
-    const ids = Array.from(
+    const allIds = Array.from(
       new Set(
         (activeSignal?.schedule || [])
           .map((b) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
-          .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id))
+          .filter((id) => id.length >= 3)
       )
     );
-    const missing = ids.filter((id) => !gridVideoMetaMap[id]);
+    const missing = allIds.filter((id) => !gridVideoMetaMap[id]);
     if (missing.length === 0) return;
 
     let cancelled = false;
     const supabaseUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim().replace(/\/$/, '');
     const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
-    if (!supabaseUrl) return;
 
     void (async () => {
-      for (let i = 0; i < Math.min(missing.length, 45); i += 15) {
+      const fromIndex: Record<
+        string,
+        { durationSec?: number; durationText?: string; publishedAt?: string; viewCount?: number }
+      > = {};
+      try {
+        const { data: idxRows } = await supabase
+          .from('youapp_index')
+          .select('video_id,views,published_at,duration_seconds,duration_text')
+          .in('video_id', missing.slice(0, 60));
+        if (!cancelled && Array.isArray(idxRows)) {
+          for (const r of idxRows as any[]) {
+            const vid = String(r?.video_id || '').trim();
+            if (!vid) continue;
+            const vNum = Number(r?.views || 0);
+            fromIndex[vid] = {
+              durationSec: typeof r?.duration_seconds === 'number' && r.duration_seconds > 0 ? r.duration_seconds : undefined,
+              durationText: typeof r?.duration_text === 'string' && r.duration_text ? r.duration_text : undefined,
+              publishedAt: typeof r?.published_at === 'string' && r.published_at ? r.published_at : undefined,
+              viewCount: Number.isFinite(vNum) && vNum > 0 ? vNum : undefined
+            };
+          }
+          if (Object.keys(fromIndex).length > 0) {
+            setGridVideoMetaMap((prev) => ({ ...prev, ...fromIndex }));
+          }
+        }
+      } catch {
+        // silent
+      }
+
+      if (!supabaseUrl || cancelled) return;
+      const ytStillMissing = missing.filter(
+        (id) =>
+          /^[A-Za-z0-9_-]{11}$/.test(id) &&
+          (!fromIndex[id]?.publishedAt || !fromIndex[id]?.viewCount)
+      );
+      for (let i = 0; i < Math.min(ytStillMissing.length, 45); i += 15) {
         if (cancelled) return;
-        const chunk = missing.slice(i, i + 15);
+        const chunk = ytStillMissing.slice(i, i + 15);
         try {
           const res = await fetch(
             `${supabaseUrl}/functions/v1/lecturas-rss?mode=ytmeta&ids=${encodeURIComponent(chunk.join(','))}`,
@@ -1517,7 +1558,18 @@ export default function MiSenal1() {
           if (!res.ok || cancelled) continue;
           const json = await res.json();
           if (json?.ok && json.items && typeof json.items === 'object') {
-            setGridVideoMetaMap((prev) => ({ ...prev, ...json.items }));
+            setGridVideoMetaMap((prev) => {
+              const next = { ...prev };
+              for (const [k, rawItem] of Object.entries(json.items as Record<string, any>)) {
+                const vc = Number(rawItem?.viewCount ?? rawItem?.views ?? 0);
+                next[k] = {
+                  ...next[k],
+                  ...rawItem,
+                  viewCount: Number.isFinite(vc) && vc > 0 ? vc : next[k]?.viewCount
+                };
+              }
+              return next;
+            });
           }
         } catch {
           // silent
@@ -3536,8 +3588,19 @@ export default function MiSenal1() {
               sourceUrl: ci?.originUrl || sourceUrl
             });
             const channelAvatar = resolveKnownChannelAvatar(authorName, ci?.channelAvatarUrl);
-            const viewsLabel = formatCompactViews(playingVideoMeta?.viewCount, Boolean(playingVideoMeta?.isLive));
-            const dateLabel = formatPublishedDateEs(playingVideoMeta?.publishedAt || ci?.publishedAt);
+            const gridMetaForCurrent = gridVideoMetaMap[String(ci?.providerId || ci?.id || ytId || '').trim()];
+            const resolvedViews =
+              playingVideoMeta?.viewCount ??
+              gridMetaForCurrent?.viewCount ??
+              (typeof (ci as any)?.viewCount === 'number' ? (ci as any).viewCount : null);
+            const viewsLabel = formatCompactViews(resolvedViews, Boolean(playingVideoMeta?.isLive));
+            const dateLabel =
+              formatPublishedDateEs(
+                playingVideoMeta?.publishedAt ||
+                  gridMetaForCurrent?.publishedAt ||
+                  ci?.publishedAt ||
+                  (ci as any)?.publishedLabel
+              ) || gridMetaForCurrent?.publishedText || null;
 
             return (
               <div className="ms-mitv-info-bar">
@@ -5052,10 +5115,24 @@ export default function MiSenal1() {
                         const createdRaw =
                           hydratedMeta?.publishedAt ||
                           (block.contentItem as any).publishedAt ||
+                          (block.contentItem as any).publishedLabel ||
                           (block.contentItem as any).createdAt ||
                           '';
                         const createdDateLabel =
-                          hydratedMeta?.publishedText || formatPublishedDateEs(createdRaw);
+                          formatPublishedDateEs(createdRaw) || hydratedMeta?.publishedText || '';
+                        const cardViewCount =
+                          hydratedMeta?.viewCount ??
+                          (typeof (block.contentItem as any).viewCount === 'number'
+                            ? (block.contentItem as any).viewCount
+                            : null);
+                        const cardViewsLabel = formatCompactViews(cardViewCount, Boolean(hydratedMeta?.isLive));
+                        const cardCreatorLabel = String(
+                          (block.contentItem as any).channelTitle ||
+                            (block.contentItem as any).channelName ||
+                            (block.contentItem as any).author ||
+                            group.name ||
+                            ''
+                        ).trim();
 
                         const previewYtId = (() => {
                           const cands = [block.contentItem.providerId, block.contentItem.id];
@@ -5180,10 +5257,14 @@ export default function MiSenal1() {
                               <h4>{block.contentItem.title}</h4>
 
                               <div className="ms-program-meta-line">
-                                <span className="ms-program-topic">
-                                  {block.topic}
-                                  {createdDateLabel ? ` · ${createdDateLabel}` : ''}
-                                </span>
+                                {cardCreatorLabel && (
+                                  <span className="ms-program-topic">{cardCreatorLabel}</span>
+                                )}
+                                {(cardViewsLabel || createdDateLabel) && (
+                                  <span className="ms-program-stats">
+                                    {[cardViewsLabel, createdDateLabel].filter(Boolean).join(' · ')}
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -7434,10 +7515,21 @@ export default function MiSenal1() {
         }
         .ms-program-meta-line {
           display: flex;
-          align-items: center;
-          gap: 5px;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 2px;
           font-size: 11px;
           min-width: 0;
+        }
+        .ms-program-stats {
+          color: rgba(245, 245, 247, 0.78);
+          font-size: 10.8px;
+          font-weight: 560;
+          line-height: 1.25;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 100%;
         }
         .ms-program-origin {
           font-weight: 650;

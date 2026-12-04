@@ -505,13 +505,30 @@ export function formatCompactViews(views: number | null | undefined, _isLive = f
   return `${num} vistas`;
 }
 
-/** Solo fecha corta d/m/aa (ej: "1/7/23") */
+/** Tiempo relativo claro en español ("hace 3 horas", "hace 2 días", "hace 5 meses", "hace 2 años") */
 export function formatPublishedDateEs(rawDate: string | null | undefined): string | null {
   if (!rawDate) return null;
-  const parsed = new Date(rawDate);
+  const trimmed = String(rawDate).trim();
+  if (!trimmed) return null;
+  if (/^hace\s+/i.test(trimmed)) return trimmed;
+  const parsed = new Date(trimmed);
   if (Number.isNaN(parsed.getTime())) return null;
-  const d = parsed.getDate();
-  const m = parsed.getMonth() + 1;
-  const yy = String(parsed.getFullYear()).slice(-2);
-  return `${d}/${m}/${yy}`;
+  const diffMs = Date.now() - parsed.getTime();
+  if (diffMs < 0) return 'hoy';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return mins <= 2 ? 'recién subido' : `hace ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return hours === 1 ? 'hace 1 hora' : `hace ${hours} horas`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return days === 1 ? 'hace 1 día' : `hace ${days} días`;
+  if (days < 30) {
+    const weeks = Math.max(1, Math.floor(days / 7));
+    return weeks === 1 ? 'hace 1 semana' : `hace ${weeks} semanas`;
+  }
+  if (days < 365) {
+    const months = Math.max(1, Math.floor(days / 30));
+    return months === 1 ? 'hace 1 mes' : `hace ${months} meses`;
+  }
+  const years = Math.max(1, Math.floor(days / 365));
+  return years === 1 ? 'hace 1 año' : `hace ${years} años`;
 }

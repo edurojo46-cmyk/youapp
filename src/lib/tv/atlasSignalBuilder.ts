@@ -2706,6 +2706,9 @@ export function convertAtlasDraftToCustomSignal(
         channelTitle: v.channelName,
         channelId: `${prov}-${v.videoId}`,
         durationSec: dur,
+        viewCount: v.viewsCount && v.viewsCount > 0 ? v.viewsCount : undefined,
+        publishedAt: v.publishedTs && v.publishedTs > 0 ? new Date(v.publishedTs).toISOString() : undefined,
+        publishedLabel: v.publishedLabel || undefined,
         isLive: false,
         isVerified: true
       } as any
@@ -2811,6 +2814,9 @@ export function hydrateSharedSignalFromParams(
         channelTitle: sigName,
         channelId: `yt-${vid}`,
         durationSec: dur,
+        viewCount: v.viewsCount && v.viewsCount > 0 ? v.viewsCount : undefined,
+        publishedAt: v.publishedTs && v.publishedTs > 0 ? new Date(v.publishedTs).toISOString() : undefined,
+        publishedLabel: v.publishedLabel || undefined,
         isLive: false,
         isVerified: true
       } as any
@@ -2891,6 +2897,9 @@ export async function refreshSignalWithToday(
       channelTitle: v.channelName,
       channelId: `yt-${v.videoId}`,
       durationSec: Math.max(60, v.durationSec || 420),
+      viewCount: v.viewsCount && v.viewsCount > 0 ? v.viewsCount : undefined,
+      publishedAt: v.publishedTs && v.publishedTs > 0 ? new Date(v.publishedTs).toISOString() : undefined,
+      publishedLabel: v.publishedLabel || undefined,
       isLive: false,
       isVerified: Boolean(v.isVerified)
     } as any

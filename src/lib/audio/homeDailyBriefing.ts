@@ -13,6 +13,7 @@ import {
 import {
   ensurePiperVoiceReady,
   getPiperTtsStatus,
+  normalizeSpanishForSpeech,
   synthesizePiperBlobUrl
 } from './piperBrowserTts';
 
@@ -35,13 +36,10 @@ let currentTimer: number | null = null;
 let isBriefingActive = false;
 
 function cleanHeadline(raw: string): string {
-  return String(raw || '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&quot;|&apos;|&#39;|&amp;/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 140);
+  return normalizeSpanishForSpeech(raw).slice(0, 145);
 }
+
+const NOISY_HEADLINE_RE = /\b(hor[oó]scopo|signo del zod[ií]aco|quiniela|loter[ií]a|gran hermano|wanda|icardi|china su[aá]rez|far[aá]ndula|receta de|truco casero)\b/i;
 
 async function fetchTodayNewsHeadlines(): Promise<string[]> {
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -60,7 +58,7 @@ async function fetchTodayNewsHeadlines(): Promise<string[]> {
       if (Array.isArray(json?.items) && json.items.length > 0) {
         const titles = json.items
           .map((it: any) => cleanHeadline(it?.title || ''))
-          .filter((t: string) => t.length >= 16)
+          .filter((t: string) => t.length >= 22 && !NOISY_HEADLINE_RE.test(t))
           .slice(0, 3);
         if (titles.length > 0) return titles;
       }
@@ -78,14 +76,27 @@ function getGreetingEs(): string {
   return '¡Hola! Buenas noches.';
 }
 
-function pickBestSpanishVoice(): SpeechSynthesisVoice | null {
+async function pickBestSpanishVoiceAsync(): Promise<SpeechSynthesisVoice | null> {
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
+  let voices = window.speechSynthesis.getVoices() || [];
+  if (voices.length === 0) {
+    await new Promise<void>((resolve) => {
+      const done = () => {
+        window.speechSynthesis.removeEventListener?.('voiceschanged', done);
+        resolve();
+      };
+      window.speechSynthesis.addEventListener?.('voiceschanged', done);
+      window.setTimeout(done, 450);
+    });
+    voices = window.speechSynthesis.getVoices() || [];
+  }
   const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
   if (esVoices.length === 0) return null;
-  const natural = esVoices.find((v) => /natural|neural|google|elena|tomas|paulina|monica|dalia/i.test(v.name));
+  const natural = esVoices.find((v) =>
+    /elena|tomas|natural|neural|google espa|paulina|monica|dalia|sabina|helena|laura/i.test(v.name)
+  );
   if (natural) return natural;
-  return esVoices.find((v) => /es-(AR|MX|419|US|UY)/i.test(v.lang)) || esVoices[0];
+  return esVoices.find((v) => /es-(AR|MX|419|US|UY|ES)/i.test(v.lang)) || esVoices[0];
 }
 
 export function stopHomeDailyBriefing(onState?: (s: HomeBriefingState) => void): void {
@@ -227,20 +238,22 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
     const runBrowserFallback = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;
       if (typeof window !== 'undefined' && 'speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-        try {
-          window.speechSynthesis.cancel();
-          const u = new SpeechSynthesisUtterance(blk.text);
-          u.lang = 'es-AR';
-          u.rate = 1.03;
-          const v = pickBestSpanishVoice();
-          if (v) u.voice = v;
-          u.onend = next;
-          u.onerror = next;
-          window.speechSynthesis.speak(u);
-          return;
-        } catch {
-          // fallback timer
-        }
+        void pickBestSpanishVoiceAsync().then((v) => {
+          if (!isBriefingActive || activeNonce !== myNonce) return;
+          try {
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(normalizeSpanishForSpeech(blk.text));
+            u.lang = v?.lang || 'es-AR';
+            u.rate = 1.0;
+            if (v) u.voice = v;
+            u.onend = next;
+            u.onerror = next;
+            window.speechSynthesis.speak(u);
+          } catch {
+            currentTimer = window.setTimeout(next, 5000);
+          }
+        });
+        return;
       }
       currentTimer = window.setTimeout(next, 5000);
     };

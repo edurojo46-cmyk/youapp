@@ -6,6 +6,7 @@ import { usePlayerStore } from '../../store/usePlayerStore';
 import {
   ensurePiperVoiceReady,
   getPiperTtsStatus,
+  normalizeSpanishForSpeech,
   subscribePiperTtsStatus,
   synthesizePiperBlobUrl,
   type PiperTtsStatus
@@ -225,11 +226,11 @@ export const AvatarSummaryOverlay: React.FC = () => {
 
       if (canSpeak) {
         try {
-          const utter = new SpeechSynthesisUtterance(beat.text);
-          utter.lang = 'es-AR';
-          utter.rate = 1.04;
-          utter.pitch = 1.0;
           const voice = pickBestSpanishVoice();
+          const utter = new SpeechSynthesisUtterance(normalizeSpanishForSpeech(beat.text));
+          utter.lang = voice?.lang || 'es-AR';
+          utter.rate = 1.0;
+          utter.pitch = 1.0;
           if (voice) utter.voice = voice;
           utter.onstart = () => setIsSpeaking(true);
           utter.onend = () => {

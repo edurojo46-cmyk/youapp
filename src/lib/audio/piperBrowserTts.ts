@@ -9,8 +9,39 @@
 
 export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 
-const PIPER_ESM_URL = 'https://esm.sh/@mintplex-labs/piper-tts-web@1.0.4';
+const PIPER_ESM_URL = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm';
 const PREFERRED_VOICES = ['es_AR-daniela-high', 'es_ES-davefx-medium', 'es_MX-ald-medium'];
+
+/** Limpia y normaliza texto en español para pronunciación natural en Piper y TTS */
+export function normalizeSpanishForSpeech(raw: string): string {
+  return String(raw || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&aacute;/gi, 'á')
+    .replace(/&eacute;/gi, 'é')
+    .replace(/&iacute;/gi, 'í')
+    .replace(/&oacute;/gi, 'ó')
+    .replace(/&uacute;/gi, 'ú')
+    .replace(/&ntilde;/gi, 'ñ')
+    .replace(/&uuml;/gi, 'ü')
+    .replace(/&quot;|&ldquo;|&rdquo;|&#8220;|&#8221;/gi, ' ')
+    .replace(/&apos;|&#39;|&rsquo;/gi, ' ')
+    .replace(/&amp;/gi, ' y ')
+    .replace(/&#\d+;/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/\bCABA\b/g, 'Ciudad de Buenos Aires')
+    .replace(/\bEE\.?\s?UU\.?\b/gi, 'Estados Unidos')
+    .replace(/\bBCRA\b/g, 'Banco Central')
+    .replace(/\bARCA\b/g, 'Arca')
+    .replace(/\bANSES\b/g, 'Anses')
+    .replace(/\bAFA\b/g, 'Afa')
+    .replace(/\bYPF\b/g, 'Y P F')
+    .replace(/°\s?C\b/gi, ' grados')
+    .replace(/°/g, ' grados')
+    .replace(/%/g, ' por ciento')
+    .replace(/[«»""''•·|—–_#*~^<>[\]{}]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
 
 interface PiperModule {
   predict: (config: { text: string; voiceId: string }) => Promise<Blob>;
@@ -128,7 +159,7 @@ export function ensurePiperVoiceReady(): Promise<boolean> {
  * Si Piper aún no está listo (ej. primera descarga en curso), devuelve null para no bloquear el audio.
  */
 export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
-  const clean = String(text || '').trim();
+  const clean = normalizeSpanishForSpeech(text);
   if (!clean) return null;
 
   // Si todavía no arrancó el warmup, iniciarlo en segundo plano

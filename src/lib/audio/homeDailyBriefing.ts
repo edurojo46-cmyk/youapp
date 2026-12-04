@@ -291,6 +291,20 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
 
   const prefetchMap = new Map<number, Promise<string | null>>();
 
+  const prefetchAudioBlob = async (text: string): Promise<string | null> => {
+    const rawUrl = await synthesizePiperBlobUrl(text);
+    if (!rawUrl) return null;
+    if (rawUrl.startsWith('blob:')) return rawUrl;
+    try {
+      const r = await fetch(rawUrl);
+      if (!r.ok) return rawUrl;
+      const b = await r.blob();
+      return URL.createObjectURL(b);
+    } catch {
+      return rawUrl;
+    }
+  };
+
   const speakBlock = (idx: number) => {
     if (!isBriefingActive || activeNonce !== myNonce) return;
     if (idx >= blocks.length) {
@@ -303,7 +317,7 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
 
     const next = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;
-      currentTimer = window.setTimeout(() => speakBlock(idx + 1), 350);
+      currentTimer = window.setTimeout(() => speakBlock(idx + 1), 100);
     };
 
     const runBrowserFallback = () => {
@@ -329,10 +343,10 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
       currentTimer = window.setTimeout(next, 5000);
     };
 
-    const p = prefetchMap.get(idx) || synthesizePiperBlobUrl(blk.text);
+    const p = prefetchMap.get(idx) || prefetchAudioBlob(blk.text);
     prefetchMap.delete(idx);
     if (blocks[idx + 1] && !prefetchMap.has(idx + 1)) {
-      prefetchMap.set(idx + 1, synthesizePiperBlobUrl(blocks[idx + 1].text));
+      prefetchMap.set(idx + 1, prefetchAudioBlob(blocks[idx + 1].text));
     }
     void p.then((audioUrl) => {
       if (!isBriefingActive || activeNonce !== myNonce) {
@@ -355,6 +369,7 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
       el.onended = next;
       el.onerror = runBrowserFallback;
       el.src = audioUrl;
+      el.playbackRate = 1.12;
       void el.play().catch(runBrowserFallback);
     });
   };

@@ -280,10 +280,11 @@ export const AvatarSummaryOverlay: React.FC = () => {
         }
         piperAudioUrlRef.current = audioUrl.startsWith('blob:') ? audioUrl : null;
         const audio = new Audio(audioUrl);
+        audio.playbackRate = 1.1;
         piperAudioRef.current = audio;
         audio.onended = () => {
           setIsSpeaking(false);
-          fallbackTimerRef.current = window.setTimeout(advanceNext, 350);
+          fallbackTimerRef.current = window.setTimeout(advanceNext, 120);
         };
         audio.onerror = () => {
           speakWithBrowserFallback();

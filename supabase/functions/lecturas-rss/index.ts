@@ -504,19 +504,47 @@ Deno.serve(async (req: Request) => {
       if (!rawText) {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
-      // Dividir en fragmentos <= 180 caracteres respetando palabras para concatenar MP3 limpio
-      const words = rawText.split(/\s+/);
+      // Dividir respetando finales de oración / cláusulas (<= 175 chars) para entonación fluida sin cortes bruscos
+      const sentences = rawText
+        .split(/(?<=[.!?;:])\s+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
       const chunks: string[] = [];
-      let cur = '';
-      for (const w of words) {
-        if ((cur + ' ' + w).trim().length > 180) {
-          if (cur.trim()) chunks.push(cur.trim());
-          cur = w;
-        } else {
-          cur = (cur + ' ' + w).trim();
+      for (const sent of sentences) {
+        if (sent.length <= 175) {
+          if (chunks.length > 0 && chunks[chunks.length - 1].length + 1 + sent.length <= 175) {
+            chunks[chunks.length - 1] = `${chunks[chunks.length - 1]} ${sent}`;
+          } else {
+            chunks.push(sent);
+          }
+          continue;
         }
+        // Si una oración sola supera 175 chars, cortar primero por comas y luego por palabras
+        const clauses = sent.split(/(?<=,)\s+/);
+        let cur = '';
+        for (const cl of clauses) {
+          if ((cur + ' ' + cl).trim().length <= 175) {
+            cur = (cur + ' ' + cl).trim();
+          } else {
+            if (cur) chunks.push(cur);
+            if (cl.length <= 175) {
+              cur = cl;
+            } else {
+              const words = cl.split(/\s+/);
+              cur = '';
+              for (const w of words) {
+                if ((cur + ' ' + w).trim().length > 175) {
+                  if (cur) chunks.push(cur);
+                  cur = w;
+                } else {
+                  cur = (cur + ' ' + w).trim();
+                }
+              }
+            }
+          }
+        }
+        if (cur) chunks.push(cur);
       }
-      if (cur.trim()) chunks.push(cur.trim());
 
       const buffers = await Promise.all(
         chunks.slice(0, 4).map(async (chunk) => {

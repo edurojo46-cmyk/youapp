@@ -1,0 +1,154 @@
+/**
+ * YOUAPP TV — Piper TTS en vivo en el navegador (WebAssembly / ONNX, US$ 0)
+ *
+ * - Carga `@mintplex-labs/piper-tts-web` dinámicamente desde esm.sh (0 bytes en el bundle Vite, 0 instalaciones locales).
+ * - Voz por defecto: `es_AR-daniela-high` (español rioplatense de alta calidad), con respaldo `es_ES-davefx-medium`.
+ * - El modelo ONNX se guarda en caché del navegador (OPFS/CacheStorage) después de la primera descarga.
+ * - Mientras descarga la primera vez (o si el navegador bloquea WASM), el llamador hace fallback inmediato a SpeechSynthesis.
+ */
+
+export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
+
+const PIPER_ESM_URL = 'https://esm.sh/@mintplex-labs/piper-tts-web@1.0.4';
+const PREFERRED_VOICES = ['es_AR-daniela-high', 'es_ES-davefx-medium', 'es_MX-ald-medium'];
+
+interface PiperModule {
+  predict: (config: { text: string; voiceId: string }) => Promise<Blob>;
+  download?: (voiceId: string, callback?: (progress: { loaded?: number; total?: number }) => void) => Promise<void>;
+  stored?: () => Promise<string[]>;
+  voices?: () => Promise<Record<string, unknown>>;
+}
+
+let piperModPromise: Promise<PiperModule | null> | null = null;
+let activeVoiceId: string = PREFERRED_VOICES[0];
+let currentStatus: PiperTtsStatus = 'idle';
+let warmupPromise: Promise<boolean> | null = null;
+const statusListeners = new Set<(status: PiperTtsStatus) => void>();
+
+function setStatus(next: PiperTtsStatus) {
+  if (currentStatus === next) return;
+  currentStatus = next;
+  statusListeners.forEach((cb) => cb(next));
+}
+
+export function getPiperTtsStatus(): PiperTtsStatus {
+  return currentStatus;
+}
+
+export function subscribePiperTtsStatus(cb: (status: PiperTtsStatus) => void): () => void {
+  statusListeners.add(cb);
+  return () => {
+    statusListeners.delete(cb);
+  };
+}
+
+async function loadPiperModule(): Promise<PiperModule | null> {
+  if (typeof window === 'undefined') return null;
+  if (!piperModPromise) {
+    piperModPromise = (async () => {
+      try {
+        const mod = (await import(/* @vite-ignore */ PIPER_ESM_URL)) as unknown as PiperModule;
+        if (mod && typeof mod.predict === 'function') return mod;
+        return null;
+      } catch {
+        return null;
+      }
+    })();
+  }
+  return piperModPromise;
+}
+
+/**
+ * Precalienta y descarga la voz Piper española en caché del navegador (solo la primera vez).
+ * Devuelve true cuando Piper está listo para sintetizar en < 300 ms.
+ */
+export function ensurePiperVoiceReady(): Promise<boolean> {
+  if (currentStatus === 'ready') return Promise.resolve(true);
+  if (warmupPromise) return warmupPromise;
+
+  warmupPromise = (async () => {
+    setStatus('downloading');
+    const mod = await loadPiperModule();
+    if (!mod) {
+      setStatus('failed');
+      warmupPromise = null;
+      return false;
+    }
+
+    try {
+      // Verificar si ya hay alguna de nuestras voces guardada en OPFS
+      if (typeof mod.stored === 'function') {
+        const storedList = await mod.stored().catch(() => []);
+        const already = PREFERRED_VOICES.find((v) => storedList.includes(v));
+        if (already) {
+          activeVoiceId = already;
+          setStatus('ready');
+          return true;
+        }
+      }
+
+      // Elegir la mejor voz disponible en el registro oficial de Piper
+      let candidateOrder = [...PREFERRED_VOICES];
+      if (typeof mod.voices === 'function') {
+        const registry = await mod.voices().catch(() => null);
+        if (registry && typeof registry === 'object') {
+          const available = PREFERRED_VOICES.filter((v) => v in registry);
+          if (available.length > 0) candidateOrder = available;
+        }
+      }
+
+      for (const voiceId of candidateOrder) {
+        try {
+          if (typeof mod.download === 'function') {
+            await mod.download(voiceId);
+          }
+          activeVoiceId = voiceId;
+          setStatus('ready');
+          return true;
+        } catch {
+          // probar siguiente voz
+        }
+      }
+
+      setStatus('failed');
+      warmupPromise = null;
+      return false;
+    } catch {
+      setStatus('failed');
+      warmupPromise = null;
+      return false;
+    }
+  })();
+
+  return warmupPromise;
+}
+
+/**
+ * Sintetiza una frase en español con Piper TTS en el navegador y devuelve una blob URL lista para `<audio>`.
+ * Si Piper aún no está listo (ej. primera descarga en curso), devuelve null para no bloquear el audio.
+ */
+export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
+  const clean = String(text || '').trim();
+  if (!clean) return null;
+
+  // Si todavía no arrancó el warmup, iniciarlo en segundo plano
+  if (currentStatus === 'idle') {
+    void ensurePiperVoiceReady();
+    return null;
+  }
+  if (currentStatus !== 'ready') return null;
+
+  const mod = await loadPiperModule();
+  if (!mod) return null;
+
+  try {
+    const wavBlob = await mod.predict({
+      text: clean,
+      voiceId: activeVoiceId
+    });
+    if (!wavBlob || wavBlob.size < 200) return null;
+    return URL.createObjectURL(wavBlob);
+  } catch {
+    return null;
+  }
+}

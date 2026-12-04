@@ -3,6 +3,13 @@ import { Pause, Play, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { supabase, supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { getMomentsForVideo } from '../../lib/moments/momentEngine';
 import { usePlayerStore } from '../../store/usePlayerStore';
+import {
+  ensurePiperVoiceReady,
+  getPiperTtsStatus,
+  subscribePiperTtsStatus,
+  synthesizePiperBlobUrl,
+  type PiperTtsStatus
+} from '../../lib/audio/piperBrowserTts';
 
 const AVATAR_EVENT = 'youapp:avatar-summary-toggle';
 const AVATAR_STATE_EVENT = 'youapp:avatar-summary-state';
@@ -95,12 +102,21 @@ export const AvatarSummaryOverlay: React.FC = () => {
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [voiceMuted, setVoiceMuted] = useState(false);
+  const [piperStatus, setPiperStatus] = useState<PiperTtsStatus>(() => getPiperTtsStatus());
 
   const beatsRef = useRef<SummaryBeat[]>([]);
   const voiceMutedRef = useRef(false);
   const openRef = useRef(false);
   const fallbackTimerRef = useRef<number | null>(null);
   const wasVideoMutedRef = useRef(false);
+  const piperAudioRef = useRef<HTMLAudioElement | null>(null);
+  const piperAudioUrlRef = useRef<string | null>(null);
+  const playNonceRef = useRef(0);
+  const piperPrefetchRef = useRef<Map<number, Promise<string | null>>>(new Map());
+
+  useEffect(() => {
+    return subscribePiperTtsStatus(setPiperStatus);
+  }, []);
 
   useEffect(() => {
     beatsRef.current = beats;
@@ -115,9 +131,29 @@ export const AvatarSummaryOverlay: React.FC = () => {
   }, [open]);
 
   const stopSpeechAndTimers = () => {
+    playNonceRef.current += 1;
     if (fallbackTimerRef.current) {
       window.clearTimeout(fallbackTimerRef.current);
       fallbackTimerRef.current = null;
+    }
+    if (piperAudioRef.current) {
+      try {
+        piperAudioRef.current.onended = null;
+        piperAudioRef.current.onerror = null;
+        piperAudioRef.current.pause();
+        piperAudioRef.current.src = '';
+      } catch {
+        // ignore
+      }
+      piperAudioRef.current = null;
+    }
+    if (piperAudioUrlRef.current) {
+      try {
+        URL.revokeObjectURL(piperAudioUrlRef.current);
+      } catch {
+        // ignore
+      }
+      piperAudioUrlRef.current = null;
     }
     try {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -154,22 +190,24 @@ export const AvatarSummaryOverlay: React.FC = () => {
       return;
     }
     stopSpeechAndTimers();
+    const myNonce = playNonceRef.current;
     setBeatIdx(idx);
     setIsPaused(false);
     const beat = list[idx];
 
     // Mover el video de fondo a la escena correspondiente (silenciado para que no pise al Avatar)
     try {
-      const api = usePlayerStore.getState().playerApi;
+      const api = usePlayerStore.getState().playerApi as any;
       api?.mute?.();
-      api?.seekTo?.(beat.seekSec);
+      if (typeof api?.seek === 'function') void api.seek(beat.seekSec);
+      else if (typeof api?.seekTo === 'function') void api.seekTo(beat.seekSec);
       api?.play?.();
     } catch {
       // ignore
     }
 
     const advanceNext = () => {
-      if (!openRef.current) return;
+      if (!openRef.current || playNonceRef.current !== myNonce) return;
       if (idx + 1 < beatsRef.current.length) {
         playBeat(idx + 1);
       } else {
@@ -177,40 +215,88 @@ export const AvatarSummaryOverlay: React.FC = () => {
       }
     };
 
-    const canSpeak =
-      !voiceMutedRef.current &&
-      typeof window !== 'undefined' &&
-      'speechSynthesis' in window &&
-      typeof SpeechSynthesisUtterance !== 'undefined';
+    const speakWithBrowserFallback = () => {
+      if (!openRef.current || playNonceRef.current !== myNonce) return;
+      const canSpeak =
+        !voiceMutedRef.current &&
+        typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        typeof SpeechSynthesisUtterance !== 'undefined';
 
-    if (canSpeak) {
-      try {
-        const utter = new SpeechSynthesisUtterance(beat.text);
-        utter.lang = 'es-AR';
-        utter.rate = 1.04;
-        utter.pitch = 1.0;
-        const voice = pickBestSpanishVoice();
-        if (voice) utter.voice = voice;
-        utter.onstart = () => setIsSpeaking(true);
-        utter.onend = () => {
-          setIsSpeaking(false);
-          fallbackTimerRef.current = window.setTimeout(advanceNext, 450);
-        };
-        utter.onerror = () => {
-          setIsSpeaking(false);
-          fallbackTimerRef.current = window.setTimeout(advanceNext, 7500);
-        };
-        window.speechSynthesis.speak(utter);
+      if (canSpeak) {
+        try {
+          const utter = new SpeechSynthesisUtterance(beat.text);
+          utter.lang = 'es-AR';
+          utter.rate = 1.04;
+          utter.pitch = 1.0;
+          const voice = pickBestSpanishVoice();
+          if (voice) utter.voice = voice;
+          utter.onstart = () => setIsSpeaking(true);
+          utter.onend = () => {
+            setIsSpeaking(false);
+            fallbackTimerRef.current = window.setTimeout(advanceNext, 450);
+          };
+          utter.onerror = () => {
+            setIsSpeaking(false);
+            fallbackTimerRef.current = window.setTimeout(advanceNext, 7500);
+          };
+          window.speechSynthesis.speak(utter);
+          setIsSpeaking(true);
+          return;
+        } catch {
+          // fallback visual cronometrado
+        }
+      }
+
+      // Si la voz está silenciada o el dispositivo no tiene TTS, avanza leyendo subtítulos (11 s por acto)
+      setIsSpeaking(true);
+      fallbackTimerRef.current = window.setTimeout(advanceNext, 11000);
+    };
+
+    if (!voiceMutedRef.current) {
+      // Precalentar Piper en segundo plano; si ya está listo, sintetizar con voz Piper real
+      if (getPiperTtsStatus() === 'idle') {
+        void ensurePiperVoiceReady();
+      }
+      if (getPiperTtsStatus() === 'ready') {
         setIsSpeaking(true);
+        const cachedPromise = piperPrefetchRef.current.get(idx) || synthesizePiperBlobUrl(beat.text);
+        piperPrefetchRef.current.delete(idx);
+
+        // Prefetch del siguiente bloque mientras suena este (0 ms de pausa entre actos)
+        const nextBeat = list[idx + 1];
+        if (nextBeat && !piperPrefetchRef.current.has(idx + 1)) {
+          piperPrefetchRef.current.set(idx + 1, synthesizePiperBlobUrl(nextBeat.text));
+        }
+
+        void cachedPromise.then((blobUrl) => {
+          if (!openRef.current || playNonceRef.current !== myNonce) {
+            if (blobUrl) URL.revokeObjectURL(blobUrl);
+            return;
+          }
+          if (!blobUrl) {
+            speakWithBrowserFallback();
+            return;
+          }
+          piperAudioUrlRef.current = blobUrl;
+          const audio = new Audio(blobUrl);
+          piperAudioRef.current = audio;
+          audio.onended = () => {
+            setIsSpeaking(false);
+            fallbackTimerRef.current = window.setTimeout(advanceNext, 350);
+          };
+          audio.onerror = () => {
+            speakWithBrowserFallback();
+          };
+          void audio.play().catch(() => {
+            speakWithBrowserFallback();
+          });
+        });
         return;
-      } catch {
-        // fallback visual cronometrado
       }
     }
 
-    // Si la voz está silenciada o el dispositivo no tiene TTS, avanza leyendo subtítulos (11 s por acto)
-    setIsSpeaking(true);
-    fallbackTimerRef.current = window.setTimeout(advanceNext, 11000);
+    speakWithBrowserFallback();
   };
 
   const buildAndLaunch = async (payload: AvatarSummaryPayload) => {
@@ -241,6 +327,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
             : 480;
 
     wasVideoMutedRef.current = Boolean(st.isMuted);
+    piperPrefetchRef.current.clear();
+    void ensurePiperVoiceReady();
     setTitle(rawTitle);
     setOpen(true);
     openRef.current = true;
@@ -422,7 +510,9 @@ export const AvatarSummaryOverlay: React.FC = () => {
           {/* SUBTÍTULO CINEMATOGRÁFICO EN VIVO */}
           <div className="yapp-av-copy">
             <div className="yapp-av-meta">
-              <span className="yapp-av-pill">🔴 RESUMEN 1 MIN</span>
+              <span className="yapp-av-pill">
+                🔴 RESUMEN 1 MIN{piperStatus === 'ready' ? ' · PIPER' : piperStatus === 'downloading' ? ' · CARGANDO PIPER…' : ''}
+              </span>
               <span className="yapp-av-step">{currentBeat?.label || 'Preparando…'}</span>
             </div>
             <p className="yapp-av-subtitle">
@@ -440,14 +530,22 @@ export const AvatarSummaryOverlay: React.FC = () => {
               if (isPaused) {
                 setIsPaused(false);
                 try {
-                  window.speechSynthesis?.resume?.();
+                  if (piperAudioRef.current) {
+                    void piperAudioRef.current.play();
+                  } else {
+                    window.speechSynthesis?.resume?.();
+                  }
                 } catch {
                   playBeat(beatIdx);
                 }
               } else {
                 setIsPaused(true);
                 try {
-                  window.speechSynthesis?.pause?.();
+                  if (piperAudioRef.current) {
+                    piperAudioRef.current.pause();
+                  } else {
+                    window.speechSynthesis?.pause?.();
+                  }
                 } catch {
                   // ignore
                 }

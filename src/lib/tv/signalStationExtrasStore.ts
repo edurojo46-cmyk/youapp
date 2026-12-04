@@ -79,6 +79,29 @@ export function readSignalStationExtras(signalId: string): SignalStationExtras {
   };
 }
 
+export function getPreferredUserCity(): ArgentinaCityKey {
+  const all = readAllExtras();
+  for (const entry of Object.values(all)) {
+    if (entry?.city && ARGENTINA_CITIES[entry.city]) return entry.city;
+  }
+  return 'caba';
+}
+
+export function listUpcomingAgendaItems(): SignalAgendaItem[] {
+  const all = readAllExtras();
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const items: SignalAgendaItem[] = [];
+  for (const entry of Object.values(all)) {
+    if (!Array.isArray(entry?.agenda)) continue;
+    for (const a of entry.agenda) {
+      if (a && a.title && (!a.date || a.date >= todayIso)) {
+        items.push(a);
+      }
+    }
+  }
+  return items.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).slice(0, 5);
+}
+
 export function setSignalCity(signalId: string, city: ArgentinaCityKey): SignalStationExtras {
   const all = readAllExtras();
   const cur = readSignalStationExtras(signalId);

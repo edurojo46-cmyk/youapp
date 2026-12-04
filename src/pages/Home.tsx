@@ -20,6 +20,11 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import {
+  stopHomeDailyBriefing,
+  toggleHomeDailyBriefing,
+  type HomeBriefingState
+} from '../lib/audio/homeDailyBriefing';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
@@ -79,6 +84,17 @@ export default function Home() {
   const recentCheckpoints = getLatestForUser(user?.id, 6);
 
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
+  const [briefing, setBriefing] = useState<HomeBriefingState>({
+    active: false,
+    loading: false,
+    label: '',
+    usingPiper: false
+  });
+  useEffect(() => {
+    return () => {
+      stopHomeDailyBriefing();
+    };
+  }, []);
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
   const [writtenGroups, setWrittenGroups] = useState<PortalLatestGroup[]>(
     () => loadCachedPortalsLatest() || []
@@ -387,9 +403,37 @@ export default function Home() {
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
           <div className="home-hero-copy">
             <h1 className="home-hero-title">
-              <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
+              <button
+                type="button"
+                className={`home-hero-tower-btn ${briefing.active ? 'is-live' : ''}`}
+                onClick={() => void toggleHomeDailyBriefing(setBriefing)}
+                title={
+                  briefing.active
+                    ? 'Detener resumen hablado'
+                    : 'Tocá para escuchar clima, noticias de hoy y tu agenda con voz Piper'
+                }
+                aria-label={
+                  briefing.active
+                    ? 'Detener resumen hablado de inicio'
+                    : 'Escuchar clima, noticias de hoy y agenda con voz Piper'
+                }
+              >
+                <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
+              </button>
               <span>Armá tu señal de TV</span>
             </h1>
+            {briefing.active && (
+              <button
+                type="button"
+                className="home-briefing-pill"
+                onClick={() => stopHomeDailyBriefing(setBriefing)}
+                title="Tocá para detener"
+              >
+                <span className="home-briefing-dot" aria-hidden="true" />
+                <span>{briefing.label || 'Hablando…'}</span>
+                {briefing.usingPiper && <span className="home-briefing-tag">PIPER</span>}
+              </button>
+            )}
             <p className="home-hero-subtitle">
               Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
             </p>
@@ -1086,9 +1130,71 @@ export default function Home() {
           color: #ffffff;
           text-shadow: 0 4px 20px rgba(0, 0, 0, 0.55);
         }
+        .home-hero-tower-btn {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 40px;
+          height: 40px;
+          padding: 0;
+          border: 1px solid transparent;
+          border-radius: 999px;
+          background: transparent;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: transform 0.16s ease, background 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .home-hero-tower-btn:hover {
+          transform: scale(1.08);
+          background: rgba(255, 255, 255, 0.12);
+          border-color: rgba(125, 211, 252, 0.45);
+          box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
+        }
+        .home-hero-tower-btn.is-live {
+          background: rgba(14, 165, 233, 0.26);
+          border-color: rgba(125, 211, 252, 0.78);
+          box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.24), 0 0 22px rgba(56, 189, 248, 0.55);
+          animation: homeTowerPulse 1.4s ease-in-out infinite;
+        }
+        @keyframes homeTowerPulse {
+          0%, 100% { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.24), 0 0 18px rgba(56, 189, 248, 0.45); }
+          50% { box-shadow: 0 0 0 7px rgba(56, 189, 248, 0.12), 0 0 26px rgba(56, 189, 248, 0.72); }
+        }
         .home-hero-tower-ico {
           flex-shrink: 0;
           filter: drop-shadow(0 3px 12px rgba(0, 0, 0, 0.5));
+        }
+        .home-briefing-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          margin-top: 2px;
+          padding: 5px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(125, 211, 252, 0.45);
+          background: rgba(10, 16, 28, 0.72);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          color: #f1f5f9;
+          font-size: 11.5px;
+          font-weight: 650;
+          cursor: pointer;
+        }
+        .home-briefing-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          background: #38bdf8;
+          box-shadow: 0 0 8px #38bdf8;
+        }
+        .home-briefing-tag {
+          font-size: 9.5px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(56, 189, 248, 0.24);
+          color: #bae6fd;
         }
         .home-hero-subtitle {
           margin: 0;

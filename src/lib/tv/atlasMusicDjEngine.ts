@@ -32,6 +32,23 @@ interface DjEraProfile {
 }
 
 const ERA_CATALOG: Record<string, DjEraProfile> = {
+  mix: {
+    eraLabel: 'Mezcla de Décadas · 80s, 90s y 2000s',
+    seeds: [
+      { artist: 'Clásicos de los 80', query: 'musica de los 80 clasicos rock pop en vivo', nightQuery: 'baladas clasicos de los 80 en vivo', vibe: 'anthem' },
+      { artist: 'Clásicos de los 90', query: 'musica de los 90 rock clasicos exitos', nightQuery: 'clasicos lentos de los 90 en vivo', vibe: 'anthem' },
+      { artist: 'Queen', query: 'Queen Bohemian Rhapsody Live Aid en vivo', nightQuery: 'Queen Love of My Life Somebody to Love en vivo', vibe: 'anthem' },
+      { artist: "Guns N' Roses", query: 'Guns N Roses Sweet Child O Mine November Rain oficial', nightQuery: 'Guns N Roses Patience November Rain en vivo', vibe: 'anthem' },
+      { artist: 'Los Redondos', query: 'Los Redondos Patricio Rey clasicos en vivo', vibe: 'anthem' },
+      { artist: 'Mercedes Sosa', query: 'Mercedes Sosa Gracias a la Vida Todo Cambia en vivo', vibe: 'folk' },
+      { artist: 'León Gieco', query: 'Leon Gieco Solo le pido a Dios clasicos en vivo', vibe: 'folk' },
+      { artist: 'Soda Stereo', query: 'Soda Stereo clasicos 80s 90s en vivo', vibe: 'anthem' },
+      { artist: 'Clásicos 2000s', query: 'musica de los 2000 rock pop clasicos exitos', vibe: 'discovery' },
+      { artist: 'Charly García & Spinetta', query: 'Charly Garcia Spinetta rock nacional clasicos en vivo', vibe: 'acoustic' },
+      { artist: 'Pink Floyd & Rolling Stones', query: 'Pink Floyd Rolling Stones clasicos 70s 80s live', vibe: 'acoustic' },
+      { artist: 'Hits Actuales', query: 'Wos Babasonicos Coldplay recitales en vivo', vibe: 'discovery' }
+    ]
+  },
   '13-17': {
     eraLabel: 'Urbano & Pop Actual',
     seeds: [
@@ -173,7 +190,7 @@ export function pickDjMusicQueryForAge(
   ageRange: PiperAgeRange,
   gender: PiperGender
 ): { query: string; artist: string; eraLabel: string } {
-  const era = ERA_CATALOG[ageRange] || ERA_CATALOG['30-44'];
+  const era = (ageRange && ERA_CATALOG[ageRange]) || ERA_CATALOG.mix;
   const mood = getTimeMood();
   const [seed] = pickWeightedFreshSeeds(era, gender, 1);
   const query = mood.isNight && seed.nightQuery ? seed.nightQuery : seed.query;
@@ -198,7 +215,7 @@ export async function buildAgeDjMusicSignal(params: {
   targetCount?: number;
 }): Promise<AgeDjSignalResult | null> {
   const { ageRange, gender, targetCount = 12 } = params;
-  const era = ERA_CATALOG[ageRange] || ERA_CATALOG['30-44'];
+  const era = (ageRange && ERA_CATALOG[ageRange]) || ERA_CATALOG.mix;
   const mood = getTimeMood();
   const chosenSeeds = pickWeightedFreshSeeds(era, gender, 4);
 

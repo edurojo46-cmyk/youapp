@@ -649,10 +649,10 @@ export default function Home() {
                 className="home-surprise-btn"
                 disabled={buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchAgeDj()}
-                title="Motor DJ ATLAS: 12 clásicos curados según tu edad y la hora del día"
+                title="Motor DJ ATLAS: mezcla de décadas (80s, 90s, 2000s y clásicos) o tu edad si la elegiste en Editar Piper"
               >
                 <Music size={12} />
-                <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ para mi edad'}</span>
+                <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ Décadas'}</span>
               </button>
             </div>
             <p className="home-hero-subtitle">

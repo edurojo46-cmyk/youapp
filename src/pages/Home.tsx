@@ -15,7 +15,8 @@ import {
   Play,
   Sparkles,
   Star,
-  User
+  User,
+  Waves
 } from 'lucide-react';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
@@ -653,6 +654,15 @@ export default function Home() {
               >
                 <Music size={12} />
                 <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ Décadas'}</span>
+              </button>
+              <button
+                type="button"
+                className="home-surprise-btn"
+                onClick={() => navigate('/ondas')}
+                title="YOUAPP Onda Viva: creá una onda y dejá que otras señales y ciudades la hagan crecer"
+              >
+                <Waves size={12} />
+                <span>Onda Viva</span>
               </button>
             </div>
             <p className="home-hero-subtitle">

@@ -21,6 +21,7 @@ import EmbedChannel from './pages/EmbedChannel';
 import MobileRemote from './pages/MobileRemote';
 import MyAlgorithm from './pages/MyAlgorithm';
 import CreateSignal from './pages/CreateSignal';
+import OndaViva from './pages/OndaViva';
 import SignalsDirectoryPage from './pages/SignalsDirectoryPage';
 import ProgramarTV from './pages/ProgramarTV';
 import MiSenal1 from './pages/MiSenal1';
@@ -210,6 +211,7 @@ function App() {
 
         <Route path="/redes" element={<YouAppSocialPresence />} />
         <Route path="/repetidoras" element={<YouAppAssociationsPage />} />
+        <Route path="/ondas" element={<OndaViva />} />
         <Route path="/asociaciones" element={<YouAppAssociationsPage />} />
         <Route path="/publicador" element={<Navigate to="/" replace />} />
         <Route path="/redes/acceso" element={<Login social />} />

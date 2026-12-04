@@ -253,12 +253,27 @@ export async function toggleHomeDailyBriefing(onState: (s: HomeBriefingState) =>
 
   const blocks: Array<{ label: string; text: string }> = [];
 
-  // 1. Saludo + Clima + Dólar opcional
+  // 1. Saludo + Hora exacta (estilo asistente cinematográfico) + Clima + Dólar opcional
+  const now = new Date();
+  const hh = now.getHours();
+  const mm = now.getMinutes();
+  const exactTimeLine =
+    hh === 1
+      ? mm === 0
+        ? 'Es la una en punto.'
+        : `Es la una y ${mm}.`
+      : hh === 0
+        ? mm === 0
+          ? 'Es medianoche en punto.'
+          : `Son las doce y ${mm} de la noche.`
+        : mm === 0
+          ? `Son las ${hh} en punto.`
+          : `Son las ${hh} y ${mm}.`;
   const baseGreeting = getGreetingEs(cfg.userName);
   const partsIntro: string[] = [
     cfg.voice === 'Elite'
-      ? `${baseGreeting} Los sistemas de YouApp TV están en línea.`
-      : baseGreeting
+      ? `${baseGreeting} ${exactTimeLine} Los sistemas de YouApp TV están en línea.`
+      : `${baseGreeting} ${exactTimeLine}`
   ];
   if (cfg.includeWeather && liveWeather && liveWeather.tempC !== null) {
     partsIntro.push(

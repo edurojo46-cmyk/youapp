@@ -19,8 +19,13 @@ export interface PiperAlarmEntry {
 }
 
 export type PiperStudioVoice =
-  | 'Antonia'
   | 'Elite'
+  | 'Leon'
+  | 'Valerio'
+  | 'Javier'
+  | 'Selena'
+  | 'Valentina'
+  | 'Antonia'
   | 'Celeste'
   | 'Estrella'
   | 'Sirio'
@@ -78,8 +83,13 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
       rawCount === 0 || rawCount === 3 || rawCount === 5 || rawCount === 8 ? rawCount : 3;
     const rawVoice = String(parsed?.voice || 'Antonia');
     const validVoices: PiperStudioVoice[] = [
-      'Antonia',
       'Elite',
+      'Leon',
+      'Valerio',
+      'Javier',
+      'Selena',
+      'Valentina',
+      'Antonia',
       'Celeste',
       'Estrella',
       'Sirio',
@@ -115,8 +125,13 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
 
 export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileConfig {
   const validVoices: PiperStudioVoice[] = [
-    'Antonia',
     'Elite',
+    'Leon',
+    'Valerio',
+    'Javier',
+    'Selena',
+    'Valentina',
+    'Antonia',
     'Celeste',
     'Estrella',
     'Sirio',

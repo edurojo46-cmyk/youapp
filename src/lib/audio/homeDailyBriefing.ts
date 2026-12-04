@@ -162,6 +162,9 @@ async function pickBestSpanishVoiceAsync(): Promise<SpeechSynthesisVoice | null>
   const wantMale =
     activeVoice === 'DispositivoMasculino' ||
     activeVoice === 'Elite' ||
+    activeVoice === 'Leon' ||
+    activeVoice === 'Valerio' ||
+    activeVoice === 'Javier' ||
     activeVoice === 'Sirio' ||
     activeVoice === 'Nestor' ||
     activeVoice === 'TomasNeural';

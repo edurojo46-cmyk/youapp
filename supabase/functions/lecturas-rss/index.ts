@@ -505,6 +505,9 @@ Deno.serve(async (req: Request) => {
       const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
       const isMaleVoice =
         reqVoice === 'Elite' ||
+        reqVoice === 'Leon' ||
+        reqVoice === 'Valerio' ||
+        reqVoice === 'Javier' ||
         reqVoice === 'Sirio' ||
         reqVoice === 'Nestor' ||
         reqVoice === 'Charon' ||
@@ -522,12 +525,22 @@ Deno.serve(async (req: Request) => {
       // 0A. Motor Profesional Principal: Deepgram Aura-2 Español (200 USD crédito gratis · +100 horas · < 250ms)
       const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
       const deepgramMap: Record<string, string> = {
+        Elite: 'aura-2-valerio-es',
+        Leon: 'aura-2-valerio-es',
+        Valerio: 'aura-2-valerio-es',
+        Javier: 'aura-2-javier-es',
+        Selena: 'aura-2-selena-es',
+        Valentina: 'aura-2-gloria-es',
         Antonia: 'aura-2-antonia-es',
-        Elite: 'aura-2-sirio-es',
         Celeste: 'aura-2-celeste-es',
         Estrella: 'aura-2-estrella-es',
         Sirio: 'aura-2-sirio-es',
         Nestor: 'aura-2-nestor-es',
+        'aura-2-leon-es': 'aura-2-leon-es',
+        'aura-2-valerio-es': 'aura-2-valerio-es',
+        'aura-2-javier-es': 'aura-2-javier-es',
+        'aura-2-selena-es': 'aura-2-selena-es',
+        'aura-2-valentina-es': 'aura-2-valentina-es',
         'aura-2-antonia-es': 'aura-2-antonia-es',
         'aura-2-celeste-es': 'aura-2-celeste-es',
         'aura-2-estrella-es': 'aura-2-estrella-es',

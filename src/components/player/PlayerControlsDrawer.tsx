@@ -54,6 +54,7 @@ import {
   subscribeAvatarSummary,
   toggleAvatarSummary
 } from './AvatarSummaryOverlay';
+import { startInstantYouTrailer } from './YouTrailerOverlay';
 
 export interface PlayerControlsDrawerProps {
   children: React.ReactNode;
@@ -120,6 +121,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   });
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
+  const [leftMenuOpen, setLeftMenuOpen] = useState<boolean>(false);
   const [knobDragX, setKnobDragX] = useState<number>(0);
   const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
   const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
@@ -131,11 +133,26 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const triggerLiveAvatarSummary = () => {
     const st = usePlayerStore.getState();
     const blk = st.currentBlock;
+    setLeftMenuOpen(false);
     toggleAvatarSummary({
       videoId: quickSaveItem?.videoId || blk?.providerContentId || undefined,
       title: quickSaveItem?.title || blk?.title || undefined,
       channelName: quickSaveItem?.author || undefined,
       durationSec: st.duration > 30 ? st.duration : blk?.durationSec || undefined
+    });
+  };
+
+  const triggerInstantTrailer = () => {
+    const st = usePlayerStore.getState();
+    const blk = st.currentBlock;
+    const vid = quickSaveItem?.videoId || blk?.providerContentId || undefined;
+    setLeftMenuOpen(false);
+    startInstantYouTrailer({
+      videoId: vid,
+      title: quickSaveItem?.title || blk?.title || undefined,
+      thumbnailUrl: quickSaveItem?.thumbnailUrl || (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : undefined),
+      url: quickSaveItem?.sourceUrl || (vid ? `https://www.youtube.com/watch?v=${vid}` : undefined),
+      targetSeconds: 120
     });
   };
 
@@ -174,10 +191,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
 
     if (finalDx <= -14) {
-      triggerLiveAvatarSummary();
+      setLeftMenuOpen((v) => !v);
     } else if (finalDx >= 14) {
+      setLeftMenuOpen(false);
       handleCycleSpeed();
     } else if (totalMoved < 9) {
+      setLeftMenuOpen(false);
       setIsOpen((v) => !v);
     }
   };
@@ -277,6 +296,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   useEffect(() => {
     setSaved(isAtlasQuickSaved(quickSaveItem));
     setSpeedRate(1);
+    setLeftMenuOpen(false);
     const key = resolveVideoSubtitleKey(quickSaveItem);
     setActiveSubtitleVideoKey(key);
     setSavedSubtitleEntry(getVideoSubtitleEntry(key));
@@ -693,21 +713,47 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </button>
         )}
 
-        {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = 🔴 Resumen 1m · Derecha (→) = ⚡ x3 */}
+        {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = Tráiler / Resumen · Derecha (→) = x3 */}
         {handleVariant === 'white-dot' ? (
           <div className="yapp-pcd-knob-host">
-            {avatarActive && (
-              <span className="yapp-pcd-knob-status is-left" aria-hidden="true">
+            {leftMenuOpen ? (
+              <div className="yapp-pcd-left-tray" role="group" aria-label="Ver rápido: Tráiler o Resumen">
+                <button
+                  type="button"
+                  className="yapp-pcd-left-opt"
+                  onClick={triggerInstantTrailer}
+                  title="Ver Tráiler instantáneo de 2 minutos en 1 toque"
+                >
+                  <span>Tráiler</span>
+                </button>
+                <span className="yapp-pcd-left-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className={`yapp-pcd-left-opt ${avatarActive ? 'is-active' : ''}`}
+                  onClick={triggerLiveAvatarSummary}
+                  title="Resumen hablado de 1 minuto con Avatar"
+                >
+                  {avatarActive && <i className="yapp-pcd-summary-dot" aria-hidden="true" />}
+                  <span>Resumen</span>
+                </button>
+              </div>
+            ) : avatarActive ? (
+              <button
+                type="button"
+                className="yapp-pcd-knob-status is-left"
+                onClick={triggerLiveAvatarSummary}
+                title="Detener Resumen 1m"
+              >
                 <i className="yapp-pcd-summary-dot" />
                 <span>1m</span>
-              </span>
-            )}
+              </button>
+            ) : null}
 
             <div
               role="button"
               tabIndex={0}
               className={`yapp-pcd-knob-track ${isOpen ? 'is-open' : ''} ${
-                knobDragX <= -12 || avatarActive ? 'glow-left' : ''
+                knobDragX <= -12 || leftMenuOpen || avatarActive ? 'glow-left' : ''
               } ${knobDragX >= 12 || speedRate > 1 ? 'glow-right' : ''}`}
               onPointerDown={handleKnobPointerDown}
               onPointerMove={handleKnobPointerMove}
@@ -716,17 +762,19 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
+                  setLeftMenuOpen(false);
                   setIsOpen((v) => !v);
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault();
-                  triggerLiveAvatarSummary();
+                  setLeftMenuOpen((v) => !v);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
+                  setLeftMenuOpen(false);
                   handleCycleSpeed();
                 }
               }}
-              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para Resumen 1m o a la derecha para velocidad x3"
-              title="Tocá: barra · ← Izquierda: Resumen 1m · → Derecha: x3"
+              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para elegir Tráiler o Resumen, o a la derecha para velocidad x3"
+              title="Tocá: barra · ← Izquierda: Tráiler / Resumen · → Derecha: x3"
             >
               <span className="yapp-pcd-knob-pip is-left" aria-hidden="true" />
               <span
@@ -1073,6 +1121,54 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .yapp-pcd-knob-status.is-left {
           background: rgba(255, 59, 48, 0.28);
           border: 1px solid rgba(255, 90, 82, 0.65);
+          cursor: pointer;
+        }
+        .yapp-pcd-left-tray {
+          display: inline-flex;
+          align-items: center;
+          height: 24px;
+          padding: 0 3px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 16px rgba(0, 0, 0, 0.34);
+          backdrop-filter: blur(16px) saturate(170%);
+          -webkit-backdrop-filter: blur(16px) saturate(170%);
+          animation: yappPcdTrayIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes yappPcdTrayIn {
+          from { opacity: 0; transform: translateX(8px) scale(0.94); }
+          to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        .yapp-pcd-left-opt {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          height: 20px;
+          padding: 0 9px;
+          border: 0;
+          border-radius: 999px;
+          background: transparent;
+          color: rgba(255, 255, 255, 0.92);
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: -0.01em;
+          cursor: pointer;
+          transition: background 0.15s ease, color 0.15s ease;
+        }
+        .yapp-pcd-left-opt:hover {
+          background: rgba(255, 255, 255, 0.16);
+          color: #ffffff;
+        }
+        .yapp-pcd-left-opt.is-active {
+          background: rgba(255, 59, 48, 0.3);
+          color: #ffffff;
+        }
+        .yapp-pcd-left-sep {
+          width: 1px;
+          height: 11px;
+          background: rgba(255, 255, 255, 0.22);
+          margin: 0 1px;
         }
         .yapp-pcd-knob-status.is-right {
           background: linear-gradient(135deg, #0071e3, #0a84ff);

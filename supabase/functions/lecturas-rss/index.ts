@@ -522,6 +522,62 @@ Deno.serve(async (req: Request) => {
         return new Response('missing text', { status: 400, headers: corsHeaders });
       }
 
+      // 00. Motor Oficial Argentino Abierto US$ 0: Piper es_AR-daniela-high (CC BY-SA 4.0)
+      if (reqVoice === 'DanielaAR' || reqVoice === 'es_AR-daniela-high') {
+        const piperBase = (
+          Deno.env.get('PIPER_DANIELA_SPACE_URL') || 'https://igortamara-sample-tts-piper.hf.space'
+        )
+          .trim()
+          .replace(/\/+$/, '');
+        try {
+          const callRes = await fetch(`${piperBase}/gradio_api/call/synthesize_speech`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: [rawText] }),
+            signal: AbortSignal.timeout(8000)
+          });
+          if (callRes.ok) {
+            const callJson = (await callRes.json().catch(() => null)) as { event_id?: string } | null;
+            if (callJson?.event_id) {
+              const sseRes = await fetch(
+                `${piperBase}/gradio_api/call/synthesize_speech/${encodeURIComponent(callJson.event_id)}`,
+                { signal: AbortSignal.timeout(14000) }
+              );
+              if (sseRes.ok) {
+                const sseTxt = await sseRes.text();
+                const dataLine = sseTxt
+                  .split('\n')
+                  .find((l) => l.startsWith('data: ') && l.includes('"url"'));
+                if (dataLine) {
+                  const arr = JSON.parse(dataLine.slice(6)) as Array<{ url?: string }>;
+                  const wavUrl = arr?.[0]?.url;
+                  if (wavUrl && /^https?:\/\//i.test(wavUrl)) {
+                    const wavRes = await fetch(wavUrl, { signal: AbortSignal.timeout(8000) });
+                    if (wavRes.ok) {
+                      const wavBytes = new Uint8Array(await wavRes.arrayBuffer());
+                      if (wavBytes.length >= 400) {
+                        return new Response(wavBytes, {
+                          status: 200,
+                          headers: {
+                            ...corsHeaders,
+                            'Content-Type': 'audio/wav',
+                            'X-TTS-Engine': 'piper-daniela-es-ar',
+                            'X-TTS-Voice': 'es_AR-daniela-high',
+                            'Cache-Control': 'public, max-age=86400'
+                          }
+                        });
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        } catch {
+          // Fallback automático a Deepgram / Gemini / Google
+        }
+      }
+
       // 0A. Motor Profesional Principal: Deepgram Aura-2 Español (200 USD crédito gratis · +100 horas · < 250ms)
       const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
       const deepgramMap: Record<string, string> = {

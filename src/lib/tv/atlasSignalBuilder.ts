@@ -1984,7 +1984,7 @@ export async function buildAtlasDraftSignal(opts: {
                 ? 'Buscando lo último y los videos oficiales más populares…'
                 : 'Buscando lo más actual y relevante para tu señal…'
   );
-  if (!((isGenericMovieQuery || isSpecificNewsTopic) && scoredPool.length >= targetCount)) try {
+  if (!(isGenericMovieQuery && scoredPool.length >= targetCount)) try {
     const isMusicMode = effectiveStyle === 'musica';
     const isNewsMode = effectiveStyle === 'noticias';
     const isDocMode = effectiveStyle === 'documental';
@@ -1995,7 +1995,9 @@ export async function buildAtlasDraftSignal(opts: {
         : isFreshFootballTopic
           ? `${cleanTopic} goles resumen hoy`
           : isNewsMode
-            ? `${cleanTopic} ${activeCountry.name}`
+            ? isSpecificNewsTopic
+              ? cleanTopic
+              : `${cleanTopic} ${activeCountry.name}`
             : cleanTopic;
     const liveDuration =
       isDocMode ||
@@ -2043,10 +2045,12 @@ export async function buildAtlasDraftSignal(opts: {
           ? searchYouTubeVideos(`${cleanTopic} TyC Sports ESPN TNT Sports`, 18, { sortByDate: true })
           : isNewsMode
             ? searchYouTubeVideos(
-                isEnglishMarket
-                  ? `${cleanTopic} world news today`
-                  : `${cleanTopic} noticias internacionales mundo hoy`,
-                16,
+                isSpecificNewsTopic
+                  ? `${cleanTopic} ${isEnglishMarket ? 'today' : 'hoy'}`
+                  : isEnglishMarket
+                    ? `${cleanTopic} world news today`
+                    : `${cleanTopic} noticias internacionales mundo hoy`,
+                22,
                 { sortByDate: true, gl: activeCountry.code }
               )
             : Promise.resolve([]);
@@ -2058,7 +2062,12 @@ export async function buildAtlasDraftSignal(opts: {
               searchYouTubeVideos(`${ch} documental`, 16, { gl: activeCountry.code })
             )
           ).then((groups) => groups.flat())
-        : isArgentinaNews
+        : isArgentinaNews && isSpecificNewsTopic
+          ? Promise.all([
+              searchYouTubeVideos(`${cleanTopic} TN C5N LN+`, 16, { sortByDate: true, gl: 'AR' }),
+              searchYouTubeVideos(`${cleanTopic} Infobae A24 Clarin El Destape`, 16, { sortByDate: true, gl: 'AR' })
+            ]).then((groups) => groups.flat())
+          : isArgentinaNews
           ? Promise.all([
               searchYouTubeVideos(`${cleanTopic} TN`, 8, { sortByDate: true, gl: 'AR' }),
               searchYouTubeVideos(`${cleanTopic} C5N`, 8, { sortByDate: true, gl: 'AR' }),
@@ -2104,9 +2113,8 @@ export async function buildAtlasDraftSignal(opts: {
         .filter((v) => isCleanCandidate(v.videoId, v.title))
         .map(mapWebVideo)
     );
-    // En Noticias Argentina: si la consulta específica internacional devolvió < 2 que pasen
-    // el filtro del tema exacto, complementar con noticias internacionales del día
-    if (isArgentinaNews) {
+    // En Noticias Argentina genéricas (sin persona/tema puntual): complementar con noticias internacionales del día
+    if (isArgentinaNews && !isSpecificNewsTopic) {
       const intlMatchedCount = scoredPool.filter(
         (e) => intlNewsIds.has(e.video.videoId) || INTL_NEWS_SIGNAL_RE.test(`${e.video.title} ${e.video.channelName}`)
       ).length;
@@ -2253,14 +2261,29 @@ export async function buildAtlasDraftSignal(opts: {
       if (ageDays <= 180) return 1;
       return 0;
     };
-    const arSorted = [...arPool].sort((a, b) => {
+    const arSorted = [...arPool]
+      .filter((e) => {
+        if (!isSpecificNewsTopic) return true;
+        const now = Date.now();
+        const recent7Count = arPool.filter((x) => (x.video.publishedTs || 0) >= now - 7 * 86_400_000).length;
+        if (recent7Count >= Math.min(targetCount, 4)) {
+          return (e.video.publishedTs || 0) >= now - 14 * 86_400_000;
+        }
+        const recent30Count = arPool.filter((x) => (x.video.publishedTs || 0) >= now - 30 * 86_400_000).length;
+        if (recent30Count >= Math.min(targetCount, 4)) {
+          return (e.video.publishedTs || 0) >= now - 45 * 86_400_000;
+        }
+        return true;
+      })
+      .sort((a, b) => {
       const freshA = freshnessBucket(a.video.publishedTs);
       const freshB = freshnessBucket(b.video.publishedTs);
       if (freshB !== freshA) return freshB - freshA;
+      const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
+      if (isSpecificNewsTopic && diffTs !== 0) return diffTs;
       const topA = TOP_AR_OUTLETS_RE.test(a.video.channelName) ? 1 : 0;
       const topB = TOP_AR_OUTLETS_RE.test(b.video.channelName) ? 1 : 0;
       if (topB !== topA) return topB - topA;
-      const diffTs = (b.video.publishedTs || 0) - (a.video.publishedTs || 0);
       if (diffTs !== 0) return diffTs;
       return b.score + b.styleScore - (a.score + a.styleScore);
     });

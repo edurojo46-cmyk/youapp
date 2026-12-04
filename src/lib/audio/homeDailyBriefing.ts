@@ -11,8 +11,6 @@ import {
 } from '../tv/signalStationExtrasStore';
 import { loadPiperProfileConfig } from './piperProfileConfig';
 import {
-  ensurePiperVoiceReady,
-  getPiperTtsStatus,
   normalizeSpanishForSpeech,
   synthesizePiperBlobUrl
 } from './piperBrowserTts';
@@ -253,7 +251,6 @@ export async function toggleHomeDailyBriefing(
     // ignore
   }
 
-  void ensurePiperVoiceReady();
   const cfg = loadPiperProfileConfig();
 
   // 1. Arrancar INMEDIATAMENTE la síntesis del saludo + hora exacta (0 ms de espera por clima/RSS)
@@ -302,7 +299,7 @@ export async function toggleHomeDailyBriefing(
     fetchTodayNewsHeadlines(cfg.newsCount, cfg.specialTopic).catch(() => [] as string[])
   ]);
 
-  const blocks: Array<{ label: string; text: string }> = [
+  const blocks: Array<{ label: string; text: string; isFinalSurprise?: boolean }> = [
     { label: 'Saludo y hora', text: greetingText }
   ];
   const prefetchMap = new Map<number, Promise<string | null>>();
@@ -404,7 +401,8 @@ export async function toggleHomeDailyBriefing(
         label: 'Armando señal sorpresa automática…',
         text: onAutoLaunchSurprise
           ? 'Ahora te armo automáticamente tu señal sorpresa con los mejores videos de música, documentales y cine. En segundos estamos al aire.'
-          : '¿Querés que te sorprenda y te arme una señal de música, documentales y cine? Tocá Sorprendeme y arrancamos.'
+          : '¿Querés que te sorprenda y te arme una señal de música, documentales y cine? Tocá Sorprendeme y arrancamos.',
+        isFinalSurprise: true
       });
     }
 
@@ -423,27 +421,24 @@ export async function toggleHomeDailyBriefing(
       return;
     }
     if (idx >= blocks.length) {
-      const keepSurprise = Boolean(cfg.hostEnabled && !onAutoLaunchSurprise);
+      const shouldAutoLaunch = Boolean(cfg.hostEnabled && onAutoLaunchSurprise && blocks.some((b) => b.isFinalSurprise));
+      const keepSurprise = Boolean(cfg.hostEnabled && !shouldAutoLaunch);
       stopHomeDailyBriefing();
       onState({ active: false, loading: false, label: '', usingPiper: false, offerSurprise: keepSurprise });
+      if (shouldAutoLaunch && onAutoLaunchSurprise) {
+        onAutoLaunchSurprise();
+      }
       return;
     }
 
     const blk = blocks[idx];
-    const isFinalSurpriseBlock = Boolean(
-      cfg.hostEnabled && onAutoLaunchSurprise && idx === blocks.length - 1
-    );
     onState({
       active: true,
       loading: false,
       label: blk.label,
       usingPiper: true,
-      offerSurprise: cfg.hostEnabled && idx >= blocks.length - 2
+      offerSurprise: Boolean(cfg.hostEnabled && blk.isFinalSurprise)
     });
-    if (isFinalSurpriseBlock && onAutoLaunchSurprise) {
-      // Arrancar la curaduría en paralelo MIENTRAS Piper dice la última frase (0 ms de espera al terminar)
-      onAutoLaunchSurprise();
-    }
 
     const next = () => {
       if (!isBriefingActive || activeNonce !== myNonce) return;

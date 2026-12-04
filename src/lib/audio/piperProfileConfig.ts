@@ -19,6 +19,7 @@ export interface PiperAlarmEntry {
 }
 
 export type PiperStudioVoice =
+  | 'Antonia'
   | 'Celeste'
   | 'Estrella'
   | 'Sirio'
@@ -49,7 +50,7 @@ const STORAGE_KEY = 'youapp_piper_profile_v1';
 
 export const DEFAULT_PIPER_CONFIG: PiperProfileConfig = {
   userName: '',
-  voice: 'Celeste',
+  voice: 'Antonia',
   hostEnabled: true,
   city: 'caba',
   includeWeather: true,
@@ -74,8 +75,9 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     const rawCount = Number(parsed?.newsCount);
     const newsCount: 0 | 3 | 5 | 8 =
       rawCount === 0 || rawCount === 3 || rawCount === 5 || rawCount === 8 ? rawCount : 3;
-    const rawVoice = String(parsed?.voice || 'Celeste');
+    const rawVoice = String(parsed?.voice || 'Antonia');
     const validVoices: PiperStudioVoice[] = [
+      'Antonia',
       'Celeste',
       'Estrella',
       'Sirio',
@@ -90,7 +92,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     ];
     const voice: PiperStudioVoice = validVoices.includes(rawVoice as PiperStudioVoice)
       ? (rawVoice as PiperStudioVoice)
-      : 'Celeste';
+      : 'Antonia';
     return {
       userName: String(parsed?.userName || '').trim().slice(0, 40),
       voice,
@@ -111,6 +113,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
 
 export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileConfig {
   const validVoices: PiperStudioVoice[] = [
+    'Antonia',
     'Celeste',
     'Estrella',
     'Sirio',
@@ -125,7 +128,7 @@ export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileCon
   ];
   const clean: PiperProfileConfig = {
     userName: String(cfg.userName || '').trim().slice(0, 40),
-    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'Celeste',
+    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'Antonia',
     hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),

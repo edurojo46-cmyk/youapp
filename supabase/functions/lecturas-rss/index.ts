@@ -511,20 +511,23 @@ Deno.serve(async (req: Request) => {
       // 0A. Motor Profesional Principal: Deepgram Aura-2 Español (200 USD crédito gratis · +100 horas · < 250ms)
       const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
       const deepgramMap: Record<string, string> = {
+        Antonia: 'aura-2-antonia-es',
         Celeste: 'aura-2-celeste-es',
         Estrella: 'aura-2-estrella-es',
         Sirio: 'aura-2-sirio-es',
         Nestor: 'aura-2-nestor-es',
+        'aura-2-antonia-es': 'aura-2-antonia-es',
         'aura-2-celeste-es': 'aura-2-celeste-es',
         'aura-2-estrella-es': 'aura-2-estrella-es',
         'aura-2-sirio-es': 'aura-2-sirio-es',
         'aura-2-nestor-es': 'aura-2-nestor-es'
       };
       const dgModel = deepgramMap[reqVoice];
+      let dgDebugStatus = '';
       if (deepgramKey && dgModel) {
         try {
           const dgRes = await fetch(
-            `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(dgModel)}&encoding=mp3`,
+            `https://api.deepgram.com/v1/speak?model=${encodeURIComponent(dgModel)}`,
             {
               method: 'POST',
               headers: {
@@ -535,6 +538,7 @@ Deno.serve(async (req: Request) => {
               signal: AbortSignal.timeout(10000)
             }
           );
+          dgDebugStatus = String(dgRes.status);
           if (dgRes.ok) {
             const mp3 = new Uint8Array(await dgRes.arrayBuffer());
             if (mp3.length >= 300) {
@@ -551,7 +555,7 @@ Deno.serve(async (req: Request) => {
             }
           }
         } catch {
-          // Fallback automático
+          dgDebugStatus = 'err';
         }
       }
 

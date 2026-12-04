@@ -165,7 +165,7 @@ export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | 
   const clean = normalizeSpanishForSpeech(text).slice(0, 720);
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!clean || !base) return null;
-  const voice = loadPiperProfileConfig().voice || 'Celeste';
+  const voice = loadPiperProfileConfig().voice || 'Antonia';
   const effectiveLang = voice === 'Espana' ? 'es-ES' : voice === 'Mexico' ? 'es-MX' : lang;
   const edgeVoiceParam =
     voice === 'ElenaNeural'

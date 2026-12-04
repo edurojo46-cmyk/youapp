@@ -12,7 +12,9 @@ import {
   Megaphone,
   Mic,
   Pencil,
+  Play,
   Repeat2,
+  Scissors,
   Share2,
   Square,
   Trash2,
@@ -132,6 +134,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
   const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
   const [leftMenuOpen, setLeftMenuOpen] = useState<boolean>(false);
+  const [rightMenuOpen, setRightMenuOpen] = useState<boolean>(false);
+  const [cutStartSec, setCutStartSec] = useState<number | null>(null);
+  const [cutEndSec, setCutEndSec] = useState<number | null>(null);
+  const [cutElapsedSec, setCutElapsedSec] = useState<number>(0);
+  const [cutLooping, setCutLooping] = useState<boolean>(false);
   const [knobDragX, setKnobDragX] = useState<number>(0);
   const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
   const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
@@ -201,12 +208,14 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
 
     if (finalDx <= -14) {
+      setRightMenuOpen(false);
       setLeftMenuOpen((v) => !v);
     } else if (finalDx >= 14) {
       setLeftMenuOpen(false);
-      handleCycleSpeed();
+      setRightMenuOpen((v) => !v);
     } else if (totalMoved < 9) {
       setLeftMenuOpen(false);
+      setRightMenuOpen(false);
       setIsOpen((v) => !v);
     }
   };
@@ -526,6 +535,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   useEffect(() => {
     setSaved(isAtlasQuickSaved(quickSaveItem));
     setSpeedRate(1);
+    setCutStartSec(null);
+    setCutEndSec(null);
+    setCutElapsedSec(0);
+    setCutLooping(false);
+    setRightMenuOpen(false);
     setLeftMenuOpen(false);
     const curVid = quickSaveItem?.videoId || quickSaveItem?.id || '';
     const existingVoice = getPendingShareVoiceNote();
@@ -597,6 +611,104 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       const idx = SPEED_CYCLE.indexOf(prev);
       return SPEED_CYCLE[(idx + 1) % SPEED_CYCLE.length];
     });
+  };
+
+  const formatCutClock = (sec: number) => {
+    const s = Math.max(0, Math.floor(sec || 0));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+
+  const seekActivePlayerTo = (sec: number) => {
+    const st = usePlayerStore.getState();
+    if (st.playerApi?.seek) {
+      void st.playerApi.seek(sec);
+    } else {
+      postYtCommand('seekTo', [sec, true]);
+    }
+    const scope: ParentNode = rootRef.current?.closest('section') || document;
+    scope.querySelectorAll('video').forEach((v) => {
+      try {
+        v.currentTime = sec;
+      } catch {
+        // ignore
+      }
+    });
+  };
+
+  // Contador vivo mientras se está marcando el corte (entre toque 1 y toque 2)
+  useEffect(() => {
+    if (cutStartSec === null || cutEndSec !== null) return;
+    const t0 = Date.now();
+    const id = window.setInterval(() => {
+      const cur = Math.floor(usePlayerStore.getState().currentTime || 0);
+      const byClock = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+      setCutElapsedSec(cur > cutStartSec ? cur - cutStartSec : byClock);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [cutStartSec, cutEndSec]);
+
+  // Bucle limpio del recorte cuando el usuario toca "▶ Ver"
+  useEffect(() => {
+    if (!cutLooping || cutStartSec === null || cutEndSec === null) return;
+    const id = window.setInterval(() => {
+      const cur = usePlayerStore.getState().currentTime || 0;
+      if (cur >= cutEndSec || cur < Math.max(0, cutStartSec - 1)) {
+        seekActivePlayerTo(cutStartSec);
+      }
+    }, 350);
+    return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cutLooping, cutStartSec, cutEndSec]);
+
+  const handleToggleQuickCut = () => {
+    setRightMenuOpen(false);
+    const curSec = Math.max(0, Math.floor(usePlayerStore.getState().currentTime || 0));
+    if (cutStartSec === null || cutEndSec !== null) {
+      // Toque 1: abrir corte en el instante actual
+      setCutLooping(false);
+      setCutStartSec(curSec);
+      setCutEndSec(null);
+      setCutElapsedSec(0);
+      setAtlasToast(`✂️ Corte iniciado en ${formatCutClock(curSec)} · tocá para cerrar`);
+    } else {
+      // Toque 2: cerrar corte
+      const endSec = Math.max(cutStartSec + 2, curSec, cutStartSec + cutElapsedSec);
+      setCutEndSec(endSec);
+      setCutElapsedSec(endSec - cutStartSec);
+      setAtlasToast(`✂️ Corte listo (${formatCutClock(cutStartSec)}–${formatCutClock(endSec)})`);
+    }
+  };
+
+  const handleToggleCutLoop = () => {
+    if (cutStartSec === null || cutEndSec === null) return;
+    if (cutLooping) {
+      setCutLooping(false);
+    } else {
+      seekActivePlayerTo(cutStartSec);
+      setCutLooping(true);
+    }
+  };
+
+  const handleShareQuickCut = () => {
+    if (cutStartSec === null || cutEndSec === null) return;
+    const u = new URL(window.location.href);
+    u.searchParams.set('t', String(cutStartSec));
+    u.searchParams.set('end', String(cutEndSec));
+    const title = quickSaveItem?.title || 'Recorte YOUAPP TV';
+    const rangeLabel = `${formatCutClock(cutStartSec)}–${formatCutClock(cutEndSec)}`;
+    void shareContentUniversal({
+      title: `✂️ ${title}`,
+      text: `Mirá este recorte (${rangeLabel}) en YOUAPP TV`,
+      url: u.toString(),
+      thumbnail: quickSaveItem?.thumbnailUrl || undefined
+    });
+  };
+
+  const handleClearQuickCut = () => {
+    setCutStartSec(null);
+    setCutEndSec(null);
+    setCutElapsedSec(0);
+    setCutLooping(false);
   };
 
   const handleQuickSaveClick = () => {
@@ -969,7 +1081,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               tabIndex={0}
               className={`yapp-pcd-knob-track ${isOpen ? 'is-open' : ''} ${
                 knobDragX <= -12 || leftMenuOpen || avatarActive ? 'glow-left' : ''
-              } ${knobDragX >= 12 || speedRate > 1 ? 'glow-right' : ''}`}
+              } ${knobDragX >= 12 || rightMenuOpen || speedRate > 1 || cutStartSec !== null ? 'glow-right' : ''}`}
               onPointerDown={handleKnobPointerDown}
               onPointerMove={handleKnobPointerMove}
               onPointerUp={finishKnobGesture}
@@ -978,18 +1090,20 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
                   setLeftMenuOpen(false);
+                  setRightMenuOpen(false);
                   setIsOpen((v) => !v);
                 } else if (e.key === 'ArrowLeft') {
                   e.preventDefault();
+                  setRightMenuOpen(false);
                   setLeftMenuOpen((v) => !v);
                 } else if (e.key === 'ArrowRight') {
                   e.preventDefault();
                   setLeftMenuOpen(false);
-                  handleCycleSpeed();
+                  setRightMenuOpen((v) => !v);
                 }
               }}
-              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para elegir Tráiler o Resumen, o a la derecha para velocidad x2"
-              title="Tocá: barra · ← Izquierda: Tráiler / Resumen · → Derecha: x2"
+              aria-label="Perilla YOUAPP: tocá para abrir controles, deslizá a la izquierda para Tráiler o Resumen, o a la derecha para velocidad x2 o Cortar en 2 toques"
+              title="Tocá: barra · ← Izquierda: Tráiler / Resumen · → Derecha: x2 / Cortar"
             >
               <span className="yapp-pcd-knob-pip is-left" aria-hidden="true" />
               <span
@@ -1002,11 +1116,84 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               <span className="yapp-pcd-knob-pip is-right" aria-hidden="true" />
             </div>
 
-            {speedRate > 1 && (
-              <span className="yapp-pcd-knob-status is-right" aria-hidden="true">
+            {cutStartSec !== null && cutEndSec === null ? (
+              <button
+                type="button"
+                className="yapp-pcd-cut-live-btn"
+                onClick={handleToggleQuickCut}
+                title="Toque 2: cerrar recorte ahora"
+              >
+                <span className="yapp-pcd-mic-dot" aria-hidden="true" />
+                <Scissors size={11} />
+                <span>{formatCutClock(cutElapsedSec)} · Cerrar</span>
+              </button>
+            ) : cutStartSec !== null && cutEndSec !== null ? (
+              <div className="yapp-pcd-right-tray" role="group" aria-label="Recorte listo">
+                <button
+                  type="button"
+                  className={`yapp-pcd-left-opt ${cutLooping ? 'is-active' : ''}`}
+                  onClick={handleToggleCutLoop}
+                  title={cutLooping ? 'Detener bucle del recorte' : 'Ver recorte en bucle'}
+                >
+                  {cutLooping ? <Square size={9} fill="currentColor" /> : <Play size={10} fill="currentColor" />}
+                  <span>{formatCutClock(cutEndSec - cutStartSec)}</span>
+                </button>
+                <span className="yapp-pcd-left-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="yapp-pcd-left-opt"
+                  onClick={handleShareQuickCut}
+                  title="Compartir este recorte"
+                >
+                  <Share2 size={10} />
+                  <span>Enviar</span>
+                </button>
+                <span className="yapp-pcd-left-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="yapp-pcd-left-opt"
+                  onClick={handleClearQuickCut}
+                  title="Descartar recorte"
+                  aria-label="Descartar recorte"
+                  style={{ padding: '0 6px' }}
+                >
+                  <X size={11} />
+                </button>
+              </div>
+            ) : rightMenuOpen ? (
+              <div className="yapp-pcd-right-tray" role="group" aria-label="Acciones rápidas: velocidad x2 o cortar">
+                <button
+                  type="button"
+                  className={`yapp-pcd-left-opt ${speedRate > 1 ? 'is-active' : ''}`}
+                  onClick={() => {
+                    handleCycleSpeed();
+                    setRightMenuOpen(false);
+                  }}
+                  title="Alternar velocidad 1x / x2"
+                >
+                  <span>{speedRate > 1 ? '1x' : 'x2'}</span>
+                </button>
+                <span className="yapp-pcd-left-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="yapp-pcd-left-opt"
+                  onClick={handleToggleQuickCut}
+                  title="Toque 1: empezar corte aquí · Toque 2: cerrar corte"
+                >
+                  <Scissors size={11} />
+                  <span>Cortar</span>
+                </button>
+              </div>
+            ) : speedRate > 1 ? (
+              <button
+                type="button"
+                className="yapp-pcd-knob-status is-right"
+                onClick={handleCycleSpeed}
+                title="Volver a velocidad normal 1x"
+              >
                 x{speedRate}
-              </span>
-            )}
+              </button>
+            ) : null}
           </div>
         ) : (
           <button
@@ -1442,6 +1629,42 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           background: linear-gradient(135deg, #0071e3, #0a84ff);
           border: 1px solid rgba(255, 255, 255, 0.65);
           box-shadow: 0 2px 8px rgba(10, 132, 255, 0.55);
+          cursor: pointer;
+        }
+        .yapp-pcd-right-tray {
+          display: inline-flex;
+          align-items: center;
+          height: 24px;
+          padding: 0 3px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0.06) 100%);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 16px rgba(0, 0, 0, 0.34);
+          backdrop-filter: blur(16px) saturate(170%);
+          -webkit-backdrop-filter: blur(16px) saturate(170%);
+          animation: yappPcdRightTrayIn 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        @keyframes yappPcdRightTrayIn {
+          from { opacity: 0; transform: translateX(-8px) scale(0.94); }
+          to { opacity: 1; transform: translateX(0) scale(1); }
+        }
+        .yapp-pcd-cut-live-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          height: 24px;
+          padding: 0 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 90, 82, 0.78);
+          background: rgba(255, 59, 48, 0.3);
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 800;
+          font-variant-numeric: tabular-nums;
+          cursor: pointer;
+          box-shadow: 0 0 14px rgba(255, 59, 48, 0.45);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
         }
         .yapp-pcd-summary-dot {
           width: 6px;

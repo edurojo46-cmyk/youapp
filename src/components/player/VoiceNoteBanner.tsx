@@ -240,7 +240,19 @@ export const VoiceNoteBanner: React.FC = () => {
           duckBgVolume();
         })
         .catch(() => {
-          // Queda listo para iniciar al tocar la burbuja si el navegador bloqueó autoplay
+          const unlock = () => {
+            window.removeEventListener('pointerdown', unlock, true);
+            window.removeEventListener('keydown', unlock, true);
+            void audio
+              .play()
+              .then(() => {
+                setIsPlaying(true);
+                duckBgVolume();
+              })
+              .catch(() => {});
+          };
+          window.addEventListener('pointerdown', unlock, true);
+          window.addEventListener('keydown', unlock, true);
         });
     };
     const timer = window.setTimeout(tryPlay, 450);
@@ -339,8 +351,12 @@ export const VoiceNoteBanner: React.FC = () => {
     }
   };
 
+  const hasVisualCard = Boolean(
+    remix.msg || remix.marks.length > 0 || remix.cuts.length > 0 || remix.poll || remix.endSec
+  );
+
   return (
-    <div className="yapp-vn-wrap" role="region" aria-label="Experiencia compartida de YOUAPP">
+    <>
       {src && (
         <audio
           ref={audioRef}
@@ -360,94 +376,19 @@ export const VoiceNoteBanner: React.FC = () => {
         />
       )}
 
+      {hasVisualCard && (
+    <div className="yapp-vn-wrap" role="region" aria-label="Experiencia compartida de YOUAPP">
       <div className="yapp-vn-card">
         {/* DEDICATORIA / TITULAR PROPIO */}
         {remix.msg && (
           <div className="yapp-vn-msg-row">
             <MessageSquareQuote size={14} color="#38bdf8" style={{ flexShrink: 0 }} />
             <span className="yapp-vn-msg-text">«{remix.msg}»</span>
-            {!remix.voiceId && (
-              <button
-                type="button"
-                className="yapp-vn-close"
-                onClick={() => setDismissed(true)}
-                aria-label="Cerrar aviso"
-              >
-                <X size={13} />
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* MENSAJE DE AUDIO (solo aparece al llegar al momento exacto si tiene ?voiceAt=, con aviso sutil mientras espera) */}
-        {remix.voiceId && waitingForCue && remix.voiceAtSec && !isPlaying ? (
-          <div className="yapp-vn-audio-row">
-            <button
-              type="button"
-              className="yapp-vn-play"
-              onClick={() => {
-                try {
-                  const api = usePlayerStore.getState().playerApi as any;
-                  if (typeof api?.seek === 'function') void api.seek(remix.voiceAtSec!);
-                  else if (typeof api?.seekTo === 'function') void api.seekTo(remix.voiceAtSec!);
-                } catch {
-                  // ignore
-                }
-              }}
-              title={`Ir al minuto ${formatClock(remix.voiceAtSec)} donde está el mensaje de voz`}
-            >
-              <Mic size={13} />
-            </button>
-            <div className="yapp-vn-mid">
-              <span className="yapp-vn-label">
-                Audio en <strong>{formatClock(remix.voiceAtSec)}</strong> · sonará ahí automáticamente
-              </span>
-            </div>
             <button
               type="button"
               className="yapp-vn-close"
               onClick={() => setDismissed(true)}
               aria-label="Cerrar aviso"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        ) : remix.voiceId && (
-          <div className="yapp-vn-audio-row">
-            <button
-              type="button"
-              className={`yapp-vn-play ${isPlaying ? 'is-playing' : ''}`}
-              onClick={togglePlay}
-              aria-label={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
-              title={isPlaying ? 'Pausar mensaje de audio' : 'Escuchar mensaje de audio'}
-            >
-              {isPlaying ? <Pause size={14} fill="#ffffff" /> : <Play size={14} fill="#ffffff" />}
-            </button>
-
-            <div className="yapp-vn-body" onClick={togglePlay}>
-              <div className="yapp-vn-head">
-                <Mic size={12} color="#34d399" />
-                <span>{isPlaying ? 'Escuchando mensaje de audio…' : 'Te dejaron un mensaje de audio'}</span>
-                <span className="yapp-vn-time">
-                  {formatClock(currentTime)}
-                  {duration > 0 ? ` / ${formatClock(duration)}` : ''}
-                </span>
-              </div>
-              <div className="yapp-vn-track">
-                <div className="yapp-vn-fill" style={{ width: `${pct}%` }} />
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="yapp-vn-close"
-              onClick={() => {
-                audioRef.current?.pause();
-                restoreBgVolume();
-                setDismissed(true);
-              }}
-              aria-label="Cerrar mensaje de audio"
-              title="Cerrar"
             >
               <X size={13} />
             </button>
@@ -798,5 +739,7 @@ export const VoiceNoteBanner: React.FC = () => {
         }
       `}</style>
     </div>
+      )}
+    </>
   );
 };

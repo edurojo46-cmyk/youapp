@@ -383,7 +383,7 @@ export const YouTrailerOverlay: React.FC = () => {
         }
         .yapp-tr-wrap {
           position: fixed;
-          top: 10px;
+          bottom: max(12px, env(safe-area-inset-bottom));
           left: 10px;
           right: 10px;
           z-index: 985;

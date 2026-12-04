@@ -105,21 +105,45 @@ export default function Home() {
     stopHomeDailyBriefing(setBriefing);
     setBuildingSurprise(true);
     const idea = pickSurpriseSignalIdea();
-    void speakPiperHostLine(`Dale, te armo una señal sorpresa de ${idea.label}. En segundos arrancamos.`, true);
+    void speakPiperHostLine(`Dale, te armo una señal sorpresa con los mejores videos de ${idea.label}. En segundos arrancamos.`, true);
     try {
       const draft = await buildAtlasDraftSignal({
         topic: idea.topic,
         style: idea.style,
-        targetCount: 10
+        targetCount: 12
       });
       if (draft && draft.videos.length > 0) {
-        const sig = convertAtlasDraftToCustomSignal(draft, draft.title, {
-          subtitle: draft.subtitle,
-          visibility: 'public'
-        });
+        // Priorizar los videos con más vistas y variedad de canales (máx. 1 por canal al principio)
+        const ranked = [...draft.videos].sort(
+          (a, b) => Number(b.viewCount || 0) - Number(a.viewCount || 0)
+        );
+        const seenCh = new Set<string>();
+        const diverseTop: typeof ranked = [];
+        const rest: typeof ranked = [];
+        for (const v of ranked) {
+          const chKey = String(v.channelTitle || '').toLowerCase().trim();
+          if (chKey && !seenCh.has(chKey)) {
+            seenCh.add(chKey);
+            diverseTop.push(v);
+          } else {
+            rest.push(v);
+          }
+        }
+        const bestVideos = [...diverseTop, ...rest].slice(0, 12);
+        const sig = convertAtlasDraftToCustomSignal(
+          { ...draft, videos: bestVideos },
+          `Sorpresa · ${idea.label}`,
+          {
+            subtitle: `Curaduría automática ATLAS · Los mejores ${bestVideos.length} videos`,
+            visibility: 'public'
+          }
+        );
         useSignalStore.getState().setSignal(sig);
-        void speakPiperHostLine(`Listo, tu señal sorpresa de ${idea.label} ya está al aire. ¡Que la disfrutes!`, true);
-        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}`);
+        void speakPiperHostLine(
+          `Listo, tu señal sorpresa de ${idea.label} con los mejores ${bestVideos.length} videos ya está al aire.`,
+          true
+        );
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
       }
     } catch {
       // silent
@@ -459,33 +483,36 @@ export default function Home() {
               </button>
               <span>Armá tu señal de TV</span>
             </h1>
-            {(briefing.active || briefing.offerSurprise || buildingSurprise) && (
-              <div className="home-briefing-row">
-                {briefing.active && (
-                  <button
-                    type="button"
-                    className="home-briefing-pill"
-                    onClick={() => stopHomeDailyBriefing(setBriefing)}
-                    title="Tocá para detener"
-                  >
-                    <span className="home-briefing-dot" aria-hidden="true" />
-                    <span>{briefing.label || 'Hablando…'}</span>
-                    {briefing.usingPiper && <span className="home-briefing-tag">VOZ</span>}
-                  </button>
-                )}
-                {(briefing.offerSurprise || buildingSurprise) && (
-                  <button
-                    type="button"
-                    className="home-surprise-btn"
-                    disabled={buildingSurprise}
-                    onClick={() => void handleAcceptSurpriseSignal()}
-                  >
-                    <Sparkles size={12} />
-                    <span>{buildingSurprise ? 'Armando tu sorpresa…' : 'Sí, sorprendeme'}</span>
-                  </button>
-                )}
-              </div>
-            )}
+            <div className="home-briefing-row">
+              {briefing.active && (
+                <button
+                  type="button"
+                  className="home-briefing-pill"
+                  onClick={() => stopHomeDailyBriefing(setBriefing)}
+                  title="Tocá para detener"
+                >
+                  <span className="home-briefing-dot" aria-hidden="true" />
+                  <span>{briefing.label || 'Hablando…'}</span>
+                  {briefing.usingPiper && <span className="home-briefing-tag">VOZ</span>}
+                </button>
+              )}
+              <button
+                type="button"
+                className="home-surprise-btn"
+                disabled={buildingSurprise}
+                onClick={() => void handleAcceptSurpriseSignal()}
+                title="ATLAS arma al instante una señal con los mejores 12 videos curados"
+              >
+                <Sparkles size={12} />
+                <span>
+                  {buildingSurprise
+                    ? 'Armando tu señal con los mejores videos…'
+                    : briefing.offerSurprise
+                      ? 'Sí, sorprendeme'
+                      : 'Sorprendeme'}
+                </span>
+              </button>
+            </div>
             <p className="home-hero-subtitle">
               Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
             </p>

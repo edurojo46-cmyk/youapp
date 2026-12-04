@@ -29,11 +29,15 @@ export interface SurpriseSignalIdea {
   topic: string;
   style: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
   label: string;
+  categoryHint?: string;
 }
+
+let lastSurpriseTopic = '';
 
 export function pickSurpriseSignalIdea(): SurpriseSignalIdea {
   const cfg = loadPiperProfileConfig();
-  if (cfg.specialTopic && Math.random() < 0.45) {
+  if (cfg.specialTopic && cfg.specialTopic !== lastSurpriseTopic && Math.random() < 0.45) {
+    lastSurpriseTopic = cfg.specialTopic;
     return {
       topic: cfg.specialTopic,
       style: 'general',
@@ -42,22 +46,27 @@ export function pickSurpriseSignalIdea(): SurpriseSignalIdea {
   }
   const h = new Date().getHours();
   const morningPool: SurpriseSignalIdea[] = [
-    { topic: 'rock nacional argentino', style: 'musica', label: 'Rock Nacional' },
-    { topic: 'noticias argentina', style: 'noticias', label: 'Actualidad Argentina' },
-    { topic: 'historia argentina', style: 'documental', label: 'Historia Argentina' }
+    { topic: 'rock nacional argentino recitales', style: 'musica', label: 'Rock Nacional en Vivo', categoryHint: 'musica' },
+    { topic: 'noticias argentina hoy', style: 'noticias', label: 'Actualidad Argentina Hoy', categoryHint: 'noticias' },
+    { topic: 'documentales historia argentina', style: 'documental', label: 'Historia Argentina', categoryHint: 'documentales' }
   ];
   const afternoonPool: SurpriseSignalIdea[] = [
-    { topic: 'ciencia y universo', style: 'documental', label: 'Ciencia y Universo' },
-    { topic: 'documentales historia', style: 'documental', label: 'Documentales de Historia' },
-    { topic: 'musica clasica y jazz', style: 'musica', label: 'Música Clásica y Jazz' }
+    { topic: 'documentales ciencia y universo', style: 'documental', label: 'Ciencia y Universo', categoryHint: 'documentales' },
+    { topic: 'documentales historia mundial', style: 'documental', label: 'Documentales Épicos', categoryHint: 'documentales' },
+    { topic: 'peliculas completas en español', style: 'pelicula', label: 'Cine Verificado', categoryHint: 'pelicula-verificada' }
   ];
   const nightPool: SurpriseSignalIdea[] = [
-    { topic: 'peliculas completas', style: 'pelicula', label: 'Cine Completo' },
-    { topic: 'cine suspenso thriller', style: 'pelicula', label: 'Cine de Suspenso' },
-    { topic: 'documentales misterio', style: 'documental', label: 'Documentales de Misterio' }
+    { topic: 'peliculas completas en español', style: 'pelicula', label: 'Cine Completo Verificado', categoryHint: 'pelicula-verificada' },
+    { topic: 'peliculas suspenso thriller español', style: 'pelicula', label: 'Cine de Suspenso', categoryHint: 'pelicula-verificada' },
+    { topic: 'documentales misterio e historia', style: 'documental', label: 'Documentales de Misterio', categoryHint: 'documentales' }
   ];
   const pool = h >= 6 && h < 13 ? morningPool : h >= 13 && h < 20 ? afternoonPool : nightPool;
-  return pool[Math.floor(Math.random() * pool.length)];
+  const freshPool = pool.filter((p) => p.topic !== lastSurpriseTopic);
+  const picked = (freshPool.length > 0 ? freshPool : pool)[
+    Math.floor(Math.random() * (freshPool.length > 0 ? freshPool.length : pool.length))
+  ];
+  lastSurpriseTopic = picked.topic;
+  return picked;
 }
 
 const RSS_NEWS_FEEDS = [

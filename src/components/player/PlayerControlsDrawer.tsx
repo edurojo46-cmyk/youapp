@@ -18,7 +18,7 @@ import {
   Trash2,
   X
 } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
@@ -341,31 +341,48 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         setMicUploading(true);
         try {
           const cleanMime = String(blob.type || 'audio/webm').split(';')[0].trim().toLowerCase();
-          const ext = cleanMime.includes('mp4') || cleanMime.includes('m4a')
-            ? 'm4a'
-            : cleanMime.includes('ogg')
-              ? 'ogg'
-              : cleanMime.includes('mpeg') || cleanMime.includes('mp3')
-                ? 'mp3'
-                : cleanMime.includes('wav')
-                  ? 'wav'
-                  : 'webm';
-          const hexBytes = new Uint8Array(6);
-          if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-            crypto.getRandomValues(hexBytes);
-          } else {
-            for (let i = 0; i < 6; i += 1) hexBytes[i] = Math.floor(Math.random() * 256);
-          }
-          const hex = Array.from(hexBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
-          const fileName = `v_${hex}.${ext}`;
+          const safeMime = cleanMime.startsWith('audio/') ? cleanMime : 'audio/webm';
+          const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+          let fileName = '';
 
-          const { error: uploadErr } = await supabase.storage
-            .from('youapp-voice-notes')
-            .upload(fileName, blob, {
-              contentType: cleanMime.startsWith('audio/') ? cleanMime : 'audio/webm',
-              upsert: false
+          if (base) {
+            const upRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=upload-voice`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': safeMime,
+                ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+              },
+              body: blob
             });
-          if (uploadErr) throw new Error(uploadErr.message || 'No se pudo subir el audio');
+            const upJson = (await upRes.json().catch(() => null)) as { ok?: boolean; fileName?: string } | null;
+            if (upRes.ok && upJson?.ok && upJson.fileName) {
+              fileName = upJson.fileName;
+            }
+          }
+
+          if (!fileName) {
+            const ext = safeMime.includes('mp4') || safeMime.includes('m4a')
+              ? 'm4a'
+              : safeMime.includes('ogg')
+                ? 'ogg'
+                : safeMime.includes('mpeg') || safeMime.includes('mp3')
+                  ? 'mp3'
+                  : safeMime.includes('wav')
+                    ? 'wav'
+                    : 'webm';
+            const hexBytes = new Uint8Array(6);
+            if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+              crypto.getRandomValues(hexBytes);
+            } else {
+              for (let i = 0; i < 6; i += 1) hexBytes[i] = Math.floor(Math.random() * 256);
+            }
+            const hex = Array.from(hexBytes).map((b) => b.toString(16).padStart(2, '0')).join('');
+            fileName = `v_${hex}.${ext}`;
+            const { error: uploadErr } = await supabase.storage
+              .from('youapp-voice-notes')
+              .upload(fileName, blob, { contentType: safeMime, upsert: false });
+            if (uploadErr) throw new Error(uploadErr.message || 'No se pudo subir el audio');
+          }
 
           setPendingShareVoiceNote({
             fileName,

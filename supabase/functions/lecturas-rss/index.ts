@@ -12,7 +12,7 @@
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'GET, OPTIONS'
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS'
 };
 
 const BROWSER_UA =
@@ -495,6 +495,69 @@ Deno.serve(async (req: Request) => {
           'Content-Type': 'application/json',
           'Cache-Control': 'public, max-age=3600'
         }
+      });
+    }
+
+    if (mode === 'upload-voice') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+      const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+      if (!sbUrl || !serviceKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'Storage not configured' }), {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const rawCt = String(req.headers.get('content-type') || 'audio/webm').split(';')[0].trim().toLowerCase();
+      const safeCt = rawCt.startsWith('audio/') ? rawCt : 'audio/webm';
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (bytes.length < 200 || bytes.length > 2_000_000) {
+        return new Response(JSON.stringify({ ok: false, error: 'Invalid audio size' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const ext =
+        safeCt.includes('mp4') || safeCt.includes('m4a')
+          ? 'm4a'
+          : safeCt.includes('ogg')
+            ? 'ogg'
+            : safeCt.includes('mpeg') || safeCt.includes('mp3')
+              ? 'mp3'
+              : safeCt.includes('wav')
+                ? 'wav'
+                : 'webm';
+      const rand = new Uint8Array(6);
+      crypto.getRandomValues(rand);
+      const hex = Array.from(rand)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const fileName = `v_${hex}.${ext}`;
+      const upRes = await fetch(`${sbUrl}/storage/v1/object/youapp-voice-notes/${fileName}`, {
+        method: 'POST',
+        headers: {
+          apikey: serviceKey,
+          Authorization: `Bearer ${serviceKey}`,
+          'Content-Type': safeCt,
+          'x-upsert': 'false'
+        },
+        body: bytes
+      });
+      if (!upRes.ok) {
+        const errTxt = await upRes.text().catch(() => '');
+        return new Response(
+          JSON.stringify({ ok: false, error: `Upload failed (${upRes.status})`, detail: errTxt.slice(0, 160) }),
+          { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      return new Response(JSON.stringify({ ok: true, fileName }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
       });
     }
 

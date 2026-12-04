@@ -339,8 +339,21 @@ export function buildDemographicSurpriseTopics(
   } else if (ageRange === '30-44') {
     profileLabel = '30-44';
     musicPool = isFem
-      ? ['pop rock latino acusticos en vivo', 'rock nacional argentino melodico en vivo', 'soul jazz acustico en vivo', 'cantautores latinos recitales']
-      : ['rock nacional argentino 90s 2000s recitales', 'soda stereo charly spinetta en vivo', 'rock internacional clasico conciertos', 'blues jazz guitarras en vivo'];
+      ? [
+          'Queen clasicos Bohemian Rhapsody Somebody to Love en vivo',
+          'Mercedes Sosa Gracias a la Vida Todo Cambia en vivo',
+          'Leon Gieco Solo le pido a Dios clasicos en vivo',
+          'Soda Stereo Gustavo Cerati clasicos en vivo',
+          'Guns N Roses November Rain Sweet Child O Mine clasicos'
+        ]
+      : [
+          'Queen clasicos Bohemian Rhapsody Live Aid en vivo',
+          'Guns N Roses Sweet Child O Mine November Rain en vivo',
+          'Los Redondos Patricio Rey clasicos en vivo',
+          'Leon Gieco Solo le pido a Dios clasicos en vivo',
+          'Mercedes Sosa clasicos folklore argentino en vivo',
+          'Soda Stereo Charly Garcia Spinetta clasicos en vivo'
+        ];
     docPool = isFem
       ? ['documentales biografias inspiradoras español', 'documentales viajes destinos increibles español', 'documentales cultura gastronomia mundo español', 'documentales naturaleza 4k español']
       : ['documentales ciencia universo cosmos español', 'documentales historia moderna guerras español', 'documentales arqueologia misterios español', 'documentales ingenieria megaestructuras español'];
@@ -350,8 +363,21 @@ export function buildDemographicSurpriseTopics(
   } else if (ageRange === '45-59') {
     profileLabel = '45-59';
     musicPool = isFem
-      ? ['melodico latino pop clasico conciertos', 'baladas rock en español acusticos', 'folklore argentino recitales en vivo', 'tango y musica rioplatense en vivo']
-      : ['rock nacional argentino clasico recitales', 'blues rock internacional conciertos en vivo', 'jazz clasico sesiones en vivo', 'folklore y rock argentino acusticos'];
+      ? [
+          'Mercedes Sosa Gracias a la Vida Todo Cambia en vivo',
+          'Queen clasicos Bohemian Rhapsody en vivo',
+          'Leon Gieco Solo le pido a Dios clasicos en vivo',
+          'Soda Stereo Charly Garcia clasicos en vivo',
+          'Guns N Roses November Rain clasicos en vivo'
+        ]
+      : [
+          'Queen clasicos Bohemian Rhapsody Live Aid en vivo',
+          'Guns N Roses Sweet Child O Mine November Rain en vivo',
+          'Los Redondos Patricio Rey clasicos recital en vivo',
+          'Leon Gieco Solo le pido a Dios clasicos en vivo',
+          'Mercedes Sosa clasicos folklore argentino en vivo',
+          'Pink Floyd Soda Stereo Charly Garcia clasicos en vivo'
+        ];
     docPool = isFem
       ? ['documentales historia arte museos español', 'documentales viajes europa america español', 'documentales grandes biografias español', 'documentales naturaleza y vida salvaje español']
       : ['documentales historia mundial imperios español', 'documentales segunda guerra mundial historia español', 'documentales ciencia universo astronomia español', 'documentales misterios arqueologia español'];
@@ -361,8 +387,8 @@ export function buildDemographicSurpriseTopics(
   } else if (ageRange === '60+') {
     profileLabel = '60+';
     musicPool = isFem
-      ? ['boleros clasicos conciertos en vivo', 'tango argentino orquestas en vivo', 'musica clasica sinfonica conciertos', 'folklore argentino tradicional en vivo']
-      : ['tango argentino clasico en vivo', 'folklore argentino recitales', 'rock clasico 70s 80s en vivo', 'musica clasica y jazz en vivo'];
+      ? ['Mercedes Sosa clasicos en vivo', 'Leon Gieco clasicos en vivo', 'boleros clasicos conciertos en vivo', 'tango argentino orquestas en vivo']
+      : ['Mercedes Sosa Leon Gieco folklore argentino en vivo', 'Queen clasicos en vivo', 'tango argentino clasico en vivo', 'rock clasico 70s 80s en vivo'];
     docPool = [
       'documentales historia argentina completa',
       'documentales viajes culturales mundo español',
@@ -375,8 +401,18 @@ export function buildDemographicSurpriseTopics(
   } else {
     profileLabel = 'Personalizada';
     musicPool = isFem
-      ? ['pop latino acusticos en vivo', 'rock argentino melodico recitales', 'tango y folklore argentino en vivo', 'jazz soul sesiones en vivo']
-      : ['rock nacional argentino recitales en vivo', 'blues rock clasico conciertos', 'folklore argentino en vivo', 'jazz y guitarras acusticas en vivo'];
+      ? [
+          'Queen clasicos en vivo',
+          'Mercedes Sosa Gracias a la Vida en vivo',
+          'Leon Gieco clasicos en vivo',
+          'Soda Stereo clasicos en vivo'
+        ]
+      : [
+          'Queen clasicos Bohemian Rhapsody en vivo',
+          'Guns N Roses Sweet Child O Mine clasicos',
+          'Los Redondos Patricio Rey clasicos en vivo',
+          'Leon Gieco Mercedes Sosa clasicos en vivo'
+        ];
     docPool = isFem
       ? ['documentales viajes y culturas del mundo español', 'documentales historia y arte español', 'documentales naturaleza salvaje español', 'documentales biografias notables español']
       : ['documentales ciencia y universo español', 'documentales historia mundial imperios español', 'documentales misterios arqueologia español', 'documentales naturaleza extrema español'];

@@ -26,6 +26,11 @@ import {
   toggleHomeDailyBriefing,
   type HomeBriefingState
 } from '../lib/audio/homeDailyBriefing';
+import {
+  buildDemographicSurpriseTopics,
+  inferUserDemographics,
+  loadPiperProfileConfig
+} from '../lib/audio/piperProfileConfig';
 import { speakPiperHostLine } from '../lib/audio/piperBrowserTts';
 import {
   buildAtlasDraftSignal,
@@ -111,19 +116,26 @@ export default function Home() {
       );
     }
     try {
+      const piperCfg = loadPiperProfileConfig();
+      const { ageRange, gender } = inferUserDemographics(
+        piperCfg,
+        (user?.user_metadata as Record<string, unknown> | undefined) || null
+      );
+      const demo = buildDemographicSurpriseTopics(ageRange, gender);
+
       const [musicDraft, docDraft, movieDraft] = await Promise.all([
         buildAtlasDraftSignal({
-          topic: 'rock nacional argentino recitales en vivo',
+          topic: demo.musicTopic,
           style: 'musica',
           targetCount: 6
         }).catch(() => null),
         buildAtlasDraftSignal({
-          topic: 'documentales historia ciencia naturaleza español',
+          topic: demo.docTopic,
           style: 'documental',
           targetCount: 6
         }).catch(() => null),
         buildAtlasDraftSignal({
-          topic: 'peliculas completas en español',
+          topic: demo.movieTopic,
           style: 'pelicula',
           targetCount: 6
         }).catch(() => null)

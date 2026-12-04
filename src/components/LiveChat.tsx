@@ -30,9 +30,21 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
 
   useEffect(() => {
     if (!channelId) return;
+    const localKey = `youapp_chat_cache_${channelId}`;
+    const readLocal = (): Message[] => {
+      try {
+        const raw = localStorage.getItem(localKey);
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch {
+        return [];
+      }
+    };
 
-    // 1. Cargar historial inicial de mensajes
+    // 1. Cargar historial inicial de mensajes (nube + respaldo local)
     const fetchInitialMessages = async () => {
+      const cached = readLocal();
+      if (cached.length > 0) setMessages(cached);
       const { data, error } = await supabase
         .from('chat_messages')
         .select('*')
@@ -41,7 +53,13 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
         .limit(50);
 
       if (!error && data) {
-        setMessages(data);
+        const merged = [...data];
+        for (const c of cached) {
+          if (!merged.some((m) => m.id === c.id || (m.content === c.content && m.user_name === c.user_name))) {
+            merged.push(c);
+          }
+        }
+        setMessages(merged.slice(-80));
       }
     };
 
@@ -60,7 +78,13 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
         },
         (payload) => {
           const newMsg = payload.new as Message;
-          setMessages((prev) => [...prev, newMsg]);
+          setMessages((prev) => {
+            if (prev.some((m) => m.id === newMsg.id)) return prev;
+            const filtered = prev.filter(
+              (m) => !(m.id.startsWith('local-') && m.content === newMsg.content && m.user_name === newMsg.user_name)
+            );
+            return [...filtered, newMsg];
+          });
         }
       )
       .subscribe();
@@ -85,16 +109,48 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
     const content = inputMessage.trim();
     setInputMessage('');
 
-    try {
-      const { error } = await supabase.from('chat_messages').insert({
-        channel_id: channelId,
-        user_id: user?.id || null,
-        user_name: senderName,
-        content: content
-      });
+    const optimistic: Message = {
+      id: `local-${Date.now().toString(36)}`,
+      channel_id: channelId,
+      user_name: senderName,
+      content,
+      created_at: new Date().toISOString()
+    };
 
-      if (error) {
-        console.error("Error enviando mensaje:", error);
+    setMessages((prev) => {
+      const next = [...prev, optimistic].slice(-80);
+      try {
+        localStorage.setItem(`youapp_chat_cache_${channelId}`, JSON.stringify(next));
+      } catch {
+        // ignore quota
+      }
+      return next;
+    });
+
+    try {
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .insert({
+          channel_id: channelId,
+          user_id: user?.id || null,
+          user_name: senderName,
+          content
+        })
+        .select()
+        .single();
+
+      if (!error && data) {
+        setMessages((prev) => {
+          const next = prev.map((m) => (m.id === optimistic.id ? (data as Message) : m));
+          try {
+            localStorage.setItem(`youapp_chat_cache_${channelId}`, JSON.stringify(next));
+          } catch {
+            // ignore quota
+          }
+          return next;
+        });
+      } else if (error) {
+        console.error('Error enviando mensaje:', error);
       }
     } catch (err) {
       console.error(err);

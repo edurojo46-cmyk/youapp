@@ -136,6 +136,55 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
               </label>
             </div>
 
+            <div className="yapp-pm-grid2">
+              <div className="yapp-pm-field">
+                <span>Tu edad (para personalizar Sorprendeme)</span>
+                <div className="yapp-pm-pills">
+                  {(
+                    [
+                      { id: '18-29', label: '18-29' },
+                      { id: '30-44', label: '30-44' },
+                      { id: '45-59', label: '45-59' },
+                      { id: '60+', label: '60+' },
+                      { id: '', label: 'Auto' }
+                    ] as const
+                  ).map((a) => (
+                    <button
+                      key={a.id || 'auto'}
+                      type="button"
+                      className={`yapp-pm-pill ${cfg.ageRange === a.id ? 'is-on' : ''}`}
+                      onClick={() => persist({ ...cfg, ageRange: a.id })}
+                    >
+                      {a.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="yapp-pm-field">
+                <span>Sexo (para afinar Sorprendeme)</span>
+                <div className="yapp-pm-pills">
+                  {(
+                    [
+                      { id: 'masculino', label: 'Masculino' },
+                      { id: 'femenino', label: 'Femenino' },
+                      { id: 'otro', label: 'Otro' },
+                      { id: '', label: 'Auto' }
+                    ] as const
+                  ).map((g) => (
+                    <button
+                      key={g.id || 'auto'}
+                      type="button"
+                      className={`yapp-pm-pill ${cfg.gender === g.id ? 'is-on' : ''}`}
+                      onClick={() => persist({ ...cfg, gender: g.id })}
+                    >
+                      {g.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
             <div className="yapp-pm-field">
               <span>Voz profesional Aura-2 Español (Deepgram)</span>
               <div className="yapp-pm-pills">

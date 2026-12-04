@@ -416,7 +416,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   };
   const [speedRate, setSpeedRate] = useState<SpeedRate>(1);
   const activeSignalId = useSignalStore((s) => s.activeSignal?.id || 'global');
-  const subtitleKey = resolveVideoSubtitleKey(quickSaveItem);
+  const subtitleKey = resolveVideoSubtitleKey(quickSaveItem) || `sig:${activeSignalId}`;
   const [savedSubtitleEntry, setSavedSubtitleEntry] = useState<VideoSubtitleEntry | null>(() =>
     getVideoSubtitleEntry(subtitleKey)
   );
@@ -515,12 +515,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (existingVoice && existingVoice.videoKey && curVid && existingVoice.videoKey !== curVid) {
       clearPendingShareVoiceNote();
     }
-    const key = resolveVideoSubtitleKey(quickSaveItem);
+    const key = resolveVideoSubtitleKey(quickSaveItem) || `sig:${activeSignalId}`;
     setActiveSubtitleVideoKey(key);
     setSavedSubtitleEntry(getVideoSubtitleEntry(key));
     setIsEditingSubtitle(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl]);
+  }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl, activeSignalId]);
 
   useEffect(() => {
     return () => {
@@ -630,12 +630,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
   const handleSaveSubtitle = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!subtitleKey) return;
-    setVideoSubtitle(subtitleKey, subtitleDraft, subtitleUrlDraft);
-    const nextEntry = getVideoSubtitleEntry(subtitleKey);
+    const key = subtitleKey || `sig:${activeSignalId}`;
+    setActiveSubtitleVideoKey(key);
+    setVideoSubtitle(key, subtitleDraft, subtitleUrlDraft);
+    const nextEntry = getVideoSubtitleEntry(key);
     setSavedSubtitleEntry(nextEntry);
     setIsEditingSubtitle(false);
-    setAtlasToast(nextEntry ? '✓ Subtítulo guardado' : 'Subtítulo quitado');
+    setAtlasToast(nextEntry ? '✓ Mensaje guardado en el video' : 'Mensaje quitado');
   };
 
   const handleClearSubtitle = () => {

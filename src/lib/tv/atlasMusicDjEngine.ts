@@ -16,6 +16,125 @@ import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_ARTISTS_KEY = 'youapp_dj_seen_artists_v1';
+const DJ_BRAIN_KEY = 'youapp_dj_brain_v1';
+
+interface DjBrainState {
+  /** Puntaje aprendido por artista/década (-6 a +12) */
+  artistScores: Record<string, number>;
+  /** Pares de transición ganadores ("artistA->artistB": score) */
+  transitions: Record<string, number>;
+  /** Último artista escuchado completo para aprender transiciones A -> B */
+  lastCompletedArtist: string;
+}
+
+const KNOWN_ARTIST_MATCHERS: Array<{ key: string; re: RegExp }> = [
+  { key: 'Queen', re: /\bqueen\b|freddie mercury|bohemian rhapsody/i },
+  { key: "Guns N' Roses", re: /guns\s*n['’]?\s*roses|axl rose|sweet child o['’]? mine|november rain/i },
+  { key: 'Los Redondos', re: /redondos|patricio rey|indio solari|ji\s*ji\s*ji/i },
+  { key: 'Mercedes Sosa', re: /mercedes sosa/i },
+  { key: 'León Gieco', re: /le[oó]n gieco|solo le pido a dios/i },
+  { key: 'Soda Stereo', re: /soda stereo|gustavo cerati/i },
+  { key: 'Charly García', re: /charly garc[ií]a|ser[uú] gir[aá]n|sui generis/i },
+  { key: 'Luis Alberto Spinetta', re: /spinetta|almendra|pescado rabioso/i },
+  { key: 'Pink Floyd', re: /pink floyd/i },
+  { key: 'The Rolling Stones', re: /rolling stones/i },
+  { key: 'Creedence', re: /creedence|ccr\b/i },
+  { key: 'Divididos', re: /\bdivididos\b|ricardo mollo/i },
+  { key: 'Fito Páez', re: /fito p[aá]ez/i },
+  { key: 'Nirvana', re: /\bnirvana\b|kurt cobain/i },
+  { key: 'Andrés Calamaro', re: /calamaro/i },
+  { key: 'Babasónicos', re: /babas[oó]nicos/i },
+  { key: 'Wos', re: /\bwos\b/i },
+  { key: 'Trueno', re: /\btrueno\b/i },
+  { key: 'Bizarrap', re: /bizarrap|\bbzrp\b/i },
+  { key: 'Duki', re: /\bduki\b/i },
+  { key: 'Coldplay', re: /\bcoldplay\b/i },
+  { key: 'Astor Piazzolla', re: /piazzolla/i },
+  { key: 'Carlos Gardel', re: /gardel/i },
+  { key: 'Atahualpa Yupanqui', re: /atahualpa yupanqui/i },
+  { key: 'Los Chalchaleros', re: /chalchaleros/i },
+  { key: 'The Beatles', re: /beatles/i },
+  { key: 'Joaquín Sabina', re: /sabina/i },
+  { key: 'Joan Manuel Serrat', re: /serrat/i },
+  { key: 'Frank Sinatra', re: /sinatra/i },
+  { key: 'Clásicos de los 80', re: /\b(80s|los 80|a[ñn]os 80|ochenta)\b/i },
+  { key: 'Clásicos de los 90', re: /\b(90s|los 90|a[ñn]os 90|noventa)\b/i },
+  { key: 'Clásicos 2000s', re: /\b(2000s|los 2000)\b/i }
+];
+
+function readDjBrain(): DjBrainState {
+  if (typeof window === 'undefined') {
+    return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+  }
+  try {
+    const raw = localStorage.getItem(DJ_BRAIN_KEY);
+    if (!raw) return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+    const parsed = JSON.parse(raw);
+    return {
+      artistScores: parsed?.artistScores && typeof parsed.artistScores === 'object' ? parsed.artistScores : {},
+      transitions: parsed?.transitions && typeof parsed.transitions === 'object' ? parsed.transitions : {},
+      lastCompletedArtist: String(parsed?.lastCompletedArtist || '')
+    };
+  } catch {
+    return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+  }
+}
+
+function writeDjBrain(brain: DjBrainState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(DJ_BRAIN_KEY, JSON.stringify(brain));
+  } catch {
+    // ignore quota
+  }
+}
+
+function detectArtistKeys(title?: string | null, channel?: string | null): string[] {
+  const hay = `${title || ''} ${channel || ''}`.trim();
+  if (!hay) return [];
+  const hits: string[] = [];
+  for (const m of KNOWN_ARTIST_MATCHERS) {
+    if (m.re.test(hay)) hits.push(m.key);
+  }
+  return hits;
+}
+
+/**
+ * Entrena el cerebro DJ de ATLAS en silencio a partir de la escucha real:
+ * - skip (< 20s): -2
+ * - complete (> 72% o >= 55s): +3 (y premia transición A -> B desde el tema anterior)
+ * - engage (guardar / recortar / compartir): +5
+ */
+export function recordDjTrackFeedback(input: {
+  title?: string | null;
+  channel?: string | null;
+  outcome: 'skip' | 'complete' | 'engage';
+}): void {
+  const keys = detectArtistKeys(input.title, input.channel);
+  if (keys.length === 0) return;
+
+  const brain = readDjBrain();
+  const delta = input.outcome === 'engage' ? 5 : input.outcome === 'complete' ? 3 : -2;
+
+  for (const k of keys) {
+    const prev = Number(brain.artistScores[k] || 0);
+    brain.artistScores[k] = Math.max(-6, Math.min(12, prev + delta));
+  }
+
+  const primary = keys[0];
+  if (brain.lastCompletedArtist && brain.lastCompletedArtist !== primary) {
+    const edge = `${brain.lastCompletedArtist}->${primary}`;
+    const prevEdge = Number(brain.transitions[edge] || 0);
+    const edgeDelta = input.outcome === 'skip' ? -1 : 2;
+    brain.transitions[edge] = Math.max(-4, Math.min(10, prevEdge + edgeDelta));
+  }
+
+  if (input.outcome === 'complete' || input.outcome === 'engage') {
+    brain.lastCompletedArtist = primary;
+  }
+
+  writeDjBrain(brain);
+}
 
 interface DjArtistSeed {
   artist: string;
@@ -161,9 +280,11 @@ function pickWeightedFreshSeeds(
   count: number
 ): DjArtistSeed[] {
   const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
+  const brain = readDjBrain();
   const fresh = era.seeds.filter((s) => !recentArtists.has(s.artist));
   const pool = fresh.length >= count ? [...fresh] : [...era.seeds];
 
+  // Regla 80/20: 80% explotar lo que ATLAS aprendió que retenés + 20% exploración fresca
   const scored = pool.map((s) => {
     const gBoost =
       gender === 'femenino'
@@ -172,7 +293,16 @@ function pickWeightedFreshSeeds(
           ? s.weightMasc || 1
           : 1;
     const freshBoost = recentArtists.has(s.artist) ? 0.35 : 1.0;
-    return { seed: s, score: Math.random() * gBoost * freshBoost };
+    const learnedScore = Number(brain.artistScores[s.artist] || 0);
+    // Afín positivo sube hasta ~2.4x; artista saltado baja hasta 0.25x
+    const affinityBoost = Math.max(0.25, 1 + learnedScore * 0.12);
+    const transKey = brain.lastCompletedArtist ? `${brain.lastCompletedArtist}->${s.artist}` : '';
+    const transBoost = transKey ? Math.max(0.6, 1 + Number(brain.transitions[transKey] || 0) * 0.15) : 1;
+    const exploreBonus = learnedScore === 0 && Math.random() < 0.2 ? 1.45 : 1;
+    return {
+      seed: s,
+      score: (0.4 + Math.random() * 0.9) * gBoost * freshBoost * affinityBoost * transBoost * exploreBonus
+    };
   });
   scored.sort((a, b) => b.score - a.score);
   const picked = scored.slice(0, count).map((x) => x.seed);

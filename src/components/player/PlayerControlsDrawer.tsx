@@ -51,6 +51,7 @@ import {
   type SignalPromoItem
 } from '../../lib/tv/signalPromoStore';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
+import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
@@ -550,6 +551,23 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setActiveSubtitleVideoKey(key);
     setSavedSubtitleEntry(getVideoSubtitleEntry(key));
     setIsEditingSubtitle(false);
+
+    // Entrenamiento silencioso del Cerebro DJ: medir si el usuario saltó rápido (<20s) o escuchó completo
+    const trackTitle = quickSaveItem?.title || '';
+    const trackChannel = quickSaveItem?.channelTitle || '';
+    const enteredAt = Date.now();
+    return () => {
+      if (!trackTitle && !trackChannel) return;
+      const st = usePlayerStore.getState();
+      const wallSec = Math.floor((Date.now() - enteredAt) / 1000);
+      const playedSec = Math.max(Math.floor(st.currentTime || 0), wallSec);
+      const durSec = Math.floor(st.duration || 0);
+      if (wallSec >= 3 && playedSec < 20 && (durSec <= 0 || durSec >= 45)) {
+        recordDjTrackFeedback({ title: trackTitle, channel: trackChannel, outcome: 'skip' });
+      } else if (playedSec >= 55 || (durSec >= 30 && playedSec / durSec >= 0.72)) {
+        recordDjTrackFeedback({ title: trackTitle, channel: trackChannel, outcome: 'complete' });
+      }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl, activeSignalId]);
 
@@ -696,6 +714,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     u.searchParams.set('end', String(cutEndSec));
     const title = quickSaveItem?.title || 'Recorte YOUAPP TV';
     const rangeLabel = `${formatCutClock(cutStartSec)}–${formatCutClock(cutEndSec)}`;
+    recordDjTrackFeedback({
+      title: quickSaveItem?.title,
+      channel: quickSaveItem?.channelTitle,
+      outcome: 'engage'
+    });
     void shareContentUniversal({
       title: `✂️ ${title}`,
       text: `Mirá este recorte (${rangeLabel}) en YOUAPP TV`,
@@ -714,6 +737,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const handleQuickSaveClick = () => {
     if (!quickSaveItem) return;
     const res = toggleAtlasQuickSave(quickSaveItem);
+    if (res.saved) {
+      recordDjTrackFeedback({
+        title: quickSaveItem.title,
+        channel: quickSaveItem.channelTitle,
+        outcome: 'engage'
+      });
+    }
     setSaved(res.saved);
     setAtlasToast(res.saved ? `✓ ATLAS → ${res.label}` : 'Quitado de Mis Listas');
   };

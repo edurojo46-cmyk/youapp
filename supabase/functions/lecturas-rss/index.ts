@@ -767,6 +767,107 @@ Deno.serve(async (req: Request) => {
           userPrompt
         );
 
+      // Ciclo IA -> ATLAS (Memoria Semántica Propia en pgvector):
+      // Solo recuerda conocimiento duradero (cultura, música, cine, recetas, explicaciones, referencias),
+      // nunca datos efímeros (clima/dólar/partidos de hoy) ni respuestas cortas que dependen del turno anterior.
+      const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+      const sbKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+      const ctxMode = body?.context === 'player' ? 'player' : 'home';
+      const promptNorm = userPrompt
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 220);
+      const isShortFollowUp =
+        promptNorm.split(' ').length <= 3 ||
+        /^(si|no|dale|ok|bueno|otro|otra|mas|contame mas|paso a paso|decime mas|y eso|por que|como|cual)\b/.test(
+          promptNorm
+        );
+      const isLearnablePrompt =
+        Boolean(sbUrl && sbKey) &&
+        !needsLiveWebSearch &&
+        !isShortFollowUp &&
+        promptNorm.length >= 12 &&
+        ctxMode === 'home';
+
+      let promptEmbedding: number[] | null = null;
+      if (isLearnablePrompt) {
+        try {
+          const embRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                model: 'models/gemini-embedding-001',
+                outputDimensionality: 768,
+                content: { parts: [{ text: promptNorm }] }
+              }),
+              signal: AbortSignal.timeout(3500)
+            }
+          );
+          if (embRes.ok) {
+            const embJson = await embRes.json();
+            const vals = embJson?.embedding?.values;
+            if (Array.isArray(vals) && vals.length === 768) {
+              promptEmbedding = vals;
+              const matchRes = await fetch(`${sbUrl}/rest/v1/rpc/match_atlas_learned_knowledge`, {
+                method: 'POST',
+                headers: {
+                  apikey: sbKey,
+                  Authorization: `Bearer ${sbKey}`,
+                  'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                  query_embedding: `[${vals.join(',')}]`,
+                  p_context: ctxMode,
+                  min_similarity: 0.88,
+                  match_count: 1
+                }),
+                signal: AbortSignal.timeout(2500)
+              });
+              const matches = matchRes.ok ? await matchRes.json().catch(() => []) : [];
+              const hit = Array.isArray(matches) && matches.length > 0 ? matches[0] : null;
+              if (hit && hit.reply) {
+                // Reforzar el recuerdo en segundo plano
+                fetch(`${sbUrl}/rest/v1/rpc/touch_atlas_learned_knowledge`, {
+                  method: 'POST',
+                  headers: {
+                    apikey: sbKey,
+                    Authorization: `Bearer ${sbKey}`,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({ p_id: hit.id, p_delta: 0.1 })
+                }).catch(() => {});
+                return new Response(
+                  JSON.stringify({
+                    ok: true,
+                    source: 'atlas-memory',
+                    learned: true,
+                    similarity: Number(hit.similarity || 0),
+                    hit_count: Number(hit.hit_count || 1) + 1,
+                    reply: String(hit.reply).slice(0, 460),
+                    action: String(hit.action || 'chat'),
+                    topic: String(hit.topic || ''),
+                    style: String(hit.style || 'general'),
+                    theme: String(hit.theme || ''),
+                    minutes: Number(hit.minutes || 0),
+                    recipient: '',
+                    command: String(hit.command || '')
+                  }),
+                  { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+                );
+              }
+            }
+          }
+        } catch {
+          // Si falla la consulta de memoria propia, seguimos transparente a Gemini
+        }
+      }
+
       const parseChatPayload = (rawTxt: string) => {
         const cleaned = rawTxt.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
         try {
@@ -870,17 +971,73 @@ Deno.serve(async (req: Request) => {
         ]);
         const allowedStyles = new Set(['musica', 'documental', 'pelicula', 'noticias', 'general']);
         const minsVal = Number(parsed?.minutes || 0);
+        const finalReply = String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 460);
+        const finalAction = allowedActions.has(String(parsed?.action || '')) ? String(parsed?.action) : 'chat';
+        const finalTopic = String(parsed?.topic || '').trim().slice(0, 90);
+        const finalStyle = allowedStyles.has(String(parsed?.style || '')) ? String(parsed?.style) : 'general';
+        const finalTheme = String(parsed?.theme || '').trim().slice(0, 32);
+        const finalMinutes = Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0;
+        const finalRecipient = String(parsed?.recipient || '').trim().slice(0, 32);
+        const finalCommand = String(parsed?.command || '').trim().slice(0, 24);
+
+        // Auto-aprendizaje IA -> ATLAS: cristalizar conocimiento duradero de Gemini en pgvector
+        let learnedNow = false;
+        if (
+          isLearnablePrompt &&
+          promptEmbedding &&
+          finalAction !== 'share' &&
+          finalAction !== 'control' &&
+          finalAction !== 'sleep_timer' &&
+          finalReply.length >= 16
+        ) {
+          try {
+            const saveRes = await fetch(
+              `${sbUrl}/rest/v1/atlas_learned_knowledge?on_conflict=prompt_norm,context`,
+              {
+                method: 'POST',
+                headers: {
+                  apikey: sbKey,
+                  Authorization: `Bearer ${sbKey}`,
+                  'Content-Type': 'application/json',
+                  Prefer: 'resolution=merge-duplicates,return=minimal'
+                },
+                body: JSON.stringify({
+                  prompt_norm: promptNorm,
+                  prompt_sample: userPrompt,
+                  context: ctxMode,
+                  reply: finalReply,
+                  action: finalAction,
+                  topic: finalTopic,
+                  style: finalStyle,
+                  theme: finalTheme,
+                  minutes: finalMinutes,
+                  command: finalCommand,
+                  embedding: `[${promptEmbedding.join(',')}]`,
+                  source_model: needsLiveWebSearch ? 'gemini-2.5-flash-live' : 'gemini-flash-lite',
+                  last_used_at: new Date().toISOString()
+                }),
+                signal: AbortSignal.timeout(2500)
+              }
+            );
+            if (saveRes.ok) learnedNow = true;
+          } catch {
+            // no bloquear la respuesta al usuario si falla el guardado
+          }
+        }
+
         return new Response(
           JSON.stringify({
             ok: true,
-            reply: String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 460),
-            action: allowedActions.has(String(parsed?.action || '')) ? parsed?.action : 'chat',
-            topic: String(parsed?.topic || '').trim().slice(0, 90),
-            style: allowedStyles.has(String(parsed?.style || '')) ? parsed?.style : 'general',
-            theme: String(parsed?.theme || '').trim().slice(0, 32),
-            minutes: Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0,
-            recipient: String(parsed?.recipient || '').trim().slice(0, 32),
-            command: String(parsed?.command || '').trim().slice(0, 24)
+            source: needsLiveWebSearch ? 'gemini-live' : 'gemini',
+            learned_now: learnedNow,
+            reply: finalReply,
+            action: finalAction,
+            topic: finalTopic,
+            style: finalStyle,
+            theme: finalTheme,
+            minutes: finalMinutes,
+            recipient: finalRecipient,
+            command: finalCommand
           }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );

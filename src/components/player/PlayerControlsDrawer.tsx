@@ -786,40 +786,59 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-    if (/\b(siguiente|pasa al siguiente|pasa este|otro video|salta este|cambiar video)\b/.test(low)) {
+    const words = low.split(/\s+/).filter(Boolean);
+    const isShortCmd = words.length <= 4;
+
+    if (
+      /\b(siguiente|proxim[oa]|salta|saltar|saltalo|cambia|cambiar|cambialo|pasa este|pasalo|otro video)\b/.test(low) ||
+      (isShortCmd && !/\bde\b/.test(low) && /\b(pasa|pasar|otro|otra)\b/.test(low))
+    ) {
       if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
       useSignalStore.getState().next();
       showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
       return;
     }
-    if (/\b(anterior|volver al anterior)\b/.test(low)) {
+    if (
+      /\b(anterior|volver al anterior|atras)\b/.test(low) ||
+      (isShortCmd && /\b(volve|volver)\b/.test(low))
+    ) {
       useSignalStore.getState().previous();
       showAtlasVoiceBanner('⏮ Volviendo al video anterior', undefined, 2500);
       return;
     }
-    if (/\b(pausa|pausar|frena|frenar|detene|detener)\b/.test(low)) {
+    if (
+      /\b(pausa|pausar|pausalo|frena|frenar|frenalo|detene|detener|silencio|callate)\b/.test(low) ||
+      (words.length <= 2 && /\b(para|parar|paralo|espera)\b/.test(low))
+    ) {
       postYtCommand('pauseVideo');
       usePlayerStore.getState().setIsPlaying(false);
       showAtlasVoiceBanner('⏸ Pausado por voz', undefined, 2500);
       return;
     }
-    if (/\b(segui|seguir|reproduci|dale play|play|continuar)\b/.test(low)) {
+    if (
+      /\b(reproduci|reproducir|dale play|continuar|continua|arranca|arrancar)\b/.test(low) ||
+      (words.length <= 2 && /\b(segui|seguir|play|dale|ponelo)\b/.test(low))
+    ) {
       postYtCommand('playVideo');
       usePlayerStore.getState().setIsPlaying(true);
       showAtlasVoiceBanner('▶ Reproduciendo', undefined, 2500);
       return;
     }
-    if (/\b(mas rapido|velocidad doble|por dos|x2|acelera)\b/.test(low)) {
+    if (/\b(rapido|doble|por dos|x2|acelera|acelerar)\b/.test(low)) {
       setSpeedRate(2);
       showAtlasVoiceBanner('⚡ Velocidad x2 activada', undefined, 2500);
       return;
     }
-    if (/\b(velocidad normal|por uno|1x|mas lento|normal)\b/.test(low)) {
+    if (/\b(normal|por uno|1x|lento|despacio)\b/.test(low) && isShortCmd) {
       setSpeedRate(1);
       showAtlasVoiceBanner('▶ Velocidad normal 1x', undefined, 2500);
       return;
     }
-    if (/\b(que tema es|quien esta tocando|quien canta|que estoy escuchando|como se llama este tema|que suena)\b/.test(low)) {
+    if (
+      /\b(que tema|que cancion|quien esta tocando|quien toca|quien canta|que estoy escuchando|como se llama|que suena|que es esto|quien es)\b/.test(
+        low
+      )
+    ) {
       const t = String(quickSaveItem?.title || 'este video').trim();
       const ch = String(quickSaveItem?.channelName || '').replace(/\s*-\s*Topic$/i, '').trim();
       const info = ch ? `Está sonando ${t}, de ${ch}.` : `Está sonando ${t}.`;
@@ -828,7 +847,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       void speakPiperHostLine(info, true);
       return;
     }
-    if (/\b(guarda este|guardar este|me encanta|favorito|sumalo a favoritos)\b/.test(low)) {
+    if (/\b(guarda|guardar|guardalo|guardame|me encanta|me gusta|favorito|favoritos|agendar)\b/.test(low)) {
       if (quickSaveItem) {
         if (!isAtlasQuickSaved(quickSaveItem)) toggleAtlasQuickSave(quickSaveItem);
         recordDjTrackFeedback(quickSaveItem.title, 'engage');
@@ -839,7 +858,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
       return;
     }
-    if (/\b(comparti esto|compartir esto|compartir senal|comparti esta senal|mandar por whatsapp|enviar por whatsapp)\b/.test(low)) {
+    if (/\b(comparti|compartir|compartilo|compartime|mandalo|mandar|envia|enviar|whatsapp)\b/.test(low)) {
       const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
       const title = quickSaveItem?.title || useSignalStore.getState().activeSignal?.name || 'YOUAPP TV';
       showAtlasVoiceBanner('↗ Abriendo compartir…', undefined, 2500);

@@ -182,7 +182,10 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
-      if (/\b(segui donde deje|seguir donde deje|volve a lo ultimo|volver a lo ultimo|continuar viendo|retomar)\b/.test(low)) {
+      if (
+        /\b(donde deje|lo ultimo|ultima senal|retoma|retomar|continuar viendo)\b/.test(low) ||
+        (low.split(/\s+/).length <= 3 && /\b(segui|seguir|continuar|continua|volve|volver)\b/.test(low))
+      ) {
         const contState = useWatchContinuityStore.getState();
         const scopeId = useAtlasAuthStore.getState().user?.id || null;
         const lastCont = contState.getLatestForUser(scopeId, 1)[0] || null;
@@ -208,7 +211,7 @@ export default function Home() {
         }
         return;
       }
-      if (/\b(joyas ocultas|joyas|soul raro|musica exquisita|vinilos de culto|rare groove)\b/.test(low)) {
+      if (/\b(joyas|joya|ocultas|vinilo|vinilos|soul raro|musica exquisita|exquisita|rare groove)\b/.test(low)) {
         const themeMatch = low.match(
           /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
         );
@@ -221,7 +224,7 @@ export default function Home() {
         await handleLaunchHiddenGems(pickedTheme);
         return;
       }
-      if (/\b(sorprendeme|sorpresa)\b/.test(low)) {
+      if (/\b(sorprendeme|sorpresa|elegi vos|lo que quieras)\b/.test(low)) {
         const msg = 'Dale, ya te armo tu señal sorpresa con música, documentales y cine.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
@@ -235,14 +238,14 @@ export default function Home() {
         await handleLaunchAgeDj();
         return;
       }
-      if (/\b(clima|noticias de hoy|resumen del dia|que hora es|mi agenda)\b/.test(low)) {
+      if (/\b(clima|tiempo|noticias de hoy|resumen|que hora es|agenda)\b/.test(low)) {
         const msg = 'Perfecto, te paso el resumen de hoy.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
         void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
         return;
       }
-      if (/\b(onda viva|ondas vivas|lanzar onda)\b/.test(low)) {
+      if (/\b(onda viva|ondas vivas|ondas|lanzar onda)\b/.test(low)) {
         const msg = 'Te llevo directo a YOUAPP Onda Viva.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);

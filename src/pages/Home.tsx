@@ -154,6 +154,7 @@ export default function Home() {
   const [atlasVoiceBusy, setAtlasVoiceBusy] = useState(false);
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
+  const [showTextBuilder, setShowTextBuilder] = useState(false);
   const voiceRecRef = useRef<any>(null);
 
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
@@ -905,98 +906,74 @@ export default function Home() {
 
       <main className="home-main">
         {/* ── 1. HERO PROTAGONISTA ── */}
-        <section className="home-hero" aria-label="Armá tu propio canal de TV">
+        <section className="home-hero home-hero-voice-first" aria-label="Hablar con ATLAS">
           <div className="home-hero-copy">
-            {/* PROTAGONISTA DE VOZ: ÍCONO DE SEÑAL CON MICRÓFONO ADENTRO PARA HABLAR CON ATLAS */}
-            <div className="home-atlas-voice-hero">
-              <button
-                type="button"
-                className={`home-atlas-signal-mic ${atlasListening ? 'is-listening' : ''} ${
-                  atlasVoiceBusy ? 'is-busy' : ''
-                }`}
-                onClick={toggleAtlasVoiceListener}
-                aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
-                title="Tocá y pedile a ATLAS cualquier señal a la carta con tu voz"
+            {/* PROTAGONISTA CENTRAL: EMBLEMA SEÑAL + MICRÓFONO */}
+            <button
+              type="button"
+              className={`home-atlas-signal-mic is-hero-star ${atlasListening ? 'is-listening' : ''} ${
+                atlasVoiceBusy ? 'is-busy' : ''
+              }`}
+              onClick={toggleAtlasVoiceListener}
+              aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
+              title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
+            >
+              <svg
+                className="home-atlas-signal-arcs"
+                viewBox="0 0 96 96"
+                fill="none"
+                aria-hidden="true"
               >
-                <svg
-                  className="home-atlas-signal-arcs"
-                  viewBox="0 0 88 88"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  {/* Arcos de señal izquierda */}
-                  <path d="M23 28 C14 37 14 51 23 60" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.92" />
-                  <path d="M14 20 C2 33 2 55 14 68" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.52" />
-                  {/* Arcos de señal derecha */}
-                  <path d="M65 28 C74 37 74 51 65 60" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.92" />
-                  <path d="M74 20 C86 33 86 55 74 68" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.52" />
-                </svg>
-                <span className="home-atlas-mic-core">
-                  <Mic size={22} strokeWidth={2.3} />
-                </span>
-              </button>
-              <div className="home-atlas-voice-caption">
-                <strong>
-                  {atlasListening
-                    ? 'Escuchando… hablá ahora'
-                    : atlasVoiceBusy
-                      ? 'ATLAS está armando tu señal…'
-                      : 'Hablar con ATLAS'}
-                </strong>
-                <span>
-                  {atlasTranscript
-                    ? `«${atlasTranscript}»`
-                    : atlasReplyText || 'Pedile música, documentales, cine o noticias a la carta'}
-                </span>
-              </div>
-            </div>
+                <path d="M25 30 C15 40 15 56 25 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
+                <path d="M15 21 C2 35 2 61 15 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
+                <path d="M71 30 C81 40 81 56 71 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
+                <path d="M81 21 C94 35 94 61 81 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
+              </svg>
+              <span className="home-atlas-mic-core is-hero-star">
+                <Mic size={28} strokeWidth={2.2} />
+              </span>
+            </button>
 
-            <h1 className="home-hero-title">
-              <button
-                type="button"
-                className={`home-hero-tower-btn ${briefing.active ? 'is-live' : ''}`}
-                onClick={() =>
-                  void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true))
-                }
-                title={
-                  briefing.active
-                    ? 'Detener resumen hablado'
-                    : 'Tocá para escuchar clima, noticias de hoy y tu agenda con voz Piper'
-                }
-                aria-label={
-                  briefing.active
-                    ? 'Detener resumen hablado de inicio'
-                    : 'Escuchar clima, noticias de hoy y agenda con voz Piper'
-                }
-              >
-                <RadioTower className="home-hero-tower-ico" size={28} color="#ffffff" />
-              </button>
-              <span>Armá tu señal de TV</span>
+            <h1 className="home-hero-title home-hero-voice-title">
+              {atlasListening
+                ? 'Escuchando… hablá ahora'
+                : atlasVoiceBusy
+                  ? 'ATLAS está armando tu señal…'
+                  : '¿Qué querés ver o escuchar?'}
             </h1>
-            <div className="home-briefing-row">
-              {briefing.active && (
-                <button
-                  type="button"
-                  className="home-briefing-pill"
-                  onClick={() => stopHomeDailyBriefing(setBriefing)}
-                  title="Tocá para detener"
-                >
-                  <span className="home-briefing-dot" aria-hidden="true" />
-                  <span>{briefing.label || 'Hablando…'}</span>
-                  {briefing.usingPiper && <span className="home-briefing-tag">VOZ</span>}
-                </button>
-              )}
+
+            <p className="home-hero-voice-hint">
+              {atlasTranscript
+                ? `«${atlasTranscript}»`
+                : atlasReplyText || 'Tocá la señal y pedime música, tango, joyas ocultas o noticias'}
+            </p>
+
+            {briefing.active && (
               <button
                 type="button"
-                className="home-surprise-btn"
+                className="home-briefing-pill"
+                onClick={() => stopHomeDailyBriefing(setBriefing)}
+                title="Tocá para detener"
+              >
+                <span className="home-briefing-dot" aria-hidden="true" />
+                <span>{briefing.label || 'Hablando…'}</span>
+                {briefing.usingPiper && <span className="home-briefing-tag">VOZ</span>}
+              </button>
+            )}
+
+            {/* 3 ACCESOS RÁPIDOS LIVIANOS */}
+            <div className="home-briefing-row home-quick-chips">
+              <button
+                type="button"
+                className="home-glass-chip"
                 disabled={buildingSurprise || buildingDj}
                 onClick={() => void handleAcceptSurpriseSignal()}
-                title="ATLAS arma al instante una señal con los mejores 12 videos curados"
+                title="ATLAS arma al instante una señal con 12 videos curados"
               >
-                <Sparkles size={12} />
+                <Sparkles size={13} />
                 <span>
                   {buildingSurprise
-                    ? 'Armando tu señal con los mejores videos…'
+                    ? 'Armando…'
                     : briefing.offerSurprise
                       ? 'Sí, sorprendeme'
                       : 'Sorprendeme'}
@@ -1004,42 +981,64 @@ export default function Home() {
               </button>
               <button
                 type="button"
-                className="home-surprise-btn"
-                disabled={buildingDj || buildingSurprise || buildingGems}
-                onClick={() => void handleLaunchAgeDj()}
-                title="Motor DJ ATLAS: mezcla de décadas (80s, 90s, 2000s y clásicos) o tu edad si la elegiste en Editar Piper"
-              >
-                <Music size={12} />
-                <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ Décadas'}</span>
-              </button>
-              <button
-                type="button"
-                className="home-surprise-btn"
+                className="home-glass-chip is-accent"
                 disabled={buildingGems || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems()}
-                title="Set 100 % Joyas Ocultas: Soul profundo, Jazz-Funk, Groove brasileño, Ethio-Jazz, Habibi Funk y City Pop"
+                title="Tu bóveda de 14.685 joyas en vinilo, soul raro, jazz y tango de culto"
               >
-                <Star size={12} />
-                <span>{buildingGems ? 'Buscando joyas…' : '💎 Joyas Ocultas'}</span>
+                <Star size={13} />
+                <span>{buildingGems ? 'Abriendo bóveda…' : '💎 Joyas Ocultas'}</span>
               </button>
               <button
                 type="button"
-                className="home-surprise-btn"
+                className="home-glass-chip"
+                disabled={buildingDj || buildingSurprise || buildingGems}
+                onClick={() => void handleLaunchAgeDj()}
+                title="Motor DJ ATLAS: mezcla de décadas y clásicos"
+              >
+                <Music size={13} />
+                <span>{buildingDj ? 'Mezclando…' : 'DJ Décadas'}</span>
+              </button>
+            </div>
+
+            {/* ACCIONES SECUNDARIAS DISCRETAS (CERO RUIDO VISUAL) */}
+            <div className="home-hero-quiet-links">
+              <button
+                type="button"
+                className={`home-quiet-link ${showTextBuilder ? 'is-open' : ''}`}
+                onClick={() => setShowTextBuilder((v) => !v)}
+              >
+                <Search size={12} />
+                <span>{showTextBuilder ? 'Ocultar buscador' : 'Escribir pedido'}</span>
+              </button>
+              <span className="home-quiet-sep" aria-hidden="true">·</span>
+              <button
+                type="button"
+                className={`home-quiet-link ${briefing.active ? 'is-open' : ''}`}
+                onClick={() =>
+                  void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true))
+                }
+              >
+                <RadioTower size={12} />
+                <span>{briefing.active ? 'Detener resumen' : 'Resumen de hoy'}</span>
+              </button>
+              <span className="home-quiet-sep" aria-hidden="true">·</span>
+              <button
+                type="button"
+                className="home-quiet-link"
                 onClick={() => navigate('/ondas')}
-                title="YOUAPP Onda Viva: creá una onda y dejá que otras señales y ciudades la hagan crecer"
               >
                 <Waves size={12} />
                 <span>Onda Viva</span>
               </button>
             </div>
-            <p className="home-hero-subtitle">
-              Escribí cualquier tema, elegí cuántos videos querés y ATLAS arma tu propia señal lista para ver y compartir.
-            </p>
           </div>
 
-          <div className="home-hero-builder">
-            <AtlasBuildSignalBox compact />
-          </div>
+          {showTextBuilder && (
+            <div className="home-hero-builder home-hero-builder-reveal">
+              <AtlasBuildSignalBox compact />
+            </div>
+          )}
         </section>
 
         {/* ── 1B. SEÑALES A LAS QUE TE UNISTE (solo si seguís al menos 1) ── */}
@@ -1937,6 +1936,113 @@ export default function Home() {
         .home-hero-builder {
           width: 100%;
           max-width: 640px;
+        }
+        .home-hero-voice-first {
+          padding: 22px 0 10px;
+          gap: 18px;
+        }
+        .home-atlas-signal-mic.is-hero-star {
+          width: 96px;
+          height: 96px;
+          margin-bottom: 6px;
+          border: 1.5px solid rgba(125, 211, 252, 0.58);
+          box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        .home-atlas-mic-core.is-hero-star {
+          width: 46px;
+          height: 46px;
+          background: rgba(255, 255, 255, 0.16);
+          border: 1px solid rgba(255, 255, 255, 0.36);
+        }
+        .home-hero-voice-title {
+          font-size: clamp(22px, 3.2vw, 31px) !important;
+          font-weight: 800 !important;
+          letter-spacing: -0.025em !important;
+          color: #ffffff;
+          margin: 2px 0 0 !important;
+        }
+        .home-hero-voice-hint {
+          margin: 0;
+          max-width: 460px;
+          font-size: 13.5px;
+          line-height: 1.4;
+          color: #bae6fd;
+          opacity: 0.92;
+          text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+        }
+        .home-quick-chips {
+          margin-top: 8px;
+          gap: 10px;
+        }
+        .home-glass-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 8px 16px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(15, 23, 42, 0.52);
+          backdrop-filter: blur(16px) saturate(150%);
+          -webkit-backdrop-filter: blur(16px) saturate(150%);
+          color: #f1f5f9;
+          font-size: 12.5px;
+          font-weight: 680;
+          cursor: pointer;
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          transition: transform 0.15s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .home-glass-chip:hover:not(:disabled) {
+          transform: translateY(-1px);
+          background: rgba(30, 41, 59, 0.78);
+          border-color: rgba(125, 211, 252, 0.55);
+          box-shadow: 0 6px 20px rgba(14, 165, 233, 0.25);
+        }
+        .home-glass-chip.is-accent {
+          border-color: rgba(125, 211, 252, 0.42);
+          background: linear-gradient(135deg, rgba(14, 116, 144, 0.42), rgba(15, 23, 42, 0.65));
+          color: #e0f2fe;
+        }
+        .home-glass-chip:disabled {
+          opacity: 0.65;
+          cursor: wait;
+        }
+        .home-hero-quiet-links {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-wrap: wrap;
+          gap: 8px;
+          margin-top: 6px;
+        }
+        .home-quiet-link {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 8px;
+          border: none;
+          background: transparent;
+          color: rgba(203, 213, 225, 0.78);
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          border-radius: 999px;
+          transition: color 0.15s ease, background 0.15s ease;
+        }
+        .home-quiet-link:hover,
+        .home-quiet-link.is-open {
+          color: #e0f2fe;
+          background: rgba(255, 255, 255, 0.08);
+        }
+        .home-quiet-sep {
+          color: rgba(148, 163, 184, 0.4);
+          font-size: 12px;
+        }
+        .home-hero-builder-reveal {
+          animation: homeBuilderFadeIn 0.2s ease-out;
+        }
+        @keyframes homeBuilderFadeIn {
+          from { opacity: 0; transform: translateY(-6px); }
+          to { opacity: 1; transform: translateY(0); }
         }
 
         /* ── SECCIONES ── */

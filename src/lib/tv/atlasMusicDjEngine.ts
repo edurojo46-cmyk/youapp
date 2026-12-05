@@ -378,17 +378,69 @@ export function pickDjMusicQueryForAge(
   return { query, artist: seed.artist, eraLabel: era.eraLabel };
 }
 
+const CULT_SESSION_CHANNEL_RE =
+  /encuentro en el estudio|kexp|npr music|tiny desk|sofar sounds|cercle|a colors show|abbey road|bbc radio|canal encuentro/i;
+
+const HIDDEN_GEMS_CATALOG: Record<string, DjArtistSeed[]> = {
+  young: [
+    { artist: '💎 KEXP Indie Latino', query: 'KEXP live session rock indie español', vibe: 'discovery', energy: 3 },
+    { artist: '💎 Tiny Desk Español', query: 'NPR Tiny Desk Concert español latin', vibe: 'acoustic', energy: 2 },
+    { artist: '💎 Bandalos Chinos', query: 'Bandalos Chinos Encuentro en el Estudio en vivo', vibe: 'discovery', energy: 3 },
+    { artist: '💎 Él Mató KEXP', query: 'El Mato a un Policia Motorizado KEXP live', vibe: 'discovery', energy: 3 },
+    { artist: '💎 A COLORS SHOW', query: 'A COLORS SHOW español acoustic session', vibe: 'acoustic', energy: 2 },
+    { artist: '💎 Juana Molina', query: 'Juana Molina KEXP live session', vibe: 'discovery', energy: 3 }
+  ],
+  classic: [
+    { artist: '💎 Encuentro en el Estudio', query: 'Encuentro en el Estudio Lalo Mir sesion completa en vivo', vibe: 'acoustic', energy: 3 },
+    { artist: '💎 La Máquina de Hacer Pájaros', query: 'La Maquina de Hacer Pajaros clasicos en vivo', vibe: 'discovery', energy: 3 },
+    { artist: '💎 Invisible (Spinetta)', query: 'Invisible Spinetta El anillo del capitan Beto en vivo', vibe: 'acoustic', energy: 3 },
+    { artist: '💎 Aca Seca Trío', query: 'Aca Seca Trio Encuentro en el Estudio en vivo', vibe: 'folk', energy: 2 },
+    { artist: '💎 Chango Spasiuk', query: 'Chango Spasiuk Encuentro en el Estudio en vivo', vibe: 'folk', energy: 3 },
+    { artist: '💎 Raúl Carnota', query: 'Raul Carnota folklore argentino en vivo', vibe: 'folk', energy: 2 },
+    { artist: '💎 Jorge Fandermole', query: 'Jorge Fandermole Oracion del remanso en vivo', vibe: 'folk', energy: 2 },
+    { artist: '💎 Supertramp Live', query: 'Supertramp live Paris rare classic', vibe: 'discovery', energy: 3 },
+    { artist: '💎 Dire Straits Live', query: 'Dire Straits Alchemy live acoustic rare', vibe: 'discovery', energy: 3 },
+    { artist: '💎 Alan Parsons Project', query: 'Alan Parsons Project Eye in the Sky live orchestral', vibe: 'acoustic', energy: 3 },
+    { artist: '💎 Queen Rare Live', query: 'Queen acoustic rare live session', vibe: 'acoustic', energy: 3 },
+    { artist: '💎 Tonolec', query: 'Tonolec Encuentro en el Estudio en vivo', vibe: 'folk', energy: 2 }
+  ]
+};
+
+function pickHiddenGemSeed(ageRange: PiperAgeRange): DjArtistSeed {
+  const pool =
+    ageRange === '13-17' || ageRange === '18-29'
+      ? HIDDEN_GEMS_CATALOG.young
+      : HIDDEN_GEMS_CATALOG.classic;
+  const recent = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
+  const fresh = pool.filter((s) => !recent.has(s.artist));
+  const candidates = fresh.length > 0 ? fresh : pool;
+  return candidates[Math.floor(Math.random() * candidates.length)];
+}
+
+/** Puntaje de "Joya Oculta": premia canales de culto y vistas intermedias (30k–1.8M, no virales quemados). */
+function scoreHiddenGemCandidate(v: { channelTitle?: string; viewCount?: number }): number {
+  const ch = String(v.channelTitle || '');
+  const views = Number(v.viewCount || 0);
+  let score = 1;
+  if (CULT_SESSION_CHANNEL_RE.test(ch)) score += 3.5;
+  if (views >= 30_000 && views <= 1_800_000) score += 2.5;
+  else if (views > 1_800_000 && views <= 6_000_000) score += 1.0;
+  else if (views > 20_000_000) score -= 0.8;
+  return score;
+}
+
 export interface AgeDjSignalResult {
   signal: CustomSignal;
   artists: string[];
+  hiddenGem: string;
   eraLabel: string;
   moodLabel: string;
   videoCount: number;
 }
 
 /**
- * Construye una señal musical completa estilo DJ (12 videos, 4 artistas distintos por set,
- * sin repetir últimos 60 videos ni artistas recientes).
+ * Construye una señal musical completa estilo DJ (12 videos, 3 artistas clásicos/puente +
+ * 1 slot dedicado de "💎 Joya Oculta / Crate Digging", sin repetir últimos 60 videos ni artistas recientes).
  */
 export async function buildAgeDjMusicSignal(params: {
   ageRange: PiperAgeRange;
@@ -398,7 +450,9 @@ export async function buildAgeDjMusicSignal(params: {
   const { ageRange, gender, targetCount = 12 } = params;
   const era = (ageRange && ERA_CATALOG[ageRange]) || ERA_CATALOG.mix;
   const mood = getTimeMood();
-  const chosenSeeds = pickWeightedFreshSeeds(era, gender, 4);
+  const mainSeeds = pickWeightedFreshSeeds(era, gender, 3);
+  const gemSeed = pickHiddenGemSeed(ageRange);
+  const chosenSeeds = [...mainSeeds, gemSeed];
 
   const drafts = await Promise.all(
     chosenSeeds.map((seed) => {
@@ -415,7 +469,9 @@ export async function buildAgeDjMusicSignal(params: {
   const usedIds = new Set<string>();
   const perArtistBuckets: Array<AtlasDraftSignal['videos']> = [];
 
-  for (const d of drafts) {
+  for (let idx = 0; idx < drafts.length; idx += 1) {
+    const d = drafts[idx];
+    const isGemSlot = idx === drafts.length - 1;
     if (!d || !d.videos?.length) continue;
     const candidates = d.videos
       .filter((v) => v.videoId && !usedIds.has(v.videoId))
@@ -423,6 +479,9 @@ export async function buildAgeDjMusicSignal(params: {
         const aFresh = recentVideos.has(a.videoId) ? 0 : 1;
         const bFresh = recentVideos.has(b.videoId) ? 0 : 1;
         if (aFresh !== bFresh) return bFresh - aFresh;
+        if (isGemSlot) {
+          return scoreHiddenGemCandidate(b) - scoreHiddenGemCandidate(a);
+        }
         return Number(b.viewCount || 0) - Number(a.viewCount || 0);
       });
     const picked = candidates.slice(0, 3);
@@ -459,6 +518,7 @@ export async function buildAgeDjMusicSignal(params: {
   return {
     signal,
     artists,
+    hiddenGem: gemSeed.artist,
     eraLabel: era.eraLabel,
     moodLabel: mood.moodLabel,
     videoCount: finalVideos.length

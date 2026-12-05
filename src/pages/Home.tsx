@@ -510,6 +510,7 @@ export default function Home() {
           low
         );
       if (isWeatherOrRainAsk) {
+        setAtlasTranscript('');
         const weatherReply = await fetchLiveWeatherVoiceAnswer(cleanRaw);
         setAtlasReplyText(`🌦️ ${weatherReply}`);
         pushAtlasVoiceTurn('atlas', weatherReply);
@@ -525,6 +526,7 @@ export default function Home() {
       }
       const routeReq = parseVoiceRouteRequest(cleanRaw);
       if (routeReq) {
+        setAtlasTranscript('');
         setAtlasReplyText('🗺️ Calculando la mejor ruta…');
         const routeRes = await buildAtlasVoiceRoute(routeReq);
         if (routeRes) {

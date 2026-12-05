@@ -99,7 +99,7 @@ export function parseVoiceRouteRequest(rawQuery: string): ParsedRouteRequest | n
   }
 
   const hasRouteTrigger =
-    /\b(como salgo|como llego|como voy|como ir|indicaciones|ruta a|ruta hasta|ruta para|camino a|camino para|llevame a|llevame hasta|donde queda|que colectivo me deja|como viajar)\b/.test(
+    /\b(como salgo|como salir|como llego|como llegar|como voy|como ir|como hago para ir|como hago para llegar|como hago para salir|quiero ir|necesito ir|indicaciones|ruta a|ruta hasta|ruta para|camino a|camino para|llevame a|llevame hasta|donde queda|que colectivo me deja|como viajar)\b/.test(
       low
     );
   if (!hasRouteTrigger) return null;
@@ -112,19 +112,19 @@ export function parseVoiceRouteRequest(rawQuery: string): ParsedRouteRequest | n
   let originText: string | null = null;
   let destinationText = '';
 
-  // Patrón 1: "estoy (acá) en <origen> cómo salgo/voy/llego a/hasta/para <destino>"
+  // Patrón 1: "estoy (acá) en <origen> (y) cómo salgo/voy/llego/quiero ir a/hasta/para <destino>"
   const mEstoy = low.match(
-    /\bestoy(?:\s+aca|\s+aqui)?\s+en\s+(.+?)\s+(?:como\s+(?:salgo|llego|voy|ir)|para\s+ir|hacia|hasta|a)\s+(?:a\s+|al\s+|a\s+la\s+|hasta\s+|hacia\s+|para\s+)?(.+)$/
+    /\bestoy(?:\s+aca|\s+aqui)?\s+en\s+(.+?)\s+(?:y\s+)?(?:como\s+(?:salgo|salir|llego|llegar|voy|ir|hago\s+para\s+(?:ir|llegar|salir))|quiero\s+ir|necesito\s+ir|para\s+ir|hacia|hasta|a)\s+(?:a\s+|al\s+|a\s+la\s+|hasta\s+|hacia\s+|para\s+)?(.+)$/
   );
   if (mEstoy) {
     originText = cleanPlaceFragment(mEstoy[1]);
     destinationText = cleanPlaceFragment(mEstoy[2]);
   }
 
-  // Patrón 2: "cómo salgo/voy/llego de/desde <origen> a/hasta <destino>"
+  // Patrón 2: "cómo salgo/voy/llego de/desde <origen> a/hasta/para <destino>"
   if (!destinationText) {
     const mFromTo = low.match(
-      /\b(?:como\s+(?:salgo|llego|voy|ir)|ruta|camino|indicaciones)\s+(?:de|desde)\s+(.+?)\s+(?:a|al|a\s+la|hasta|hacia|para)\s+(.+)$/
+      /\b(?:como\s+(?:salgo|salir|llego|llegar|voy|ir|hago\s+para\s+(?:ir|llegar|salir))|quiero\s+ir|necesito\s+ir|ruta|camino|indicaciones)\s+(?:de|desde)\s+(.+?)\s+(?:a|al|a\s+la|hasta|hacia|para)\s+(.+)$/
     );
     if (mFromTo) {
       const candOrigin = cleanPlaceFragment(mFromTo[1]);
@@ -135,10 +135,24 @@ export function parseVoiceRouteRequest(rawQuery: string): ParsedRouteRequest | n
     }
   }
 
-  // Patrón 3: "cómo salgo/llego/voy (de acá) a <destino>" / "llevame a <destino>"
+  // Patrón 2B: "cómo salgo/voy/llego a <destino> desde <origen>"
+  if (!destinationText) {
+    const mToFrom = low.match(
+      /\b(?:como\s+(?:salgo|salir|llego|llegar|voy|ir|hago\s+para\s+(?:ir|llegar|salir))|quiero\s+ir|necesito\s+ir|ruta|camino|indicaciones)\s+(?:a|al|a\s+la|hasta|hacia|para)\s+(.+?)\s+(?:desde|de)\s+(.+)$/
+    );
+    if (mToFrom) {
+      destinationText = cleanPlaceFragment(mToFrom[1]);
+      const candOrigin = cleanPlaceFragment(mToFrom[2]);
+      if (!/^(aca|aqui|mi ubicacion|donde estoy)$/.test(candOrigin)) {
+        originText = candOrigin;
+      }
+    }
+  }
+
+  // Patrón 3: "cómo salgo/llego/voy/quiero ir (de acá) a <destino>" / "llevame a <destino>"
   if (!destinationText) {
     const mToOnly = low.match(
-      /\b(?:como\s+(?:salgo|llego|voy|ir)|ruta|camino|indicaciones|llevame|que\s+colectivo\s+me\s+deja)\s+(?:de\s+aca\s+|desde\s+aca\s+|de\s+aqui\s+|desde\s+aqui\s+)?(?:a|al|a\s+la|hasta|hacia|para|en)\s+(.+)$/
+      /\b(?:como\s+(?:salgo|salir|llego|llegar|voy|ir|hago\s+para\s+(?:ir|llegar|salir))|quiero\s+ir|necesito\s+ir|ruta|camino|indicaciones|llevame|que\s+colectivo\s+me\s+deja)\s+(?:de\s+aca\s+|desde\s+aca\s+|de\s+aqui\s+|desde\s+aqui\s+)?(?:a|al|a\s+la|hasta|hacia|para|en)\s+(.+)$/
     );
     if (mToOnly) {
       destinationText = cleanPlaceFragment(mToOnly[1]);
@@ -168,7 +182,7 @@ function getBrowserGpsCoords(): Promise<GeoPoint | null> {
         });
       },
       () => resolve(null),
-      { enableHighAccuracy: false, timeout: 4500, maximumAge: 120000 }
+      { enableHighAccuracy: false, timeout: 12000, maximumAge: 180000 }
     );
   });
 }

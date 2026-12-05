@@ -38,12 +38,115 @@ const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
   [/\b(?:el\s+duca|el\s+educa|el\s+duka|duka)\b/gi, 'El Duka'],
   [/^educa$/i, 'El Duka'],
   [/\bsantiago\s+cuneo\b/gi, 'Santiago Cúneo'],
+  [/\b(?:rebord|rebor|tomas\s+rebor)\b/gi, 'Tomás Rebord'],
+  [/\b(?:azaro|azzaro|flavio\s+azaro)\b/gi, 'Flavio Azzaro'],
+  [/\b(?:fantino|alejandro\s+fantino)\b/gi, 'Alejandro Fantino'],
+  [/\b(?:davo\s+xeneize|davo\s+senese|davoo)\b/gi, 'Davoo Xeneize'],
+  [/\b(?:luquitas\s+rodriguez|paren\s+la\s+mano)\b/gi, 'Paren la Mano'],
+  [/\b(?:bisarrap|bizarap|bzrp)\b/gi, 'Bizarrap'],
   [/\b(?:piatzola|piassola|piazzola)\b/gi, 'Astor Piazzolla'],
   [/\bgolleneche\b/gi, 'Roberto Goyeneche'],
+  [/\bpugliese\b/gi, 'Osvaldo Pugliese'],
+  [/\btroilo\b/gi, 'Aníbal Troilo'],
   [/\bespineta\b/gi, 'Luis Alberto Spinetta'],
   [/\bserati\b/gi, 'Gustavo Cerati'],
-  [/\bcharli\s+garcia\b/gi, 'Charly García']
+  [/\bcharli\s+garcia\b/gi, 'Charly García'],
+  [/\bindio\s+solari\b/gi, 'Indio Solari'],
+  [/\bleon\s+gieco\b/gi, 'León Gieco'],
+  [/\bmercedes\s+sosa\b/gi, 'Mercedes Sosa']
 ];
+
+const TASTE_PROFILE_KEY = 'youapp_atlas_taste_profile_v1';
+export const PENDING_SLEEP_TIMER_KEY = 'youapp_pending_sleep_timer_until_v1';
+
+export interface AtlasTasteEntry {
+  topic: string;
+  style: string;
+  count: number;
+  hours: number[];
+  lastUsed: number;
+}
+
+export function loadAtlasTasteProfile(): AtlasTasteEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(TASTE_PROFILE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as AtlasTasteEntry[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function recordAtlasTaste(topic: string, style: string): void {
+  if (typeof window === 'undefined') return;
+  const clean = String(topic || '').trim().slice(0, 60);
+  if (clean.length < 3) return;
+  const key = normalizeEs(clean);
+  const hour = new Date().getHours();
+  const list = loadAtlasTasteProfile();
+  const idx = list.findIndex((e) => normalizeEs(e.topic) === key);
+  if (idx >= 0) {
+    list[idx].count += 1;
+    list[idx].lastUsed = Date.now();
+    if (!list[idx].hours.includes(hour)) list[idx].hours = [...list[idx].hours, hour].slice(-8);
+  } else {
+    list.unshift({ topic: clean, style, count: 1, hours: [hour], lastUsed: Date.now() });
+  }
+  try {
+    localStorage.setItem(TASTE_PROFILE_KEY, JSON.stringify(list.slice(0, 40)));
+  } catch {
+    // ignore
+  }
+}
+
+/** Devuelve los temas más afines al usuario en esta franja horaria (0 ms, 100 % local). */
+export function getTopTasteTopicsForCurrentHour(limit = 2): AtlasTasteEntry[] {
+  const hour = new Date().getHours();
+  return [...loadAtlasTasteProfile()]
+    .sort((a, b) => {
+      const aHourMatch = a.hours.some((h) => Math.abs(h - hour) <= 2) ? 3 : 0;
+      const bHourMatch = b.hours.some((h) => Math.abs(h - hour) <= 2) ? 3 : 0;
+      return b.count + bHourMatch - (a.count + aHourMatch);
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Divide una orden compuesta con " y " cuando combina una acción secundaria
+ * (temporizador o agenda) con un pedido de contenido ("poneme tango y apagate en 30 minutos").
+ */
+export function splitCompoundVoiceOrder(rawText: string): string[] {
+  const clean = String(rawText || '').trim();
+  if (!/\s+y\s+/i.test(clean)) return [clean];
+  // No dividir horas como "16 y 30", "7 y media" ni duplas artísticas cortas
+  const parts = clean.split(/\s+y\s+(?=(?:apag|fren|dorm|temp|agend|record|alarm|pon|poneme|arma|armame|busc|mand|compart|pas|dale|segui|cambi))/i);
+  if (parts.length <= 1) return [clean];
+  return parts.map((p) => p.trim()).filter((p) => p.length >= 3);
+}
+
+export function setPendingSleepTimerMinutes(minutes: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.setItem(PENDING_SLEEP_TIMER_KEY, String(Date.now() + minutes * 60_000));
+  } catch {
+    // ignore
+  }
+}
+
+export function consumePendingSleepTimerMs(): number | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = sessionStorage.getItem(PENDING_SLEEP_TIMER_KEY);
+    if (!raw) return null;
+    sessionStorage.removeItem(PENDING_SLEEP_TIMER_KEY);
+    const until = Number(raw);
+    if (Number.isFinite(until) && until > Date.now() + 5000) return until - Date.now();
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Corrige errores fonéticos típicos de SpeechRecognition (es-AR) con apodos,

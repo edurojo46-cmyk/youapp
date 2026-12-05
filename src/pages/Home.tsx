@@ -41,8 +41,12 @@ import {
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
 import {
+  getTopTasteTopicsForCurrentHour,
   normalizeArgentineVoiceTranscript,
-  resolveAtlasLocalIntent
+  recordAtlasTaste,
+  resolveAtlasLocalIntent,
+  setPendingSleepTimerMinutes,
+  splitCompoundVoiceOrder
 } from '../lib/audio/atlasSemanticBrain';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
@@ -171,7 +175,14 @@ export default function Home() {
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [voiceLevel, setVoiceLevel] = useState(0);
   const [suggestionIdx, setSuggestionIdx] = useState(0);
-  const voiceSuggestions = useMemo(() => getAtlasVoiceSuggestions(), []);
+  const voiceSuggestions = useMemo(() => {
+    const base = getAtlasVoiceSuggestions();
+    const learned = getTopTasteTopicsForCurrentHour(2).map((t) => ({
+      label: `«${t.topic}»`,
+      command: t.topic
+    }));
+    return learned.length > 0 ? [...learned, ...base.slice(0, 4)] : base;
+  }, []);
   const voiceRecRef = useRef<any>(null);
 
   useEffect(() => {
@@ -183,9 +194,33 @@ export default function Home() {
   }, [atlasListening, atlasVoiceBusy, atlasTranscript, atlasReplyText, voiceSuggestions.length]);
 
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
-    const cleanRaw = normalizeArgentineVoiceTranscript(String(rawTranscript || '').trim());
-    if (!cleanRaw) return;
-    setAtlasTranscript(cleanRaw);
+    const cleanFull = normalizeArgentineVoiceTranscript(String(rawTranscript || '').trim());
+    if (!cleanFull) return;
+
+    // Órdenes compuestas ("poneme tango y apagate en 30 minutos", "agendame a las 18 psicólogo y poneme algo tranquilo")
+    const compoundParts = splitCompoundVoiceOrder(cleanFull);
+    let cleanRaw = cleanFull;
+    if (compoundParts.length > 1) {
+      const contentParts: string[] = [];
+      for (const part of compoundParts) {
+        const subAlarm = parseVoiceAlarmOrder(part);
+        if (subAlarm) {
+          createAtlasMusicalAlarm(subAlarm);
+          continue;
+        }
+        const subIntent = resolveAtlasLocalIntent(part, 'home');
+        if (subIntent?.type === 'sleep_timer') {
+          setPendingSleepTimerMinutes(subIntent.minutes);
+          continue;
+        }
+        contentParts.push(part);
+      }
+      if (contentParts.length > 0) {
+        cleanRaw = contentParts.join(' ');
+      }
+    }
+
+    setAtlasTranscript(cleanFull);
     playAtlasChime('done');
     pushAtlasVoiceTurn('user', cleanRaw);
     setAtlasTranscript(cleanRaw);
@@ -230,6 +265,14 @@ export default function Home() {
 
       // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
       const localIntent = resolveAtlasLocalIntent(cleanRaw, 'home');
+      if (localIntent?.type === 'sleep_timer') {
+        setPendingSleepTimerMinutes(localIntent.minutes);
+        const msg = `Listo, temporizador de ${localIntent.minutes} minutos activado para cuando reproduzcas.`;
+        setAtlasReplyText(`🌙 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
       if (localIntent?.type === 'clock') {
         const now = new Date();
         const hh = now.getHours();
@@ -468,24 +511,52 @@ export default function Home() {
         style: detectedStyle,
         targetCount: 12
       });
-      // Respaldo directo tipo Search: si el constructor curado no devolvió videos, buscar directo en YouTube
+      // Respaldo directo tipo Search + auto-corrección de apodos si YouTube devuelve 0 resultados
       if (!draft || draft.videos.length === 0) {
-        const directHits = await searchYouTubeVideos(finalTopic, 12, {
+        let searchTerm = finalTopic;
+        let directHits = await searchYouTubeVideos(searchTerm, 12, {
           sortByDate: detectedStyle === 'noticias',
           gl: 'AR'
         }).catch(() => []);
+        if (directHits.length === 0 && supabaseUrl) {
+          try {
+            const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+            const fixRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+              },
+              body: JSON.stringify({
+                prompt: `Alguien dictó por voz en Argentina "${finalTopic}" y no hubo resultados. ¿Qué creador, artista o tema real quiso decir? Ponelo en topic.`,
+                context: 'home'
+              }),
+              signal: AbortSignal.timeout(4500)
+            });
+            const fixJson = await fixRes.json().catch(() => null);
+            if (fixJson?.ok && fixJson.topic && fixJson.topic.toLowerCase() !== finalTopic.toLowerCase()) {
+              searchTerm = fixJson.topic;
+              directHits = await searchYouTubeVideos(searchTerm, 12, {
+                sortByDate: detectedStyle === 'noticias',
+                gl: 'AR'
+              }).catch(() => []);
+            }
+          } catch {
+            // ignore
+          }
+        }
         const valid = directHits.filter((v) => v?.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId));
         if (valid.length > 0) {
           draft = {
             id: `voice-direct-${Date.now()}`,
-            title: `ATLAS · ${finalTopic}`,
+            title: `ATLAS · ${searchTerm}`,
             subtitle: `Búsqueda directa por voz · ${valid.length} videos`,
-            topic: finalTopic,
+            topic: searchTerm,
             style: detectedStyle,
             videos: valid.map((v, idx) => ({
               videoId: v.videoId,
               provider: 'youtube',
-              title: v.title || finalTopic,
+              title: v.title || searchTerm,
               channelName: v.channelTitle || 'YouTube',
               thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
               durationSec: 420,
@@ -495,6 +566,7 @@ export default function Home() {
         }
       }
       if (draft && draft.videos.length > 0) {
+        recordAtlasTaste(finalTopic, detectedStyle);
         const sig = convertAtlasDraftToCustomSignal(draft, `ATLAS · ${finalTopic}`, {
           subtitle: `Pedida por voz · ${draft.videos.length} videos curados`,
           visibility: 'public'

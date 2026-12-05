@@ -74,7 +74,11 @@ import {
   playAtlasChime,
   pushAtlasVoiceTurn
 } from '../../lib/audio/atlasVoiceUx';
-import { resolveAtlasLocalIntent } from '../../lib/audio/atlasSemanticBrain';
+import {
+  consumePendingSleepTimerMs,
+  normalizeArgentineVoiceTranscript,
+  resolveAtlasLocalIntent
+} from '../../lib/audio/atlasSemanticBrain';
 import { isAtlasProMicSupported, startAtlasProMic } from '../../lib/audio/atlasProMic';
 import {
   createAtlasMusicalAlarm,
@@ -203,6 +207,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
   useEffect(() => {
     return subscribeAvatarSummary(setAvatarActive);
+  }, []);
+
+  // Si el usuario pidió un temporizador desde Inicio (ej: "poneme tango y apagate en 30 minutos"), armarlo al entrar al reproductor
+  useEffect(() => {
+    const pendingMs = consumePendingSleepTimerMs();
+    if (!pendingMs) return;
+    if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+    const mins = Math.max(1, Math.round(pendingMs / 60_000));
+    showAtlasVoiceBanner(`🌙 Temporizador activo: apagado en ${mins} min`, undefined, 4500);
+    sleepTimerRef.current = window.setTimeout(() => {
+      postYtCommand('pauseVideo');
+      usePlayerStore.getState().setIsPlaying(false);
+      showAtlasVoiceBanner('🌙 Apagado automático completado', undefined, 5000);
+      sleepTimerRef.current = null;
+    }, pendingMs);
   }, []);
 
   const triggerLiveAvatarSummary = () => {
@@ -803,7 +822,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   };
 
   const handleAtlasInPlayerVoiceOrder = async (rawText: string) => {
-    const clean = String(rawText || '').trim();
+    const clean = normalizeArgentineVoiceTranscript(String(rawText || '').trim());
     if (!clean) return;
     playAtlasChime('done');
     pushAtlasVoiceTurn('user', clean);

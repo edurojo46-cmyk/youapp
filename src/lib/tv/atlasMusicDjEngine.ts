@@ -524,3 +524,141 @@ export async function buildAgeDjMusicSignal(params: {
     videoCount: finalVideos.length
   };
 }
+
+/**
+ * Catálogo curado de selectores de vinilo exquisitos:
+ * Gilles Peterson, Floating Points, Khruangbin, Habibi Funk, Numero Group, Black Jazz, Mr Bongo, NTS.
+ */
+const EXQUISITE_WARMUP_SEEDS: DjArtistSeed[] = [
+  { artist: 'Arthur Verocai', query: 'Arthur Verocai Dedicada a Ela Sylvia', vibe: 'acoustic', energy: 3 },
+  { artist: 'Terry Callier', query: 'Terry Callier Ordinary Joe soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Sunbear', query: 'Sunbear Let Love Flow For Peace soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Roger Fakhr', query: 'Roger Fakhr Lady Rain Fine Anyway Habibi Funk', vibe: 'acoustic', energy: 3 },
+  { artist: 'Marcos Valle', query: 'Marcos Valle Estrelar Crickets Sing for Anamaria', vibe: 'acoustic', energy: 3 },
+  { artist: 'Ned Doheny', query: 'Ned Doheny Get It Up For Love To Each His Own', vibe: 'acoustic', energy: 3 }
+];
+
+const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
+  { artist: 'Cymande', query: 'Cymande Bra Dove funk soul', vibe: 'anthem', energy: 4 },
+  { artist: 'Mulatu Astatke', query: 'Mulatu Astatke Tezeta Yekermo Sew Ethio Jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Hudson People', query: 'Hudson People Trip to Your Mind rare groove', vibe: 'anthem', energy: 4 },
+  { artist: 'Doug Carn & Jean Carn', query: 'Doug Carn Jean Carn Power and Glory Black Jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Tim Maia', query: 'Tim Maia Racional Bom Senso soul Brasil', vibe: 'anthem', energy: 4 },
+  { artist: 'Khruangbin', query: 'Khruangbin Pitchfork Live Maria Tambien', vibe: 'anthem', energy: 4 },
+  { artist: 'Hailu Mergia', query: 'Hailu Mergia Tche Belew Ethio Jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Oneness of Juju', query: 'Oneness of Juju Every Way But Loose', vibe: 'anthem', energy: 4 }
+];
+
+const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
+  { artist: 'Cortex', query: 'Cortex Huit Octobre 1971 Tropeau Bleu', vibe: 'discovery', energy: 3 },
+  { artist: 'The Awakening', query: 'The Awakening March of the Centurions Black Jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Build An Ark', query: 'Build An Ark Dawn spiritual jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Ziad Rahbani', query: 'Ziad Rahbani Bala Wala Chi Beirut jazz funk', vibe: 'discovery', energy: 3 },
+  { artist: 'Jorge Ben Jor', query: 'Jorge Ben Jor Ponta de Lanca Africano Africa Brasil', vibe: 'discovery', energy: 3 },
+  { artist: 'La Máquina de Hacer Pájaros', query: 'La Maquina de Hacer Pajaros rock argentino clasico', vibe: 'discovery', energy: 3 },
+  { artist: 'Aca Seca Trío', query: 'Aca Seca Trio Encuentro en el Estudio en vivo', vibe: 'folk', energy: 2 },
+  { artist: 'The Heliocentrics', query: 'The Heliocentrics Mulatu Astatke cosmic jazz funk', vibe: 'discovery', energy: 3 }
+];
+
+const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
+  { artist: 'Tatsuro Yamashita', query: 'Tatsuro Yamashita Sparkle Ride On Time city pop', vibe: 'acoustic', energy: 3 },
+  { artist: 'Mariya Takeuchi', query: 'Mariya Takeuchi Plastic Love city pop', vibe: 'acoustic', energy: 3 },
+  { artist: 'Minako Yoshida', query: 'Minako Yoshida Town city pop soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Tomoko Aran', query: 'Tomoko Aran Midnight Pretenders city pop', vibe: 'acoustic', energy: 2 },
+  { artist: 'Shuggie Otis', query: 'Shuggie Otis Strawberry Letter 23 Aht Uh Mi Hed', vibe: 'acoustic', energy: 3 },
+  { artist: 'Mandré', query: 'Mandre Third World Calling rare funk', vibe: 'acoustic', energy: 3 },
+  { artist: 'Azar Lawrence', query: 'Azar Lawrence People Moving spiritual jazz', vibe: 'acoustic', energy: 3 }
+];
+
+function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSeed {
+  const fresh = pool.filter((s) => !recent.has(s.artist));
+  const list = fresh.length > 0 ? fresh : pool;
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+/**
+ * Construye una señal 100 % de «💎 Joyas Ocultas · DJ Exquisito» (Soul profundo, Jazz-Funk,
+ * Groove brasileño, Ethio-Jazz, Habibi Funk, City Pop y rarezas de culto).
+ */
+export async function buildExquisiteHiddenGemsSignal(
+  targetCount = 12
+): Promise<AgeDjSignalResult | null> {
+  const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
+  const chosenSeeds: DjArtistSeed[] = [
+    pickOneFreshFrom(EXQUISITE_WARMUP_SEEDS, recentArtists),
+    pickOneFreshFrom(EXQUISITE_PEAK_SEEDS, recentArtists),
+    pickOneFreshFrom(EXQUISITE_BRIDGE_SEEDS, recentArtists),
+    pickOneFreshFrom(EXQUISITE_OUTRO_SEEDS, recentArtists)
+  ];
+
+  writeLocalList(
+    DJ_SEEN_ARTISTS_KEY,
+    [...readLocalList(DJ_SEEN_ARTISTS_KEY), ...chosenSeeds.map((s) => s.artist)],
+    14
+  );
+
+  const drafts = await Promise.all(
+    chosenSeeds.map((seed) =>
+      buildAtlasDraftSignal({
+        topic: seed.query,
+        style: 'musica',
+        targetCount: 5
+      }).catch(() => null)
+    )
+  );
+
+  const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+  const usedIds = new Set<string>();
+  const buckets: Array<AtlasDraftSignal['videos']> = [];
+
+  for (const d of drafts) {
+    if (!d || !d.videos?.length) continue;
+    const candidates = d.videos
+      .filter((v) => v.videoId && !usedIds.has(v.videoId))
+      .sort((a, b) => {
+        const aFresh = recentVideos.has(a.videoId) ? 0 : 1;
+        const bFresh = recentVideos.has(b.videoId) ? 0 : 1;
+        if (aFresh !== bFresh) return bFresh - aFresh;
+        return scoreHiddenGemCandidate(b) - scoreHiddenGemCandidate(a);
+      });
+    const picked = candidates.slice(0, 3);
+    picked.forEach((v) => usedIds.add(v.videoId));
+    if (picked.length > 0) buckets.push(picked);
+  }
+
+  const interleaved: AtlasDraftSignal['videos'] = [];
+  for (let round = 0; round < 3; round += 1) {
+    for (const b of buckets) {
+      if (b[round]) interleaved.push(b[round]);
+    }
+  }
+  const finalVideos = interleaved.slice(0, targetCount);
+  const baseDraft = drafts.find((d) => d && d.videos?.length) || null;
+  if (!baseDraft || finalVideos.length === 0) return null;
+
+  writeLocalList(
+    DJ_SEEN_VIDEOS_KEY,
+    [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...finalVideos.map((v) => v.videoId)],
+    60
+  );
+
+  const artists = chosenSeeds.map((s) => s.artist);
+  const mood = getTimeMood();
+  const signal = convertAtlasDraftToCustomSignal(
+    { ...baseDraft, videos: finalVideos },
+    '💎 Joyas Ocultas · DJ Exquisito',
+    {
+      subtitle: `Rare Groove, Soul & Culto · ${artists.join(' · ')}`,
+      visibility: 'public'
+    }
+  );
+
+  return {
+    signal,
+    artists,
+    hiddenGem: artists[0],
+    eraLabel: 'Joyas Ocultas · Soul, Jazz-Funk & Culto',
+    moodLabel: mood.moodLabel,
+    videoCount: finalVideos.length
+  };
+}

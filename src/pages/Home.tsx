@@ -40,6 +40,7 @@ import {
 } from '../lib/tv/atlasSignalBuilder';
 import {
   buildAgeDjMusicSignal,
+  buildExquisiteHiddenGemsSignal,
   pickDjMusicQueryForAge
 } from '../lib/tv/atlasMusicDjEngine';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -112,6 +113,33 @@ export default function Home() {
   const [buildingSurprise, setBuildingSurprise] = useState(false);
   const buildingSurpriseRef = useRef(false);
   const [buildingDj, setBuildingDj] = useState(false);
+  const [buildingGems, setBuildingGems] = useState(false);
+
+  const handleLaunchHiddenGems = async () => {
+    if (buildingGems || buildingDj || buildingSurpriseRef.current) return;
+    stopHomeDailyBriefing(setBriefing);
+    setBuildingGems(true);
+    void speakPiperHostLine(
+      'Buscando joyas ocultas de soul, jazz funk y vinilos de culto para vos.',
+      true
+    );
+    try {
+      const res = await buildExquisiteHiddenGemsSignal(12);
+      if (res) {
+        useSignalStore.getState().setSignal(res.signal);
+        const top3 = res.artists.slice(0, 3).join(', ');
+        void speakPiperHostLine(
+          `Listo, tu set de joyas ocultas con ${top3} ya está sonando.`,
+          true
+        );
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingGems(false);
+    }
+  };
   const [atlasListening, setAtlasListening] = useState(false);
   const [atlasVoiceBusy, setAtlasVoiceBusy] = useState(false);
   const [atlasTranscript, setAtlasTranscript] = useState('');
@@ -930,12 +958,22 @@ export default function Home() {
               <button
                 type="button"
                 className="home-surprise-btn"
-                disabled={buildingDj || buildingSurprise}
+                disabled={buildingDj || buildingSurprise || buildingGems}
                 onClick={() => void handleLaunchAgeDj()}
                 title="Motor DJ ATLAS: mezcla de décadas (80s, 90s, 2000s y clásicos) o tu edad si la elegiste en Editar Piper"
               >
                 <Music size={12} />
                 <span>{buildingDj ? 'Armando tu set DJ…' : 'DJ Décadas'}</span>
+              </button>
+              <button
+                type="button"
+                className="home-surprise-btn"
+                disabled={buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchHiddenGems()}
+                title="Set 100 % Joyas Ocultas: Soul profundo, Jazz-Funk, Groove brasileño, Ethio-Jazz, Habibi Funk y City Pop"
+              >
+                <Star size={12} />
+                <span>{buildingGems ? 'Buscando joyas…' : '💎 Joyas Ocultas'}</span>
               </button>
               <button
                 type="button"

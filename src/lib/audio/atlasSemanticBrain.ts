@@ -34,6 +34,29 @@ export type AtlasSemanticIntent =
     }
   | { type: 'clock' };
 
+const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
+  [/\b(?:el\s+duca|el\s+educa|el\s+duka|duka)\b/gi, 'El Duka'],
+  [/^educa$/i, 'El Duka'],
+  [/\bsantiago\s+cuneo\b/gi, 'Santiago Cúneo'],
+  [/\b(?:piatzola|piassola|piazzola)\b/gi, 'Astor Piazzolla'],
+  [/\bgolleneche\b/gi, 'Roberto Goyeneche'],
+  [/\bespineta\b/gi, 'Luis Alberto Spinetta'],
+  [/\bserati\b/gi, 'Gustavo Cerati'],
+  [/\bcharli\s+garcia\b/gi, 'Charly García']
+];
+
+/**
+ * Corrige errores fonéticos típicos de SpeechRecognition (es-AR) con apodos,
+ * streamers y artistas argentinos antes de buscar.
+ */
+export function normalizeArgentineVoiceTranscript(raw: string): string {
+  let out = String(raw || '').trim();
+  for (const [re, rep] of VOICE_PHONETIC_FIXES) {
+    out = out.replace(re, rep);
+  }
+  return out;
+}
+
 function normalizeEs(raw: string): string {
   return String(raw || '')
     .trim()

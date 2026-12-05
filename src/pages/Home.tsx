@@ -40,7 +40,11 @@ import {
   playAtlasChime,
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
-import { resolveAtlasLocalIntent } from '../lib/audio/atlasSemanticBrain';
+import {
+  normalizeArgentineVoiceTranscript,
+  resolveAtlasLocalIntent
+} from '../lib/audio/atlasSemanticBrain';
+import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
 import {
   createAtlasMusicalAlarm,
@@ -179,8 +183,9 @@ export default function Home() {
   }, [atlasListening, atlasVoiceBusy, atlasTranscript, atlasReplyText, voiceSuggestions.length]);
 
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
-    const cleanRaw = String(rawTranscript || '').trim();
+    const cleanRaw = normalizeArgentineVoiceTranscript(String(rawTranscript || '').trim());
     if (!cleanRaw) return;
+    setAtlasTranscript(cleanRaw);
     playAtlasChime('done');
     pushAtlasVoiceTurn('user', cleanRaw);
     setAtlasTranscript(cleanRaw);
@@ -458,11 +463,37 @@ export default function Home() {
         void speakPiperHostLine(replyStart, true);
       }
 
-      const draft = await buildAtlasDraftSignal({
+      let draft = await buildAtlasDraftSignal({
         topic: finalTopic,
         style: detectedStyle,
         targetCount: 12
       });
+      // Respaldo directo tipo Search: si el constructor curado no devolvió videos, buscar directo en YouTube
+      if (!draft || draft.videos.length === 0) {
+        const directHits = await searchYouTubeVideos(finalTopic, 12, {
+          sortByDate: detectedStyle === 'noticias',
+          gl: 'AR'
+        }).catch(() => []);
+        const valid = directHits.filter((v) => v?.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId));
+        if (valid.length > 0) {
+          draft = {
+            id: `voice-direct-${Date.now()}`,
+            title: `ATLAS · ${finalTopic}`,
+            subtitle: `Búsqueda directa por voz · ${valid.length} videos`,
+            topic: finalTopic,
+            style: detectedStyle,
+            videos: valid.map((v, idx) => ({
+              videoId: v.videoId,
+              provider: 'youtube',
+              title: v.title || finalTopic,
+              channelName: v.channelTitle || 'YouTube',
+              thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+              durationSec: 420,
+              role: idx === 0 ? 'apertura' : idx === valid.length - 1 ? 'cierre' : 'desarrollo'
+            }))
+          } as any;
+        }
+      }
       if (draft && draft.videos.length > 0) {
         const sig = convertAtlasDraftToCustomSignal(draft, `ATLAS · ${finalTopic}`, {
           subtitle: `Pedida por voz · ${draft.videos.length} videos curados`,

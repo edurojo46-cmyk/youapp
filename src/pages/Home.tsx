@@ -120,18 +120,21 @@ export default function Home() {
   const [buildingDj, setBuildingDj] = useState(false);
   const [buildingGems, setBuildingGems] = useState(false);
 
-  const handleLaunchHiddenGems = async () => {
+  const handleLaunchHiddenGems = async (themeFilter?: unknown) => {
     if (buildingGems || buildingDj || buildingSurpriseRef.current) return;
+    const safeTheme = typeof themeFilter === 'string' && themeFilter.trim() ? themeFilter.trim() : undefined;
     stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');
     setBuildingGems(true);
     void speakPiperHostLine(
-      'Buscando joyas ocultas de soul, jazz funk y vinilos de culto para vos.',
+      safeTheme
+        ? `Abriendo tu bóveda de joyas ocultas de ${safeTheme}.`
+        : 'Abriendo tu bóveda de diez mil joyas ocultas en vinilo.',
       true
     );
     try {
-      const res = await buildExquisiteHiddenGemsSignal(12);
+      const res = await buildExquisiteHiddenGemsSignal(12, safeTheme);
       if (res) {
         useSignalStore.getState().setSignal(res.signal);
         const top3 = res.artists.slice(0, 3).join(', ');
@@ -167,10 +170,16 @@ export default function Home() {
 
     try {
       if (/\b(joyas ocultas|joyas|soul raro|musica exquisita|vinilos de culto|rare groove)\b/.test(low)) {
-        const msg = 'Abriendo tu caja de vinilos de Joyas Ocultas.';
+        const themeMatch = low.match(
+          /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub)\b/
+        );
+        const pickedTheme = themeMatch ? themeMatch[1] : undefined;
+        const msg = pickedTheme
+          ? `Abriendo tu bóveda de Joyas Ocultas de ${pickedTheme}.`
+          : 'Abriendo tu bóveda de diez mil Joyas Ocultas.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
-        await handleLaunchHiddenGems();
+        await handleLaunchHiddenGems(pickedTheme);
         return;
       }
       if (/\b(sorprendeme|sorpresa)\b/.test(low)) {
@@ -245,7 +254,7 @@ export default function Home() {
             aiSpokeAlready = true;
             if (aiJson.action === 'chat') return;
             if (aiJson.action === 'gems') {
-              await handleLaunchHiddenGems();
+              await handleLaunchHiddenGems(aiJson.topic || low);
               return;
             }
             if (aiJson.action === 'surprise') {

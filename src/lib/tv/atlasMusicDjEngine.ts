@@ -13,6 +13,7 @@ import {
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
+import { supabase } from '../supabase';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_ARTISTS_KEY = 'youapp_dj_seen_artists_v1';
@@ -668,17 +669,188 @@ function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSe
   return list[Math.floor(Math.random() * list.length)];
 }
 
+const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] }> = [
+  { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },
+  { match: /\b(brasil|brasileno|brasilena|bossa|mpb|samba)\b/i, label: 'Brasil · MPB, Bossa & Boogie', tags: ['brasil-culto', 'far-out', 'mr-bongo'] },
+  { match: /\b(soul|funk|boogie|motown|stax)\b/i, label: 'Rare Soul, Deep Funk & Boogie', tags: ['rare-soul', 'southern-soul', 'northern-soul', 'sweet-soul', 'modern-soul', 'neo-soul', 'deep-funk', 'boogie-funk', 'numero-group', 'daptone', 'big-crown', 'colemine', 'athens-of-the-north'] },
+  { match: /\b(jazz)\b/i, label: 'Spiritual & UK Jazz', tags: ['spiritual-jazz', 'uk-jazz', 'jazz-funk', 'black-jazz', 'strata-east', 'jazzman-records', 'cti-records', 'impulse-records', 'ecm-records'] },
+  { match: /\b(africa|africano|afrobeat|habibi|arabe|turco|anatolia)\b/i, label: 'África, Anatolia & Habibi Funk', tags: ['afrobeat', 'afro-groove', 'analog-africa', 'soundway', 'habibi-funk', 'zamrock', 'anatolian', 'ostinato-records'] },
+  { match: /\b(argentina|argentino|uruguay|rioplatense|tango|folklore)\b/i, label: 'Culto Rioplatense · Tango & Folklore', tags: ['rioplatense-culto', 'tango-culto', 'folklore-culto', 'encuentro-estudio'] },
+  { match: /\b(flamenco|espanol|espana|paco de lucia|camaron)\b/i, label: 'Flamenco Puro & Jazz-Flamenco', tags: ['flamenco-culto'] },
+  { match: /\b(blues)\b/i, label: 'Blues de Archivo', tags: ['blues-archivo'] },
+  { match: /\b(bolero|cumbia|salsa|latino|peru|colombia|cuba)\b/i, label: 'Bolero, Boogaloo & Groove Latino', tags: ['bolero-culto', 'latin-soul', 'latin-groove', 'latin-culto', 'chicha-peru', 'vampisoul', 'fania-rare'] },
+  { match: /\b(clasica|piano|barroco|bach|chopin|satie)\b/i, label: 'Clásica Íntima & Piano', tags: ['clasica-intima', 'neoclassical'] },
+  { match: /\b(ambient|balearic|downtempo|noche|relajar|tranquilo|dormir|estudiar)\b/i, label: 'Ambient, Balearic & Downtempo', tags: ['krautrock-ambient', 'balearic', 'downtempo', 'electronic-jazz', 'music-from-memory'] },
+  { match: /\b(francia|frances|italia|italiano|cine|soundtrack|chanson)\b/i, label: 'Cine Europeo, Chanson & Library', tags: ['chanson-cine', 'italian-library', 'italian-groove', 'french-groove'] },
+  { match: /\b(reggae|dub|jamaica)\b/i, label: 'Dub & Roots Reggae', tags: ['dub-reggae'] }
+];
+
+function resolveVaultTheme(rawTheme?: string): { label: string; tags: string[] } | null {
+  const clean = String(rawTheme || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (!clean) return null;
+  for (const entry of VAULT_THEME_TAG_MAP) {
+    if (entry.match.test(clean)) return { label: entry.label, tags: entry.tags };
+  }
+  return null;
+}
+
+async function fetchHiddenGemsFromVault(params: {
+  targetCount: number;
+  themeFilter?: string;
+  isMorning: boolean;
+  isNight: boolean;
+}): Promise<AgeDjSignalResult | null> {
+  const { targetCount, themeFilter, isMorning, isNight } = params;
+  const resolvedTheme = resolveVaultTheme(themeFilter);
+
+  try {
+    let query = supabase
+      .from('youapp_index')
+      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags')
+      .contains('tags', ['joya-oculta'])
+      .eq('embeddable', true);
+
+    if (resolvedTheme) {
+      query = query.overlaps('tags', resolvedTheme.tags);
+    } else {
+      // Ventana aleatoria sobre la bóveda de 10.000+ joyas para máxima variedad instantánea
+      const randomOffset = Math.floor(Math.random() * 7500);
+      query = query.range(randomOffset, randomOffset + 139);
+    }
+
+    const { data, error } = await (resolvedTheme ? query.limit(140) : query);
+    if (error || !Array.isArray(data) || data.length < 4) return null;
+
+    const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+    const shuffled = [...data].sort(() => Math.random() - 0.5);
+
+    // Priorizar no vistos y limitar a máximo 1 video por canal/creador para variedad de vinilo real
+    const freshFirst = [
+      ...shuffled.filter((r) => r.video_id && !recentVideos.has(String(r.video_id))),
+      ...shuffled.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
+    ];
+
+    const pickedRows: typeof data = [];
+    const seenIds = new Set<string>();
+    const seenCreators = new Set<string>();
+
+    for (const row of freshFirst) {
+      const vid = String(row.video_id || '').trim();
+      const creatorKey = String(row.creator_name || '').trim().toLowerCase();
+      if (!vid || seenIds.has(vid)) continue;
+      if (creatorKey && seenCreators.has(creatorKey) && pickedRows.length < targetCount) continue;
+      seenIds.add(vid);
+      if (creatorKey) seenCreators.add(creatorKey);
+      pickedRows.push(row);
+      if (pickedRows.length >= targetCount) break;
+    }
+
+    // Si faltan pocos para completar targetCount, relajamos la restricción de creador único
+    if (pickedRows.length < targetCount) {
+      for (const row of freshFirst) {
+        const vid = String(row.video_id || '').trim();
+        if (!vid || seenIds.has(vid)) continue;
+        seenIds.add(vid);
+        pickedRows.push(row);
+        if (pickedRows.length >= targetCount) break;
+      }
+    }
+
+    if (pickedRows.length < 4) return null;
+
+    const finalVideos: AtlasDraftSignal['videos'] = pickedRows.map((row) => {
+      const vid = String(row.video_id).trim();
+      return {
+        videoId: vid,
+        title: String(row.title || 'Joya Oculta').trim(),
+        channelTitle: String(row.creator_name || 'Archivo Vinilo').trim(),
+        thumbnail: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+        durationSec: Number(row.duration_seconds || 260)
+      };
+    });
+
+    writeLocalList(
+      DJ_SEEN_VIDEOS_KEY,
+      [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...finalVideos.map((v) => v.videoId)],
+      120
+    );
+
+    const artists = Array.from(
+      new Set(
+        finalVideos
+          .map((v) => v.channelTitle.replace(/\s*-\s*Topic$/i, '').trim())
+          .filter(Boolean)
+      )
+    ).slice(0, 4);
+
+    const sessionLabel = resolvedTheme
+      ? `Bóveda · ${resolvedTheme.label}`
+      : isNight
+        ? 'Bóveda nocturna · Vinilos de culto (10.000+ joyas)'
+        : isMorning
+          ? 'Bóveda de mañana · Vinilos de culto (10.000+ joyas)'
+          : 'Bóveda de tarde · Vinilos de culto (10.000+ joyas)';
+
+    const curatorIntro = resolvedTheme
+      ? `Abriendo tu bóveda de ${resolvedTheme.label}: arranca ${artists.slice(0, 3).join(', ')}. Disfrutá el viaje.`
+      : `Directo de tu bóveda de diez mil joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
+
+    const draftStub: AtlasDraftSignal = {
+      topic: resolvedTheme ? `Joyas Ocultas · ${resolvedTheme.label}` : '💎 Joyas Ocultas · Bóveda Vinilo',
+      style: 'musica',
+      videos: finalVideos
+    };
+
+    const signalTitle = resolvedTheme
+      ? `💎 Joyas · ${resolvedTheme.label}`
+      : '💎 Joyas Ocultas · DJ Exquisito';
+
+    const signal = convertAtlasDraftToCustomSignal(draftStub, signalTitle, {
+      subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
+      visibility: 'public'
+    });
+
+    return {
+      signal,
+      artists,
+      hiddenGem: artists[0] || 'Bóveda Vinilo',
+      curatorIntro,
+      eraLabel: sessionLabel,
+      moodLabel: sessionLabel,
+      videoCount: finalVideos.length
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Construye una señal 100 % de «💎 Joyas Ocultas · DJ Exquisito» (Soul profundo, Jazz-Funk,
- * Groove brasileño, Ethio-Jazz, Habibi Funk, City Pop y rarezas de culto).
+ * Construye una señal 100 % de «💎 Joyas Ocultas · DJ Exquisito» leyendo primero de la
+ * bóveda de 10.000+ joyas verificadas en Supabase (< 0.5 s) con fallback en vivo a YouTube.
  */
 export async function buildExquisiteHiddenGemsSignal(
-  targetCount = 12
+  targetCount = 12,
+  themeFilter?: string
 ): Promise<AgeDjSignalResult | null> {
-  const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
   const h = new Date().getHours();
   const isMorning = h >= 6 && h < 13;
   const isNight = h >= 20 || h < 6;
+
+  // 1) Lectura instantánea desde la bóveda de 10.000+ joyas en Supabase
+  const vaultResult = await fetchHiddenGemsFromVault({
+    targetCount,
+    themeFilter,
+    isMorning,
+    isNight
+  });
+  if (vaultResult) return vaultResult;
+
+  // 2) Fallback en vivo vía YouTube si la bóveda no devolvió suficientes resultados
+  const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
 
   // Clima automático por hora del día:
   // Mañana: Bossa, Soul acústico y Guitarras | Tarde: Rare Soul, Jazz-Funk y Groove Global | Noche: Downtempo, Jazz Espiritual y City Pop

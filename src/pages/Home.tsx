@@ -56,6 +56,11 @@ import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
 import { fetchLiveWeatherVoiceAnswer } from '../lib/tv/signalStationExtrasStore';
 import {
+  buildAtlasVoiceRoute,
+  parseVoiceRouteRequest,
+  type AtlasRouteResult
+} from '../lib/audio/atlasRouteNavigator';
+import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
   loadAtlasAlarms,
@@ -177,6 +182,7 @@ export default function Home() {
   const [atlasVoiceBusy, setAtlasVoiceBusy] = useState(false);
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
+  const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [chatModeActive, setChatModeActive] = useState(false);
   const chatModeRef = useRef(false);
@@ -516,6 +522,25 @@ export default function Home() {
           }, 260);
         }
         return;
+      }
+      const routeReq = parseVoiceRouteRequest(cleanRaw);
+      if (routeReq) {
+        setAtlasReplyText('🗺️ Calculando la mejor ruta…');
+        const routeRes = await buildAtlasVoiceRoute(routeReq);
+        if (routeRes) {
+          setAtlasRouteCard(routeRes);
+          setAtlasReplyText(`🗺️ ${routeRes.spokenReply}`);
+          pushAtlasVoiceTurn('atlas', routeRes.spokenReply);
+          await speakPiperHostLine(routeRes.spokenReply, true);
+          if (chatModeRef.current) {
+            window.setTimeout(() => {
+              if (chatModeRef.current || !atlasListening) {
+                toggleAtlasVoiceListener();
+              }
+            }, 260);
+          }
+          return;
+        }
       }
       if (/\b(clima|tiempo|noticias de hoy|resumen|que hora es|agenda)\b/.test(low)) {
         const msg = 'Perfecto, te paso el resumen de hoy.';
@@ -1459,6 +1484,91 @@ export default function Home() {
               >
                 Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
               </button>
+            )}
+
+            {atlasRouteCard && (
+              <div
+                style={{
+                  marginTop: '10px',
+                  maxWidth: '460px',
+                  width: '100%',
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  border: '1px solid rgba(148, 163, 184, 0.24)',
+                  borderRadius: '14px',
+                  padding: '10px 12px',
+                  backdropFilter: 'blur(12px)',
+                  textAlign: 'left'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                    📍 {atlasRouteCard.originLabel} → {atlasRouteCard.destinationLabel}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAtlasRouteCard(null)}
+                    aria-label="Cerrar ruta"
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      fontSize: '14px',
+                      padding: '2px 6px'
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {(atlasRouteCard.distanceText || atlasRouteCard.durationText) && (
+                  <p style={{ margin: '4px 0 8px', fontSize: '12px', color: '#cbd5e1' }}>
+                    {atlasRouteCard.distanceText}
+                    {atlasRouteCard.durationText ? ` · ${atlasRouteCard.durationText}` : ''}
+                  </p>
+                )}
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  <a
+                    href={atlasRouteCard.mapsRouteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 11px',
+                      borderRadius: '999px',
+                      background: 'rgba(56, 189, 248, 0.18)',
+                      border: '1px solid rgba(56, 189, 248, 0.45)',
+                      color: '#e0f2fe',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      textDecoration: 'none'
+                    }}
+                  >
+                    🗺️ Abrir mapa
+                  </a>
+                  <a
+                    href={atlasRouteCard.mapsTransitUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 11px',
+                      borderRadius: '999px',
+                      background: 'rgba(16, 185, 129, 0.18)',
+                      border: '1px solid rgba(16, 185, 129, 0.45)',
+                      color: '#d1fae5',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      textDecoration: 'none'
+                    }}
+                  >
+                    🚌 Colectivos / Subte
+                  </a>
+                </div>
+              </div>
             )}
 
             {chatModeActive && (

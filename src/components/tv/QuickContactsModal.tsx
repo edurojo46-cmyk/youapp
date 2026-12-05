@@ -4,6 +4,7 @@ import { MessageCircle, Plus, Smartphone, Trash2, UserPlus, X } from 'lucide-rea
 import {
   buildWhatsAppDirectUrl,
   deleteQuickContact,
+  hydrateQuickContactsFromCloud,
   isDeviceContactPickerSupported,
   loadQuickContacts,
   pickPhoneContactsFromDevice,
@@ -35,6 +36,7 @@ export const QuickContactsModal: React.FC<QuickContactsModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setContacts(loadQuickContacts());
+    void hydrateQuickContactsFromCloud().then((list) => setContacts(list));
     setNameInput(pendingName || '');
     setPhoneInput('');
     setStatusMsg('');

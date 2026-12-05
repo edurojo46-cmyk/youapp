@@ -4,6 +4,8 @@
  * y carga manual rápida en PC / iPhone. Todo guardado localmente en el dispositivo.
  */
 
+import { supabase } from '../supabase';
+
 export interface QuickWhatsAppContact {
   id: string;
   name: string;
@@ -12,6 +14,53 @@ export interface QuickWhatsAppContact {
 }
 
 const STORAGE_KEY = 'youapp_quick_whatsapp_contacts_v1';
+
+let cloudHydrated = false;
+
+/** Sincroniza silenciosamente los contactos en el perfil de Supabase Auth del usuario (US$ 0, sin migraciones). */
+async function syncContactsToCloud(list: QuickWhatsAppContact[]): Promise<void> {
+  try {
+    const { data } = await supabase.auth.getUser();
+    if (!data?.user) return;
+    await supabase.auth.updateUser({
+      data: { youapp_quick_contacts: list.slice(0, 60) }
+    });
+  } catch {
+    // ignore offline / guest
+  }
+}
+
+export async function hydrateQuickContactsFromCloud(): Promise<QuickWhatsAppContact[]> {
+  const local = loadQuickContacts();
+  if (cloudHydrated) return local;
+  cloudHydrated = true;
+  try {
+    const { data } = await supabase.auth.getUser();
+    const cloudList = data?.user?.user_metadata?.youapp_quick_contacts;
+    if (!Array.isArray(cloudList) || cloudList.length === 0) {
+      if (local.length > 0 && data?.user) void syncContactsToCloud(local);
+      return local;
+    }
+    const mergedMap = new Map<string, QuickWhatsAppContact>();
+    for (const c of [...cloudList, ...local]) {
+      if (!c?.name || !c?.phone) continue;
+      const key = normalizeWhatsAppPhone(c.phone);
+      if (key.length >= 8) {
+        mergedMap.set(key, {
+          id: String(c.id || `qc-${key}`),
+          name: String(c.name).trim(),
+          phone: key,
+          createdAt: String(c.createdAt || new Date().toISOString())
+        });
+      }
+    }
+    const merged = Array.from(mergedMap.values());
+    saveQuickContacts(merged, false);
+    return merged;
+  } catch {
+    return local;
+  }
+}
 
 export function normalizeNameKey(raw: string): string {
   return String(raw || '')
@@ -41,7 +90,7 @@ export function normalizeWhatsAppPhone(raw: string): string {
 export function loadQuickContacts(): QuickWhatsAppContact[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || sessionStorage.getItem(STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? (parsed as QuickWhatsAppContact[]) : [];
   } catch {
@@ -49,13 +98,21 @@ export function loadQuickContacts(): QuickWhatsAppContact[] {
   }
 }
 
-export function saveQuickContacts(list: QuickWhatsAppContact[]): void {
+export function saveQuickContacts(list: QuickWhatsAppContact[], pushCloud = true): void {
   if (typeof window === 'undefined') return;
+  const trimmed = list.slice(0, 80);
+  const serialized = JSON.stringify(trimmed);
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 80)));
+    localStorage.setItem(STORAGE_KEY, serialized);
   } catch {
     // ignore storage quota
   }
+  try {
+    sessionStorage.setItem(STORAGE_KEY, serialized);
+  } catch {
+    // ignore
+  }
+  if (pushCloud) void syncContactsToCloud(trimmed);
 }
 
 export function upsertQuickContact(name: string, rawPhone: string): QuickWhatsAppContact | null {
@@ -91,6 +148,24 @@ export function deleteQuickContact(id: string): QuickWhatsAppContact[] {
   return next;
 }
 
+function levenshtein(a: string, b: string): number {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      dp[i][j] = Math.min(
+        dp[i - 1][j] + 1,
+        dp[i][j - 1] + 1,
+        dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)
+      );
+    }
+  }
+  return dp[m][n];
+}
+
 export function findQuickContactByName(spokenName: string): QuickWhatsAppContact | null {
   const target = normalizeNameKey(spokenName);
   if (!target || target.length < 2) return null;
@@ -107,11 +182,16 @@ export function findQuickContactByName(spokenName: string): QuickWhatsAppContact
   });
   if (prefix) return prefix;
 
-  // 3) Palabra contenida
+  // 3) Palabra contenida o tolerancia fonética (1 letra de diferencia: "edo"/"eedu" -> "Edu")
   return (
     list.find((c) => {
       const words = normalizeNameKey(c.name).split(' ');
-      return words.some((w) => w.startsWith(target) || target.startsWith(w));
+      return words.some(
+        (w) =>
+          w.startsWith(target) ||
+          target.startsWith(w) ||
+          (target.length >= 3 && w.length >= 3 && levenshtein(w, target) <= 1)
+      );
     }) || null
   );
 }

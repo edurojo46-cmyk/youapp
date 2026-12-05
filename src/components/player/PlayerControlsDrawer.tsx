@@ -55,7 +55,8 @@ import { QuickContactsModal } from '../tv/QuickContactsModal';
 import {
   buildWhatsAppDirectUrl,
   extractRecipientFromShareSpeech,
-  findQuickContactByName
+  findQuickContactByName,
+  hydrateQuickContactsFromCloud
 } from '../../lib/tv/quickContactsStore';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
 import {
@@ -910,6 +911,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       const shareText = `📡 ${title}${subtitle}\n${shareUrl}`;
       const spokenRecipient = extractRecipientFromShareSpeech(clean);
       if (spokenRecipient) {
+        await hydrateQuickContactsFromCloud();
         const contact = findQuickContactByName(spokenRecipient);
         if (contact) {
           const msg = `Abriendo WhatsApp de ${contact.name}.`;

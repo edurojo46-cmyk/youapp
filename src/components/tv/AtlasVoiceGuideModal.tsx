@@ -35,8 +35,9 @@ const VOICE_GUIDE_GROUPS: GuideGroup[] = [
     ]
   },
   {
-    title: '💎 Música y Bóvedas (14.600+ joyas · 3.081 tangos)',
+    title: '💎 Música y Bóvedas (🏆 Oro · 14.600+ joyas · 3.081 tangos)',
     items: [
+      { say: '«Música oro» / «Lo mejor de lo mejor»', does: 'Selección élite 10/10 de obras maestras absolutas (cero temas para saltar).' },
       { say: '«Joyas ocultas» / «Vinilo»', does: 'Abre al instante tu bóveda 100 % musical sin entrevistas.' },
       { say: '«Tango» / «Flamenco» / «Jazz» / «Blues»', does: 'Lanza una señal pura de ese género desde tu bóveda.' },
       { say: '«Joyas de Japón / Brasil / India / Portugal»', does: 'Viaja por cualquiera de las 21 regiones y sellos de culto.' },

@@ -358,6 +358,9 @@ export function resolveAtlasLocalIntent(
   }
 
   // 6) Escenarios cotidianos argentinos -> Bóveda exacta (0 ms)
+  if (/\b(musica oro|poneme oro|seleccion oro|lo mejor de lo mejor|obras maestras|joyas de oro)\b/.test(norm) || norm === 'oro') {
+    return { type: 'vault', theme: 'oro', label: '🏆 Música Oro' };
+  }
   if (/\b(modo correr|salgo a correr|para correr|entrenar|gimnasio|trotar|cardio|caminar rapido)\b/.test(norm)) {
     return { type: 'vault', theme: 'correr', label: 'Modo Correr' };
   }

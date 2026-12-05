@@ -185,6 +185,8 @@ export default function Home() {
   const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
   const [routeMapTab, setRouteMapTab] = useState<'transit' | 'driving' | 'walking'>('transit');
   const [showTextBuilder, setShowTextBuilder] = useState(false);
+  const [exploreMenuOpen, setExploreMenuOpen] = useState(false);
+  const [spotlightQuery, setSpotlightQuery] = useState('');
   const [chatModeActive, setChatModeActive] = useState(false);
   const chatModeRef = useRef(false);
   const setChatMode = (on: boolean) => {
@@ -1362,78 +1364,94 @@ export default function Home() {
       <div className="home-ambient-bg" aria-hidden="true" />
       <div className="home-ambient-veil" aria-hidden="true" />
 
-      {/* ── TOP NAV (Desktop) ── */}
+      {/* ── TOP NAV (Estilo Apple: Logo + Explorar + Perfil) ── */}
       <nav className="home-navbar">
         <YouAppOfficialLogo theme="dark" />
 
-        <div className="nav-links">
+        <div className="user-area" style={{ display: 'flex', alignItems: 'center', gap: 10, position: 'relative' }}>
           <button
             type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/senales')}
-            title="SEÑALES"
-            aria-label="SEÑALES"
+            className={`home-explore-trigger ${exploreMenuOpen ? 'is-open' : ''}`}
+            onClick={() => setExploreMenuOpen((v) => !v)}
+            aria-expanded={exploreMenuOpen}
+            aria-label="Explorar secciones de YOUAPP"
           >
-            <Radio size={17} />
+            <span>Explorar</span>
           </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/mitv')}
-            title="MITV"
-            aria-label="MITV"
-          >
-            <Tv size={17} />
-          </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/youmusic')}
-            title="YOU MUSIC"
-            aria-label="YOU MUSIC"
-          >
-            <Music size={17} />
-          </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/reels')}
-            title="REELS"
-            aria-label="REELS"
-          >
-            <Film size={17} />
-          </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/lecturas')}
-            title="LECTURAS"
-            aria-label="LECTURAS"
-          >
-            <BookOpen size={17} />
-          </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/my-lists')}
-            title="MIS LISTAS"
-            aria-label="MIS LISTAS"
-          >
-            <Bookmark size={17} />
-          </button>
-          <button
-            type="button"
-            className="nav-link nav-icon-only"
-            onClick={() => navigate('/search')}
-            title="BUSCAR"
-            aria-label="BUSCAR"
-          >
-            <Search size={17} />
-          </button>
-        </div>
 
-        <div className="user-area" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          <CountrySelectorPill compact />
+          {exploreMenuOpen && (
+            <>
+              <div
+                className="home-explore-backdrop"
+                onClick={() => setExploreMenuOpen(false)}
+                aria-hidden="true"
+              />
+              <div className="home-explore-popover" role="menu">
+                <div className="home-explore-grid">
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/senales'); }}>
+                    <Radio size={15} /><span>Señales</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/mitv'); }}>
+                    <Tv size={15} /><span>MiTV</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/youmusic'); }}>
+                    <Music size={15} /><span>YouMusic</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/reels'); }}>
+                    <Film size={15} /><span>Reels</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/lecturas'); }}>
+                    <BookOpen size={15} /><span>Lecturas</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/my-lists'); }}>
+                    <Bookmark size={15} /><span>Mis Listas</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/ondas'); }}>
+                    <Waves size={15} /><span>Onda Viva</span>
+                  </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/search'); }}>
+                    <Search size={15} /><span>Buscar</span>
+                  </button>
+                </div>
+                <div className="home-explore-divider" />
+                <div className="home-explore-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      void handleLaunchHiddenGems();
+                    }}
+                  >
+                    <Star size={14} /><span>Joyas Ocultas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      void handleLaunchAgeDj();
+                    }}
+                  >
+                    <Music size={14} /><span>DJ Décadas</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
+                    }}
+                  >
+                    <RadioTower size={14} /><span>{briefing.active ? 'Detener resumen' : 'Resumen de hoy'}</span>
+                  </button>
+                </div>
+                <div className="home-explore-divider" />
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '2px 4px' }}>
+                  <span style={{ fontSize: 11.5, color: 'rgba(203,213,225,0.72)' }}>Región</span>
+                  <CountrySelectorPill compact />
+                </div>
+              </div>
+            </>
+          )}
+
           <TvUserSessionMenu variant="glass" />
         </div>
       </nav>
@@ -1714,16 +1732,57 @@ export default function Home() {
               </button>
             )}
 
-            {/* 3 ACCESOS RÁPIDOS LIVIANOS */}
-            <div className="home-briefing-row home-quick-chips">
+            {/* CÁPSULA SPOTLIGHT ESTILO APPLE (ESCRIBIR O HABLAR EN UN SOLO LUGAR) */}
+            <form
+              className="home-spotlight-bar"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = spotlightQuery.trim();
+                if (!q || atlasVoiceBusy) return;
+                setSpotlightQuery('');
+                void handleAtlasVoiceOrder(q);
+              }}
+            >
+              <Search size={15} className="home-spotlight-icon" aria-hidden="true" />
+              <input
+                type="text"
+                className="home-spotlight-input"
+                value={spotlightQuery}
+                onChange={(e) => setSpotlightQuery(e.target.value)}
+                placeholder="Pedile algo a ATLAS… música, cine, clima o cómo llegar"
+                aria-label="Escribir un pedido a ATLAS"
+                disabled={atlasVoiceBusy}
+              />
+              {spotlightQuery.trim().length > 0 && (
+                <button
+                  type="submit"
+                  className="home-spotlight-go"
+                  disabled={atlasVoiceBusy}
+                  aria-label="Enviar pedido a ATLAS"
+                >
+                  Ir
+                </button>
+              )}
+            </form>
+
+            {/* SOLO 2 ATAJOS SOBRIOS EN VIDRIO ESMERILADO (CERO RUIDO VISUAL) */}
+            <div className="home-briefing-row home-quick-chips home-apple-pills">
               <button
                 type="button"
-                className="home-glass-chip"
+                className="home-glass-chip is-apple"
+                disabled={buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchHiddenGems('musica oro')}
+                title="210 obras maestras 10/10 curadas"
+              >
+                <span>{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+              </button>
+              <button
+                type="button"
+                className="home-glass-chip is-apple"
                 disabled={buildingSurprise || buildingDj}
                 onClick={() => void handleAcceptSurpriseSignal()}
-                title="ATLAS arma al instante una señal con 12 videos curados"
+                title="ATLAS arma al instante una señal curada para vos"
               >
-                <Sparkles size={13} />
                 <span>
                   {buildingSurprise
                     ? 'Armando…'
@@ -1731,58 +1790,6 @@ export default function Home() {
                       ? 'Sí, sorprendeme'
                       : 'Sorprendeme'}
                 </span>
-              </button>
-              <button
-                type="button"
-                className="home-glass-chip is-accent"
-                disabled={buildingGems || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchHiddenGems()}
-                title="Tu bóveda de 14.685 joyas en vinilo, soul raro, jazz y tango de culto"
-              >
-                <Star size={13} />
-                <span>{buildingGems ? 'Abriendo bóveda…' : '💎 Joyas Ocultas'}</span>
-              </button>
-              <button
-                type="button"
-                className="home-glass-chip"
-                disabled={buildingDj || buildingSurprise || buildingGems}
-                onClick={() => void handleLaunchAgeDj()}
-                title="Motor DJ ATLAS: mezcla de décadas y clásicos"
-              >
-                <Music size={13} />
-                <span>{buildingDj ? 'Mezclando…' : 'DJ Décadas'}</span>
-              </button>
-            </div>
-
-            {/* ACCIONES SECUNDARIAS DISCRETAS (CERO RUIDO VISUAL) */}
-            <div className="home-hero-quiet-links">
-              <button
-                type="button"
-                className={`home-quiet-link ${showTextBuilder ? 'is-open' : ''}`}
-                onClick={() => setShowTextBuilder((v) => !v)}
-              >
-                <Search size={12} />
-                <span>{showTextBuilder ? 'Ocultar buscador' : 'Escribir pedido'}</span>
-              </button>
-              <span className="home-quiet-sep" aria-hidden="true">·</span>
-              <button
-                type="button"
-                className={`home-quiet-link ${briefing.active ? 'is-open' : ''}`}
-                onClick={() =>
-                  void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true))
-                }
-              >
-                <RadioTower size={12} />
-                <span>{briefing.active ? 'Detener resumen' : 'Resumen de hoy'}</span>
-              </button>
-              <span className="home-quiet-sep" aria-hidden="true">·</span>
-              <button
-                type="button"
-                className="home-quiet-link"
-                onClick={() => navigate('/ondas')}
-              >
-                <Waves size={12} />
-                <span>Onda Viva</span>
               </button>
             </div>
           </div>
@@ -2693,8 +2700,159 @@ export default function Home() {
           max-width: 640px;
         }
         .home-hero-voice-first {
-          padding: 22px 0 10px;
+          padding: 36px 0 18px;
           gap: 18px;
+        }
+        .home-explore-trigger {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          color: rgba(248, 250, 252, 0.9);
+          font-size: 12.5px;
+          font-weight: 600;
+          letter-spacing: -0.01em;
+          cursor: pointer;
+          transition: background 0.16s ease, border-color 0.16s ease;
+        }
+        .home-explore-trigger:hover,
+        .home-explore-trigger.is-open {
+          background: rgba(255, 255, 255, 0.13);
+          border-color: rgba(255, 255, 255, 0.28);
+        }
+        .home-explore-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 80;
+        }
+        .home-explore-popover {
+          position: absolute;
+          top: calc(100% + 10px);
+          right: 0;
+          width: 280px;
+          padding: 12px;
+          border-radius: 18px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(15, 23, 42, 0.88);
+          backdrop-filter: blur(26px) saturate(160%);
+          -webkit-backdrop-filter: blur(26px) saturate(160%);
+          box-shadow: 0 22px 50px rgba(0, 0, 0, 0.55);
+          z-index: 90;
+        }
+        .home-explore-grid {
+          display: grid;
+          grid-template-columns: repeat(2, 1fr);
+          gap: 4px;
+        }
+        .home-explore-grid button,
+        .home-explore-actions button {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          width: 100%;
+          padding: 8px 10px;
+          border: none;
+          border-radius: 10px;
+          background: transparent;
+          color: #e2e8f0;
+          font-size: 12.5px;
+          font-weight: 560;
+          cursor: pointer;
+          text-align: left;
+          transition: background 0.14s ease, color 0.14s ease;
+        }
+        .home-explore-grid button:hover,
+        .home-explore-actions button:hover {
+          background: rgba(255, 255, 255, 0.09);
+          color: #ffffff;
+        }
+        .home-explore-divider {
+          height: 1px;
+          background: rgba(255, 255, 255, 0.09);
+          margin: 8px 2px;
+        }
+        .home-explore-actions {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .home-spotlight-bar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          width: 100%;
+          max-width: 460px;
+          margin-top: 8px;
+          padding: 9px 12px 9px 15px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(15, 23, 42, 0.56);
+          backdrop-filter: blur(22px) saturate(150%);
+          -webkit-backdrop-filter: blur(22px) saturate(150%);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+        }
+        .home-spotlight-bar:focus-within {
+          border-color: rgba(125, 211, 252, 0.55);
+          background: rgba(15, 23, 42, 0.76);
+          box-shadow: 0 12px 34px rgba(14, 165, 233, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+        .home-spotlight-icon {
+          color: rgba(148, 163, 184, 0.82);
+          flex-shrink: 0;
+        }
+        .home-spotlight-input {
+          flex: 1;
+          min-width: 0;
+          border: none;
+          outline: none;
+          background: transparent;
+          color: #f8fafc;
+          font-size: 13.5px;
+          font-weight: 480;
+          letter-spacing: -0.01em;
+        }
+        .home-spotlight-input::placeholder {
+          color: rgba(148, 163, 184, 0.76);
+        }
+        .home-spotlight-go {
+          padding: 4px 12px;
+          border-radius: 999px;
+          border: none;
+          background: rgba(255, 255, 255, 0.92);
+          color: #0f172a;
+          font-size: 12px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: transform 0.14s ease, opacity 0.14s ease;
+        }
+        .home-spotlight-go:hover:not(:disabled) {
+          transform: scale(1.03);
+        }
+        .home-apple-pills {
+          margin-top: 6px;
+          gap: 10px;
+        }
+        .home-glass-chip.is-apple {
+          padding: 7px 16px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          color: rgba(241, 245, 249, 0.88);
+          font-size: 12.5px;
+          font-weight: 580;
+          letter-spacing: -0.01em;
+          box-shadow: none;
+        }
+        .home-glass-chip.is-apple:hover:not(:disabled) {
+          background: rgba(255, 255, 255, 0.14);
+          border-color: rgba(255, 255, 255, 0.26);
+          color: #ffffff;
+          box-shadow: none;
         }
         .home-atlas-signal-mic.is-hero-star {
           width: 96px;

@@ -1843,20 +1843,30 @@ export async function buildAtlasDraftSignal(opts: {
   const preferredIndexLang: 'es' | 'en' | 'any' =
     effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
   const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';
+  const cleanTopicNoAccent = cleanTopic
+    .trim()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
   const isGenericMovieQuery =
     effectiveStyle === 'pelicula' &&
-    /^(peliculas?|cine|peliculas? completas?|movies?|full movies?)$/i.test(cleanTopic.trim());
+    /^(peliculas?|cine|peliculas? completas?|movies?|full movies?)$/i.test(cleanTopicNoAccent);
   const mpTokensEarly = cleanTopic
     .split(/\s+/)
     .map((t) => t.trim())
     .filter((t) => t.length >= 3);
   const mpLangEarly: 'es' | 'en' = activeCountry.language === 'en' ? 'en' : 'es';
   const mpPromiseEarly =
-    effectiveStyle !== 'noticias' && multiOutletReq.outlets.length !== 1 && targetCount >= 6
+    effectiveStyle !== 'noticias' &&
+    effectiveStyle !== 'pelicula' &&
+    multiOutletReq.outlets.length !== 1 &&
+    targetCount >= 6
       ? queryFastMultiPlatformPicks(cleanTopic, mpTokensEarly, mpLangEarly, effectiveStyle).catch(
           () => [] as AtlasDraftVideo[]
         )
       : Promise.resolve([] as AtlasDraftVideo[]);
+
+  const NON_MOVIE_TITLE_OR_CHANNEL_RE =
+    /\b(documental|documentary|nat\s*geo|national geographic|discovery|dw\s+documental|bbc\s+mundo|history\s+channel|tr[aá]iler|teaser|resumen|te\s+la\s+resumo|explicado|explicaci[oó]n|an[aá]lisis|cr[ií]tica|review|reacci[oó]n|entrevista|podcast|charla|gameplay|cap[ií]tulo\s+\d+|episodio\s+\d+|temporada\s+\d+|novela|telenovela|audiolibro|top\s+\d+|mejores\s+pel[ií]culas|escena|escenas|detr[aá]s\s+de\s+c[aá]maras|making\s+of|soundtrack|banda\s+sonora)\b/i;
 
   const fastMoviesQuery = async (): Promise<AtlasDraftVideo[]> => {
     try {
@@ -1866,11 +1876,18 @@ export async function buildAtlasDraftSignal(opts: {
         .select('video_id,title,creator_name,thumbnail_url,duration_seconds,embeddable,published_at')
         .eq('provider', 'youtube')
         .contains('tags', ['pelicula-verificada'])
+        .gte('duration_seconds', 3300)
         .order('created_at', { ascending: false })
-        .range(off, off + 39);
+        .range(off, off + 59);
       if (error || !Array.isArray(data)) return [];
       return data
-        .filter((r) => r?.embeddable !== false && isCleanCandidate(r?.video_id, r?.title))
+        .filter((r) => {
+          if (r?.embeddable === false || !isCleanCandidate(r?.video_id, r?.title)) return false;
+          const hay = `${String(r.title || '')} ${String(r.creator_name || '')}`;
+          if (NON_MOVIE_TITLE_OR_CHANNEL_RE.test(hay)) return false;
+          const dur = parseDurationString(r.duration_seconds);
+          return dur >= 3300 && dur <= 14400;
+        })
         .map((r) => {
           const vid = String(r.video_id).trim();
           const ts = parsePublishedTimestamp((r as any).published_at);

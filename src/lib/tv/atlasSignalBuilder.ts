@@ -2688,6 +2688,120 @@ export async function findReplacementVideoForDraft(params: {
   return fresh || null;
 }
 
+const TRACK_NOISE_RE =
+  /\b(official\s*music\s*video|official\s*video|video\s*oficial|official\s*audio|audio\s*oficial|music\s*video|lyric\s*video|lyrics|con\s*letra|letra|remaster(?:ed|izado)?|en\s*vivo|live\s*(?:at|in|from|session|concert|performance)?|hd|4k|hq|full\s*(?:hd|version|song)?|original\s*version|version\s*original|subtitulado|sub\s*espanol|feat\.?|ft\.?|topic|19\d\d|20\d\d)\b/gi;
+
+const GENERIC_TRACK_SEGMENTS = new Set([
+  'en vivo',
+  'live',
+  'live session',
+  'full album',
+  'album completo',
+  'concierto completo',
+  'official video',
+  'video oficial',
+  'tango',
+  'tango argentino',
+  'musica',
+  'session',
+  'vinyl',
+  'vinilo',
+  'remastered'
+]);
+
+/**
+ * Extrae las claves canónicas de un tema/canción para impedir que dos versiones
+ * distintas (en vivo, remasterizada, otro canal u otro videoId) se repitan en la misma señal.
+ */
+export function extractTrackDedupeKeys(rawTitle: string): string[] {
+  const base = String(rawTitle || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, ' ')
+    .replace(/[""''«»"']/g, ' ');
+
+  const cleanSegment = (seg: string): string =>
+    seg
+      .replace(TRACK_NOISE_RE, ' ')
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const keys = new Set<string>();
+  const full = cleanSegment(base);
+  if (full.length >= 4 && !GENERIC_TRACK_SEGMENTS.has(full)) {
+    keys.add(full);
+  }
+
+  const parts = base.split(/\s[-–—|:/•]\s|\s+[-–—|]\s*/).map(cleanSegment).filter(Boolean);
+  if (parts.length >= 2) {
+    // Tanto la parte derecha ("Artista - Tema") como la izquierda ("Tema - Artista")
+    // suelen contener el nombre del tema; tomamos segmentos específicos (>= 4 chars)
+    for (const p of parts) {
+      if (p.length >= 4 && !GENERIC_TRACK_SEGMENTS.has(p)) {
+        keys.add(p);
+      }
+    }
+  }
+  return Array.from(keys);
+}
+
+/**
+ * REGLA GENERAL YOUAPP TV: nunca se repite el mismo videoId ni el mismo tema/canción
+ * (aunque sean distintas versiones, en vivo, remasterizadas o de otro canal) dentro de una señal.
+ */
+export function dedupeSignalVideosByTrack<T extends { videoId?: string; title?: string }>(
+  videos: T[]
+): T[] {
+  const seenIds = new Set<string>();
+  const seenTrackKeys = new Set<string>();
+  const seenTokenSets: Array<Set<string>> = [];
+  const out: T[] = [];
+
+  for (const v of videos) {
+    const vid = String(v.videoId || '').trim();
+    if (vid && seenIds.has(vid)) continue;
+
+    const keys = extractTrackDedupeKeys(String(v.title || ''));
+    let isDuplicateTrack = false;
+
+    for (const k of keys) {
+      if (seenTrackKeys.has(k)) {
+        isDuplicateTrack = true;
+        break;
+      }
+    }
+
+    const primaryKey = keys[0] || '';
+    const tokens = primaryKey
+      .split(' ')
+      .filter((w) => w.length >= 3 && !/^(the|and|for|con|por|del|las|los|una|uno|para)$/.test(w));
+
+    if (!isDuplicateTrack && tokens.length >= 3) {
+      const tokSet = new Set(tokens);
+      for (const prev of seenTokenSets) {
+        let overlap = 0;
+        for (const t of tokSet) if (prev.has(t)) overlap += 1;
+        const ratio = overlap / Math.min(tokSet.size, prev.size);
+        if (ratio >= 0.8) {
+          isDuplicateTrack = true;
+          break;
+        }
+      }
+      if (!isDuplicateTrack) seenTokenSets.push(tokSet);
+    }
+
+    if (isDuplicateTrack) continue;
+
+    if (vid) seenIds.add(vid);
+    for (const k of keys) seenTrackKeys.add(k);
+    out.push(v);
+  }
+
+  return out;
+}
+
 export function convertAtlasDraftToCustomSignal(
   draft: AtlasDraftSignal,
   customTitle?: string,
@@ -2704,7 +2818,10 @@ export function convertAtlasDraftToCustomSignal(
   const finalTitle = (customTitle || draft.title).trim() || draft.title;
   let offset = 0;
 
-  const schedule: ScheduleBlock[] = draft.videos.map((v, idx) => {
+  // Regla general obligatoria: cero videos ni temas repetidos dentro de la misma señal
+  const uniqueVideos = dedupeSignalVideosByTrack(draft.videos || []);
+
+  const schedule: ScheduleBlock[] = uniqueVideos.map((v, idx) => {
     const dur = Math.max(60, v.durationSec || 420);
     const prov = v.provider || 'youtube';
     const resolvedVideoUrl =

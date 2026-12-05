@@ -42,4 +42,6 @@ Todo set de 12 temas sigue una respiración musical real (escala de energía `1`
 - **Noche (20–06 hs):** acústicos, baladas, rock clásico profundo, jazz/blues y clima íntimo.
 
 ---
-Implementación viva: `src/lib/tv/atlasMusicDjEngine.ts` + señales de escucha en `src/components/player/PlayerControlsDrawer.tsx`.
+8. **Ley 8 — Cero Temas Repetidos en una Señal (Regla General YOUAPP TV):** nunca puede sonar dos veces el mismo tema/canción dentro de una misma señal, aunque provenga de otro `videoId`, otro canal, versión en vivo o remasterizada (`dedupeSignalVideosByTrack` en `atlasSignalBuilder.ts`, aplicado obligatoriamente al construir cualquier señal).
+
+Implementación viva: `src/lib/tv/atlasSignalBuilder.ts` + `src/lib/tv/atlasMusicDjEngine.ts` + señales de escucha en `src/components/player/PlayerControlsDrawer.tsx`.

@@ -9,6 +9,7 @@
 import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal,
+  dedupeSignalVideosByTrack,
   type AtlasDraftSignal
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
@@ -742,12 +743,20 @@ async function fetchHiddenGemsFromVault(params: {
       ...shuffled.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
     ];
 
-    const pickedRows: typeof data = [];
+    // Regla general: nunca repetir el mismo tema ni el mismo videoId en la señal
+    const dedupedByTrack = dedupeSignalVideosByTrack(
+      freshFirst.map((row) => ({
+        ...row,
+        videoId: String(row.video_id || '').trim()
+      }))
+    );
+
+    const pickedRows: typeof dedupedByTrack = [];
     const seenIds = new Set<string>();
     const seenCreators = new Set<string>();
 
-    for (const row of freshFirst) {
-      const vid = String(row.video_id || '').trim();
+    for (const row of dedupedByTrack) {
+      const vid = row.videoId;
       const creatorKey = String(row.creator_name || '').trim().toLowerCase();
       if (!vid || seenIds.has(vid)) continue;
       if (creatorKey && seenCreators.has(creatorKey) && pickedRows.length < targetCount) continue;
@@ -757,10 +766,10 @@ async function fetchHiddenGemsFromVault(params: {
       if (pickedRows.length >= targetCount) break;
     }
 
-    // Si faltan pocos para completar targetCount, relajamos la restricción de creador único
+    // Si faltan pocos para completar targetCount, relajamos solo creador único (NUNCA tema repetido)
     if (pickedRows.length < targetCount) {
-      for (const row of freshFirst) {
-        const vid = String(row.video_id || '').trim();
+      for (const row of dedupedByTrack) {
+        const vid = row.videoId;
         if (!vid || seenIds.has(vid)) continue;
         seenIds.add(vid);
         pickedRows.push(row);
@@ -770,15 +779,17 @@ async function fetchHiddenGemsFromVault(params: {
 
     if (pickedRows.length < 4) return null;
 
-    const finalVideos: AtlasDraftSignal['videos'] = pickedRows.map((row) => {
-      const vid = String(row.video_id).trim();
+    const finalVideos: AtlasDraftSignal['videos'] = pickedRows.map((row, idx) => {
+      const vid = row.videoId;
       return {
         videoId: vid,
+        provider: 'youtube',
         title: String(row.title || 'Joya Oculta').trim(),
-        channelTitle: String(row.creator_name || 'Archivo Vinilo').trim(),
-        thumbnail: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
-        durationSec: Number(row.duration_seconds || 260)
-      };
+        channelName: String(row.creator_name || 'Archivo Vinilo').trim(),
+        thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+        durationSec: Number(row.duration_seconds || 260),
+        role: idx === 0 ? 'apertura' : idx === pickedRows.length - 1 ? 'cierre' : 'desarrollo'
+      } as AtlasDraftSignal['videos'][number];
     });
 
     writeLocalList(
@@ -790,7 +801,7 @@ async function fetchHiddenGemsFromVault(params: {
     const artists = Array.from(
       new Set(
         finalVideos
-          .map((v) => v.channelTitle.replace(/\s*-\s*Topic$/i, '').trim())
+          .map((v) => String(v.channelName || '').replace(/\s*-\s*Topic$/i, '').trim())
           .filter(Boolean)
       )
     ).slice(0, 4);
@@ -798,24 +809,27 @@ async function fetchHiddenGemsFromVault(params: {
     const sessionLabel = resolvedTheme
       ? `Bóveda · ${resolvedTheme.label}`
       : isNight
-        ? 'Bóveda nocturna · Vinilos de culto (10.000+ joyas)'
+        ? 'Bóveda nocturna · Vinilos de culto (14.600+ joyas)'
         : isMorning
-          ? 'Bóveda de mañana · Vinilos de culto (10.000+ joyas)'
-          : 'Bóveda de tarde · Vinilos de culto (10.000+ joyas)';
+          ? 'Bóveda de mañana · Vinilos de culto (14.600+ joyas)'
+          : 'Bóveda de tarde · Vinilos de culto (14.600+ joyas)';
 
     const curatorIntro = resolvedTheme
       ? `Abriendo tu bóveda de ${resolvedTheme.label}: arranca ${artists.slice(0, 3).join(', ')}. Disfrutá el viaje.`
-      : `Directo de tu bóveda de diez mil joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
-
-    const draftStub: AtlasDraftSignal = {
-      topic: resolvedTheme ? `Joyas Ocultas · ${resolvedTheme.label}` : '💎 Joyas Ocultas · Bóveda Vinilo',
-      style: 'musica',
-      videos: finalVideos
-    };
+      : `Directo de tu bóveda de joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
 
     const signalTitle = resolvedTheme
       ? `💎 Joyas · ${resolvedTheme.label}`
       : '💎 Joyas Ocultas · DJ Exquisito';
+
+    const draftStub: AtlasDraftSignal = {
+      id: `vault-gems-${Date.now()}`,
+      title: signalTitle,
+      subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
+      topic: signalTitle,
+      style: 'musica',
+      videos: finalVideos
+    } as AtlasDraftSignal;
 
     const signal = convertAtlasDraftToCustomSignal(draftStub, signalTitle, {
       subtitle: `${sessionLabel} · ${artists.join(' · ')}`,

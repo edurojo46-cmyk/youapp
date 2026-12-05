@@ -10,6 +10,7 @@ import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal,
   dedupeSignalVideosByTrack,
+  isNonMusicTalkOrInterview,
   type AtlasDraftSignal
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
@@ -743,9 +744,12 @@ async function fetchHiddenGemsFromVault(params: {
       ...shuffled.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
     ];
 
-    // Regla general: nunca repetir el mismo tema ni el mismo videoId en la señal
+    // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews) + cero temas repetidos
+    const musicOnlyRows = freshFirst.filter(
+      (row) => !isNonMusicTalkOrInterview(String(row.title || ''), String(row.creator_name || ''))
+    );
     const dedupedByTrack = dedupeSignalVideosByTrack(
-      freshFirst.map((row) => ({
+      musicOnlyRows.map((row) => ({
         ...row,
         videoId: String(row.video_id || '').trim()
       }))

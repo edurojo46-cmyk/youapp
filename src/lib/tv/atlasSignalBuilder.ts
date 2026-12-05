@@ -2688,6 +2688,18 @@ export async function findReplacementVideoForDraft(params: {
   return fresh || null;
 }
 
+const NON_MUSIC_TALK_OR_INTERVIEW_RE =
+  /\b(entrevista|interview|entretien|entrevue|reportaje|charla|mano\s+a\s+mano|podcast|noticiero|reacci[oó]n|reaction|karaoke|tutorial|how\s+to\s+play|guitar\s+lesson|drum\s+lesson|piano\s+lesson|vocal\s+coach|clase\s+de\s+|aprende\s+a\s+|talks?\s+(?:about|with|to|on)|in\s+conversation|conversation\s+with|q\s*&\s*a|documental|documentary|biograf[ií]a|biography|behind\s+the\s+scenes|making\s+of|la\s+historia\s+detr[aá]s|untold\s+story|story\s+of\b|explained\b|album\s+review|track\s+review|vinyl\s+review|record\s+review|rick\s+reviews|theneedledrop|unboxing|programa\s+completo|programa\s+la\s+p[uú]a|especial\s+de\b|habla\s+(?:de|sobre)|cuenta\s+(?:su|la|c[oó]mo)|nota\s+con\b|di[aá]logo\s+con\b|conversaci[oó]n\s+con\b|todo\s+noticias|^tn$|c5n|a24|ln\+|cr[oó]nica|infobae|olga|luzu|vorterix|lam\b|intrusos|bendita|pol[eé]mica|esc[aá]ndalo|black\s+friday\s+.*preview)\b/i;
+
+/**
+ * REGLA GLOBAL SOLO MÚSICA: bloquea entrevistas, charlas, podcasts, documentales,
+ * reseñas de discos y programas hablados dentro de cualquier señal musical.
+ */
+export function isNonMusicTalkOrInterview(rawTitle: string, rawChannel = ''): boolean {
+  const combined = `${String(rawTitle || '')} ${String(rawChannel || '')}`;
+  return NON_MUSIC_TALK_OR_INTERVIEW_RE.test(combined);
+}
+
 const TRACK_NOISE_RE =
   /\b(official\s*music\s*video|official\s*video|video\s*oficial|official\s*audio|audio\s*oficial|music\s*video|lyric\s*video|lyrics|con\s*letra|letra|remaster(?:ed|izado)?|en\s*vivo|live\s*(?:at|in|from|session|concert|performance)?|hd|4k|hq|full\s*(?:hd|version|song)?|original\s*version|version\s*original|subtitulado|sub\s*espanol|feat\.?|ft\.?|topic|19\d\d|20\d\d)\b/gi;
 
@@ -2819,7 +2831,13 @@ export function convertAtlasDraftToCustomSignal(
   let offset = 0;
 
   // Regla general obligatoria: cero videos ni temas repetidos dentro de la misma señal
-  const uniqueVideos = dedupeSignalVideosByTrack(draft.videos || []);
+  // y si es señal de música, 100 % solo música (cero entrevistas, charlas, documentales ni reseñas)
+  const rawVideos = draft.videos || [];
+  const musicSafeVideos =
+    draft.style === 'musica'
+      ? rawVideos.filter((v) => !isNonMusicTalkOrInterview(v.title, v.channelName))
+      : rawVideos;
+  const uniqueVideos = dedupeSignalVideosByTrack(musicSafeVideos.length > 0 ? musicSafeVideos : rawVideos);
 
   const schedule: ScheduleBlock[] = uniqueVideos.map((v, idx) => {
     const dur = Math.max(60, v.durationSec || 420);

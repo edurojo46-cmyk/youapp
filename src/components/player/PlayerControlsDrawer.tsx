@@ -53,6 +53,7 @@ import {
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
 import { buildAtlasDraftSignal } from '../../lib/tv/atlasSignalBuilder';
+import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
 import { speakPiperHostLine } from '../../lib/audio/piperBrowserTts';
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { useSignalStore } from '../../lib/tv/signalStore';
@@ -145,8 +146,26 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [cutLooping, setCutLooping] = useState<boolean>(false);
   const [atlasCmdListening, setAtlasCmdListening] = useState<boolean>(false);
   const [atlasCmdBusy, setAtlasCmdBusy] = useState<boolean>(false);
+  const [atlasVoiceStatus, setAtlasVoiceStatus] = useState<{
+    text: string;
+    addedBlockId?: string;
+  } | null>(null);
   const atlasCmdRecRef = useRef<any>(null);
   const atlasCmdMutedPrevRef = useRef<boolean | null>(null);
+  const atlasVoiceStatusTimerRef = useRef<number | null>(null);
+
+  const showAtlasVoiceBanner = (text: string, addedBlockId?: string, durationMs = 5200) => {
+    setAtlasVoiceStatus({ text, addedBlockId });
+    if (atlasVoiceStatusTimerRef.current) {
+      window.clearTimeout(atlasVoiceStatusTimerRef.current);
+      atlasVoiceStatusTimerRef.current = null;
+    }
+    if (durationMs > 0) {
+      atlasVoiceStatusTimerRef.current = window.setTimeout(() => {
+        setAtlasVoiceStatus(null);
+      }, durationMs);
+    }
+  };
   const [knobDragX, setKnobDragX] = useState<number>(0);
   const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
   const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
@@ -762,12 +781,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     if (/\b(siguiente|pasa al siguiente|otro video|salta este|cambiar video)\b/.test(low)) {
       useSignalStore.getState().next();
-      setAtlasToast('⏭ Pasando al siguiente video');
+      showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
       return;
     }
     if (/\b(anterior|volver al anterior)\b/.test(low)) {
       useSignalStore.getState().previous();
-      setAtlasToast('⏮ Volviendo al video anterior');
+      showAtlasVoiceBanner('⏮ Volviendo al video anterior', undefined, 2500);
       return;
     }
 
@@ -781,6 +800,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
     if (isConversational && supabaseUrl) {
       setAtlasCmdBusy(true);
+      showAtlasVoiceBanner('📡 Consultando a ATLAS…', undefined, 0);
       try {
         const base = String(supabaseUrl).trim().replace(/\/+$/, '');
         const aiRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
@@ -804,7 +824,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
         } | null;
         if (aiRes.ok && aiJson?.ok && aiJson.reply) {
-          setAtlasToast(`📡 ${aiJson.reply.slice(0, 68)}`);
+          showAtlasVoiceBanner(`📡 ${aiJson.reply}`, undefined, 6500);
           void speakPiperHostLine(aiJson.reply, true);
           if (aiJson.action === 'chat' || !aiJson.topic) {
             setAtlasCmdBusy(false);
@@ -823,14 +843,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const topic = clean
       .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
       .replace(
-        /^(agregame|agrega|sumame|suma|poneme|pone|meteme|mete|añadime|anadime|quiero escuchar|quiero ver|buscame)\s+/i,
+        /^(agregame|agrega|agregar|sumame|suma|sumar|poneme|pone|poner|meteme|mete|añadime|anadime|quiero escuchar|quiero ver|buscame|busca|dame)\s+/i,
         ''
       )
       .replace(
-        /^(un\s+tema\s+de|una\s+canci[oó]n\s+de|algo\s+de|un\s+video\s+de|un\s+documental\s+de|una\s+pel[ií]cula\s+de|m[uú]sica\s+de)\s+/i,
+        /^((un|una|unos|unas|dos|tres)\s+)?(temas?|canci[oó]n(?:es)?|algo|videos?|documental(?:es)?|pel[ií]culas?|m[uú]sica)\s+(de\s+)?/i,
         ''
       )
-      .replace(/\s+(ahora|ya|a la se[ñn]al|a mi se[ñn]al|a la lista)$/i, '')
+      .replace(/^(a|de|del|la|el)\s+/i, '')
+      .replace(/\s+(ahora|ya|a la se[ñn]al|a mi se[ñn]al|a la lista|por favor)$/i, '')
       .trim();
 
     const finalTopic = aiTopic || (topic.length >= 2 ? topic : clean);
@@ -842,34 +863,77 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           ? 'documental'
           : /\b(noticia|noticias|actualidad)\b/.test(low)
             ? 'noticias'
-            : /\b(tema|cancion|musica|rock|recital|artista|banda|cantante|tango|folklore)\b/.test(low)
-              ? 'musica'
-              : 'musica');
+            : 'musica');
 
     setAtlasCmdBusy(true);
-    setAtlasToast(`📡 Buscando «${finalTopic}»…`);
+    showAtlasVoiceBanner(`📡 Buscando «${finalTopic}»…`, undefined, 0);
     try {
-      const draft = await buildAtlasDraftSignal({
-        topic: finalTopic,
-        style,
-        targetCount: 4
-      });
       const sigState = useSignalStore.getState();
       const existingIds = new Set(
         (sigState.activeSignal?.schedule || []).map(
           (b) => b.contentItem?.providerId || b.contentItem?.id || ''
         )
       );
-      const picked =
-        draft?.videos?.find((v) => v.videoId && !existingIds.has(v.videoId)) || draft?.videos?.[0];
+
+      // 1. Búsqueda directa y exacta en YouTube (< 1s, cero relleno ajeno al artista)
+      const ytQuery =
+        style === 'musica' && !/\b(en vivo|oficial|song|music|tema|cancion)\b/i.test(finalTopic)
+          ? `${finalTopic} oficial`
+          : finalTopic;
+      const ytHits = await searchYouTubeVideos(ytQuery, 8).catch(() => []);
+      const ytMatch =
+        ytHits.find((v) => v.id && !existingIds.has(v.id)) || ytHits[0] || null;
+
+      let picked: {
+        videoId: string;
+        title: string;
+        channelTitle: string;
+        thumbnailUrl: string;
+        durationSec: number;
+        viewCount?: number;
+        publishedAt?: string;
+      } | null = ytMatch
+        ? {
+            videoId: ytMatch.id,
+            title: ytMatch.title,
+            channelTitle: ytMatch.channelTitle || finalTopic,
+            thumbnailUrl: ytMatch.thumbnail || `https://i.ytimg.com/vi/${ytMatch.id}/hqdefault.jpg`,
+            durationSec: ytMatch.durationSec || 240,
+            viewCount: ytMatch.viewCount,
+            publishedAt: ytMatch.publishedAt
+          }
+        : null;
+
+      // 2. Respaldo con buildAtlasDraftSignal si la búsqueda directa no devolvió resultados
+      if (!picked) {
+        const draft = await buildAtlasDraftSignal({
+          topic: finalTopic,
+          style,
+          targetCount: 4
+        });
+        const dMatch =
+          draft?.videos?.find((v) => v.videoId && !existingIds.has(v.videoId)) || draft?.videos?.[0];
+        if (dMatch) {
+          picked = {
+            videoId: dMatch.videoId,
+            title: dMatch.title,
+            channelTitle: dMatch.channelTitle || finalTopic,
+            thumbnailUrl: dMatch.thumbnailUrl || `https://i.ytimg.com/vi/${dMatch.videoId}/hqdefault.jpg`,
+            durationSec: dMatch.durationSec || 240,
+            viewCount: dMatch.viewCount,
+            publishedAt: dMatch.publishedAt
+          };
+        }
+      }
 
       if (!picked || !sigState.activeSignal) {
         const msg = `No encontré un video nuevo de ${finalTopic}.`;
-        setAtlasToast(msg);
+        showAtlasVoiceBanner(msg, undefined, 4000);
         void speakPiperHostLine(msg, true);
         return;
       }
 
+      const watchUrl = `https://www.youtube.com/watch?v=${picked.videoId}`;
       const newBlock: ScheduleBlock = {
         id: `atlas-voice-${Date.now().toString(36)}`,
         position: sigState.currentBlockIndex + 1,
@@ -883,10 +947,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           providerId: picked.videoId,
           title: picked.title,
           description: `Agregado por voz a ATLAS (${finalTopic})`,
-          thumbnailUrl: picked.thumbnailUrl || `https://i.ytimg.com/vi/${picked.videoId}/hqdefault.jpg`,
-          channelTitle: picked.channelTitle || finalTopic,
+          thumbnailUrl: picked.thumbnailUrl,
+          channelTitle: picked.channelTitle,
           durationSec: picked.durationSec || 240,
-          sourceUrl: `https://www.youtube.com/watch?v=${picked.videoId}`,
+          videoUrl: watchUrl,
+          sourceUrl: watchUrl,
           viewCount: picked.viewCount,
           publishedAt: picked.publishedAt
         }
@@ -895,14 +960,14 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       sigState.insert(newBlock, sigState.currentBlockIndex);
       if (playNow) {
         sigState.jumpTo(newBlock.id);
-        setAtlasToast(`▶ Reproduciendo: ${picked.title.slice(0, 38)}`);
+        showAtlasVoiceBanner(`▶ Reproduciendo: ${picked.title}`, undefined, 4500);
         void speakPiperHostLine(`Dale, ya te puse ${finalTopic}.`, true);
       } else {
-        setAtlasToast(`✦ Sumado a continuación: ${picked.title.slice(0, 36)}`);
-        void speakPiperHostLine(`Listo, agregué un tema de ${finalTopic} a continuación en tu señal.`, true);
+        showAtlasVoiceBanner(`✦ Sumado a continuación: ${picked.title}`, newBlock.id, 8500);
+        void speakPiperHostLine(`Listo, agregué ${finalTopic} a continuación en tu señal.`, true);
       }
     } catch {
-      setAtlasToast('No pude sumar ese pedido ahora');
+      showAtlasVoiceBanner('No pude sumar ese pedido ahora', undefined, 3500);
     } finally {
       setAtlasCmdBusy(false);
     }
@@ -947,7 +1012,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
       rec.onstart = () => {
         setAtlasCmdListening(true);
-        setAtlasToast('📡 Decile a ATLAS: "agregame un tema de…"');
+        showAtlasVoiceBanner('📡 Escuchando… decí por ejemplo: "agregame un tema de Queen"', undefined, 0);
       };
       rec.onresult = (ev: any) => {
         let txt = '';
@@ -957,7 +1022,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           if (ev.results[i].isFinal) isFinal = true;
         }
         latest = txt.trim();
-        if (latest) setAtlasToast(`📡 «${latest.slice(0, 44)}»`);
+        if (latest) showAtlasVoiceBanner(`📡 «${latest}»`, undefined, 0);
         if (isFinal && latest && !handled) {
           handled = true;
           setAtlasCmdListening(false);
@@ -968,7 +1033,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       rec.onerror = () => {
         setAtlasCmdListening(false);
         restoreAtlasCmdAudio();
-        if (!handled) setAtlasToast('No pude escucharte, tocá de nuevo');
+        if (!handled) showAtlasVoiceBanner('No pude escucharte, tocá de nuevo y hablá cerca del mic', undefined, 3500);
       };
       rec.onend = () => {
         setAtlasCmdListening(false);
@@ -976,6 +1041,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         if (latest && !handled) {
           handled = true;
           void handleAtlasInPlayerVoiceOrder(latest);
+        } else if (!latest && !handled) {
+          setAtlasVoiceStatus(null);
         }
       };
       rec.start();
@@ -1307,6 +1374,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           </div>,
           document.body
         )}
+
+      {atlasVoiceStatus && (
+        <div className="yapp-pcd-voice-banner" role="status" aria-live="polite">
+          <span>{atlasVoiceStatus.text}</span>
+          {atlasVoiceStatus.addedBlockId && (
+            <button
+              type="button"
+              className="yapp-pcd-voice-playnow"
+              onClick={() => {
+                useSignalStore.getState().jumpTo(atlasVoiceStatus.addedBlockId!);
+                setAtlasVoiceStatus(null);
+              }}
+            >
+              <Play size={10} fill="currentColor" /> Poner ya
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="yapp-pcd-bar">
         {isOpen && (
@@ -2018,6 +2103,38 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           width: 100%;
           height: 100%;
           pointer-events: none;
+        }
+        .yapp-pcd-voice-banner {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          margin: 0 auto 6px;
+          padding: 6px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.45);
+          background: rgba(15, 23, 42, 0.88);
+          backdrop-filter: blur(14px);
+          color: #e0f2fe;
+          font-size: 12px;
+          font-weight: 600;
+          max-width: 96%;
+          width: fit-content;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+        }
+        .yapp-pcd-voice-playnow {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 3px 9px;
+          border-radius: 999px;
+          border: none;
+          background: #0a84ff;
+          color: #ffffff;
+          font-size: 11px;
+          font-weight: 700;
+          cursor: pointer;
+          flex-shrink: 0;
         }
         .yapp-pcd-mic-wrap {
           display: inline-flex;

@@ -54,7 +54,12 @@ import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
 import { buildAtlasDraftSignal } from '../../lib/tv/atlasSignalBuilder';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
-import { speakPiperHostLine } from '../../lib/audio/piperBrowserTts';
+import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
+import {
+  getAtlasVoiceMemory,
+  playAtlasChime,
+  pushAtlasVoiceTurn
+} from '../../lib/audio/atlasVoiceUx';
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -774,6 +779,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const handleAtlasInPlayerVoiceOrder = async (rawText: string) => {
     const clean = String(rawText || '').trim();
     if (!clean) return;
+    playAtlasChime('done');
+    pushAtlasVoiceTurn('user', clean);
     const low = clean
       .toLowerCase()
       .normalize('NFD')
@@ -792,7 +799,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
     const isConversational =
-      /\b(quien|que es|de que trata|de que ano|contame|explicame|recomendame|parecido a|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia)\b|[?¿]/i.test(
+      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia)\b|[?¿]/i.test(
         low
       );
 
@@ -812,7 +819,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           body: JSON.stringify({
             prompt: clean,
             currentVideoTitle: quickSaveItem?.title || '',
-            context: 'player'
+            context: 'player',
+            history: getAtlasVoiceMemory()
           }),
           signal: AbortSignal.timeout(7500)
         });
@@ -824,6 +832,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
         } | null;
         if (aiRes.ok && aiJson?.ok && aiJson.reply) {
+          pushAtlasVoiceTurn('atlas', aiJson.reply);
           showAtlasVoiceBanner(`📡 ${aiJson.reply}`, undefined, 6500);
           void speakPiperHostLine(aiJson.reply, true);
           if (aiJson.action === 'chat' || !aiJson.topic) {
@@ -999,6 +1008,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     try {
       const pst = usePlayerStore.getState();
+      stopPiperHostLine();
+      playAtlasChime('start');
       atlasCmdMutedPrevRef.current = pst.isMuted;
       if (!pst.isMuted) pst.setIsMuted(true, true);
 

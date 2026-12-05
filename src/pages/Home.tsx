@@ -33,7 +33,12 @@ import {
   inferUserDemographics,
   loadPiperProfileConfig
 } from '../lib/audio/piperProfileConfig';
-import { speakPiperHostLine } from '../lib/audio/piperBrowserTts';
+import { speakPiperHostLine, stopPiperHostLine } from '../lib/audio/piperBrowserTts';
+import {
+  getAtlasVoiceMemory,
+  playAtlasChime,
+  pushAtlasVoiceTurn
+} from '../lib/audio/atlasVoiceUx';
 import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
@@ -118,6 +123,8 @@ export default function Home() {
   const handleLaunchHiddenGems = async () => {
     if (buildingGems || buildingDj || buildingSurpriseRef.current) return;
     stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
     setBuildingGems(true);
     void speakPiperHostLine(
       'Buscando joyas ocultas de soul, jazz funk y vinilos de culto para vos.',
@@ -149,6 +156,8 @@ export default function Home() {
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
     const cleanRaw = String(rawTranscript || '').trim();
     if (!cleanRaw) return;
+    playAtlasChime('done');
+    pushAtlasVoiceTurn('user', cleanRaw);
     setAtlasTranscript(cleanRaw);
     setAtlasVoiceBusy(true);
     const low = cleanRaw
@@ -157,32 +166,47 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      if (/\b(joyas ocultas|joyas|soul raro|musica exquisita|vinilos de culto|rare groove)\b/.test(low)) {
+        const msg = 'Abriendo tu caja de vinilos de Joyas Ocultas.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
+        await handleLaunchHiddenGems();
+        return;
+      }
       if (/\b(sorprendeme|sorpresa)\b/.test(low)) {
-        setAtlasReplyText('Dale, ya te armo tu señal sorpresa con música, documentales y cine.');
+        const msg = 'Dale, ya te armo tu señal sorpresa con música, documentales y cine.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
         await handleAcceptSurpriseSignal();
         return;
       }
       if (/\b(dj|decadas|poneme musica para mi edad)\b/.test(low)) {
-        setAtlasReplyText('Prendiendo el Motor DJ de ATLAS para vos.');
+        const msg = 'Prendiendo el Motor DJ de ATLAS para vos.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
         await handleLaunchAgeDj();
         return;
       }
       if (/\b(clima|noticias de hoy|resumen del dia|que hora es|mi agenda)\b/.test(low)) {
-        setAtlasReplyText('Perfecto, te paso el resumen de hoy.');
+        const msg = 'Perfecto, te paso el resumen de hoy.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
         void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
         return;
       }
       if (/\b(onda viva|ondas vivas|lanzar onda)\b/.test(low)) {
-        setAtlasReplyText('Te llevo directo a YOUAPP Onda Viva.');
+        const msg = 'Te llevo directo a YOUAPP Onda Viva.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
         void speakPiperHostLine('Te llevo directo a Onda Viva.', true);
         navigate('/ondas');
         return;
       }
 
       // Modo híbrido inteligente: si es pregunta abierta, charla o pedido creativo/de estado de ánimo,
-      // consulta a Gemini Flash Lite (US$ 0) para responder natural y elegir la acción.
+      // consulta a Gemini Flash Lite (US$ 0) con memoria de últimos turnos.
       const isConversationalOrMood =
-        /\b(hola|como estas|quien|que es|que significa|de que ano|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|estilo)\b|[?¿]/i.test(
+        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|otro parecido|estilo)\b|[?¿]/i.test(
           low
         ) || cleanRaw.split(/\s+/).length >= 6;
 
@@ -202,7 +226,8 @@ export default function Home() {
             body: JSON.stringify({
               prompt: cleanRaw,
               userName: loadPiperProfileConfig().userName || '',
-              context: 'home'
+              context: 'home',
+              history: getAtlasVoiceMemory()
             }),
             signal: AbortSignal.timeout(7500)
           });
@@ -215,9 +240,14 @@ export default function Home() {
           } | null;
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
             setAtlasReplyText(aiJson.reply);
+            pushAtlasVoiceTurn('atlas', aiJson.reply);
             void speakPiperHostLine(aiJson.reply, true);
             aiSpokeAlready = true;
             if (aiJson.action === 'chat') return;
+            if (aiJson.action === 'gems') {
+              await handleLaunchHiddenGems();
+              return;
+            }
             if (aiJson.action === 'surprise') {
               await handleAcceptSurpriseSignal(true);
               return;
@@ -311,6 +341,8 @@ export default function Home() {
     }
 
     stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
     const SpeechRec =
       typeof window !== 'undefined'
         ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
@@ -381,6 +413,8 @@ export default function Home() {
   const handleLaunchAgeDj = async () => {
     if (buildingDj || buildingSurpriseRef.current) return;
     stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
     setBuildingDj(true);
     const piperCfg = loadPiperProfileConfig();
     const { ageRange, gender } = inferUserDemographics(
@@ -411,6 +445,8 @@ export default function Home() {
     buildingSurpriseRef.current = true;
     if (!autoFromBriefing) {
       stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
     }
     setBuildingSurprise(true);
     if (!autoFromBriefing) {
@@ -535,6 +571,8 @@ export default function Home() {
         );
         useSignalStore.getState().setSignal(sig);
         stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
         void speakPiperHostLine(
           'Listo, tu señal sorpresa de música, documentales y cine ya está al aire.',
           true

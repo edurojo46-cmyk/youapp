@@ -517,6 +517,7 @@ Deno.serve(async (req: Request) => {
         currentVideoTitle?: string;
         userName?: string;
         context?: 'home' | 'player';
+        history?: Array<{ role?: string; text?: string }>;
       };
       const userPrompt = String(body?.prompt || '').trim().slice(0, 320);
       if (!userPrompt) {
@@ -525,23 +526,31 @@ Deno.serve(async (req: Request) => {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       }
+      const historyLines = Array.isArray(body?.history)
+        ? body.history
+            .slice(-6)
+            .map((h) => `${h.role === 'atlas' ? 'ATLAS' : 'Usuario'}: ${String(h.text || '').slice(0, 140)}`)
+            .join('\n')
+        : '';
       const ctxInfo = [
         body?.userName ? `Usuario: ${String(body.userName).slice(0, 30)}.` : '',
         body?.currentVideoTitle ? `Video actual en pantalla: "${String(body.currentVideoTitle).slice(0, 90)}".` : '',
         body?.context === 'player'
-          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video, usá action="queue_video").'
-          : 'El usuario está en la pantalla de Inicio (si pide armar una señal o recomienda ver/escuchar algo, usá action="build_signal").'
+          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video").'
+          : 'El usuario está en la pantalla de Inicio (si pide armar una señal o recomienda ver/escuchar algo, usá action="build_signal"; si pide joyas ocultas o soul raro de vinilo, usá action="gems").',
+        historyLines ? `Conversación reciente:\n${historyLines}` : ''
       ]
         .filter(Boolean)
-        .join(' ');
+        .join('\n');
 
       const sysPrompt =
         `Sos ATLAS, el asistente de voz de YOUAPP TV (hablás en español argentino cálido, natural y conciso, máximo 2 frases cortas). ` +
-        `${ctxInfo} ` +
+        `${ctxInfo}\n` +
         `Devolvé SOLO un JSON válido con esta forma exacta: ` +
-        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|briefing","topic":"consulta limpia para buscar videos en YouTube si action es build_signal o queue_video, si no vacio","style":"musica|documental|pelicula|noticias|general"}. ` +
-        `Si el usuario hace una pregunta general o charla (ej. quién canta, de qué año es, hola, cómo estás), respondé claro y usá action="chat". ` +
-        `Si pide un clima/estado de ánimo musical o recomendación para ver/escuchar (ej. "algo tranquilo con guitarras para día de lluvia", "recomendame una buena película de suspenso"), contestá cálido y elegí un topic concreto de búsqueda con action="${body?.context === 'player' ? 'queue_video' : 'build_signal'}".\n\nPedido del usuario: ${userPrompt}`;
+        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing","topic":"consulta limpia para buscar videos en YouTube si action es build_signal o queue_video, si no vacio","style":"musica|documental|pelicula|noticias|general"}. ` +
+        `Usá la conversación reciente para resolver referencias como "de qué país es", "poneme otro parecido", "contame más". ` +
+        `Si el usuario hace una pregunta general o charla, respondé claro y usá action="chat". ` +
+        `Si pide un clima/estado de ánimo musical o recomendación para ver/escuchar, contestá cálido y elegí un topic concreto de búsqueda con action="${body?.context === 'player' ? 'queue_video' : 'build_signal'}".\n\nPedido del usuario: ${userPrompt}`;
 
       try {
         const gRes = await fetch(
@@ -574,7 +583,7 @@ Deno.serve(async (req: Request) => {
           topic?: string;
           style?: string;
         };
-        const allowedActions = new Set(['chat', 'build_signal', 'queue_video', 'surprise', 'dj', 'briefing']);
+        const allowedActions = new Set(['chat', 'build_signal', 'queue_video', 'surprise', 'dj', 'gems', 'briefing']);
         const allowedStyles = new Set(['musica', 'documental', 'pelicula', 'noticias', 'general']);
         return new Response(
           JSON.stringify({

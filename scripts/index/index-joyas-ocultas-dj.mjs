@@ -53,7 +53,46 @@ const EXQUISITE_QUERIES = [
   { q: 'Tatsuro Yamashita Sparkle Ride On Time city pop', tag: 'city-pop' },
   { q: 'Mariya Takeuchi Plastic Love city pop', tag: 'city-pop' },
   { q: 'Minako Yoshida Town city pop soul', tag: 'city-pop' },
-  { q: 'Tomoko Aran Midnight Pretenders city pop', tag: 'city-pop' }
+  { q: 'Tomoko Aran Midnight Pretenders city pop', tag: 'city-pop' },
+  // Ola 2: +45 artistas exquisitos (Soul 70s, Neo-Soul, Bossa Psicodélica, Afrobeat, Anatolian, Rioplatense)
+  { q: 'Gil Scott Heron The Bottle live soul jazz', tag: 'rare-soul' },
+  { q: 'Roy Ayers Everybody Loves The Sunshine live jazz funk', tag: 'jazz-funk' },
+  { q: 'Lonnie Liston Smith Expansions spiritual jazz funk', tag: 'spiritual-jazz' },
+  { q: 'Donny Hathaway Live Someday Well All Be Free soul', tag: 'rare-soul' },
+  { q: 'Curtis Mayfield Move On Up live soul funk', tag: 'rare-soul' },
+  { q: 'Labi Siffre I Got The Watch Me soul', tag: 'rare-soul' },
+  { q: 'Darondo Didnt I rare soul classic', tag: 'rare-soul' },
+  { q: 'Minnie Riperton Les Fleurs soul classic', tag: 'rare-soul' },
+  { q: 'Weldon Irvine We Gettin Down rare groove', tag: 'rare-soul' },
+  { q: 'Rotary Connection Baby Huey rare soul psych', tag: 'rare-soul' },
+  { q: 'Bill Withers Live at Carnegie Hall soul', tag: 'rare-soul' },
+  { q: 'Thee Sacred Souls NPR Tiny Desk live soul', tag: 'neo-soul' },
+  { q: 'Durand Jones The Indications Tiny Desk soul', tag: 'neo-soul' },
+  { q: 'Cleo Sol SAULT Wildfires soul funk', tag: 'neo-soul' },
+  { q: 'Michael Kiwanuka Cold Little Heart live session', tag: 'neo-soul' },
+  { q: 'Yussef Dayes Live Malibu Black Classical Music jazz', tag: 'modern-jazz' },
+  { q: 'Tom Misch Yussef Dayes What Kinda Music live', tag: 'modern-jazz' },
+  { q: 'BadBadNotGood Tiny Desk KEXP live jazz', tag: 'modern-jazz' },
+  { q: 'Hiatus Kaiyote Tiny Desk live neo soul', tag: 'neo-soul' },
+  { q: 'Anderson Paak Free Nationals NPR Tiny Desk', tag: 'neo-soul' },
+  { q: 'Hermanos Gutierrez Tiny Desk live guitar', tag: 'psych-groove' },
+  { q: 'Leon Bridges Black Pumas Tiny Desk live soul', tag: 'neo-soul' },
+  { q: 'Azymuth Jazz Carnival Linha do Horizonte live', tag: 'brazil-groove' },
+  { q: 'Banda Black Rio Maria Fumaca samba funk', tag: 'brazil-groove' },
+  { q: 'Milton Nascimento Lo Borges Clube da Esquina', tag: 'brazil-groove' },
+  { q: 'Gal Costa Joao Donato Elis Regina 70s bossa funk', tag: 'brazil-groove' },
+  { q: 'Piero Umiliani Alessandro Alessandroni Italian library funk', tag: 'library-funk' },
+  { q: 'Serge Gainsbourg Ennio Morricone rare groove', tag: 'library-funk' },
+  { q: 'William Onyeabor Fantastic Man Atomic Bomb funk', tag: 'afrobeat' },
+  { q: 'Fela Kuti Zombie Water No Get Enemy live afrobeat', tag: 'afrobeat' },
+  { q: 'Orchestre Poly Rythmo Benin afrobeat funk', tag: 'afrobeat' },
+  { q: 'Baris Manco Selda Bagcan Altin Gun Anatolian funk', tag: 'anatolian-funk' },
+  { q: 'Los Mirlos Los Destellos Meridian Brothers cumbia psicodelica', tag: 'psych-cumbia' },
+  { q: 'Eduardo Mateo Mateo Solo Bien Se Lame Uruguay', tag: 'rioplatense-culto' },
+  { q: 'Opa Hugo Fattoruso Goldenwings Uruguay jazz funk', tag: 'rioplatense-culto' },
+  { q: 'Ruben Rada Totem 70s candombe funk Uruguay', tag: 'rioplatense-culto' },
+  { q: 'Manal Aquelarre Color Humano Arco Iris rock argentino 70s', tag: 'rioplatense-culto' },
+  { q: 'Luis Salinas Pedro Aznar Dino Saluzzi acustico en vivo', tag: 'rioplatense-culto' }
 ];
 
 const NOISE_RE = /\b(reaction|reacci[oó]n|tutorial|lesson|karaoke|cover by|shorts?|podcast|entrevista)\b/i;
@@ -98,7 +137,7 @@ async function searchYt(query, subtag) {
     for (const v of Object.values(n)) walk(v);
   };
   walk(data);
-  return out.slice(0, 12);
+  return out.slice(0, 22);
 }
 
 async function isEmbeddable(vid) {

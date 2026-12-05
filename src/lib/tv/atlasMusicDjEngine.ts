@@ -535,7 +535,15 @@ const EXQUISITE_WARMUP_SEEDS: DjArtistSeed[] = [
   { artist: 'Sunbear', query: 'Sunbear Let Love Flow For Peace soul', vibe: 'acoustic', energy: 3 },
   { artist: 'Roger Fakhr', query: 'Roger Fakhr Lady Rain Fine Anyway Habibi Funk', vibe: 'acoustic', energy: 3 },
   { artist: 'Marcos Valle', query: 'Marcos Valle Estrelar Crickets Sing for Anamaria', vibe: 'acoustic', energy: 3 },
-  { artist: 'Ned Doheny', query: 'Ned Doheny Get It Up For Love To Each His Own', vibe: 'acoustic', energy: 3 }
+  { artist: 'Ned Doheny', query: 'Ned Doheny Get It Up For Love To Each His Own', vibe: 'acoustic', energy: 3 },
+  { artist: 'Thee Sacred Souls', query: 'Thee Sacred Souls Tiny Desk live soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Cleo Sol', query: 'Cleo Sol soul acoustic official', vibe: 'acoustic', energy: 2 },
+  { artist: 'Hermanos Gutiérrez', query: 'Hermanos Gutierrez Tiny Desk live guitar', vibe: 'acoustic', energy: 2 },
+  { artist: 'Milton Nascimento & Lô Borges', query: 'Milton Nascimento Lo Borges Clube da Esquina', vibe: 'acoustic', energy: 3 },
+  { artist: 'Eduardo Mateo', query: 'Eduardo Mateo Mateo Solo Bien Se Lame Uruguay', vibe: 'acoustic', energy: 2 },
+  { artist: 'Minnie Riperton', query: 'Minnie Riperton Les Fleurs soul classic', vibe: 'acoustic', energy: 3 },
+  { artist: 'Labi Siffre', query: 'Labi Siffre I Got The Watch Me soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Leon Bridges', query: 'Leon Bridges Tiny Desk live soul', vibe: 'acoustic', energy: 3 }
 ];
 
 const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
@@ -546,7 +554,17 @@ const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
   { artist: 'Tim Maia', query: 'Tim Maia Racional Bom Senso soul Brasil', vibe: 'anthem', energy: 4 },
   { artist: 'Khruangbin', query: 'Khruangbin Pitchfork Live Maria Tambien', vibe: 'anthem', energy: 4 },
   { artist: 'Hailu Mergia', query: 'Hailu Mergia Tche Belew Ethio Jazz', vibe: 'anthem', energy: 4 },
-  { artist: 'Oneness of Juju', query: 'Oneness of Juju Every Way But Loose', vibe: 'anthem', energy: 4 }
+  { artist: 'Oneness of Juju', query: 'Oneness of Juju Every Way But Loose', vibe: 'anthem', energy: 4 },
+  { artist: 'Curtis Mayfield', query: 'Curtis Mayfield Move On Up live soul funk', vibe: 'anthem', energy: 4 },
+  { artist: 'Gil Scott-Heron', query: 'Gil Scott Heron The Bottle live soul jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Roy Ayers', query: 'Roy Ayers Everybody Loves The Sunshine live jazz funk', vibe: 'anthem', energy: 4 },
+  { artist: 'William Onyeabor', query: 'William Onyeabor Fantastic Man Atomic Bomb funk', vibe: 'anthem', energy: 4 },
+  { artist: 'Fela Kuti', query: 'Fela Kuti Zombie Water No Get Enemy live afrobeat', vibe: 'anthem', energy: 5 },
+  { artist: 'Altın Gün', query: 'Altin Gun KEXP live Anatolian funk', vibe: 'anthem', energy: 4 },
+  { artist: 'Anderson .Paak', query: 'Anderson Paak Free Nationals NPR Tiny Desk', vibe: 'anthem', energy: 4 },
+  { artist: 'Azymuth', query: 'Azymuth Jazz Carnival Linha do Horizonte live', vibe: 'anthem', energy: 4 },
+  { artist: 'Banda Black Rio', query: 'Banda Black Rio Maria Fumaca samba funk', vibe: 'anthem', energy: 4 },
+  { artist: 'Michael Kiwanuka', query: 'Michael Kiwanuka Cold Little Heart live session', vibe: 'anthem', energy: 4 }
 ];
 
 const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
@@ -557,7 +575,18 @@ const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
   { artist: 'Jorge Ben Jor', query: 'Jorge Ben Jor Ponta de Lanca Africano Africa Brasil', vibe: 'discovery', energy: 3 },
   { artist: 'La Máquina de Hacer Pájaros', query: 'La Maquina de Hacer Pajaros rock argentino clasico', vibe: 'discovery', energy: 3 },
   { artist: 'Aca Seca Trío', query: 'Aca Seca Trio Encuentro en el Estudio en vivo', vibe: 'folk', energy: 2 },
-  { artist: 'The Heliocentrics', query: 'The Heliocentrics Mulatu Astatke cosmic jazz funk', vibe: 'discovery', energy: 3 }
+  { artist: 'The Heliocentrics', query: 'The Heliocentrics Mulatu Astatke cosmic jazz funk', vibe: 'discovery', energy: 3 },
+  { artist: 'Yussef Dayes', query: 'Yussef Dayes Live Malibu Black Classical Music jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Tom Misch', query: 'Tom Misch Yussef Dayes What Kinda Music live', vibe: 'discovery', energy: 3 },
+  { artist: 'BadBadNotGood', query: 'BadBadNotGood Tiny Desk KEXP live jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Hiatus Kaiyote', query: 'Hiatus Kaiyote Tiny Desk live neo soul', vibe: 'discovery', energy: 3 },
+  { artist: 'Durand Jones & The Indications', query: 'Durand Jones The Indications Tiny Desk soul', vibe: 'discovery', energy: 3 },
+  { artist: 'SAULT', query: 'SAULT Wildfires Free soul funk', vibe: 'discovery', energy: 3 },
+  { artist: 'Barış Manço & Selda Bağcan', query: 'Baris Manco Selda Bagcan Anatolian psych funk', vibe: 'discovery', energy: 3 },
+  { artist: 'Los Mirlos & Los Destellos', query: 'Los Mirlos Los Destellos cumbia psicodelica Peru', vibe: 'discovery', energy: 3 },
+  { artist: 'Opa (Hugo Fattoruso)', query: 'Opa Hugo Fattoruso Goldenwings Uruguay jazz funk', vibe: 'discovery', energy: 3 },
+  { artist: 'Manal & Aquelarre', query: 'Manal Aquelarre Color Humano rock argentino 70s', vibe: 'discovery', energy: 3 },
+  { artist: 'Piero Umiliani', query: 'Piero Umiliani Italian library jazz funk rare', vibe: 'discovery', energy: 3 }
 ];
 
 const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
@@ -567,7 +596,15 @@ const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
   { artist: 'Tomoko Aran', query: 'Tomoko Aran Midnight Pretenders city pop', vibe: 'acoustic', energy: 2 },
   { artist: 'Shuggie Otis', query: 'Shuggie Otis Strawberry Letter 23 Aht Uh Mi Hed', vibe: 'acoustic', energy: 3 },
   { artist: 'Mandré', query: 'Mandre Third World Calling rare funk', vibe: 'acoustic', energy: 3 },
-  { artist: 'Azar Lawrence', query: 'Azar Lawrence People Moving spiritual jazz', vibe: 'acoustic', energy: 3 }
+  { artist: 'Azar Lawrence', query: 'Azar Lawrence People Moving spiritual jazz', vibe: 'acoustic', energy: 3 },
+  { artist: 'Donny Hathaway', query: 'Donny Hathaway Live Someday Well All Be Free soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Darondo', query: 'Darondo Didnt I rare soul classic', vibe: 'acoustic', energy: 2 },
+  { artist: 'Lonnie Liston Smith', query: 'Lonnie Liston Smith Expansions spiritual jazz funk', vibe: 'acoustic', energy: 3 },
+  { artist: 'Bill Withers Live', query: 'Bill Withers Live at Carnegie Hall soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Gal Costa & João Donato', query: 'Gal Costa Joao Donato bossa nova psicodelica', vibe: 'acoustic', energy: 2 },
+  { artist: 'Serge Gainsbourg', query: 'Serge Gainsbourg Histoire de Melody Nelson groove', vibe: 'acoustic', energy: 2 },
+  { artist: 'Luis Salinas & Pedro Aznar', query: 'Luis Salinas Pedro Aznar acustico guitarra en vivo', vibe: 'acoustic', energy: 2 },
+  { artist: 'Dino Saluzzi', query: 'Dino Saluzzi bandoneon jazz argentino en vivo', vibe: 'acoustic', energy: 2 }
 ];
 
 function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSeed {

@@ -52,6 +52,9 @@ import {
 } from '../../lib/tv/signalPromoStore';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
+import { buildAtlasDraftSignal } from '../../lib/tv/atlasSignalBuilder';
+import { speakPiperHostLine } from '../../lib/audio/piperBrowserTts';
+import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
@@ -140,6 +143,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [cutEndSec, setCutEndSec] = useState<number | null>(null);
   const [cutElapsedSec, setCutElapsedSec] = useState<number>(0);
   const [cutLooping, setCutLooping] = useState<boolean>(false);
+  const [atlasCmdListening, setAtlasCmdListening] = useState<boolean>(false);
+  const [atlasCmdBusy, setAtlasCmdBusy] = useState<boolean>(false);
+  const atlasCmdRecRef = useRef<any>(null);
+  const atlasCmdMutedPrevRef = useRef<boolean | null>(null);
   const [knobDragX, setKnobDragX] = useState<number>(0);
   const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
   const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
@@ -734,6 +741,202 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setCutLooping(false);
   };
 
+  const restoreAtlasCmdAudio = () => {
+    if (atlasCmdMutedPrevRef.current !== null) {
+      try {
+        usePlayerStore.getState().setIsMuted(atlasCmdMutedPrevRef.current, true);
+      } catch {
+        // ignore
+      }
+      atlasCmdMutedPrevRef.current = null;
+    }
+  };
+
+  const handleAtlasInPlayerVoiceOrder = async (rawText: string) => {
+    const clean = String(rawText || '').trim();
+    if (!clean) return;
+    const low = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    if (/\b(siguiente|pasa al siguiente|otro video|salta este|cambiar video)\b/.test(low)) {
+      useSignalStore.getState().next();
+      setAtlasToast('⏭ Pasando al siguiente video');
+      return;
+    }
+    if (/\b(anterior|volver al anterior)\b/.test(low)) {
+      useSignalStore.getState().previous();
+      setAtlasToast('⏮ Volviendo al video anterior');
+      return;
+    }
+
+    const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
+    const topic = clean
+      .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+      .replace(
+        /^(agregame|agrega|sumame|suma|poneme|pone|meteme|mete|añadime|anadime|quiero escuchar|quiero ver|buscame)\s+/i,
+        ''
+      )
+      .replace(
+        /^(un\s+tema\s+de|una\s+canci[oó]n\s+de|algo\s+de|un\s+video\s+de|un\s+documental\s+de|una\s+pel[ií]cula\s+de|m[uú]sica\s+de)\s+/i,
+        ''
+      )
+      .replace(/\s+(ahora|ya|a la se[ñn]al|a mi se[ñn]al|a la lista)$/i, '')
+      .trim();
+
+    const finalTopic = topic.length >= 2 ? topic : clean;
+    const style: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
+      /\b(pelicula|cine|film)\b/.test(low)
+        ? 'pelicula'
+        : /\b(documental|historia|universo|ciencia|patagonia)\b/.test(low)
+          ? 'documental'
+          : /\b(noticia|noticias|actualidad)\b/.test(low)
+            ? 'noticias'
+            : /\b(tema|cancion|musica|rock|recital|artista|banda|cantante|tango|folklore)\b/.test(low)
+              ? 'musica'
+              : 'musica';
+
+    setAtlasCmdBusy(true);
+    setAtlasToast(`📡 Buscando «${finalTopic}»…`);
+    try {
+      const draft = await buildAtlasDraftSignal({
+        topic: finalTopic,
+        style,
+        targetCount: 4
+      });
+      const sigState = useSignalStore.getState();
+      const existingIds = new Set(
+        (sigState.activeSignal?.schedule || []).map(
+          (b) => b.contentItem?.providerId || b.contentItem?.id || ''
+        )
+      );
+      const picked =
+        draft?.videos?.find((v) => v.videoId && !existingIds.has(v.videoId)) || draft?.videos?.[0];
+
+      if (!picked || !sigState.activeSignal) {
+        const msg = `No encontré un video nuevo de ${finalTopic}.`;
+        setAtlasToast(msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
+
+      const newBlock: ScheduleBlock = {
+        id: `atlas-voice-${Date.now().toString(36)}`,
+        position: sigState.currentBlockIndex + 1,
+        startOffsetSec: 0,
+        durationSec: picked.durationSec || 240,
+        topic: finalTopic,
+        role: 'discovery',
+        contentItem: {
+          id: picked.videoId,
+          provider: 'youtube',
+          providerId: picked.videoId,
+          title: picked.title,
+          description: `Agregado por voz a ATLAS (${finalTopic})`,
+          thumbnailUrl: picked.thumbnailUrl || `https://i.ytimg.com/vi/${picked.videoId}/hqdefault.jpg`,
+          channelTitle: picked.channelTitle || finalTopic,
+          durationSec: picked.durationSec || 240,
+          sourceUrl: `https://www.youtube.com/watch?v=${picked.videoId}`,
+          viewCount: picked.viewCount,
+          publishedAt: picked.publishedAt
+        }
+      };
+
+      sigState.insert(newBlock, sigState.currentBlockIndex);
+      if (playNow) {
+        sigState.jumpTo(newBlock.id);
+        setAtlasToast(`▶ Reproduciendo: ${picked.title.slice(0, 38)}`);
+        void speakPiperHostLine(`Dale, ya te puse ${finalTopic}.`, true);
+      } else {
+        setAtlasToast(`✦ Sumado a continuación: ${picked.title.slice(0, 36)}`);
+        void speakPiperHostLine(`Listo, agregué un tema de ${finalTopic} a continuación en tu señal.`, true);
+      }
+    } catch {
+      setAtlasToast('No pude sumar ese pedido ahora');
+    } finally {
+      setAtlasCmdBusy(false);
+    }
+  };
+
+  const handleToggleAtlasInPlayerVoice = () => {
+    if (atlasCmdBusy) return;
+    if (atlasCmdListening && atlasCmdRecRef.current) {
+      try {
+        atlasCmdRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setAtlasCmdListening(false);
+      restoreAtlasCmdAudio();
+      return;
+    }
+
+    const SpeechRec =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+    if (!SpeechRec) {
+      setAtlasToast('Tu navegador no soporta voz en vivo');
+      return;
+    }
+
+    try {
+      const pst = usePlayerStore.getState();
+      atlasCmdMutedPrevRef.current = pst.isMuted;
+      if (!pst.isMuted) pst.setIsMuted(true, true);
+
+      const rec = new SpeechRec();
+      rec.lang = 'es-AR';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      atlasCmdRecRef.current = rec;
+
+      let latest = '';
+      let handled = false;
+
+      rec.onstart = () => {
+        setAtlasCmdListening(true);
+        setAtlasToast('📡 Decile a ATLAS: "agregame un tema de…"');
+      };
+      rec.onresult = (ev: any) => {
+        let txt = '';
+        let isFinal = false;
+        for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+          txt += ev.results[i][0]?.transcript || '';
+          if (ev.results[i].isFinal) isFinal = true;
+        }
+        latest = txt.trim();
+        if (latest) setAtlasToast(`📡 «${latest.slice(0, 44)}»`);
+        if (isFinal && latest && !handled) {
+          handled = true;
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          void handleAtlasInPlayerVoiceOrder(latest);
+        }
+      };
+      rec.onerror = () => {
+        setAtlasCmdListening(false);
+        restoreAtlasCmdAudio();
+        if (!handled) setAtlasToast('No pude escucharte, tocá de nuevo');
+      };
+      rec.onend = () => {
+        setAtlasCmdListening(false);
+        restoreAtlasCmdAudio();
+        if (latest && !handled) {
+          handled = true;
+          void handleAtlasInPlayerVoiceOrder(latest);
+        }
+      };
+      rec.start();
+    } catch {
+      setAtlasCmdListening(false);
+      restoreAtlasCmdAudio();
+      setAtlasToast('Permití el micrófono para hablar con ATLAS');
+    }
+  };
+
   const handleQuickSaveClick = () => {
     if (!quickSaveItem) return;
     const res = toggleAtlasQuickSave(quickSaveItem);
@@ -1240,6 +1443,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         )}
 
         <div className="yapp-pcd-right-group">
+          <button
+            type="button"
+            className={`yapp-pcd-atlas-voice-btn ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}
+            onClick={handleToggleAtlasInPlayerVoice}
+            disabled={atlasCmdBusy}
+            aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Pedirle a ATLAS por voz que agregue un tema o video a tu señal'}
+            title='Hablar con ATLAS mientras mirás (ej: "agregame un tema de Queen")'
+          >
+            <svg className="yapp-pcd-atlas-arcs" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M8 10 C4.5 13.5 4.5 18.5 8 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              <path d="M24 10 C27.5 13.5 27.5 18.5 24 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+            </svg>
+            <Mic size={12} strokeWidth={2.4} />
+          </button>
+
           <div className="yapp-pcd-mic-wrap">
             <button
               type="button"
@@ -1711,6 +1929,46 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           gap: 8px;
+        }
+        .yapp-pcd-atlas-voice-btn {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 28px;
+          height: 28px;
+          padding: 0;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.52);
+          background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.36), rgba(14, 165, 233, 0.14));
+          color: #7dd3fc;
+          cursor: pointer;
+          box-shadow: 0 0 12px rgba(56, 189, 248, 0.34);
+          transition: transform 0.15s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        }
+        .yapp-pcd-atlas-voice-btn:hover {
+          transform: scale(1.08);
+          color: #ffffff;
+          border-color: rgba(186, 230, 253, 0.85);
+          box-shadow: 0 0 16px rgba(56, 189, 248, 0.58);
+        }
+        .yapp-pcd-atlas-voice-btn.is-listening {
+          color: #ffffff;
+          border-color: rgba(255, 90, 82, 0.9);
+          background: rgba(255, 59, 48, 0.36);
+          box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.28), 0 0 16px rgba(255, 59, 48, 0.62);
+          animation: yappPcdMicPulse 1s ease-in-out infinite;
+        }
+        .yapp-pcd-atlas-voice-btn.is-busy {
+          border-color: rgba(56, 189, 248, 0.95);
+          box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
+        }
+        .yapp-pcd-atlas-arcs {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          pointer-events: none;
         }
         .yapp-pcd-mic-wrap {
           display: inline-flex;

@@ -8,11 +8,18 @@
  * - Control natural del reproductor ("no me gusta este" -> next, "volvé a ponerlo" -> repeat)
  */
 
+import { supabase } from '../supabase';
+
 export type AtlasSemanticIntent =
   | { type: 'sleep_timer'; minutes: number }
   | { type: 'cancel_sleep_timer' }
   | { type: 'share'; recipient?: string }
   | { type: 'vault'; theme?: string; label?: string }
+  | { type: 'remember_rule'; rule: string }
+  | { type: 'routine'; routine: 'morning' | 'night' | 'my_news' }
+  | { type: 'radio_mode'; enabled: boolean }
+  | { type: 'onda_viva' }
+  | { type: 'correction'; correctedText: string }
   | {
       type: 'control';
       command:
@@ -30,6 +37,7 @@ export type AtlasSemanticIntent =
         | 'save'
         | 'save_moment'
         | 'what_is_playing'
+        | 'summarize_video'
         | 'resume';
     }
   | { type: 'clock' };
@@ -57,7 +65,60 @@ const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
 ];
 
 const TASTE_PROFILE_KEY = 'youapp_atlas_taste_profile_v1';
+const PERSONAL_RULES_KEY = 'youapp_atlas_personal_rules_v1';
+const RADIO_HOST_MODE_KEY = 'youapp_atlas_radio_host_mode_v1';
 export const PENDING_SLEEP_TIMER_KEY = 'youapp_pending_sleep_timer_until_v1';
+
+export function isAtlasRadioHostMode(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return localStorage.getItem(RADIO_HOST_MODE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setAtlasRadioHostMode(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(RADIO_HOST_MODE_KEY, enabled ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+export function loadAtlasPersonalRules(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(PERSONAL_RULES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean).slice(0, 20) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function addAtlasPersonalRule(rule: string): string[] {
+  const clean = String(rule || '').trim().slice(0, 120);
+  if (clean.length < 3 || typeof window === 'undefined') return loadAtlasPersonalRules();
+  const prev = loadAtlasPersonalRules();
+  const next = Array.from(new Set([clean, ...prev])).slice(0, 20);
+  try {
+    localStorage.setItem(PERSONAL_RULES_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  void supabase.auth
+    .getUser()
+    .then(({ data }) => {
+      if (data?.user) {
+        return supabase.auth.updateUser({ data: { youapp_atlas_rules: next } });
+      }
+      return null;
+    })
+    .catch(() => {});
+  return next;
+}
 
 export interface AtlasTasteEntry {
   topic: string;
@@ -196,6 +257,50 @@ export function resolveAtlasLocalIntent(
 ): AtlasSemanticIntent | null {
   const norm = normalizeEs(rawText);
   if (!norm) return null;
+
+  // 0A) Auto-corrección conversacional ("no, dije El Duka", "no, quise decir tango")
+  const corrMatch = norm.match(/^(?:no\s+)?(?:dije|quise decir|era|quise pedir)\s+(.{2,80})$/);
+  if (corrMatch?.[1]) {
+    return { type: 'correction', correctedText: corrMatch[1].trim() };
+  }
+
+  // 0B) Memoria permanente ("acordate que no me gusta el reggaeton", "recorda que...")
+  const remMatch = norm.match(/^(?:acordate|recorda|recuerda|anota)\s+que\s+(.{4,120})$/);
+  if (remMatch?.[1]) {
+    return { type: 'remember_rule', rule: remMatch[1].trim() };
+  }
+
+  // 0C) Rutinas inteligentes ("buenos dias atlas", "buenas noches atlas", "mi noticiero")
+  if (/\b(buenos dias|buen dia)\b/.test(norm) && norm.split(' ').length <= 4) {
+    return { type: 'routine', routine: 'morning' };
+  }
+  if (/\b(buenas noches|me voy a dormir|a dormir)\b/.test(norm) && !/\ben\s+\d|media hora|una hora/.test(norm)) {
+    return { type: 'routine', routine: 'night' };
+  }
+  if (/\b(mi noticiero|noticiero propio|noticiero de hoy|noticiero argentino)\b/.test(norm)) {
+    return { type: 'routine', routine: 'my_news' };
+  }
+
+  // 0D) Modo Radio FM Culta (locutor entre temas)
+  if (/\b(activar modo radio|activa modo radio|modo radio|activar locutor|prende el locutor)\b/.test(norm)) {
+    return { type: 'radio_mode', enabled: true };
+  }
+  if (/\b(apagar modo radio|desactivar modo radio|apaga el locutor|sin locutor|sacar locutor)\b/.test(norm)) {
+    return { type: 'radio_mode', enabled: false };
+  }
+
+  // 0E) Comunidad Onda Viva por voz
+  if (/\b(que esta mirando la gente|que miran todos|que onda hay hoy|ondas de hoy)\b/.test(norm)) {
+    return { type: 'onda_viva' };
+  }
+
+  // 0F) Resumir el video actual en reproductor
+  if (
+    context === 'player' &&
+    /\b(resumime|resumi|resumen de este video|de que trata|de que habla|contame de que trata)\b/.test(norm)
+  ) {
+    return { type: 'control', command: 'summarize_video' };
+  }
 
   // 1) Cancelar temporizador
   if (/\b(cancelar|sacar|quitar|desactivar)\s+(?:el\s+)?temporizador\b/.test(norm)) {

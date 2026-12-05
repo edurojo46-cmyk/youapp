@@ -75,9 +75,13 @@ import {
   pushAtlasVoiceTurn
 } from '../../lib/audio/atlasVoiceUx';
 import {
+  addAtlasPersonalRule,
   consumePendingSleepTimerMs,
+  isAtlasRadioHostMode,
+  loadAtlasPersonalRules,
   normalizeArgentineVoiceTranscript,
-  resolveAtlasLocalIntent
+  resolveAtlasLocalIntent,
+  setAtlasRadioHostMode
 } from '../../lib/audio/atlasSemanticBrain';
 import { isAtlasProMicSupported, startAtlasProMic } from '../../lib/audio/atlasProMic';
 import {
@@ -208,6 +212,25 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   useEffect(() => {
     return subscribeAvatarSummary(setAvatarActive);
   }, []);
+
+  // Modo Radio FM Culta: si está activado, presenta brevemente cada 3er tema
+  const radioTrackCountRef = useRef<number>(0);
+  const lastAnnouncedIdRef = useRef<string>('');
+  useEffect(() => {
+    const vid = String(quickSaveItem?.videoId || '').trim();
+    if (!vid || vid === lastAnnouncedIdRef.current) return;
+    lastAnnouncedIdRef.current = vid;
+    if (!isAtlasRadioHostMode()) return;
+    radioTrackCountRef.current += 1;
+    if (radioTrackCountRef.current % 3 === 0 && quickSaveItem?.title) {
+      const ch = String(quickSaveItem.channelName || '').replace(/\s*-\s*Topic$/i, '').trim();
+      const line = ch
+        ? `Seguimos en YOUAPP Radio: ahora suena ${quickSaveItem.title}, por ${ch}.`
+        : `Seguimos en YOUAPP Radio: ahora suena ${quickSaveItem.title}.`;
+      showAtlasVoiceBanner(`📻 ${line}`, undefined, 4500);
+      void speakPiperHostLine(line, true);
+    }
+  }, [quickSaveItem?.videoId]);
 
   // Si el usuario pidió un temporizador desde Inicio (ej: "poneme tango y apagate en 30 minutos"), armarlo al entrar al reproductor
   useEffect(() => {
@@ -854,6 +877,58 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
     const savedNames = loadQuickContacts().map((c) => c.name);
     const localIntent = resolveAtlasLocalIntent(clean, 'player', savedNames);
+    if (localIntent?.type === 'correction') {
+      await handleAtlasInPlayerVoiceOrder(localIntent.correctedText);
+      return;
+    }
+    if (localIntent?.type === 'remember_rule') {
+      addAtlasPersonalRule(localIntent.rule);
+      const msg = `Anotado para siempre: ${localIntent.rule}.`;
+      pushAtlasVoiceTurn('atlas', msg);
+      showAtlasVoiceBanner(`🧠 ${msg}`, undefined, 4000);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+    if (localIntent?.type === 'radio_mode') {
+      setAtlasRadioHostMode(localIntent.enabled);
+      const msg = localIntent.enabled
+        ? 'Modo Radio FM Culta activado: presento cada 3 temas.'
+        : 'Modo Radio desactivado.';
+      pushAtlasVoiceTurn('atlas', msg);
+      showAtlasVoiceBanner(`📻 ${msg}`, undefined, 3500);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+    if (localIntent?.type === 'control' && localIntent.command === 'summarize_video' && supabaseUrl) {
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner('🎬 Resumiendo este video…', undefined, 0);
+      try {
+        const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+        const r = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+          },
+          body: JSON.stringify({
+            prompt: `Resumime brevemente en 2 frases de qué trata el video actual: "${quickSaveItem?.title || ''}"`,
+            currentVideoTitle: quickSaveItem?.title || '',
+            context: 'player',
+            personalRules: loadAtlasPersonalRules()
+          }),
+          signal: AbortSignal.timeout(7500)
+        });
+        const j = await r.json().catch(() => null);
+        if (r.ok && j?.ok && j.reply) {
+          pushAtlasVoiceTurn('atlas', j.reply);
+          showAtlasVoiceBanner(`🎬 ${j.reply}`, undefined, 7000);
+          void speakPiperHostLine(j.reply, true);
+        }
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+      return;
+    }
     if (localIntent?.type === 'cancel_sleep_timer') {
       if (sleepTimerRef.current) {
         window.clearTimeout(sleepTimerRef.current);
@@ -1228,6 +1303,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             context: 'player',
             history: getAtlasVoiceMemory(),
             contactNames: savedNames,
+            personalRules: loadAtlasPersonalRules(),
             localHour: new Date().getHours()
           }),
           signal: AbortSignal.timeout(7500)

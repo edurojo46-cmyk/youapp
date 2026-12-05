@@ -52,6 +52,16 @@ export const AtlasAlarmWatcher: React.FC = () => {
       alarm.leadMinutes > 0
         ? `Atención: en una hora, a las ${clock}, tenés ${alarm.title}. Te pongo un tema lindo para prepararte.`
         : `Son las ${clock}: ${alarm.title}. Te pongo música para arrancar.`;
+    // Notificación del sistema operativo (si la pestaña está en segundo plano)
+    try {
+      if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+        new Notification(`🔔 ${clock} · ${alarm.title}`, {
+          body: alarm.leadMinutes > 0 ? 'Falta 1 hora · Música-Alarma YOUAPP TV' : 'Música-Alarma YOUAPP TV'
+        });
+      }
+    } catch {
+      // ignore unsupported Notification API
+    }
     void speakPiperHostLine(spoken, true);
     void launchMusicForAlarm(alarm);
   };

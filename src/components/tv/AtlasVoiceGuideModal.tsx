@@ -15,43 +15,55 @@ interface GuideGroup {
 
 const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
+    title: '🧠 Inteligencia Personal de ATLAS',
+    items: [
+      { say: '«Acordate que no me gusta…»', does: 'Guarda tus preferencias para siempre en tu cuenta.' },
+      { say: '«No, dije [Nombre]»', does: 'Auto-corrige al instante si el micrófono entendió mal.' },
+      { say: '«Esa película de Darín sobre el juicio»', does: 'Búsqueda por descripción sin saber el título exacto.' },
+      { say: '«Resumime este video» / «De qué trata»', does: 'ATLAS te explica en 2 frases habladas el video actual.' },
+      { say: 'Modo Charla continua', does: 'Tras responder una pregunta, reabre el mic por si repreguntás.' }
+    ]
+  },
+  {
+    title: '🌅 Rutinas, Radio y Noticias al Instante',
+    items: [
+      { say: '«Buenos días ATLAS»', does: 'Lee hora, clima, tus citas agendadas y música de mañana.' },
+      { say: '«Buenas noches ATLAS»', does: 'Activa clima tranquilo + temporizador de sueño de 30 min.' },
+      { say: '«Mi noticiero» / «Últimas noticias de…»', does: 'Lo último de hoy (< 24–72 h) en orden cronológico puro.' },
+      { say: '«Modo radio» / «Apagar locutor»', does: 'Locutor culto opcional que presenta las joyas cada 3 temas.' },
+      { say: '«¿Qué está mirando la gente?»', does: 'Te lleva directo a las señales activas de Onda Viva.' }
+    ]
+  },
+  {
     title: '💎 Música y Bóvedas (14.600+ joyas · 3.081 tangos)',
     items: [
       { say: '«Joyas ocultas» / «Vinilo»', does: 'Abre al instante tu bóveda 100 % musical sin entrevistas.' },
       { say: '«Tango» / «Flamenco» / «Jazz» / «Blues»', does: 'Lanza una señal pura de ese género desde tu bóveda.' },
       { say: '«Joyas de Japón / Brasil / India / Portugal»', does: 'Viaja por cualquiera de las 21 regiones y sellos de culto.' },
-      { say: '«DJ Décadas» / «Sorprendeme»', does: 'Mezcla clásicos por época o un mix sorpresa de música, cine y docu.' }
+      { say: '«DJ Décadas» / «Sorprendeme»', does: 'Mezcla clásicos por época o un mix sorpresa a tu gusto.' }
     ]
   },
   {
-    title: '🏃‍♂️ Vida práctica y Modo Correr',
+    title: '🏃‍♂️ Vida práctica, Agenda y Órdenes Dobles',
     items: [
       { say: '«Agendame a las 18 hs psicólogo»', does: 'Agenda tu cita y 1 hora antes (17:00) te avisa con voz y música.' },
-      { say: '«Alarma a las 7:30 con tango»', does: 'Dispara música-alarma a la hora exacta elegida.' },
+      { say: '«Poneme tango y apagate en 30 minutos»', does: 'Entiende órdenes compuestas y ejecuta ambas a la vez.' },
       { say: '«Modo correr» / «Entrenar»', does: '15 temas arriba sin pausas + pantalla activa (Wake Lock).' },
-      { say: '«Apagate en 30 minutos»', does: 'Temporizador de sueño automático (o «Cancelar temporizador»).' },
+      { say: '«Apagate en media hora»', does: 'Temporizador de sueño natural (o «Cancelar temporizador»).' },
       { say: '«Más tranquilo» / «Más arriba»', does: 'Cambia la energía de la señal al vuelo sin pensar artistas.' },
-      { say: '«Seguí donde dejé» / «Retomá»', does: 'Vuelve al segundo exacto de tu última señal.' },
-      { say: '«Qué hora es» / «Resumen de hoy»', does: 'Responde la hora al instante o lee clima, noticias y agenda.' }
+      { say: '«Seguí donde dejé» / «Qué hora es»', does: 'Retoma en el segundo exacto o te dice la hora al instante.' }
     ]
   },
   {
-    title: '🎛️ Control en el reproductor',
+    title: '🎛️ Control y Compartir por WhatsApp',
     items: [
-      { say: '«Siguiente» / «Pasá» / «Anterior»', does: 'Salta o vuelve de tema y entrena al cerebro DJ.' },
+      { say: '«Siguiente» / «No me gusta» / «Anterior»', does: 'Salta o vuelve de tema y entrena al cerebro DJ.' },
       { say: '«Pausa» / «Seguí» / «Repetilo»', does: 'Pausa, reanuda o vuelve el tema actual a 0:00.' },
       { say: '«Más rápido» (x2) / «Normal» (1x)', does: 'Cambia la velocidad de reproducción por voz.' },
       { say: '«Subí / Bajá el volumen» / «Mutear»', does: 'Controla volumen y silencio manos libres.' },
-      { say: '«¿Qué tema es?» / «Otro parecido»', does: 'Te dice qué suena en voz alta o suma un artista hermano.' }
-    ]
-  },
-  {
-    title: '💬 Guardar y Compartir por WhatsApp',
-    items: [
-      { say: '«Guardá» / «Me encanta»', does: 'Guarda el tema en tus favoritos y refuerza ese estilo.' },
-      { say: '«Guardá este momento»', does: 'Marca el minuto y segundo exacto que estás viendo.' },
-      { say: '«Compartilo a Edu» / «Mandale a [Nombre]»', does: 'Abre directo el WhatsApp de tu contacto con la señal lista.' },
-      { say: '«Compartí»', does: 'Abre la tarjeta visual para enviar por WhatsApp, Telegram o X.' }
+      { say: '«¿Qué tema es?» / «Otro parecido»', does: 'Te dice qué suena en voz alta o suma un artista hermano.' },
+      { say: '«Guardá» / «Guardá este momento»', does: 'Guarda en favoritos o marca el minuto y segundo exacto.' },
+      { say: '«Compartilo a Edu» / «Que Edu escuche esto»', does: 'Abre directo el WhatsApp de tu contacto con tu señal.' }
     ]
   }
 ];

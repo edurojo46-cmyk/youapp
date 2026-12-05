@@ -41,10 +41,13 @@ import {
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
 import {
+  addAtlasPersonalRule,
   getTopTasteTopicsForCurrentHour,
+  loadAtlasPersonalRules,
   normalizeArgentineVoiceTranscript,
   recordAtlasTaste,
   resolveAtlasLocalIntent,
+  setAtlasRadioHostMode,
   setPendingSleepTimerMinutes,
   splitCompoundVoiceOrder
 } from '../lib/audio/atlasSemanticBrain';
@@ -265,6 +268,74 @@ export default function Home() {
 
       // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
       const localIntent = resolveAtlasLocalIntent(cleanRaw, 'home');
+      if (localIntent?.type === 'correction') {
+        await handleAtlasVoiceOrder(localIntent.correctedText);
+        return;
+      }
+      if (localIntent?.type === 'remember_rule') {
+        addAtlasPersonalRule(localIntent.rule);
+        const msg = `Anotado para siempre: ${localIntent.rule}.`;
+        setAtlasReplyText(`🧠 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
+      if (localIntent?.type === 'radio_mode') {
+        setAtlasRadioHostMode(localIntent.enabled);
+        const msg = localIntent.enabled
+          ? 'Modo Radio FM Culta activado: te voy presentando las joyas cada 3 temas.'
+          : 'Modo Radio desactivado: música continua sin locutor.';
+        setAtlasReplyText(`📻 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
+      if (localIntent?.type === 'onda_viva') {
+        const msg = 'Abriendo Onda Viva para ver qué señales están creciendo hoy.';
+        setAtlasReplyText(`🌊 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/ondas');
+        return;
+      }
+      if (localIntent?.type === 'routine') {
+        if (localIntent.routine === 'morning') {
+          const msg = '¡Buenos días! Te paso tu resumen con clima, citas de hoy y música de mañana.';
+          setAtlasReplyText(`🌅 ${msg}`);
+          pushAtlasVoiceTurn('atlas', msg);
+          void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
+          return;
+        }
+        if (localIntent.routine === 'night') {
+          setPendingSleepTimerMinutes(30);
+          const msg = 'Buenas noches. Te pongo clima tranquilo y me apago solo en 30 minutos.';
+          setAtlasReplyText(`🌙 ${msg}`);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakPiperHostLine(msg, true);
+          await handleLaunchHiddenGems('tranquilo');
+          return;
+        }
+        if (localIntent.routine === 'my_news') {
+          const msg = 'Armando tu noticiero propio con lo último de hoy en Argentina.';
+          setAtlasReplyText(`📰 ${msg}`);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakPiperHostLine(msg, true);
+          const draftNews = await buildAtlasDraftSignal({
+            topic: 'noticias argentina hoy',
+            style: 'noticias',
+            targetCount: 10
+          });
+          if (draftNews && draftNews.videos.length > 0) {
+            const sig = convertAtlasDraftToCustomSignal(draftNews, '📰 Mi Noticiero · Hoy', {
+              subtitle: 'Lo último de hoy en Argentina (< 24 h)',
+              visibility: 'public'
+            });
+            useSignalStore.getState().setSignal(sig);
+            navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+          }
+          return;
+        }
+      }
       if (localIntent?.type === 'sleep_timer') {
         setPendingSleepTimerMinutes(localIntent.minutes);
         const msg = `Listo, temporizador de ${localIntent.minutes} minutos activado para cuando reproduzcas.`;
@@ -407,9 +478,9 @@ export default function Home() {
         return;
       }
 
-      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) SOLO para preguntas abiertas o pedidos conversacionales reales (no pedidos directos)
+      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) para preguntas abiertas o búsquedas por descripción
       const isConversationalOrMood =
-        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico)\b|[?¿]/i.test(
+        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico|esa pelicula|ese tema|esa cancion|ese documental|sobre el|sobre la)\b|[?¿]/i.test(
           low
         );
 
@@ -432,6 +503,7 @@ export default function Home() {
               context: 'home',
               history: getAtlasVoiceMemory(),
               contactNames: loadQuickContacts().map((c) => c.name),
+              personalRules: loadAtlasPersonalRules(),
               localHour: new Date().getHours()
             }),
             signal: AbortSignal.timeout(7500)
@@ -449,7 +521,15 @@ export default function Home() {
             pushAtlasVoiceTurn('atlas', aiJson.reply);
             void speakPiperHostLine(aiJson.reply, true);
             aiSpokeAlready = true;
-            if (aiJson.action === 'chat') return;
+            if (aiJson.action === 'chat') {
+              // Modo Charla continua: reabre el micrófono 1 vez tras responder por si querés repreguntar
+              window.setTimeout(() => {
+                if (!atlasListening && !atlasVoiceBusy) {
+                  toggleAtlasVoiceListener();
+                }
+              }, 3400);
+              return;
+            }
             if (aiJson.action === 'gems') {
               await handleLaunchHiddenGems(aiJson.theme || aiJson.topic || low);
               return;

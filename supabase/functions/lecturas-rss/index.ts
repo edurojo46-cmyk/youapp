@@ -591,6 +591,7 @@ Deno.serve(async (req: Request) => {
         context?: 'home' | 'player';
         history?: Array<{ role?: string; text?: string }>;
         contactNames?: string[];
+        personalRules?: string[];
         localHour?: number;
       };
       const userPrompt = String(body?.prompt || '').trim().slice(0, 320);
@@ -609,6 +610,9 @@ Deno.serve(async (req: Request) => {
       const contactList = Array.isArray(body?.contactNames)
         ? body.contactNames.map((n) => String(n || '').trim().slice(0, 24)).filter(Boolean).slice(0, 20)
         : [];
+      const rulesList = Array.isArray(body?.personalRules)
+        ? body.personalRules.map((r) => String(r || '').trim().slice(0, 100)).filter(Boolean).slice(0, 12)
+        : [];
       const hourLabel =
         typeof body?.localHour === 'number' && body.localHour >= 0 && body.localHour <= 23
           ? `Hora local del usuario: ${body.localHour}:00.`
@@ -618,9 +622,10 @@ Deno.serve(async (req: Request) => {
         hourLabel,
         body?.currentVideoTitle ? `Video actual en pantalla: "${String(body.currentVideoTitle).slice(0, 90)}".` : '',
         contactList.length > 0 ? `Contactos rápidos de WhatsApp del usuario (solo nombres): ${contactList.join(', ')}.` : '',
+        rulesList.length > 0 ? `Preferencias permanentes recordadas por el usuario (RESPETAR SIEMPRE): ${rulesList.join(' | ')}.` : '',
         body?.context === 'player'
-          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video"; si pide saltar/pausar/repetir/volumen/guardar, usá action="control"; si pide mandar o mostrar esto a alguien, usá action="share"; si pide apagarse en X minutos o dormir, usá action="sleep_timer").'
-          : 'El usuario está en la pantalla de Inicio (si pide un género/clima de nuestra bóveda curada —tango, japon, brasil, soul, jazz, blues, flamenco, clasica, bolero, folklore, correr, tranquilo, arriba, tailandia, india, portugal, africa— usá action="gems" con theme; si pide armar otra señal concreta usá action="build_signal").',
+          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video"; si pide resumir el video actual, respondé un resumen breve en reply con action="chat"; si pide saltar/pausar/repetir/volumen/guardar, usá action="control"; si pide mandar o mostrar esto a alguien, usá action="share"; si pide apagarse en X minutos o dormir, usá action="sleep_timer").'
+          : 'El usuario está en la pantalla de Inicio (si pide un género/clima de nuestra bóveda curada —tango, japon, brasil, soul, jazz, blues, flamenco, clasica, bolero, folklore, correr, tranquilo, arriba, tailandia, india, portugal, africa— usá action="gems" con theme; si describe una película/tema/artista sin saber el nombre exacto —ej. "esa película de Darín sobre el juicio" -> "Argentina 1985"— resolvé el título exacto en topic con action="build_signal").',
         historyLines ? `Conversación reciente:\n${historyLines}` : ''
       ]
         .filter(Boolean)

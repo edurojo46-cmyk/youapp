@@ -13,6 +13,7 @@ import {
   Link2,
   Mic,
   Bell,
+  FolderOpen,
   Smartphone,
   Sun,
   Moon,
@@ -26,6 +27,7 @@ import {
 import { supabase } from '../../lib/supabase';
 import { AtlasAlarmsModal } from './AtlasAlarmWatcher';
 import { AtlasVoiceGuideModal } from './AtlasVoiceGuideModal';
+import { LocalOfflinePlayerModal } from './LocalOfflinePlayerModal';
 import { QuickContactsModal } from './QuickContactsModal';
 import { useAtlasAuthStore } from '../../store/atlas/atlasAuthStore';
 import { useSignalStore } from '../../lib/tv/signalStore';
@@ -129,6 +131,7 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
   const [quickContactsOpen, setQuickContactsOpen] = useState(false);
   const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
   const [alarmsOpen, setAlarmsOpen] = useState(false);
+  const [offlinePlayerOpen, setOfflinePlayerOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1118,6 +1121,14 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                   }}
                 />
                 <MenuRow
+                  icon={<FolderOpen size={15} />}
+                  label="Reproductor Offline (Mis archivos)"
+                  onClick={() => {
+                    setOpen(false);
+                    setOfflinePlayerOpen(true);
+                  }}
+                />
+                <MenuRow
                   icon={<Smartphone size={15} />}
                   label="Contactos del celular (WhatsApp)"
                   onClick={() => {
@@ -1178,6 +1189,10 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
       <AtlasAlarmsModal
         open={alarmsOpen}
         onClose={() => setAlarmsOpen(false)}
+      />
+      <LocalOfflinePlayerModal
+        open={offlinePlayerOpen}
+        onClose={() => setOfflinePlayerOpen(false)}
       />
     </div>
   );

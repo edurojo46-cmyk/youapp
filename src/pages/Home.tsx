@@ -38,8 +38,7 @@ import {
   getAtlasVoiceMemory,
   getAtlasVoiceSuggestions,
   playAtlasChime,
-  pushAtlasVoiceTurn,
-  startVoiceLevelMonitor
+  pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
 import {
   buildAtlasDraftSignal,
@@ -161,7 +160,6 @@ export default function Home() {
   const [suggestionIdx, setSuggestionIdx] = useState(0);
   const voiceSuggestions = useMemo(() => getAtlasVoiceSuggestions(), []);
   const voiceRecRef = useRef<any>(null);
-  const voiceMonitorStopRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     if (atlasListening || atlasVoiceBusy || atlasTranscript || atlasReplyText) return;
@@ -170,15 +168,6 @@ export default function Home() {
     }, 4500);
     return () => window.clearInterval(id);
   }, [atlasListening, atlasVoiceBusy, atlasTranscript, atlasReplyText, voiceSuggestions.length]);
-
-  useEffect(() => {
-    return () => {
-      if (voiceMonitorStopRef.current) {
-        voiceMonitorStopRef.current();
-        voiceMonitorStopRef.current = null;
-      }
-    };
-  }, []);
 
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
     const cleanRaw = String(rawTranscript || '').trim();
@@ -427,13 +416,21 @@ export default function Home() {
 
       rec.onstart = () => {
         setAtlasListening(true);
+        setVoiceLevel(0.25);
         setAtlasTranscript('');
         setAtlasReplyText('Te escucho… pedime cualquier música, tango, joyas ocultas o noticia.');
-        if (voiceMonitorStopRef.current) voiceMonitorStopRef.current();
-        voiceMonitorStopRef.current = startVoiceLevelMonitor((lvl) => setVoiceLevel(lvl));
+      };
+
+      rec.onspeechstart = () => {
+        setVoiceLevel(0.85);
+      };
+
+      rec.onspeechend = () => {
+        setVoiceLevel(0.2);
       };
 
       rec.onresult = (event: any) => {
+        setVoiceLevel(0.95);
         let full = '';
         let isFinal = false;
         for (let i = event.resultIndex; i < event.results.length; i += 1) {
@@ -445,27 +442,29 @@ export default function Home() {
         if (isFinal && latestText && !handledFinal) {
           handledFinal = true;
           setAtlasListening(false);
+          setVoiceLevel(0);
           void handleAtlasVoiceOrder(latestText);
         }
       };
 
-      rec.onerror = () => {
+      rec.onerror = (ev: any) => {
+        const errCode = String(ev?.error || '');
         setAtlasListening(false);
-        if (voiceMonitorStopRef.current) {
-          voiceMonitorStopRef.current();
-          voiceMonitorStopRef.current = null;
-        }
+        setVoiceLevel(0);
         if (!handledFinal) {
-          setAtlasReplyText('No pude escucharte. Tocá el ícono de señal y hablá cerca del micrófono.');
+          if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
+            setAtlasReplyText('Permití el micrófono en el candado del navegador para hablar con ATLAS.');
+          } else if (errCode === 'no-speech') {
+            setAtlasReplyText('No escuché voz. Tocá la señal y hablá cerca del micrófono.');
+          } else {
+            setAtlasReplyText('No pude escucharte. Tocá el ícono de señal y probá de nuevo.');
+          }
         }
       };
 
       rec.onend = () => {
         setAtlasListening(false);
-        if (voiceMonitorStopRef.current) {
-          voiceMonitorStopRef.current();
-          voiceMonitorStopRef.current = null;
-        }
+        setVoiceLevel(0);
         if (latestText && !handledFinal) {
           handledFinal = true;
           void handleAtlasVoiceOrder(latestText);

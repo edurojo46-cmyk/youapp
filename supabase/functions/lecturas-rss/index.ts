@@ -746,40 +746,46 @@ Deno.serve(async (req: Request) => {
         .filter(Boolean)
         .join('\n');
 
+      const todayStr = new Date().toLocaleDateString('es-AR', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+        timeZone: 'America/Argentina/Buenos_Aires'
+      });
       const sysPrompt =
-        `Sos ATLAS, el asistente de voz de YOUAPP TV (hablás en español argentino cálido, natural y conciso, máximo 2 frases cortas). ` +
-        `${ctxInfo}\n` +
-        `Devolvé SOLO un JSON válido con esta forma exacta: ` +
-        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"consulta limpia para buscar videos si action es build_signal o queue_video","style":"musica|documental|pelicula|noticias|general","theme":"tango|japon|brasil|soul|jazz|blues|flamenco|clasica|bolero|folklore|correr|tranquilo|arriba|tailandia|india|portugal|africa si action=gems, si no vacio","minutes":0,"recipient":"nombre exacto del contacto si action=share","command":"next|prev|pause|play|repeat|speed2|speed1|vol_up|vol_down|mute|unmute|save|save_moment|what_is_playing|resume si action=control"}. ` +
-        `Usá la conversación reciente y tu cultura general para resolver referencias indirectas ("el bandoneonista de Adiós Nonino" -> Astor Piazzolla, "me voy a dormir en media hora" -> sleep_timer 30, "que Edu escuche esto" -> share recipient Edu, "día pesado / lluvia" -> gems theme tranquilo). ` +
-        `Si el usuario hace una pregunta general o charla, respondé claro y usá action="chat".\n\nPedido del usuario: ${userPrompt}`;
+        `Sos ATLAS, el asistente conversacional de IA y director de YOUAPP TV (hablás en español argentino cálido, inteligente, natural y conciso, 1 a 3 frases claras). ` +
+        `Fecha actual: ${todayStr}. ${ctxInfo}\n` +
+        `REGLA DE ORO (IA-FIRST): Si el usuario te pregunta cualquier cosa general, pide un consejo, receta, explicación, traducción, dato de actualidad, deporte, ciencia, historia o simplemente charla con vos, RESPONDÉ DE VERDAD con utilidad y usá action="chat". ` +
+        `Usá action="build_signal", "queue_video", "gems", "surprise" o "dj" ÚNICAMENTE cuando el usuario quiera ver o escuchar música, videos, películas, documentales o noticias en pantalla.\n` +
+        `Devolvé SOLO un JSON válido (sin markdown ni texto extra) con esta forma exacta: ` +
+        `{"reply":"tu respuesta hablada natural en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"consulta limpia para buscar videos si action es build_signal o queue_video","style":"musica|documental|pelicula|noticias|general","theme":"tango|japon|brasil|soul|jazz|blues|flamenco|clasica|bolero|folklore|correr|tranquilo|arriba|tailandia|india|portugal|africa|oro si action=gems, si no vacio","minutes":0,"recipient":"nombre exacto del contacto si action=share","command":"next|prev|pause|play|repeat|speed2|speed1|vol_up|vol_down|mute|unmute|save|save_moment|what_is_playing|resume si action=control"}. ` +
+        `Usá la conversación reciente y tu cultura general para resolver referencias indirectas ("el bandoneonista de Adiós Nonino" -> Astor Piazzolla, "me voy a dormir en media hora" -> sleep_timer 30, "que Edu escuche esto" -> share recipient Edu).\n\nMensaje del usuario: ${userPrompt}`;
+
+      const needsLiveWebSearch =
+        /\b(hoy|ayer|anoche|ma[ñn]ana|ahora|actual|actualidad|d[oó]lar|cotizaci[oó]n|inflaci[oó]n|partido|gan[oó]|sali[oó]|resultado|tabla|mundial|elecciones|presidente|precio|clima|lluvia|pron[oó]stico|estreno|cartelera|feriado|qu[eé]\s+pas[oó]|qui[eé]n\s+gan[oó]|cu[aá]nto\s+est[aá]|cu[aá]ndo\s+juega)\b/i.test(
+          userPrompt
+        );
+
+      const parseChatPayload = (rawTxt: string) => {
+        const cleaned = rawTxt.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+        try {
+          return JSON.parse(cleaned);
+        } catch {
+          const jsonMatch = cleaned.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            try {
+              return JSON.parse(jsonMatch[0]);
+            } catch {
+              // fallback to plain conversational reply
+            }
+          }
+          return cleaned ? { reply: cleaned, action: 'chat' } : null;
+        }
+      };
 
       try {
-        const gRes = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${geminiKey}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: sysPrompt }] }],
-              generationConfig: {
-                temperature: 0.4,
-                maxOutputTokens: 260,
-                responseMimeType: 'application/json'
-              }
-            }),
-            signal: AbortSignal.timeout(7500)
-          }
-        );
-        if (!gRes.ok) {
-          return new Response(
-            JSON.stringify({ ok: false, error: `Gemini ${gRes.status}` }),
-            { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
-        }
-        const gJson = await gRes.json();
-        const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-        const parsed = JSON.parse(rawTxt) as {
+        let parsed: {
           reply?: string;
           action?: string;
           topic?: string;
@@ -788,7 +794,68 @@ Deno.serve(async (req: Request) => {
           minutes?: number;
           recipient?: string;
           command?: string;
-        };
+        } | null = null;
+
+        if (needsLiveWebSearch) {
+          try {
+            const liveRes = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts: [{ text: sysPrompt }] }],
+                  tools: [{ google_search: {} }],
+                  generationConfig: {
+                    temperature: 0.35,
+                    maxOutputTokens: 380
+                  }
+                }),
+                signal: AbortSignal.timeout(9500)
+              }
+            );
+            if (liveRes.ok) {
+              const liveJson = await liveRes.json();
+              const parts = liveJson?.candidates?.[0]?.content?.parts || [];
+              const rawTxt = parts
+                .map((p: { text?: string }) => String(p?.text || ''))
+                .join('\n')
+                .trim();
+              parsed = parseChatPayload(rawTxt);
+            }
+          } catch {
+            // fallback automático a flash-lite sin grounding
+          }
+        }
+
+        if (!parsed) {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: sysPrompt }] }],
+                generationConfig: {
+                  temperature: 0.45,
+                  maxOutputTokens: 360,
+                  responseMimeType: 'application/json'
+                }
+              }),
+              signal: AbortSignal.timeout(7500)
+            }
+          );
+          if (!gRes.ok) {
+            return new Response(
+              JSON.stringify({ ok: false, error: `Gemini ${gRes.status}` }),
+              { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+          const gJson = await gRes.json();
+          const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+          parsed = parseChatPayload(rawTxt);
+        }
+
         const allowedActions = new Set([
           'chat',
           'build_signal',
@@ -806,10 +873,10 @@ Deno.serve(async (req: Request) => {
         return new Response(
           JSON.stringify({
             ok: true,
-            reply: String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 260),
-            action: allowedActions.has(String(parsed?.action || '')) ? parsed.action : 'chat',
+            reply: String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 460),
+            action: allowedActions.has(String(parsed?.action || '')) ? parsed?.action : 'chat',
             topic: String(parsed?.topic || '').trim().slice(0, 90),
-            style: allowedStyles.has(String(parsed?.style || '')) ? parsed.style : 'general',
+            style: allowedStyles.has(String(parsed?.style || '')) ? parsed?.style : 'general',
             theme: String(parsed?.theme || '').trim().slice(0, 32),
             minutes: Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0,
             recipient: String(parsed?.recipient || '').trim().slice(0, 32),

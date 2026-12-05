@@ -533,12 +533,22 @@ export default function Home() {
         return;
       }
 
-      // CAPA 2 — Traductor Semántico (Gemini Flash) para Modo Charla, preguntas abiertas (con o sin signos ¿?) o búsquedas por descripción
-      const isConversationalOrMood =
-        chatModeRef.current ||
-        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|sabes si|decime si|me podes decir|podes decirme|esta anunciado|esta anunciada|va a haber|cuanto esta|cuanto sale|dolar|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico|esa pelicula|ese tema|esa cancion|ese documental|sobre el|sobre la)\b|[?¿]/i.test(
+      // CAPA 2 — Enrutador IA-FIRST (Gemini 2.5 Flash + Google Search en vivo):
+      // Solo los comandos explícitos y directos de reproducción ("poneme X", "armame una señal de X", "videos de X")
+      // saltan la IA para arrancar en <0.5s. TODO el resto (preguntas, charla, dudas, recetas, actualidad, descripciones)
+      // pasa SIEMPRE por Gemini, igual que un chat IA real.
+      const isIndirectOrAtmospheric =
+        /\b(esa pelicula|ese tema|esa cancion|esa banda|ese cantante|ese musico|ese documental|parecido a|otro parecido|para un dia|nostalg|melancol|triste|vino|lluvia|sobre el|sobre la|que me recomendas|recomendame|sugerime)\b/i.test(
           low
         );
+      const isExplicitDirectMediaCommand =
+        !chatModeRef.current &&
+        !isIndirectOrAtmospheric &&
+        !/[?¿]/.test(cleanRaw) &&
+        /^(poneme|pone|armame|arma|haceme|hace|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|videos de|una senal de|un canal de)\s+\S+/i.test(
+          low
+        );
+      const isConversationalOrMood = !isExplicitDirectMediaCommand;
 
       let aiTopic = '';
       let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -562,7 +572,7 @@ export default function Home() {
               personalRules: loadAtlasPersonalRules(),
               localHour: new Date().getHours()
             }),
-            signal: AbortSignal.timeout(7500)
+            signal: AbortSignal.timeout(10500)
           });
           const aiJson = (await aiRes.json().catch(() => null)) as {
             ok?: boolean;
@@ -577,13 +587,15 @@ export default function Home() {
             pushAtlasVoiceTurn('atlas', aiJson.reply);
             aiSpokeAlready = true;
             if (aiJson.action === 'chat') {
-              // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono
+              // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono si estamos en charla o hizo una pregunta
               await speakPiperHostLine(aiJson.reply, true);
-              window.setTimeout(() => {
-                if (chatModeRef.current || !atlasListening) {
-                  toggleAtlasVoiceListener();
-                }
-              }, 260);
+              if (chatModeRef.current || aiJson.reply.trim().endsWith('?')) {
+                window.setTimeout(() => {
+                  if (chatModeRef.current || !atlasListening) {
+                    toggleAtlasVoiceListener();
+                  }
+                }, 260);
+              }
               return;
             }
             // Si en medio de la charla pidió reproducir algo, salimos del Modo Charla y lanzamos la señal

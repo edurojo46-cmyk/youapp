@@ -176,6 +176,12 @@ export default function Home() {
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [showTextBuilder, setShowTextBuilder] = useState(false);
+  const [chatModeActive, setChatModeActive] = useState(false);
+  const chatModeRef = useRef(false);
+  const setChatMode = (on: boolean) => {
+    chatModeRef.current = on;
+    setChatModeActive(on);
+  };
   const [voiceLevel, setVoiceLevel] = useState(0);
   const [suggestionIdx, setSuggestionIdx] = useState(0);
   const voiceSuggestions = useMemo(() => {
@@ -234,6 +240,34 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      // MODO CHARLA FLUIDA: entrar ("charlemos", "hablemos") o salir ("chau", "listo", "basta")
+      if (/\b(charlemos|hablemos|quiero charlar|modo charla|conversemos|charlar con vos)\b/.test(low)) {
+        setChatMode(true);
+        const hi = '¡Dale! Charlemos un rato. Contame qué tenés en mente.';
+        setAtlasReplyText(`💬 ${hi}`);
+        pushAtlasVoiceTurn('atlas', hi);
+        await speakPiperHostLine(hi, true);
+        if (chatModeRef.current) {
+          window.setTimeout(() => {
+            if (chatModeRef.current) toggleAtlasVoiceListener();
+          }, 260);
+        }
+        return;
+      }
+      if (
+        chatModeRef.current &&
+        /\b(chau|adios|hasta luego|listo gracias|basta|salir de charla|terminar charla|cortar charla|gracias atlas)\b/.test(
+          low
+        )
+      ) {
+        setChatMode(false);
+        const bye = 'Un gusto charlar con vos. Cuando quieras, acá estoy.';
+        setAtlasReplyText(bye);
+        pushAtlasVoiceTurn('atlas', bye);
+        void speakPiperHostLine(bye, true);
+        return;
+      }
+
       // 0) AGENDA & MÚSICA-ALARMA POR VOZ ("agendame a las 18 horas psicólogo" -> avisa con música a las 17:00)
       const parsedAlarm = parseVoiceAlarmOrder(cleanRaw);
       if (parsedAlarm) {
@@ -478,8 +512,9 @@ export default function Home() {
         return;
       }
 
-      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) para preguntas abiertas o búsquedas por descripción
+      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) para Modo Charla, preguntas abiertas o búsquedas por descripción
       const isConversationalOrMood =
+        chatModeRef.current ||
         /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico|esa pelicula|ese tema|esa cancion|ese documental|sobre el|sobre la)\b|[?¿]/i.test(
           low
         );
@@ -519,17 +554,20 @@ export default function Home() {
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
             setAtlasReplyText(aiJson.reply);
             pushAtlasVoiceTurn('atlas', aiJson.reply);
-            void speakPiperHostLine(aiJson.reply, true);
             aiSpokeAlready = true;
             if (aiJson.action === 'chat') {
-              // Modo Charla continua: reabre el micrófono 1 vez tras responder por si querés repreguntar
+              // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono
+              await speakPiperHostLine(aiJson.reply, true);
               window.setTimeout(() => {
-                if (!atlasListening && !atlasVoiceBusy) {
+                if (chatModeRef.current || !atlasListening) {
                   toggleAtlasVoiceListener();
                 }
-              }, 3400);
+              }, 260);
               return;
             }
+            // Si en medio de la charla pidió reproducir algo, salimos del Modo Charla y lanzamos la señal
+            if (chatModeRef.current) setChatMode(false);
+            void speakPiperHostLine(aiJson.reply, true);
             if (aiJson.action === 'gems') {
               await handleLaunchHiddenGems(aiJson.theme || aiJson.topic || low);
               return;
@@ -1348,6 +1386,29 @@ export default function Home() {
                 title="Tocá esta sugerencia o pedila con tu voz"
               >
                 Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
+              </button>
+            )}
+
+            {chatModeActive && (
+              <button
+                type="button"
+                className="home-briefing-pill"
+                onClick={() => {
+                  setChatMode(false);
+                  stopPiperHostLine();
+                  if (voiceRecRef.current) {
+                    try {
+                      voiceRecRef.current.stop();
+                    } catch {
+                      // ignore
+                    }
+                  }
+                  setAtlasListening(false);
+                }}
+                title="Tocá para salir del Modo Charla"
+              >
+                <span className="home-briefing-dot" aria-hidden="true" />
+                <span>💬 Charlando con ATLAS · Decí «chau» o tocá para salir</span>
               </button>
             )}
 

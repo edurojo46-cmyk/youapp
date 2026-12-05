@@ -603,8 +603,8 @@ Deno.serve(async (req: Request) => {
       }
       const historyLines = Array.isArray(body?.history)
         ? body.history
-            .slice(-6)
-            .map((h) => `${h.role === 'atlas' ? 'ATLAS' : 'Usuario'}: ${String(h.text || '').slice(0, 140)}`)
+            .slice(-12)
+            .map((h) => `${h.role === 'atlas' ? 'ATLAS' : 'Usuario'}: ${String(h.text || '').slice(0, 160)}`)
             .join('\n')
         : '';
       const contactList = Array.isArray(body?.contactNames)

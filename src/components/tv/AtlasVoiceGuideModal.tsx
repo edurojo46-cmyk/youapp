@@ -17,6 +17,7 @@ const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
     title: '🧠 Inteligencia Personal de ATLAS',
     items: [
+      { say: '«Charlemos» / «Hablemos»', does: 'Abre conversación fluida ida y vuelta (12 turnos, sin eco). Decí «chau» para salir.' },
       { say: '«Acordate que no me gusta…»', does: 'Guarda tus preferencias para siempre en tu cuenta.' },
       { say: '«No, dije [Nombre]»', does: 'Auto-corrige al instante si el micrófono entendió mal.' },
       { say: '«Esa película de Darín sobre el juicio»', does: 'Búsqueda por descripción sin saber el título exacto.' },

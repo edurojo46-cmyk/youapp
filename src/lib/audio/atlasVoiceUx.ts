@@ -49,7 +49,7 @@ export function getAtlasVoiceMemory(): AtlasVoiceTurn[] {
   try {
     const raw = sessionStorage.getItem(MEMORY_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? (parsed as AtlasVoiceTurn[]).slice(-6) : [];
+    return Array.isArray(parsed) ? (parsed as AtlasVoiceTurn[]).slice(-12) : [];
   } catch {
     return [];
   }
@@ -59,7 +59,7 @@ export function pushAtlasVoiceTurn(role: 'user' | 'atlas', text: string): void {
   if (typeof window === 'undefined') return;
   const clean = String(text || '').trim().slice(0, 180);
   if (!clean) return;
-  const next = [...getAtlasVoiceMemory(), { role, text: clean }].slice(-6);
+  const next = [...getAtlasVoiceMemory(), { role, text: clean }].slice(-12);
   try {
     sessionStorage.setItem(MEMORY_KEY, JSON.stringify(next));
   } catch {

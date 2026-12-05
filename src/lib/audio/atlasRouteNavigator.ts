@@ -8,6 +8,8 @@
  * - Enlaces directos gratuitos a Google Maps (Auto / Caminando / Colectivos y Subte).
  */
 
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
+
 export type AtlasTravelMode = 'driving' | 'walking' | 'cycling' | 'transit';
 
 export interface ParsedRouteRequest {
@@ -24,9 +26,13 @@ export interface AtlasRouteResult {
   distanceText: string;
   durationText: string;
   stepsSummary: string[];
+  transitLinesHint?: string;
   spokenReply: string;
   mapsRouteUrl: string;
   mapsTransitUrl: string;
+  embedDrivingUrl?: string;
+  embedTransitUrl?: string;
+  embedWalkingUrl?: string;
 }
 
 interface GeoPoint {
@@ -362,14 +368,46 @@ export async function buildAtlasVoiceRoute(req: ParsedRouteRequest): Promise<Atl
 
   const mapsRouteUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${destination.lat},${destination.lon}&travelmode=${gmapsMode}`;
   const mapsTransitUrl = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${destination.lat},${destination.lon}&travelmode=transit`;
+  const embedDrivingUrl = `https://maps.google.com/maps?saddr=${origin.lat},${origin.lon}&daddr=${destination.lat},${destination.lon}&dirflg=d&hl=es&output=embed`;
+  const embedTransitUrl = `https://maps.google.com/maps?saddr=${origin.lat},${origin.lon}&daddr=${destination.lat},${destination.lon}&dirflg=r&hl=es&output=embed`;
+  const embedWalkingUrl = `https://maps.google.com/maps?saddr=${origin.lat},${origin.lon}&daddr=${destination.lat},${destination.lon}&dirflg=w&hl=es&output=embed`;
 
-  // 3) Calcular ruta real en OSRM (US$ 0)
+  // Consultar en paralelo qué colectivos / subtes conectan ambos puntos (vía atlas-chat con Google Search, US$ 0)
+  const fetchTransitHint = async (): Promise<string> => {
+    if (!supabaseUrl) return '';
+    try {
+      const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+      const r = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+        },
+        body: JSON.stringify({
+          prompt: `Decime en 1 sola frase corta y concreta qué líneas de colectivo, subte o tren te dejan de ${origin.label} a ${destination.label} en Argentina.`,
+          context: 'home',
+          localHour: new Date().getHours()
+        }),
+        signal: AbortSignal.timeout(4800)
+      });
+      if (!r.ok) return '';
+      const j = await r.json().catch(() => null);
+      return j?.ok && j?.reply ? String(j.reply).trim() : '';
+    } catch {
+      return '';
+    }
+  };
+
+  // 3) Calcular ruta real en OSRM + líneas de colectivo/subte en paralelo (US$ 0)
   try {
     const osrmUrl =
       `https://router.project-osrm.org/route/v1/${osrmProfile}/` +
       `${origin.lon},${origin.lat};${destination.lon},${destination.lat}` +
       `?overview=false&steps=true`;
-    const res = await fetch(osrmUrl, { signal: AbortSignal.timeout(5500) });
+    const [res, transitLinesHint] = await Promise.all([
+      fetch(osrmUrl, { signal: AbortSignal.timeout(5500) }),
+      fetchTransitHint()
+    ]);
     if (!res.ok) throw new Error(`osrm ${res.status}`);
     const json = await res.json();
     const route = json?.routes?.[0];
@@ -404,12 +442,9 @@ export async function buildAtlasVoiceRoute(req: ParsedRouteRequest): Promise<Atl
 
     const directionsSpoken =
       stepsSummary.length > 0 ? ` ${stepsSummary.slice(0, 4).join(', ')}.` : '';
-    const transitHint =
-      req.mode === 'transit'
-        ? ' Tocá el botón de Colectivos y Subte acá abajo para ver las líneas en tiempo real.'
-        : ' Te dejo abajo el mapa y la opción de colectivos.';
+    const transitSpoken = transitLinesHint ? ` ${transitLinesHint}` : '';
 
-    const spokenReply = `De ${origin.label} a ${destination.label} son ${distanceText}, unos ${durationText} ${modeLabel}.${directionsSpoken}${transitHint}`;
+    const spokenReply = `De ${origin.label} a ${destination.label} son ${distanceText}, unos ${durationText} ${modeLabel}.${directionsSpoken}${transitSpoken}`;
 
     return {
       ok: true,
@@ -419,9 +454,13 @@ export async function buildAtlasVoiceRoute(req: ParsedRouteRequest): Promise<Atl
       distanceText,
       durationText,
       stepsSummary,
+      transitLinesHint,
       spokenReply,
       mapsRouteUrl,
-      mapsTransitUrl
+      mapsTransitUrl,
+      embedDrivingUrl,
+      embedTransitUrl,
+      embedWalkingUrl
     };
   } catch {
     return {
@@ -432,9 +471,12 @@ export async function buildAtlasVoiceRoute(req: ParsedRouteRequest): Promise<Atl
       distanceText: '',
       durationText: '',
       stepsSummary: [],
-      spokenReply: `Ubiqué ${origin.label} y ${destination.label}. Tocá el botón de abajo para abrir la ruta paso a paso o los colectivos.`,
+      spokenReply: `Ubiqué ${origin.label} y ${destination.label}. Ya te abrí el mapa interactivo con el recorrido y los colectivos abajo.`,
       mapsRouteUrl,
-      mapsTransitUrl
+      mapsTransitUrl,
+      embedDrivingUrl,
+      embedTransitUrl,
+      embedWalkingUrl
     };
   }
 }

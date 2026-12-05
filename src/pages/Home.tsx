@@ -183,6 +183,7 @@ export default function Home() {
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
+  const [routeMapTab, setRouteMapTab] = useState<'transit' | 'driving' | 'walking'>('transit');
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [chatModeActive, setChatModeActive] = useState(false);
   const chatModeRef = useRef(false);
@@ -531,6 +532,9 @@ export default function Home() {
         const routeRes = await buildAtlasVoiceRoute(routeReq);
         if (routeRes) {
           setAtlasRouteCard(routeRes);
+          setRouteMapTab(
+            routeRes.mode === 'walking' ? 'walking' : routeRes.mode === 'driving' ? 'driving' : 'transit'
+          );
           setAtlasReplyText(`🗺️ ${routeRes.spokenReply}`);
           pushAtlasVoiceTurn('atlas', routeRes.spokenReply);
           await speakPiperHostLine(routeRes.spokenReply, true);
@@ -1491,19 +1495,20 @@ export default function Home() {
             {atlasRouteCard && (
               <div
                 style={{
-                  marginTop: '10px',
-                  maxWidth: '460px',
+                  marginTop: '12px',
+                  maxWidth: '520px',
                   width: '100%',
-                  background: 'rgba(15, 23, 42, 0.72)',
-                  border: '1px solid rgba(148, 163, 184, 0.24)',
-                  borderRadius: '14px',
-                  padding: '10px 12px',
-                  backdropFilter: 'blur(12px)',
-                  textAlign: 'left'
+                  background: 'rgba(15, 23, 42, 0.84)',
+                  border: '1px solid rgba(148, 163, 184, 0.28)',
+                  borderRadius: '16px',
+                  padding: '12px',
+                  backdropFilter: 'blur(14px)',
+                  textAlign: 'left',
+                  boxShadow: '0 14px 36px rgba(0,0,0,0.38)'
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                  <span style={{ fontSize: '12px', fontWeight: 700, color: '#f8fafc' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
                     📍 {atlasRouteCard.originLabel} → {atlasRouteCard.destinationLabel}
                   </span>
                   <button
@@ -1515,20 +1520,140 @@ export default function Home() {
                       border: 'none',
                       color: '#94a3b8',
                       cursor: 'pointer',
-                      fontSize: '14px',
+                      fontSize: '15px',
                       padding: '2px 6px'
                     }}
                   >
                     ✕
                   </button>
                 </div>
+
                 {(atlasRouteCard.distanceText || atlasRouteCard.durationText) && (
                   <p style={{ margin: '4px 0 8px', fontSize: '12px', color: '#cbd5e1' }}>
                     {atlasRouteCard.distanceText}
                     {atlasRouteCard.durationText ? ` · ${atlasRouteCard.durationText}` : ''}
                   </p>
                 )}
+
+                {atlasRouteCard.transitLinesHint && (
+                  <p
+                    style={{
+                      margin: '0 0 8px',
+                      padding: '7px 10px',
+                      borderRadius: '10px',
+                      background: 'rgba(16, 185, 129, 0.14)',
+                      border: '1px solid rgba(16, 185, 129, 0.3)',
+                      fontSize: '12px',
+                      color: '#d1fae5',
+                      lineHeight: 1.4
+                    }}
+                  >
+                    🚌 {atlasRouteCard.transitLinesHint}
+                  </p>
+                )}
+
+                {atlasRouteCard.embedTransitUrl && (
+                  <>
+                    <div style={{ display: 'flex', gap: '6px', marginBottom: '8px', flexWrap: 'wrap' }}>
+                      {(
+                        [
+                          { id: 'transit', label: '🚌 Colectivos / Subte' },
+                          { id: 'driving', label: '🚗 Auto' },
+                          { id: 'walking', label: '🚶 A pie' }
+                        ] as const
+                      ).map((tab) => {
+                        const active = routeMapTab === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setRouteMapTab(tab.id)}
+                            style={{
+                              padding: '5px 10px',
+                              borderRadius: '999px',
+                              fontSize: '11.5px',
+                              fontWeight: 600,
+                              cursor: 'pointer',
+                              border: active
+                                ? '1px solid rgba(56, 189, 248, 0.7)'
+                                : '1px solid rgba(148, 163, 184, 0.25)',
+                              background: active ? 'rgba(56, 189, 248, 0.22)' : 'rgba(30, 41, 59, 0.65)',
+                              color: active ? '#e0f2fe' : '#cbd5e1'
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      style={{
+                        width: '100%',
+                        height: '240px',
+                        borderRadius: '12px',
+                        overflow: 'hidden',
+                        border: '1px solid rgba(148, 163, 184, 0.22)',
+                        marginBottom: '8px',
+                        background: '#0f172a'
+                      }}
+                    >
+                      <iframe
+                        title="Mapa de recorrido ATLAS"
+                        src={
+                          routeMapTab === 'walking'
+                            ? atlasRouteCard.embedWalkingUrl
+                            : routeMapTab === 'driving'
+                              ? atlasRouteCard.embedDrivingUrl
+                              : atlasRouteCard.embedTransitUrl
+                        }
+                        width="100%"
+                        height="240"
+                        style={{ border: 0, display: 'block' }}
+                        loading="lazy"
+                        referrerPolicy="no-referrer-when-downgrade"
+                      />
+                    </div>
+                  </>
+                )}
+
+                {atlasRouteCard.stepsSummary.length > 0 && (
+                  <ol
+                    style={{
+                      margin: '0 0 10px',
+                      paddingLeft: '18px',
+                      fontSize: '12px',
+                      color: '#e2e8f0',
+                      lineHeight: 1.45
+                    }}
+                  >
+                    {atlasRouteCard.stepsSummary.map((st, idx) => (
+                      <li key={idx}>{st}</li>
+                    ))}
+                  </ol>
+                )}
+
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  <a
+                    href={atlasRouteCard.mapsTransitUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '6px 11px',
+                      borderRadius: '999px',
+                      background: 'rgba(16, 185, 129, 0.2)',
+                      border: '1px solid rgba(16, 185, 129, 0.5)',
+                      color: '#d1fae5',
+                      fontSize: '12px',
+                      fontWeight: 600,
+                      textDecoration: 'none'
+                    }}
+                  >
+                    🚌 Abrir horarios de Colectivos / Subte
+                  </a>
                   <a
                     href={atlasRouteCard.mapsRouteUrl}
                     target="_blank"
@@ -1547,27 +1672,7 @@ export default function Home() {
                       textDecoration: 'none'
                     }}
                   >
-                    🗺️ Abrir mapa
-                  </a>
-                  <a
-                    href={atlasRouteCard.mapsTransitUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '6px 11px',
-                      borderRadius: '999px',
-                      background: 'rgba(16, 185, 129, 0.18)',
-                      border: '1px solid rgba(16, 185, 129, 0.45)',
-                      color: '#d1fae5',
-                      fontSize: '12px',
-                      fontWeight: 600,
-                      textDecoration: 'none'
-                    }}
-                  >
-                    🚌 Colectivos / Subte
+                    🗺️ Navegar GPS
                   </a>
                 </div>
               </div>

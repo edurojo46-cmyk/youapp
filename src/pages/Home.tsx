@@ -54,6 +54,7 @@ import {
 } from '../lib/audio/atlasSemanticBrain';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
+import { fetchLiveWeatherVoiceAnswer } from '../lib/tv/signalStationExtrasStore';
 import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
@@ -497,6 +498,25 @@ export default function Home() {
         await handleLaunchAgeDj();
         return;
       }
+      const isWeatherOrRainAsk =
+        !/\b(musica|cancion|canciones|playlist|video|videos|senal|poneme|escuchar)\b/.test(low) &&
+        /\b(lluvia|llover|llueve|lloviendo|tormenta|paraguas|pronostico|temperatura|cuantos grados|hace frio|hace calor|como esta el clima|el clima|como esta el tiempo|va a llover|anunciado lluvia|anunciada lluvia)\b/.test(
+          low
+        );
+      if (isWeatherOrRainAsk) {
+        const weatherReply = await fetchLiveWeatherVoiceAnswer(cleanRaw);
+        setAtlasReplyText(`🌦️ ${weatherReply}`);
+        pushAtlasVoiceTurn('atlas', weatherReply);
+        await speakPiperHostLine(weatherReply, true);
+        if (chatModeRef.current) {
+          window.setTimeout(() => {
+            if (chatModeRef.current || !atlasListening) {
+              toggleAtlasVoiceListener();
+            }
+          }, 260);
+        }
+        return;
+      }
       if (/\b(clima|tiempo|noticias de hoy|resumen|que hora es|agenda)\b/.test(low)) {
         const msg = 'Perfecto, te paso el resumen de hoy.';
         setAtlasReplyText(msg);
@@ -513,10 +533,10 @@ export default function Home() {
         return;
       }
 
-      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) para Modo Charla, preguntas abiertas o búsquedas por descripción
+      // CAPA 2 — Traductor Semántico (Gemini Flash) para Modo Charla, preguntas abiertas (con o sin signos ¿?) o búsquedas por descripción
       const isConversationalOrMood =
         chatModeRef.current ||
-        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico|esa pelicula|ese tema|esa cancion|ese documental|sobre el|sobre la)\b|[?¿]/i.test(
+        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|sabes si|decime si|me podes decir|podes decirme|esta anunciado|esta anunciada|va a haber|cuanto esta|cuanto sale|dolar|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico|esa pelicula|ese tema|esa cancion|ese documental|sobre el|sobre la)\b|[?¿]/i.test(
           low
         );
 

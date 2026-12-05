@@ -2335,28 +2335,8 @@ export default function MiSenal1() {
     const totalBlocks = activeSignal?.schedule?.length || 0;
     const isLastBlock = totalBlocks > 0 && currentBlockIndex >= totalBlocks - 1;
     if (isLastBlock && !continuousChannelMode) {
-      const nextRepeaters = suggestRelatedSignals100(
-        activeSignal?.name || '',
-        activeSignal?.id || activeSignalKey,
-        rawSchedule.map((b) => b.contentItem?.title || ''),
-        3
-      ).filter((r) => r.id && r.id !== activeSignalKey);
-      if (nextRepeaters.length > 0) {
-        const picked = nextRepeaters[0];
-        setRepeaterHandoff({
-          id: picked.id,
-          title: picked.title,
-          coverVideoId: picked.coverVideoId,
-          secondsLeft: 5
-        });
-        return;
-      }
-      // Si no hay repetidora afín para mostrar, ATLAS arma automáticamente una señal nueva
-      setRepeaterHandoff({
-        id: '__atlas_auto__',
-        title: 'Nueva señal curada por ATLAS',
-        secondsLeft: 5
-      });
+      // Al terminar el último video de la señal, ATLAS arma automáticamente una señal nueva y la muestra al aire
+      void executeRepeaterHandoff('__atlas_auto__');
       return;
     }
     if (!continuousChannelMode || channelGroups.length <= 1 || !currentBlock) {
@@ -2393,9 +2373,9 @@ export default function MiSenal1() {
     continuousChannelMode,
     currentBlock,
     currentBlockIndex,
+    executeRepeaterHandoff,
     jumpTo,
-    next,
-    rawSchedule
+    next
   ]);
 
   const curatedActiveDef = findCuratedSignalById(activeSignal?.id);

@@ -20,6 +20,7 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
   private isDestroyed: boolean = false;
   private generation: number = 0;
   private videoId: string = '';
+  private endedEmitted: boolean = false;
   
   constructor(container: HTMLElement) {
     this.container = container;
@@ -201,6 +202,7 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
             const dur = e.target?.getDuration?.() || 0;
             const cur = e.target?.getCurrentTime?.() || 0;
             console.log(`[YT] READY (gen=${currentGen}) -> state: ${st}, video_id: "${vd?.video_id || ''}", duration: ${dur}`);
+            this.endedEmitted = false;
             this.emit({ type: 'ready' });
             if (dur > 0) {
               this.emit({ type: 'progress', payload: { currentTime: cur, duration: dur } });
@@ -237,10 +239,19 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
     });
   }
 
+  private emitEndedOnce() {
+    if (this.endedEmitted || this.isDestroyed) return;
+    this.endedEmitted = true;
+    this.stopProgressTracking();
+    this.emit({ type: 'state', state: 'ended' });
+    this.emit({ type: 'ended' });
+  }
+
   private handleStateChange(state: number) {
     // YT.PlayerState: -1 (unstarted), 0 (ended), 1 (playing), 2 (paused), 3 (buffering), 5 (video cued).
     switch (state) {
       case 1:
+        this.endedEmitted = false;
         this.emit({ type: 'state', state: 'playing' });
         this.emit({ type: 'play' });
         this.startProgressTracking();
@@ -251,9 +262,7 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
         this.stopProgressTracking();
         break;
       case 0:
-        this.emit({ type: 'state', state: 'ended' });
-        this.emit({ type: 'ended' });
-        this.stopProgressTracking();
+        this.emitEndedOnce();
         break;
       case 3:
         this.emit({ type: 'state', state: 'buffering' });
@@ -276,6 +285,7 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
       if (this.player && typeof this.player.getCurrentTime === 'function') {
         const cur = this.player.getCurrentTime() || 0;
         const dur = (typeof this.player.getDuration === 'function' ? this.player.getDuration() : 0) || 0;
+        const pState = typeof this.player.getPlayerState === 'function' ? this.player.getPlayerState() : -1;
         this.emit({ 
           type: 'progress', 
           payload: { 
@@ -283,6 +293,10 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
             duration: dur 
           } 
         });
+        // Respaldo: si YouTube llegó al final real (<=0.65s del cierre) o estado 0 sin disparar onStateChange
+        if (!this.endedEmitted && ((dur > 5 && cur >= dur - 0.65) || pState === 0)) {
+          this.emitEndedOnce();
+        }
       }
     };
     tick();

@@ -191,6 +191,7 @@ export async function synthesizePiperBlobUrl(text: string): Promise<string | nul
 
 const HOST_AUDIO_RAM_CACHE = new Map<string, string>();
 let activeHostAudio: HTMLAudioElement | null = null;
+let activeHostResolve: (() => void) | null = null;
 
 export function stopPiperHostLine(): void {
   if (activeHostAudio) {
@@ -201,6 +202,18 @@ export function stopPiperHostLine(): void {
       // ignore
     }
     activeHostAudio = null;
+  }
+  if (activeHostResolve) {
+    const fn = activeHostResolve;
+    activeHostResolve = null;
+    fn();
+  }
+  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -215,30 +228,47 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
   if (!clean) return;
 
   stopPiperHostLine();
-  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') {
-    try {
-      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-        window.speechSynthesis.cancel();
-        const voices = window.speechSynthesis.getVoices() || [];
-        const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
-        const wantMale = cfg.voice === 'DispositivoMasculino';
-        const best = wantMale
-          ? esVoices.find((v) => /tomas|pablo|raul|diego|jorge|alvaro|male/i.test(v.name)) ||
-            esVoices.find((v) => /es-AR/i.test(v.lang)) ||
-            esVoices[0]
-          : esVoices.find((v) => /elena|paulina|monica|dalia|sabina|helena|laura|google espa/i.test(v.name)) ||
-            esVoices.find((v) => /es-AR/i.test(v.lang)) ||
-            esVoices[0];
-        const u = new SpeechSynthesisUtterance(clean);
-        u.lang = best?.lang || 'es-AR';
-        u.rate = 1.02;
-        u.pitch = wantMale ? 0.9 : 1.02;
-        if (best) u.voice = best;
-        window.speechSynthesis.speak(u);
+  const speakWithBrowserFallback = (wantMale: boolean): Promise<void> =>
+    new Promise((resolve) => {
+      try {
+        if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+          window.speechSynthesis.cancel();
+          const voices = window.speechSynthesis.getVoices() || [];
+          const esVoices = voices.filter((v) => /^es\b/i.test(v.lang));
+          const best = wantMale
+            ? esVoices.find((v) => /tomas|pablo|raul|diego|jorge|alvaro|male/i.test(v.name)) ||
+              esVoices.find((v) => /es-AR/i.test(v.lang)) ||
+              esVoices[0]
+            : esVoices.find((v) => /elena|paulina|monica|dalia|sabina|helena|laura|google espa/i.test(v.name)) ||
+              esVoices.find((v) => /es-AR/i.test(v.lang)) ||
+              esVoices[0];
+          const u = new SpeechSynthesisUtterance(clean);
+          u.lang = best?.lang || 'es-AR';
+          u.rate = 1.02;
+          u.pitch = wantMale ? 0.9 : 1.02;
+          if (best) u.voice = best;
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            if (activeHostResolve === finish) activeHostResolve = null;
+            resolve();
+          };
+          activeHostResolve = finish;
+          u.onend = finish;
+          u.onerror = finish;
+          window.setTimeout(finish, 14000);
+          window.speechSynthesis.speak(u);
+          return;
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
+      resolve();
+    });
+
+  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') {
+    await speakWithBrowserFallback(cfg.voice === 'DispositivoMasculino');
     return;
   }
   const cacheKey = `${cfg.voice}:${clean}`;
@@ -246,7 +276,10 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
 
   if (!playUrl) {
     const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
-    if (!rawUrl) return;
+    if (!rawUrl) {
+      await speakWithBrowserFallback(false);
+      return;
+    }
     try {
       const r = await fetch(rawUrl);
       if (r.ok) {
@@ -273,11 +306,37 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
     const audio = new Audio(playUrl);
     audio.playbackRate = 1.02;
     activeHostAudio = audio;
-    audio.onended = () => {
-      if (activeHostAudio === audio) activeHostAudio = null;
-    };
-    await audio.play();
+    await new Promise<void>((resolve, reject) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        if (activeHostAudio === audio) activeHostAudio = null;
+        if (activeHostResolve === finish) activeHostResolve = null;
+        resolve();
+      };
+      activeHostResolve = finish;
+      audio.onended = finish;
+      audio.onerror = () => {
+        if (!done) {
+          done = true;
+          if (activeHostAudio === audio) activeHostAudio = null;
+          if (activeHostResolve === finish) activeHostResolve = null;
+          reject(new Error('audio_error'));
+        }
+      };
+      window.setTimeout(finish, 18000);
+      audio.play().catch((err) => {
+        if (!done) {
+          done = true;
+          if (activeHostAudio === audio) activeHostAudio = null;
+          if (activeHostResolve === finish) activeHostResolve = null;
+          reject(err);
+        }
+      });
+    });
   } catch {
-    // silencioso si el navegador bloqueó autoplay sin gesto
+    // Si el navegador bloqueó el autoplay de Audio(), caer a speechSynthesis nativo para que ATLAS SIEMPRE hable
+    await speakWithBrowserFallback(false);
   }
 }

@@ -2976,9 +2976,6 @@ export function hydrateSharedSignalFromParams(
         channelTitle: sigName,
         channelId: `yt-${vid}`,
         durationSec: dur,
-        viewCount: v.viewsCount && v.viewsCount > 0 ? v.viewsCount : undefined,
-        publishedAt: v.publishedTs && v.publishedTs > 0 ? new Date(v.publishedTs).toISOString() : undefined,
-        publishedLabel: v.publishedLabel || undefined,
         isLive: false,
         isVerified: true
       } as any

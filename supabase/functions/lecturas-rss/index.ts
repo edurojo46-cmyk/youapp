@@ -498,6 +498,78 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (mode === 'atlas-stt') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
+      if (!deepgramKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'DEEPGRAM_API_KEY missing' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const rawCt = (req.headers.get('content-type') || 'audio/webm').split(';')[0].trim();
+      const audioBytes = await req.arrayBuffer();
+      if (!audioBytes || audioBytes.byteLength < 200 || audioBytes.byteLength > 4_000_000) {
+        return new Response(JSON.stringify({ ok: false, error: 'invalid audio size' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+
+      const extraKeywords = (new URL(req.url).searchParams.get('keywords') || '')
+        .split(',')
+        .map((k) => k.trim().replace(/[^A-Za-zÀ-ÿ0-9\s]/g, '').slice(0, 24))
+        .filter((k) => k.length >= 2)
+        .slice(0, 12);
+
+      const dgParams = new URLSearchParams({
+        model: 'nova-2',
+        language: 'es-419',
+        smart_format: 'true',
+        punctuate: 'false'
+      });
+      const baseKeywords = ['ATLAS', 'YOUAPP', 'Joyas', 'Tango', 'Piazzolla', 'Goyeneche', 'Troilo', 'Pugliese'];
+      for (const kw of Array.from(new Set([...baseKeywords, ...extraKeywords]))) {
+        dgParams.append('keywords', `${kw}:2`);
+      }
+
+      try {
+        const dgRes = await fetch(`https://api.deepgram.com/v1/listen?${dgParams.toString()}`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Token ${deepgramKey}`,
+            'Content-Type': rawCt || 'audio/webm'
+          },
+          body: audioBytes,
+          signal: AbortSignal.timeout(9000)
+        });
+        if (!dgRes.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: `Deepgram STT ${dgRes.status}` }),
+            { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        const dgJson = await dgRes.json();
+        const alt = dgJson?.results?.channels?.[0]?.alternatives?.[0];
+        const transcript = String(alt?.transcript || '').trim();
+        const confidence = Number(alt?.confidence || 0);
+        return new Response(
+          JSON.stringify({ ok: true, transcript, confidence, engine: 'deepgram-nova-2' }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: 'stt_failed' }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     if (mode === 'atlas-chat') {
       if (req.method !== 'POST') {
         return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {

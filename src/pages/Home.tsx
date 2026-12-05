@@ -41,6 +41,7 @@ import {
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
 import { resolveAtlasLocalIntent } from '../lib/audio/atlasSemanticBrain';
+import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
 import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
@@ -485,28 +486,14 @@ export default function Home() {
     }
   };
 
-  const toggleAtlasVoiceListener = () => {
-    if (atlasVoiceBusy) return;
-    if (atlasListening && voiceRecRef.current) {
-      try {
-        voiceRecRef.current.stop();
-      } catch {
-        // ignore
-      }
-      setAtlasListening(false);
-      return;
-    }
-
-    stopHomeDailyBriefing(setBriefing);
-    stopPiperHostLine();
-    playAtlasChime('start');
+  const startWebSpeechFallback = () => {
     const SpeechRec =
       typeof window !== 'undefined'
         ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
         : null;
 
     if (!SpeechRec) {
-      const msg = 'Tu navegador no soporta micrófono por voz. Escribí tu pedido abajo y lo armo al instante.';
+      const msg = 'Tu navegador no soporta micrófono por voz. Tocá «Escribir pedido» abajo y lo armo al instante.';
       setAtlasReplyText(msg);
       void speakPiperHostLine(msg, true);
       return;
@@ -530,13 +517,8 @@ export default function Home() {
         setAtlasReplyText('Te escucho… pedime cualquier música, tango, joyas ocultas o noticia.');
       };
 
-      rec.onspeechstart = () => {
-        setVoiceLevel(0.85);
-      };
-
-      rec.onspeechend = () => {
-        setVoiceLevel(0.2);
-      };
+      rec.onspeechstart = () => setVoiceLevel(0.85);
+      rec.onspeechend = () => setVoiceLevel(0.2);
 
       rec.onresult = (event: any) => {
         setVoiceLevel(0.95);
@@ -585,6 +567,60 @@ export default function Home() {
       setAtlasListening(false);
       setAtlasReplyText('Permití el micrófono para hablar con ATLAS.');
     }
+  };
+
+  const toggleAtlasVoiceListener = () => {
+    if (atlasVoiceBusy) return;
+    if (atlasListening && voiceRecRef.current) {
+      try {
+        voiceRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setAtlasListening(false);
+      setVoiceLevel(0);
+      return;
+    }
+
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+
+    // Escucha Profesional ATLAS: DSP cancelación de ruido + VAD auto-stop + Deepgram Nova-2 (es-419)
+    if (isAtlasProMicSupported()) {
+      voiceRecRef.current = startAtlasProMic({
+        onStart: () => {
+          setAtlasListening(true);
+          setAtlasTranscript('');
+          setAtlasReplyText('Escucha pro activa (ruido filtrado)… hablá ahora.');
+        },
+        onLevel: (lvl) => setVoiceLevel(lvl),
+        onTranscribing: () => {
+          setAtlasListening(false);
+          setVoiceLevel(0);
+          setAtlasReplyText('Entendiendo tu pedido…');
+        },
+        onTranscript: (text) => {
+          setAtlasTranscript(text);
+          void handleAtlasVoiceOrder(text);
+        },
+        onError: (_code, msg) => {
+          setAtlasListening(false);
+          setVoiceLevel(0);
+          setAtlasReplyText(msg);
+        },
+        onFallbackToWebSpeech: () => {
+          startWebSpeechFallback();
+        },
+        onEnd: () => {
+          setAtlasListening(false);
+          setVoiceLevel(0);
+        }
+      });
+      return;
+    }
+
+    startWebSpeechFallback();
   };
 
   const handleLaunchAgeDj = async () => {

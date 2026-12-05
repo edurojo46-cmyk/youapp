@@ -75,6 +75,7 @@ import {
   pushAtlasVoiceTurn
 } from '../../lib/audio/atlasVoiceUx';
 import { resolveAtlasLocalIntent } from '../../lib/audio/atlasSemanticBrain';
+import { isAtlasProMicSupported, startAtlasProMic } from '../../lib/audio/atlasProMic';
 import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
@@ -1422,73 +1423,105 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       return;
     }
 
-    const SpeechRec =
-      typeof window !== 'undefined'
-        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
-        : null;
-    if (!SpeechRec) {
-      setAtlasToast('Tu navegador no soporta voz en vivo');
+    const startPlayerWebSpeech = () => {
+      const SpeechRec =
+        typeof window !== 'undefined'
+          ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+          : null;
+      if (!SpeechRec) {
+        restoreAtlasCmdAudio();
+        setAtlasToast('Tu navegador no soporta voz en vivo');
+        return;
+      }
+
+      try {
+        const rec = new SpeechRec();
+        rec.lang = 'es-AR';
+        rec.interimResults = true;
+        rec.maxAlternatives = 1;
+        rec.continuous = false;
+        atlasCmdRecRef.current = rec;
+
+        let latest = '';
+        let handled = false;
+
+        rec.onstart = () => {
+          setAtlasCmdListening(true);
+          showAtlasVoiceBanner('📡 Escuchando… hablá ahora', undefined, 0);
+        };
+        rec.onresult = (ev: any) => {
+          let txt = '';
+          let isFinal = false;
+          for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+            txt += ev.results[i][0]?.transcript || '';
+            if (ev.results[i].isFinal) isFinal = true;
+          }
+          latest = txt.trim();
+          if (latest) showAtlasVoiceBanner(`📡 «${latest}»`, undefined, 0);
+          if (isFinal && latest && !handled) {
+            handled = true;
+            setAtlasCmdListening(false);
+            restoreAtlasCmdAudio();
+            void handleAtlasInPlayerVoiceOrder(latest);
+          }
+        };
+        rec.onerror = () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+        };
+        rec.onend = () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          if (latest && !handled) {
+            handled = true;
+            void handleAtlasInPlayerVoiceOrder(latest);
+          }
+        };
+        rec.start();
+      } catch {
+        setAtlasCmdListening(false);
+        restoreAtlasCmdAudio();
+      }
+    };
+
+    const pst = usePlayerStore.getState();
+    stopPiperHostLine();
+    playAtlasChime('start');
+    atlasCmdMutedPrevRef.current = pst.isMuted;
+    if (!pst.isMuted) pst.setIsMuted(true, true);
+
+    if (isAtlasProMicSupported()) {
+      atlasCmdRecRef.current = startAtlasProMic({
+        onStart: () => {
+          setAtlasCmdListening(true);
+          showAtlasVoiceBanner('🎙️ Escucha pro activa (ruido filtrado)… hablá ahora', undefined, 0);
+        },
+        onTranscribing: () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          showAtlasVoiceBanner('📡 Entendiendo tu orden…', undefined, 0);
+        },
+        onTranscript: (text) => {
+          showAtlasVoiceBanner(`📡 «${text}»`, undefined, 2500);
+          void handleAtlasInPlayerVoiceOrder(text);
+        },
+        onError: (_code, msg) => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
+        },
+        onFallbackToWebSpeech: () => {
+          startPlayerWebSpeech();
+        },
+        onEnd: () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+        }
+      });
       return;
     }
 
-    try {
-      const pst = usePlayerStore.getState();
-      stopPiperHostLine();
-      playAtlasChime('start');
-      atlasCmdMutedPrevRef.current = pst.isMuted;
-      if (!pst.isMuted) pst.setIsMuted(true, true);
-
-      const rec = new SpeechRec();
-      rec.lang = 'es-AR';
-      rec.interimResults = true;
-      rec.maxAlternatives = 1;
-      rec.continuous = false;
-      atlasCmdRecRef.current = rec;
-
-      let latest = '';
-      let handled = false;
-
-      rec.onstart = () => {
-        setAtlasCmdListening(true);
-        showAtlasVoiceBanner('📡 Escuchando… decí por ejemplo: "agregame un tema de Queen"', undefined, 0);
-      };
-      rec.onresult = (ev: any) => {
-        let txt = '';
-        let isFinal = false;
-        for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
-          txt += ev.results[i][0]?.transcript || '';
-          if (ev.results[i].isFinal) isFinal = true;
-        }
-        latest = txt.trim();
-        if (latest) showAtlasVoiceBanner(`📡 «${latest}»`, undefined, 0);
-        if (isFinal && latest && !handled) {
-          handled = true;
-          setAtlasCmdListening(false);
-          restoreAtlasCmdAudio();
-          void handleAtlasInPlayerVoiceOrder(latest);
-        }
-      };
-      rec.onerror = () => {
-        setAtlasCmdListening(false);
-        restoreAtlasCmdAudio();
-        if (!handled) showAtlasVoiceBanner('No pude escucharte, tocá de nuevo y hablá cerca del mic', undefined, 3500);
-      };
-      rec.onend = () => {
-        setAtlasCmdListening(false);
-        restoreAtlasCmdAudio();
-        if (latest && !handled) {
-          handled = true;
-          void handleAtlasInPlayerVoiceOrder(latest);
-        } else if (!latest && !handled) {
-          setAtlasVoiceStatus(null);
-        }
-      };
-      rec.start();
-    } catch {
-      setAtlasCmdListening(false);
-      restoreAtlasCmdAudio();
-      setAtlasToast('Permití el micrófono para hablar con ATLAS');
-    }
+    startPlayerWebSpeech();
   };
 
   const handleQuickSaveClick = () => {

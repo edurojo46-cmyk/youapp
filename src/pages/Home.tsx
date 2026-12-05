@@ -171,7 +171,7 @@ export default function Home() {
     try {
       if (/\b(joyas ocultas|joyas|soul raro|musica exquisita|vinilos de culto|rare groove)\b/.test(low)) {
         const themeMatch = low.match(
-          /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub)\b/
+          /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
         );
         const pickedTheme = themeMatch ? themeMatch[1] : undefined;
         const msg = pickedTheme

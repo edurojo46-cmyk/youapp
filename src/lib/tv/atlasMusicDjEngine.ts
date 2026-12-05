@@ -682,7 +682,15 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(clasica|piano|barroco|bach|chopin|satie)\b/i, label: 'Clásica Íntima & Piano', tags: ['clasica-intima', 'neoclassical'] },
   { match: /\b(ambient|balearic|downtempo|noche|relajar|tranquilo|dormir|estudiar)\b/i, label: 'Ambient, Balearic & Downtempo', tags: ['krautrock-ambient', 'balearic', 'downtempo', 'electronic-jazz', 'music-from-memory'] },
   { match: /\b(francia|frances|italia|italiano|cine|soundtrack|chanson)\b/i, label: 'Cine Europeo, Chanson & Library', tags: ['chanson-cine', 'italian-library', 'italian-groove', 'french-groove'] },
-  { match: /\b(reggae|dub|jamaica)\b/i, label: 'Dub & Roots Reggae', tags: ['dub-reggae'] }
+  { match: /\b(reggae|dub|jamaica)\b/i, label: 'Dub & Roots Reggae', tags: ['dub-reggae'] },
+  { match: /\b(tailandia|tailandes|molam|siam)\b/i, label: 'Tailandia · Molam & Thai Funk 70s', tags: ['tailandia-molam'] },
+  { match: /\b(camboya|camboyano|khmer)\b/i, label: 'Camboya · Psych-Soul 60s-70s', tags: ['camboya-psych'] },
+  { match: /\b(polonia|polaco|europa del este|soviet|rusia|checo|georgia)\b/i, label: 'Europa del Este · Jazz & Groove 70s', tags: ['europa-este-jazz'] },
+  { match: /\b(india|indio|sitar|raga|bollywood)\b/i, label: 'India · Raga-Funk & Sitar Psicodélico', tags: ['india-raga-funk'] },
+  { match: /\b(haiti|zouk|caribe|martinica|guadalupe|cabo verde)\b/i, label: 'Caribe Francés, Haití & Zouk', tags: ['caribe-frances'] },
+  { match: /\b(corea|coreano)\b/i, label: 'Corea 70s · Psych-Funk', tags: ['corea-psych'] },
+  { match: /\b(portugal|portugues|fado|grecia|griego|rembetiko|balcanes)\b/i, label: 'Fado, Guitarra Portuguesa & Grecia', tags: ['portugal-grecia'] },
+  { match: /\b(venezuela|mexico|mexicano|chile|chileno)\b/i, label: 'Rarezas Latinoamericanas Ocultas', tags: ['latam-rarezas', 'latin-culto'] }
 ];
 
 function resolveVaultTheme(rawTheme?: string): { label: string; tags: string[] } | null {

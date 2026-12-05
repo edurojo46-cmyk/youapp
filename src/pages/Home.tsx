@@ -434,6 +434,7 @@ export default function Home() {
           ''
         )
         .replace(/^(una\s+se[ñn]al\s+de|una\s+lista\s+de|un\s+canal\s+de|videos\s+de|algo\s+de)\s+/i, '')
+        .replace(/^([uú]ltimas?\s+noticias?\s+de|lo\s+[uú]ltimo\s+de|actualidad\s+de|novedades\s+de)\s+/i, '')
         .trim();
 
       const finalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
@@ -443,7 +444,7 @@ export default function Home() {
           ? 'pelicula'
           : /\b(documental|documentales|historia|universo|ciencia|naturaleza|patagonia)\b/.test(low)
             ? 'documental'
-            : /\b(noticia|noticias|actualidad|economia|politica|deportes hoy)\b/.test(low)
+            : /\b(noticia|noticias|noticiero|actualidad|ultimo momento|ultimas noticias|lo ultimo|novedades|de hoy|economia|politica|deportes hoy)\b/.test(low)
               ? 'noticias'
               : /\b(musica|rock|recital|recitales|canciones|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|jazz|blues)\b/.test(
                     low

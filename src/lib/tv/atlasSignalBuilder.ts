@@ -988,7 +988,7 @@ function parseSemanticQuery(
   let effectiveStyle: AtlasSignalStyle = requestedStyle;
   if (requestedStyle === 'general') {
     if (
-      /\b(noticias?|noticiero|ultimo momento|último momento|actualidad)\b/i.test(cleaned) ||
+      /\b(noticias?|noticiero|ultimo momento|último momento|actualidad|lo ultimo|lo último|ultimas novedades|últimas novedades|hoy en|de hoy)\b/i.test(cleaned) ||
       AR_NEWS_TOPIC_AUTO_RE.test(cleaned)
     ) {
       effectiveStyle = 'noticias';
@@ -1208,7 +1208,7 @@ function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftS
     if (!entry || !entry.draft || !Array.isArray(entry.draft.videos) || entry.draft.videos.length === 0) {
       return null;
     }
-    const ttlMs = style === 'noticias' ? 15 * 60_000 : 12 * 60 * 60_000;
+    const ttlMs = style === 'noticias' ? 2 * 60_000 : 12 * 60 * 60_000;
     if (Date.now() - entry.savedAt > ttlMs) return null;
     // Filtrar videos que hayan sido marcados como no reproducibles desde que se guardó la caché
     const cleanVideos = entry.draft.videos.filter((v) => !isVideoMarkedUnplayable(v.videoId));
@@ -1585,11 +1585,15 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
     let bonus = popBonus;
     if (TOP_AR_OUTLETS_RE.test(video.channelName)) bonus += 140;
     else if (TOP_INTL_OUTLETS_RE.test(video.channelName)) bonus += 120;
-    else bonus -= 35; // Penalizar levemente canales desconocidos frente a medios verificados
+    else bonus -= 20;
     if (NEWS_NOTE_NOISE_RE.test(hay)) bonus += 75;
-    if ((video.publishedTs || 0) > Date.now() - 3 * 86_400_000) bonus += 110;
-    else if ((video.publishedTs || 0) > Date.now() - 14 * 86_400_000) bonus += 75;
-    else if ((video.publishedTs || 0) > Date.now() - 45 * 86_400_000) bonus += 25;
+    const ageMs = video.publishedTs ? Date.now() - video.publishedTs : Infinity;
+    if (ageMs <= 1 * 86_400_000) bonus += 260;
+    else if (ageMs <= 2 * 86_400_000) bonus += 210;
+    else if (ageMs <= 4 * 86_400_000) bonus += 150;
+    else if (ageMs <= 7 * 86_400_000) bonus += 95;
+    else if (ageMs <= 14 * 86_400_000) bonus += 20;
+    else if (ageMs > 21 * 86_400_000 && Number.isFinite(ageMs)) bonus -= 180;
     return bonus;
   }
   if (style === 'documental') {
@@ -1835,7 +1839,7 @@ export async function buildAtlasDraftSignal(opts: {
       cleanTopic.trim()
     );
   const newsMaxAgeDays =
-    effectiveStyle === 'noticias' && !isSpecificNewsTopic && axes.era !== 'retro' ? 14 : undefined;
+    effectiveStyle === 'noticias' && axes.era !== 'retro' ? 7 : undefined;
   const preferredIndexLang: 'es' | 'en' | 'any' =
     effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
   const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';
@@ -1887,7 +1891,7 @@ export async function buildAtlasDraftSignal(opts: {
   };
 
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
-    isGenericMovieQuery || (effectiveStyle === 'noticias' && !isSpecificNewsTopic && axes.era !== 'retro')
+    isGenericMovieQuery || (effectiveStyle === 'noticias' && axes.era !== 'retro')
       ? Promise.resolve([])
       : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferredIndexLang === 'es'),
     isGenericMovieQuery
@@ -2233,7 +2237,21 @@ export async function buildAtlasDraftSignal(opts: {
     });
 
   let orderedFinal: AtlasDraftVideo[];
-  if (isArgentinaNews && targetCount >= 3) {
+  if (effectiveStyle === 'noticias' && isSpecificNewsTopic && axes.era !== 'retro') {
+    // NOTICIAS / ACTUALIDAD DE UNA PERSONA O TEMA PUNTUAL (ej: "últimas noticias de Santiago Cúneo"):
+    // 100 % estrictamente lo último de lo último (hoy -> 48h -> 7 días -> 14 días), cero videos viejos de hace 1 mes si hay material reciente.
+    const nowMs = Date.now();
+    const newestAll = sortByNewest(sortedScored);
+    const within7 = newestAll.filter((e) => (e.video.publishedTs || 0) >= nowMs - 7 * 86_400_000);
+    const within14 = newestAll.filter((e) => (e.video.publishedTs || 0) >= nowMs - 14 * 86_400_000);
+    const freshPool =
+      within7.length >= Math.min(4, targetCount)
+        ? within7
+        : within14.length >= Math.min(4, targetCount)
+          ? within14
+          : newestAll;
+    orderedFinal = freshPool.slice(0, targetCount).map((e) => e.video);
+  } else if (isArgentinaNews && targetCount >= 3) {
     const intlTarget = targetCount >= 18 ? 3 : targetCount >= 9 ? 2 : 1;
     const arTarget = Math.max(1, targetCount - intlTarget);
     const newestAll = sortByNewest(sortedScored);

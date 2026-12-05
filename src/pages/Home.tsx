@@ -240,8 +240,8 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
-      // MODO CHARLA FLUIDA: entrar ("charlemos", "hablemos") o salir ("chau", "listo", "basta")
-      if (/\b(charlemos|hablemos|quiero charlar|modo charla|conversemos|charlar con vos)\b/.test(low)) {
+      // MODO CHARLA FLUIDA: entrar ("charlamos", "charlemos", "hablamos", "hablemos", "conversamos") o salir ("chau", "listo", "basta")
+      if (/\b(charl\w*|habl(?:emos|amos|ar|ame)|convers\w*|modo charla|platic\w*)\b/.test(low)) {
         setChatMode(true);
         const hi = '¡Dale! Charlemos un rato. Contame qué tenés en mente.';
         setAtlasReplyText(`💬 ${hi}`);

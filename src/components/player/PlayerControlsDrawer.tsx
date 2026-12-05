@@ -857,7 +857,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       void speakPiperHostLine(info, true);
       return;
     }
-    if (/\b(guarda|guardar|guardalo|guardame|me encanta|me gusta|favorito|favoritos|agendar)\b/.test(low)) {
+    if (/\b(guard\w*|me encanta|me gusta|favorito|favoritos|agendar)\b/.test(low)) {
       if (quickSaveItem) {
         if (!isAtlasQuickSaved(quickSaveItem)) toggleAtlasQuickSave(quickSaveItem);
         recordDjTrackFeedback(quickSaveItem.title, 'engage');
@@ -868,7 +868,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
       return;
     }
-    if (/\b(comparti|compartir|compartilo|compartime|mandalo|mandar|envia|enviar|whatsapp)\b/.test(low)) {
+    if (/\b(compart\w*|mand[ae]\w*|envi[ae]\w*|whatsapp)\b/.test(low)) {
       const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
       const title = quickSaveItem?.title || useSignalStore.getState().activeSignal?.name || 'YOUAPP TV';
       const shareText = `Mirá esto en YOUAPP TV: ${title} ${shareUrl}`;

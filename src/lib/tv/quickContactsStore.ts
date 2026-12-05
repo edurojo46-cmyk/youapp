@@ -134,9 +134,9 @@ export function extractRecipientFromShareSpeech(rawText: string): string | null 
     }
   }
 
-  // 2) Patrón general sin tildes (compartí / compartilo / compartile / mandá / mandale / enviá / whatsapp)
+  // 2) Patrón general por raíz verbal (compart*, mand*, envi*, whatsapp)
   const m = norm.match(
-    /\b(?:compart(?:i|ir|ilo|ile|ime|iselo)?|mand(?:a|ar|alo|ale|aselo)?|envi(?:a|ar|alo|ale|aselo)?|whatsapp)\s+(?:(?:esto|este video|esta senal|este tema|el video|la senal)\s+)?(?:(?:a|con|para)\s+)?([a-z][a-z0-9\s]{1,28})$/i
+    /\b(?:compart\w*|mand[ae]\w*|envi[ae]\w*|whatsapp)\s+(?:(?:esto|este video|esta senal|este tema|el video|la senal)\s+)?(?:(?:a|con|para)\s+)?([a-z][a-z0-9\s]{1,28})$/i
   );
   if (!m?.[1]) return null;
   const candidate = m[1]

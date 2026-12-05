@@ -18,7 +18,7 @@ const STORAGE_KEY = 'youapp_quick_whatsapp_contacts_v1';
 let cloudHydrated = false;
 
 /** Sincroniza silenciosamente los contactos en el perfil de Supabase Auth del usuario (US$ 0, sin migraciones). */
-async function syncContactsToCloud(list: QuickWhatsAppContact[]): Promise<void> {
+export async function syncContactsToCloud(list: QuickWhatsAppContact[]): Promise<void> {
   try {
     const { data } = await supabase.auth.getUser();
     if (!data?.user) return;
@@ -32,7 +32,7 @@ async function syncContactsToCloud(list: QuickWhatsAppContact[]): Promise<void> 
 
 export async function hydrateQuickContactsFromCloud(): Promise<QuickWhatsAppContact[]> {
   const local = loadQuickContacts();
-  if (cloudHydrated) return local;
+  if (cloudHydrated && local.length > 0) return local;
   cloudHydrated = true;
   try {
     const { data } = await supabase.auth.getUser();
@@ -237,18 +237,29 @@ export function isDeviceContactPickerSupported(): boolean {
   return 'contacts' in navigator && typeof (navigator as any).contacts?.select === 'function';
 }
 
-export async function pickPhoneContactsFromDevice(): Promise<QuickWhatsAppContact[]> {
+export async function pickPhoneContactsFromDevice(
+  aliasOverride?: string
+): Promise<QuickWhatsAppContact[]> {
   if (!isDeviceContactPickerSupported()) return [];
   try {
     const picked = await (navigator as any).contacts.select(['name', 'tel'], { multiple: true });
     if (!Array.isArray(picked)) return [];
     const added: QuickWhatsAppContact[] = [];
-    for (const entry of picked) {
-      const name = Array.isArray(entry?.name) ? String(entry.name[0] || '').trim() : '';
+    for (let idx = 0; idx < picked.length; idx += 1) {
+      const entry = picked[idx];
+      const rawName = Array.isArray(entry?.name) ? String(entry.name[0] || '').trim() : '';
       const tel = Array.isArray(entry?.tel) ? String(entry.tel[0] || '').trim() : '';
-      if (!name || !tel) continue;
-      const saved = upsertQuickContact(name, tel);
+      if (!tel) continue;
+      // Si viene desde voz ("compartilo a Edu"), guardar con el apodo pedido ("Edu") para que siempre coincida
+      const finalName = idx === 0 && aliasOverride && aliasOverride.trim() ? aliasOverride.trim() : rawName || 'Contacto';
+      const saved = upsertQuickContact(finalName, tel);
       if (saved) added.push(saved);
+    }
+    if (added.length > 0) {
+      await Promise.race([
+        syncContactsToCloud(loadQuickContacts()),
+        new Promise((r) => window.setTimeout(r, 1200))
+      ]);
     }
     return added;
   } catch {

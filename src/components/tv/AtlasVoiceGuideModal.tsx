@@ -17,12 +17,11 @@ const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
     title: '🧠 Inteligencia Personal de ATLAS',
     items: [
-      { say: '«Charlemos» / «Hablemos»', does: 'Abre conversación fluida ida y vuelta (12 turnos, sin eco). Decí «chau» para salir.' },
+      { say: '«Charlamos» / «Charlemos» / «Hablamos»', does: 'Conversación fluida ida y vuelta (12 turnos, sin eco). Decí «chau» para salir.' },
       { say: '«Acordate que no me gusta…»', does: 'Guarda tus preferencias para siempre en tu cuenta.' },
-      { say: '«No, dije [Nombre]»', does: 'Auto-corrige al instante si el micrófono entendió mal.' },
+      { say: '«No, dije [Nombre]»', does: 'Auto-corrige al instante + diccionario argentino (El Duka, Cúneo, Rebord, Piazzolla…).' },
       { say: '«Esa película de Darín sobre el juicio»', does: 'Búsqueda por descripción sin saber el título exacto.' },
-      { say: '«Resumime este video» / «De qué trata»', does: 'ATLAS te explica en 2 frases habladas el video actual.' },
-      { say: 'Modo Charla continua', does: 'Tras responder una pregunta, reabre el mic por si repreguntás.' }
+      { say: '«Resumime este video» / «De qué trata»', does: 'ATLAS te explica en 2 frases habladas el video actual.' }
     ]
   },
   {
@@ -47,9 +46,10 @@ const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
     title: '🏃‍♂️ Vida práctica, Agenda y Órdenes Dobles',
     items: [
-      { say: '«Agendame a las 18 hs psicólogo»', does: 'Agenda tu cita y 1 hora antes (17:00) te avisa con voz y música.' },
+      { say: '«Agendame a las 16 y 30 psicólogo» / «En 1 minuto»', does: 'Agenda tu cita (acepta horas en letras o "16 y 30") y avisa con música.' },
       { say: '«Poneme tango y apagate en 30 minutos»', does: 'Entiende órdenes compuestas y ejecuta ambas a la vez.' },
       { say: '«Modo correr» / «Entrenar»', does: '15 temas arriba sin pausas + pantalla activa (Wake Lock).' },
+      { say: '📁 Reproductor Offline (en Perfil)', does: 'Reproduce tus propios MP3 y MP4 locales 100 % sin internet.' },
       { say: '«Apagate en media hora»', does: 'Temporizador de sueño natural (o «Cancelar temporizador»).' },
       { say: '«Más tranquilo» / «Más arriba»', does: 'Cambia la energía de la señal al vuelo sin pensar artistas.' },
       { say: '«Seguí donde dejé» / «Qué hora es»', does: 'Retoma en el segundo exacto o te dice la hora al instante.' }

@@ -8,6 +8,7 @@ import {
   isDeviceContactPickerSupported,
   loadQuickContacts,
   pickPhoneContactsFromDevice,
+  syncContactsToCloud,
   upsertQuickContact,
   type QuickWhatsAppContact
 } from '../../lib/tv/quickContactsStore';
@@ -47,7 +48,8 @@ export const QuickContactsModal: React.FC<QuickContactsModalProps> = ({
   const openWhatsAppFor = (contact: QuickWhatsAppContact) => {
     const text = pendingShareText || 'Mirá esto en YOUAPP TV: https://youapptv.com';
     const url = buildWhatsAppDirectUrl(contact.phone, text);
-    window.open(url, '_blank', 'noopener,noreferrer');
+    const popup = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!popup) window.location.href = url;
     onClose();
   };
 
@@ -59,14 +61,14 @@ export const QuickContactsModal: React.FC<QuickContactsModalProps> = ({
     setImporting(true);
     setStatusMsg('');
     try {
-      const added = await pickPhoneContactsFromDevice();
+      const added = await pickPhoneContactsFromDevice(pendingName || undefined);
       setContacts(loadQuickContacts());
       if (added.length > 0) {
         if (pendingShareText) {
           openWhatsAppFor(added[0]);
           return;
         }
-        setStatusMsg(`✓ ${added.length} contacto${added.length > 1 ? 's' : ''} importado${added.length > 1 ? 's' : ''}.`);
+        setStatusMsg(`✓ ${added[0].name} guardado para siempre.`);
       } else {
         setStatusMsg('No se seleccionó ningún contacto con número.');
       }
@@ -75,21 +77,27 @@ export const QuickContactsModal: React.FC<QuickContactsModalProps> = ({
     }
   };
 
-  const handleSaveManual = (e: React.FormEvent) => {
+  const handleSaveManual = async (e: React.FormEvent) => {
     e.preventDefault();
     const saved = upsertQuickContact(nameInput, phoneInput);
     if (!saved) {
       setStatusMsg('Ingresá un nombre y un número de WhatsApp válido (ej: 11 5555 1234).');
       return;
     }
-    setContacts(loadQuickContacts());
+    const updatedList = loadQuickContacts();
+    setContacts(updatedList);
     setNameInput('');
     setPhoneInput('');
+    // Esperar hasta 1.2 s a que se guarde en tu cuenta de Supabase antes de saltar a WhatsApp
+    await Promise.race([
+      syncContactsToCloud(updatedList),
+      new Promise((r) => window.setTimeout(r, 1200))
+    ]);
     if (pendingShareText) {
       openWhatsAppFor(saved);
       return;
     }
-    setStatusMsg(`✓ ${saved.name} guardado. Ya podés decir «compartilo a ${saved.name}».`);
+    setStatusMsg(`✓ ${saved.name} guardado para siempre. Ya podés decir «compartilo a ${saved.name}».`);
   };
 
   return createPortal(
@@ -188,7 +196,7 @@ export const QuickContactsModal: React.FC<QuickContactsModalProps> = ({
         </button>
 
         {/* CARGA MANUAL RÁPIDA */}
-        <form onSubmit={handleSaveManual} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
+        <form onSubmit={(e) => void handleSaveManual(e)} style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
           <div style={{ display: 'flex', gap: 8 }}>
             <input
               type="text"

@@ -892,7 +892,7 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 220 : 140) : query);
+    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 320 : 140) : query);
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
@@ -907,7 +907,7 @@ async function fetchHiddenGemsFromVault(params: {
           .sort(() => Math.random() - 0.5)
       );
       const interleaved: typeof data = [];
-      for (let round = 0; round < 35; round += 1) {
+      for (let round = 0; round < 55; round += 1) {
         for (const b of buckets) {
           if (b[round]) interleaved.push(b[round]);
         }

@@ -772,6 +772,54 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
 
     const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
+    const isConversational =
+      /\b(quien|que es|de que trata|de que ano|contame|explicame|recomendame|parecido a|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia)\b|[?¿]/i.test(
+        low
+      );
+
+    let aiTopic = '';
+    let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
+    if (isConversational && supabaseUrl) {
+      setAtlasCmdBusy(true);
+      try {
+        const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+        const aiRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+          },
+          body: JSON.stringify({
+            prompt: clean,
+            currentVideoTitle: quickSaveItem?.title || '',
+            context: 'player'
+          }),
+          signal: AbortSignal.timeout(7500)
+        });
+        const aiJson = (await aiRes.json().catch(() => null)) as {
+          ok?: boolean;
+          reply?: string;
+          action?: string;
+          topic?: string;
+          style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
+        } | null;
+        if (aiRes.ok && aiJson?.ok && aiJson.reply) {
+          setAtlasToast(`📡 ${aiJson.reply.slice(0, 68)}`);
+          void speakPiperHostLine(aiJson.reply, true);
+          if (aiJson.action === 'chat' || !aiJson.topic) {
+            setAtlasCmdBusy(false);
+            return;
+          }
+          aiTopic = aiJson.topic;
+          if (aiJson.style) aiStyle = aiJson.style;
+        }
+      } catch {
+        // fallback al router local ATLAS
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+
     const topic = clean
       .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
       .replace(
@@ -785,9 +833,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       .replace(/\s+(ahora|ya|a la se[ñn]al|a mi se[ñn]al|a la lista)$/i, '')
       .trim();
 
-    const finalTopic = topic.length >= 2 ? topic : clean;
+    const finalTopic = aiTopic || (topic.length >= 2 ? topic : clean);
     const style: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
-      /\b(pelicula|cine|film)\b/.test(low)
+      aiStyle ||
+      (/\b(pelicula|cine|film)\b/.test(low)
         ? 'pelicula'
         : /\b(documental|historia|universo|ciencia|patagonia)\b/.test(low)
           ? 'documental'
@@ -795,7 +844,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             ? 'noticias'
             : /\b(tema|cancion|musica|rock|recital|artista|banda|cantante|tango|folklore)\b/.test(low)
               ? 'musica'
-              : 'musica';
+              : 'musica');
 
     setAtlasCmdBusy(true);
     setAtlasToast(`📡 Buscando «${finalTopic}»…`);

@@ -151,6 +151,65 @@ export default function Home() {
         return;
       }
 
+      // Modo híbrido inteligente: si es pregunta abierta, charla o pedido creativo/de estado de ánimo,
+      // consulta a Gemini Flash Lite (US$ 0) para responder natural y elegir la acción.
+      const isConversationalOrMood =
+        /\b(hola|como estas|quien|que es|que significa|de que ano|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|estilo)\b|[?¿]/i.test(
+          low
+        ) || cleanRaw.split(/\s+/).length >= 6;
+
+      let aiTopic = '';
+      let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
+      let aiSpokeAlready = false;
+
+      if (isConversationalOrMood && supabaseUrl) {
+        try {
+          const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+          const aiRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+            },
+            body: JSON.stringify({
+              prompt: cleanRaw,
+              userName: loadPiperProfileConfig().userName || '',
+              context: 'home'
+            }),
+            signal: AbortSignal.timeout(7500)
+          });
+          const aiJson = (await aiRes.json().catch(() => null)) as {
+            ok?: boolean;
+            reply?: string;
+            action?: string;
+            topic?: string;
+            style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
+          } | null;
+          if (aiRes.ok && aiJson?.ok && aiJson.reply) {
+            setAtlasReplyText(aiJson.reply);
+            void speakPiperHostLine(aiJson.reply, true);
+            aiSpokeAlready = true;
+            if (aiJson.action === 'chat') return;
+            if (aiJson.action === 'surprise') {
+              await handleAcceptSurpriseSignal(true);
+              return;
+            }
+            if (aiJson.action === 'dj') {
+              await handleLaunchAgeDj();
+              return;
+            }
+            if (aiJson.action === 'briefing') {
+              void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
+              return;
+            }
+            if (aiJson.topic) aiTopic = aiJson.topic;
+            if (aiJson.style) aiStyle = aiJson.style;
+          }
+        } catch {
+          // fallback silencioso al router local ATLAS
+        }
+      }
+
       // Extraer tema limpio sacando muletillas habladas
       const topic = cleanRaw
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
@@ -161,9 +220,10 @@ export default function Home() {
         .replace(/^(una\s+se[ñn]al\s+de|una\s+lista\s+de|un\s+canal\s+de|videos\s+de|algo\s+de)\s+/i, '')
         .trim();
 
-      const finalTopic = topic.length >= 2 ? topic : cleanRaw;
+      const finalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
       const detectedStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
-        /\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)
+        aiStyle ||
+        (/\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)
           ? 'pelicula'
           : /\b(documental|documentales|historia|universo|ciencia|naturaleza|patagonia)\b/.test(low)
             ? 'documental'
@@ -173,11 +233,13 @@ export default function Home() {
                     low
                   )
                 ? 'musica'
-                : 'general';
+                : 'general');
 
-      const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;
-      setAtlasReplyText(replyStart);
-      void speakPiperHostLine(replyStart, true);
+      if (!aiSpokeAlready) {
+        const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;
+        setAtlasReplyText(replyStart);
+        void speakPiperHostLine(replyStart, true);
+      }
 
       const draft = await buildAtlasDraftSignal({
         topic: finalTopic,

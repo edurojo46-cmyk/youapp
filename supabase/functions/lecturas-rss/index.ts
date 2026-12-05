@@ -498,6 +498,102 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (mode === 'atlas-chat') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
+      if (!geminiKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'GEMINI_API_KEY missing' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const body = (await req.json().catch(() => ({}))) as {
+        prompt?: string;
+        currentVideoTitle?: string;
+        userName?: string;
+        context?: 'home' | 'player';
+      };
+      const userPrompt = String(body?.prompt || '').trim().slice(0, 320);
+      if (!userPrompt) {
+        return new Response(JSON.stringify({ ok: false, error: 'missing prompt' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const ctxInfo = [
+        body?.userName ? `Usuario: ${String(body.userName).slice(0, 30)}.` : '',
+        body?.currentVideoTitle ? `Video actual en pantalla: "${String(body.currentVideoTitle).slice(0, 90)}".` : '',
+        body?.context === 'player'
+          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video, usá action="queue_video").'
+          : 'El usuario está en la pantalla de Inicio (si pide armar una señal o recomienda ver/escuchar algo, usá action="build_signal").'
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      const sysPrompt =
+        `Sos ATLAS, el asistente de voz de YOUAPP TV (hablás en español argentino cálido, natural y conciso, máximo 2 frases cortas). ` +
+        `${ctxInfo} ` +
+        `Devolvé SOLO un JSON válido con esta forma exacta: ` +
+        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|briefing","topic":"consulta limpia para buscar videos en YouTube si action es build_signal o queue_video, si no vacio","style":"musica|documental|pelicula|noticias|general"}. ` +
+        `Si el usuario hace una pregunta general o charla (ej. quién canta, de qué año es, hola, cómo estás), respondé claro y usá action="chat". ` +
+        `Si pide un clima/estado de ánimo musical o recomendación para ver/escuchar (ej. "algo tranquilo con guitarras para día de lluvia", "recomendame una buena película de suspenso"), contestá cálido y elegí un topic concreto de búsqueda con action="${body?.context === 'player' ? 'queue_video' : 'build_signal'}".\n\nPedido del usuario: ${userPrompt}`;
+
+      try {
+        const gRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${geminiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: sysPrompt }] }],
+              generationConfig: {
+                temperature: 0.5,
+                maxOutputTokens: 220,
+                responseMimeType: 'application/json'
+              }
+            }),
+            signal: AbortSignal.timeout(7500)
+          }
+        );
+        if (!gRes.ok) {
+          return new Response(
+            JSON.stringify({ ok: false, error: `Gemini ${gRes.status}` }),
+            { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        const gJson = await gRes.json();
+        const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        const parsed = JSON.parse(rawTxt) as {
+          reply?: string;
+          action?: string;
+          topic?: string;
+          style?: string;
+        };
+        const allowedActions = new Set(['chat', 'build_signal', 'queue_video', 'surprise', 'dj', 'briefing']);
+        const allowedStyles = new Set(['musica', 'documental', 'pelicula', 'noticias', 'general']);
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            reply: String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 260),
+            action: allowedActions.has(String(parsed?.action || '')) ? parsed.action : 'chat',
+            topic: String(parsed?.topic || '').trim().slice(0, 90),
+            style: allowedStyles.has(String(parsed?.style || '')) ? parsed.style : 'general'
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: 'chat_failed' }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     if (mode === 'upload-voice') {
       if (req.method !== 'POST') {
         return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {

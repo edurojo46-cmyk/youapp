@@ -359,11 +359,11 @@ export default function Home() {
         return;
       }
 
-      // CAPA 2 — Traductor Semántico Híbrido (Gemini Flash Lite, US$ 0) para frases naturales (4+ palabras o preguntas)
+      // CAPA 2 — Traductor Semántico (Gemini Flash Lite) SOLO para preguntas abiertas o pedidos conversacionales reales (no pedidos directos)
       const isConversationalOrMood =
-        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|otro parecido|estilo|esa banda|ese cantante|ese musico)\b|[?¿]/i.test(
+        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|parecido a|otro parecido|esa banda|ese cantante|ese musico)\b|[?¿]/i.test(
           low
-        ) || cleanRaw.split(/\s+/).length >= 4;
+        );
 
       let aiTopic = '';
       let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -586,13 +586,22 @@ export default function Home() {
     stopPiperHostLine();
     playAtlasChime('start');
 
-    // Escucha Profesional ATLAS: DSP cancelación de ruido + VAD auto-stop + Deepgram Nova-2 (es-419)
+    // Motor primario instantáneo: SpeechRecognition nativo (transcripción en tiempo real, 0 ms)
+    const hasWebSpeech =
+      typeof window !== 'undefined' &&
+      Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (hasWebSpeech) {
+      startWebSpeechFallback();
+      return;
+    }
+
+    // Respaldo profesional (Deepgram Nova-2) solo para navegadores sin Web Speech (Firefox / Safari)
     if (isAtlasProMicSupported()) {
       voiceRecRef.current = startAtlasProMic({
         onStart: () => {
           setAtlasListening(true);
           setAtlasTranscript('');
-          setAtlasReplyText('Escucha pro activa (ruido filtrado)… hablá ahora.');
+          setAtlasReplyText('Escuchando… hablá ahora.');
         },
         onLevel: (lvl) => setVoiceLevel(lvl),
         onTranscribing: () => {
@@ -608,9 +617,6 @@ export default function Home() {
           setAtlasListening(false);
           setVoiceLevel(0);
           setAtlasReplyText(msg);
-        },
-        onFallbackToWebSpeech: () => {
-          startWebSpeechFallback();
         },
         onEnd: () => {
           setAtlasListening(false);

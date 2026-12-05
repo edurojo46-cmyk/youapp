@@ -1186,9 +1186,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
     const isConversational =
-      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia|esa banda|ese musico|ese cantante)\b|[?¿]/i.test(
+      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|esa banda|ese musico|ese cantante)\b|[?¿]/i.test(
         low
-      ) || words.length >= 4;
+      );
 
     let aiTopic = '';
     let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -1490,11 +1490,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     atlasCmdMutedPrevRef.current = pst.isMuted;
     if (!pst.isMuted) pst.setIsMuted(true, true);
 
+    // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo)
+    const hasWebSpeech =
+      typeof window !== 'undefined' &&
+      Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+    if (hasWebSpeech) {
+      startPlayerWebSpeech();
+      return;
+    }
+
+    // Respaldo Deepgram Nova-2 solo en navegadores sin Web Speech
     if (isAtlasProMicSupported()) {
       atlasCmdRecRef.current = startAtlasProMic({
         onStart: () => {
           setAtlasCmdListening(true);
-          showAtlasVoiceBanner('🎙️ Escucha pro activa (ruido filtrado)… hablá ahora', undefined, 0);
+          showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
         },
         onTranscribing: () => {
           setAtlasCmdListening(false);
@@ -1509,9 +1519,6 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           setAtlasCmdListening(false);
           restoreAtlasCmdAudio();
           showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
-        },
-        onFallbackToWebSpeech: () => {
-          startPlayerWebSpeech();
         },
         onEnd: () => {
           setAtlasCmdListening(false);

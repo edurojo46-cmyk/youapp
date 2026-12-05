@@ -65,9 +65,11 @@ export function createAtlasMusicalAlarm(params: {
     target.setDate(target.getDate() + 1);
   }
   let triggerMs = target.getTime() - leadMinutes * 60_000;
-  // Si falta menos de 1 hora para la cita, avisar 5 min antes (o en 1 min si es inminente)
+  let effectiveLead = leadMinutes;
+  // Si falta menos de 1 hora para la cita (ej: agendada para dentro de 2-30 min), disparar a la hora exacta elegida
   if (triggerMs <= now.getTime()) {
-    triggerMs = Math.max(now.getTime() + 60_000, target.getTime() - 5 * 60_000);
+    triggerMs = target.getTime();
+    effectiveLead = 0;
   }
 
   const alarm: AtlasMusicalAlarm = {
@@ -77,7 +79,7 @@ export function createAtlasMusicalAlarm(params: {
     eventMinute: minute,
     eventTimeMs: target.getTime(),
     triggerTimeMs: triggerMs,
-    leadMinutes,
+    leadMinutes: effectiveLead,
     musicTheme: musicTheme?.trim() || undefined,
     fired: false,
     createdAt: now.toISOString()
@@ -115,6 +117,11 @@ export interface ParsedVoiceAlarm {
 }
 
 const SPANISH_HOUR_WORDS: Array<[RegExp, string]> = [
+  [/\bcuarenta y cinco\b/g, '45'],
+  [/\bcincuenta\b/g, '50'],
+  [/\bcuarenta\b/g, '40'],
+  [/\btreinta\b/g, '30'],
+  [/\bveinticinco\b/g, '25'],
   [/\bveintitres\b/g, '23'],
   [/\bveintidos\b/g, '22'],
   [/\bveintiuna?\b/g, '21'],
@@ -186,11 +193,12 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
     };
   }
 
-  // 2) Hora de reloj: "18 hs", "18 horas", "18:30", "a las 7 y media", "a las 18", "las 18"
+  // 2) Hora de reloj: "16 y 30", "16:30", "16.30", "16 30", "18 hs", "a las 7 y media", "a las 18"
   let hour = -1;
   let minute = 0;
 
-  const hmMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s*[:.]\s*(\d{2})\b/);
+  const hmMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s*(?:[:.]|\by\b)\s*(\d{1,2})\b/);
+  const hmSpaceMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s+(\d{2})\b/);
   const hHalfMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s+y\s+media\b/);
   const hQuarterMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s+y\s+cuarto\b/);
   const hOnlyMatch = norm.match(
@@ -200,6 +208,9 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
   if (hmMatch) {
     hour = parseInt(hmMatch[1], 10);
     minute = parseInt(hmMatch[2], 10);
+  } else if (hmSpaceMatch) {
+    hour = parseInt(hmSpaceMatch[1], 10);
+    minute = parseInt(hmSpaceMatch[2], 10);
   } else if (hHalfMatch) {
     hour = parseInt(hHalfMatch[1], 10);
     minute = 30;
@@ -225,7 +236,8 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
   // Limpiar título del evento
   const titleClean = norm
     .replace(/\b(agend\w*|recorda\w*|alarma|desperta\w*|avisame|anotame)\b/g, ' ')
-    .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s*[:.]\s*\d{2}\b/g, ' ')
+    .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s*(?:[:.]|\by\b)\s*\d{1,2}\b/g, ' ')
+    .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s+\d{2}\b/g, ' ')
     .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s+y\s+(?:media|cuarto)\b/g, ' ')
     .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s*(?:hs|hrs|horas?)\b/g, ' ')
     .replace(/\b(?:a\s+las?|las)\s+\d{1,2}\b/g, ' ')

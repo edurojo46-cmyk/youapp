@@ -25,8 +25,25 @@ export interface AtlasProMicHandle {
   stop: () => void;
 }
 
+const PRO_MIC_PAUSED_KEY = 'youapp_pro_mic_paused_until_v1';
+
+function pauseProMicFor24h(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(PRO_MIC_PAUSED_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+  } catch {
+    // ignore
+  }
+}
+
 export function isAtlasProMicSupported(): boolean {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') return false;
+  try {
+    const pausedUntil = Number(localStorage.getItem(PRO_MIC_PAUSED_KEY) || 0);
+    if (pausedUntil > Date.now()) return false;
+  } catch {
+    // ignore
+  }
   return Boolean(
     navigator.mediaDevices?.getUserMedia &&
       typeof MediaRecorder !== 'undefined' &&
@@ -167,9 +184,15 @@ export function startAtlasProMic(callbacks: AtlasProMicCallbacks): AtlasProMicHa
           const data = (await res.json().catch(() => null)) as {
             ok?: boolean;
             transcript?: string;
+            error?: string;
           } | null;
 
           if (!res.ok || !data?.ok) {
+            const errTxt = String(data?.error || '');
+            // Si se agotó el crédito gratuito de Deepgram (402/401/403/503), volver automático al mic normal por 24h
+            if (res.status === 502 || res.status === 503 || /\b(401|402|403|429|missing)\b/.test(errTxt)) {
+              pauseProMicFor24h();
+            }
             callbacks.onFallbackToWebSpeech?.();
             callbacks.onEnd?.();
             return;

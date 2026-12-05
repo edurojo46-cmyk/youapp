@@ -41,6 +41,11 @@ import {
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
 import { resolveAtlasLocalIntent } from '../lib/audio/atlasSemanticBrain';
+import {
+  createAtlasMusicalAlarm,
+  formatAlarmClock,
+  parseVoiceAlarmOrder
+} from '../lib/tv/atlasAlarmsStore';
 import { loadQuickContacts } from '../lib/tv/quickContactsStore';
 import {
   buildAtlasDraftSignal,
@@ -184,6 +189,23 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      // 0) AGENDA & MÚSICA-ALARMA POR VOZ ("agendame a las 18 horas psicólogo" -> avisa con música a las 17:00)
+      const parsedAlarm = parseVoiceAlarmOrder(cleanRaw);
+      if (parsedAlarm) {
+        const created = createAtlasMusicalAlarm(parsedAlarm);
+        const evClock = formatAlarmClock(created.eventHour, created.eventMinute);
+        const trigDate = new Date(created.triggerTimeMs);
+        const trigClock = formatAlarmClock(trigDate.getHours(), trigDate.getMinutes());
+        const msg =
+          created.leadMinutes > 0
+            ? `Agendado: ${created.title} a las ${evClock}. A las ${trigClock} te aviso con música.`
+            : `Alarma musical lista para las ${evClock}: ${created.title}.`;
+        setAtlasReplyText(`🔔 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
+
       // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
       const localIntent = resolveAtlasLocalIntent(cleanRaw, 'home');
       if (localIntent?.type === 'clock') {

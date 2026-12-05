@@ -26,6 +26,8 @@ const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
     title: '🏃‍♂️ Vida práctica y Modo Correr',
     items: [
+      { say: '«Agendame a las 18 hs psicólogo»', does: 'Agenda tu cita y 1 hora antes (17:00) te avisa con voz y música.' },
+      { say: '«Alarma a las 7:30 con tango»', does: 'Dispara música-alarma a la hora exacta elegida.' },
       { say: '«Modo correr» / «Entrenar»', does: '15 temas arriba sin pausas + pantalla activa (Wake Lock).' },
       { say: '«Apagate en 30 minutos»', does: 'Temporizador de sueño automático (o «Cancelar temporizador»).' },
       { say: '«Más tranquilo» / «Más arriba»', does: 'Cambia la energía de la señal al vuelo sin pensar artistas.' },

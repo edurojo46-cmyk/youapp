@@ -12,6 +12,7 @@ import {
   KeyRound,
   Link2,
   Mic,
+  Bell,
   Smartphone,
   Sun,
   Moon,
@@ -23,6 +24,7 @@ import {
   Search
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { AtlasAlarmsModal } from './AtlasAlarmWatcher';
 import { AtlasVoiceGuideModal } from './AtlasVoiceGuideModal';
 import { QuickContactsModal } from './QuickContactsModal';
 import { useAtlasAuthStore } from '../../store/atlas/atlasAuthStore';
@@ -126,6 +128,7 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
   const [connectedSocialCount, setConnectedSocialCount] = useState<number | null>(null);
   const [quickContactsOpen, setQuickContactsOpen] = useState(false);
   const [voiceGuideOpen, setVoiceGuideOpen] = useState(false);
+  const [alarmsOpen, setAlarmsOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1107,6 +1110,14 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                   }}
                 />
                 <MenuRow
+                  icon={<Bell size={15} />}
+                  label="Agenda y Música-Alarma"
+                  onClick={() => {
+                    setOpen(false);
+                    setAlarmsOpen(true);
+                  }}
+                />
+                <MenuRow
                   icon={<Smartphone size={15} />}
                   label="Contactos del celular (WhatsApp)"
                   onClick={() => {
@@ -1163,6 +1174,10 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
         open={voiceGuideOpen}
         onClose={() => setVoiceGuideOpen(false)}
         onOpenContacts={() => setQuickContactsOpen(true)}
+      />
+      <AtlasAlarmsModal
+        open={alarmsOpen}
+        onClose={() => setAlarmsOpen(false)}
       />
     </div>
   );

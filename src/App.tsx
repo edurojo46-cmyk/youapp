@@ -57,6 +57,7 @@ import { MobileTopBar } from './components/ui/MobileTopBar';
 import { GlobalMiniPlayer } from './components/player/GlobalMiniPlayer';
 import { BackgroundAudioPlayer } from './components/player/BackgroundAudioPlayer';
 import { GlobalShareSheet } from './components/ui/GlobalShareSheet';
+import { AtlasAlarmWatcher } from './components/tv/AtlasAlarmWatcher';
 
 function PageVisitTracker() {
   const location = useLocation();
@@ -309,6 +310,7 @@ function App() {
       <GlobalMiniPlayer />
       <BackgroundAudioPlayer />
       <GlobalShareSheet />
+      <AtlasAlarmWatcher />
       <ToastHost />
       <ModalHost />
     </div>

@@ -18,8 +18,161 @@ import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 import { supabase } from '../supabase';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
+const DJ_SEEN_48H_KEY = 'youapp_dj_seen_48h_v1';
 const DJ_SEEN_ARTISTS_KEY = 'youapp_dj_seen_artists_v1';
 const DJ_BRAIN_KEY = 'youapp_dj_brain_v1';
+const DJ_ANTI_REPEAT_48H_MS = 48 * 60 * 60 * 1000;
+
+function readSeen48hMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DJ_SEEN_48H_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const cutoff = Date.now() - DJ_ANTI_REPEAT_48H_MS;
+    const fresh: Record<string, number> = {};
+    for (const [vid, ts] of Object.entries(parsed)) {
+      const n = Number(ts);
+      if (vid && Number.isFinite(n) && n >= cutoff) fresh[vid] = n;
+    }
+    return fresh;
+  } catch {
+    return {};
+  }
+}
+
+function recordSeen48hVideos(videoIds: string[]): void {
+  if (typeof window === 'undefined' || videoIds.length === 0) return;
+  try {
+    const map = readSeen48hMap();
+    const now = Date.now();
+    for (const vid of videoIds) {
+      if (vid) map[vid] = now;
+    }
+    // Conservar hasta las 400 pistas más recientes dentro de la ventana de 48h
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 400);
+    localStorage.setItem(DJ_SEEN_48H_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+const INSTRUMENTAL_TRACK_RE =
+  /\b(instrumental|piano|guitarra|guitar|cello|violin|bandoneon|quartet|quintet|trio|nocturne|prelude|suite|sonata|symphony|concerto|gymnopedie|clair de lune|oboe|sitar|harp|sax|flute|piazzolla|miles davis|coltrane|bill evans|chet baker|brubeck|herbie hancock|mulatu|paco de lucia|morricone|nino rota|einaudi|max richter|satie|debussy|chopin|bach|vivaldi|arthur verocai|ryo fukui|sakamoto|khruangbin|hermanos gutierrez|casiopea|azymuth|weather report|yusef lateef|mccoy tyner|mingus|pharoah sanders|pugliese|taquito militar)\b/i;
+
+function classifyTrackFipProfile(row: {
+  title?: string | null;
+  creator_name?: string | null;
+  tags?: string[] | null;
+}): { energy: 1 | 2 | 3 | 4; isInstrumental: boolean; pillar: string } {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const hay = `${row.title || ''} ${row.creator_name || ''}`;
+
+  const pillar =
+    tags.find((t) => t.startsWith('oro-')) ||
+    tags.find((t) => t !== 'musica' && t !== 'musica-curada' && t !== 'joya-oculta' && t !== 'musica-oro') ||
+    'general';
+
+  const isInstrumental =
+    tags.some((t) =>
+      ['oro-maestros', 'clasica-intima', 'neoclassical', 'krautrock-ambient', 'italian-library', 'japan-jazz'].includes(
+        t
+      )
+    ) || INSTRUMENTAL_TRACK_RE.test(hay);
+
+  let energy: 1 | 2 | 3 | 4 = 2;
+  if (
+    tags.some((t) => ['deep-funk', 'boogie-funk', 'afrobeat', 'joyas-peak'].includes(t)) ||
+    /\b(sex machine|superstition|give up the funk|ji ji ji|de musica ligera|matador|smells like teen spirit|respect|sparkle|ride on time|move on up|sultans of swing|libertango|taquito militar|birdland|chameleon)\b/i.test(
+      hay
+    )
+  ) {
+    energy = 4;
+  } else if (
+    tags.some((t) => ['oro-soul', 'oro-mundo', 'oro-clasicos', 'city-pop', 'brasil-culto', 'latin-groove'].includes(t)) ||
+    /\b(plastic love|taj mahal|sir duke|thank you|more bounce|persiana americana|all along the watchtower|bohemian rhapsody|heroes|take five|so what|watermelon man)\b/i.test(
+      hay
+    )
+  ) {
+    energy = 3;
+  } else if (
+    tags.some((t) => ['oro-maestros', 'clasica-intima', 'krautrock-ambient', 'downtempo', 'joyas-outro', 'bolero-culto'].includes(t)) ||
+    /\b(nocturne|gymnopedie|clair de lune|oblivion|adios nonino|alfonsina|almost blue|blue in green|naima|waltz for debby|nuvole bianche|nature of daylight|hallelujah|redemption song|fast car|muchacha|little wing|goodbye pork pie hat)\b/i.test(
+      hay
+    )
+  ) {
+    energy = 1;
+  }
+
+  return { energy, isInstrumental, pillar };
+}
+
+/**
+ * Leyes de programación FIP / KEXP:
+ * - Arco de energía en 4 actos: Apertura magnética (2-3) -> Desarrollo (3) -> Pico/Clímax (4, o 3 de noche) -> Bajada íntima (1-2).
+ * - Alternancia vocal / instrumental y diversidad de pilares (evita 2 instrumentales o 2 del mismo pilar pegados).
+ */
+function sequenceTracksFipKexp<
+  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null }
+>(tracks: T[], isNight: boolean): T[] {
+  if (tracks.length <= 3) return tracks;
+
+  const pool = tracks.map((track) => ({
+    track,
+    profile: classifyTrackFipProfile(track)
+  }));
+
+  const n = pool.length;
+  const targetEnergyForSlot = (idx: number): number => {
+    const ratio = idx / Math.max(1, n - 1);
+    if (isNight) {
+      if (ratio < 0.25) return 2;
+      if (ratio < 0.65) return 3;
+      return 1;
+    }
+    if (ratio < 0.2) return 2.5; // Acto 1: Apertura magnética
+    if (ratio < 0.5) return 3;   // Acto 2: Desarrollo con groove
+    if (ratio < 0.75) return 4;  // Acto 3: Pico / Clímax
+    return 1.5;                  // Acto 4: Bajada cálida / cierre
+  };
+
+  const ordered: typeof pool = [];
+  const remaining = [...pool];
+
+  for (let slot = 0; slot < n; slot += 1) {
+    const targetE = targetEnergyForSlot(slot);
+    const prev = ordered[ordered.length - 1]?.profile;
+    const prev2 = ordered[ordered.length - 2]?.profile;
+
+    let bestIdx = 0;
+    let bestPenalty = Infinity;
+
+    for (let i = 0; i < remaining.length; i += 1) {
+      const cand = remaining[i].profile;
+      let penalty = Math.abs(cand.energy - targetE) * 1.6;
+
+      // Regla FIP: evitar 2 del mismo pilar seguidos
+      if (prev && cand.pillar === prev.pillar) penalty += 2.2;
+      // Regla FIP: alternar vocal / instrumental (nunca 2 instrumentales pegados ni 3 vocales idénticos)
+      if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 3.0;
+      if (prev && prev2 && !cand.isInstrumental && !prev.isInstrumental && !prev2.isInstrumental) {
+        penalty += 0.7;
+      }
+
+      if (penalty < bestPenalty) {
+        bestPenalty = penalty;
+        bestIdx = i;
+      }
+    }
+
+    ordered.push(remaining.splice(bestIdx, 1)[0]);
+  }
+
+  return ordered.map((x) => x.track);
+}
 
 interface DjBrainState {
   /** Puntaje aprendido por artista/década (-6 a +12) */
@@ -739,10 +892,11 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(140) : query);
+    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 220 : 140) : query);
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+    const seen48hMap = readSeen48hMap();
     // En Modo Oro: mezclar los 6 pilares equilibrados (Soul, Jazz, Mundo, Argentina, Clásicos, Maestros) priorizando vistas reales
     let orderedCandidates = [...data].sort(() => Math.random() - 0.5);
     if (isOroMode) {
@@ -753,7 +907,7 @@ async function fetchHiddenGemsFromVault(params: {
           .sort(() => Math.random() - 0.5)
       );
       const interleaved: typeof data = [];
-      for (let round = 0; round < 20; round += 1) {
+      for (let round = 0; round < 35; round += 1) {
         for (const b of buckets) {
           if (b[round]) interleaved.push(b[round]);
         }
@@ -761,10 +915,14 @@ async function fetchHiddenGemsFromVault(params: {
       orderedCandidates = interleaved.length >= 6 ? interleaved : orderedCandidates;
     }
 
-    // Priorizar no vistos y limitar a máximo 1 video por canal/creador para variedad de vinilo real
+    // Ley FIP / KEXP #1: Anti-repetición estricta de 48 horas (primero los no escuchados en 48h, luego los más antiguos)
     const freshFirst = [
-      ...orderedCandidates.filter((r) => r.video_id && !recentVideos.has(String(r.video_id))),
-      ...orderedCandidates.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
+      ...orderedCandidates.filter(
+        (r) => r.video_id && !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id))
+      ),
+      ...orderedCandidates
+        .filter((r) => r.video_id && (seen48hMap[String(r.video_id)] || recentVideos.has(String(r.video_id))))
+        .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0))
     ];
 
     // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews) + cero temas repetidos
@@ -806,7 +964,10 @@ async function fetchHiddenGemsFromVault(params: {
 
     if (pickedRows.length < 4) return null;
 
-    const finalVideos: AtlasDraftSignal['videos'] = pickedRows.map((row, idx) => {
+    // Ley FIP / KEXP #2 y #3: Arco de energía en 4 actos + alternancia vocal / instrumental y pilares
+    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight);
+
+    const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => {
       const vid = row.videoId;
       return {
         videoId: vid,
@@ -815,15 +976,17 @@ async function fetchHiddenGemsFromVault(params: {
         channelName: String(row.creator_name || 'Archivo Vinilo').trim(),
         thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
         durationSec: Number(row.duration_seconds || 260),
-        role: idx === 0 ? 'apertura' : idx === pickedRows.length - 1 ? 'cierre' : 'desarrollo'
+        role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo'
       } as AtlasDraftSignal['videos'][number];
     });
 
+    const playedIds = finalVideos.map((v) => v.videoId);
     writeLocalList(
       DJ_SEEN_VIDEOS_KEY,
-      [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...finalVideos.map((v) => v.videoId)],
+      [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...playedIds],
       120
     );
+    recordSeen48hVideos(playedIds);
 
     const artists = Array.from(
       new Set(

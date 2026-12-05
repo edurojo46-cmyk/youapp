@@ -433,6 +433,7 @@ export interface AgeDjSignalResult {
   signal: CustomSignal;
   artists: string[];
   hiddenGem: string;
+  curatorIntro?: string;
   eraLabel: string;
   moodLabel: string;
   videoCount: number;
@@ -543,7 +544,17 @@ const EXQUISITE_WARMUP_SEEDS: DjArtistSeed[] = [
   { artist: 'Eduardo Mateo', query: 'Eduardo Mateo Mateo Solo Bien Se Lame Uruguay', vibe: 'acoustic', energy: 2 },
   { artist: 'Minnie Riperton', query: 'Minnie Riperton Les Fleurs soul classic', vibe: 'acoustic', energy: 3 },
   { artist: 'Labi Siffre', query: 'Labi Siffre I Got The Watch Me soul', vibe: 'acoustic', energy: 3 },
-  { artist: 'Leon Bridges', query: 'Leon Bridges Tiny Desk live soul', vibe: 'acoustic', energy: 3 }
+  { artist: 'Leon Bridges', query: 'Leon Bridges Tiny Desk live soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Elis Regina & Tom Jobim', query: 'Elis Regina Tom Jobim Aguas de Marco studio 1974', vibe: 'acoustic', energy: 3 },
+  { artist: 'Caetano Veloso (Transa)', query: 'Caetano Veloso Transa 1972 MPB', vibe: 'acoustic', energy: 3 },
+  { artist: 'Chico Buarque', query: 'Chico Buarque Construcao MPB clasico', vibe: 'acoustic', energy: 3 },
+  { artist: 'Natalia Lafourcade', query: 'Natalia Lafourcade NPR Tiny Desk Musas', vibe: 'acoustic', energy: 2 },
+  { artist: 'Silvana Estrada', query: 'Silvana Estrada NPR Tiny Desk acoustic', vibe: 'acoustic', energy: 2 },
+  { artist: 'Buena Vista Social Club', query: 'Buena Vista Social Club Chan Chan live concert', vibe: 'folk', energy: 3 },
+  { artist: 'Ali Farka Touré', query: 'Ali Farka Toure Ry Cooder Talking Timbuktu guitar', vibe: 'folk', energy: 3 },
+  { artist: 'Tinariwen', query: 'Tinariwen KEXP live desert blues', vibe: 'folk', energy: 3 },
+  { artist: 'Bombino', query: 'Bombino KEXP live Tuareg guitar', vibe: 'folk', energy: 3 },
+  { artist: 'Al Green (70s)', query: 'Al Green Love and Happiness live 1973 soul', vibe: 'acoustic', energy: 3 }
 ];
 
 const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
@@ -564,7 +575,16 @@ const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
   { artist: 'Anderson .Paak', query: 'Anderson Paak Free Nationals NPR Tiny Desk', vibe: 'anthem', energy: 4 },
   { artist: 'Azymuth', query: 'Azymuth Jazz Carnival Linha do Horizonte live', vibe: 'anthem', energy: 4 },
   { artist: 'Banda Black Rio', query: 'Banda Black Rio Maria Fumaca samba funk', vibe: 'anthem', energy: 4 },
-  { artist: 'Michael Kiwanuka', query: 'Michael Kiwanuka Cold Little Heart live session', vibe: 'anthem', energy: 4 }
+  { artist: 'Michael Kiwanuka', query: 'Michael Kiwanuka Cold Little Heart live session', vibe: 'anthem', energy: 4 },
+  { artist: 'Nina Simone (Montreux)', query: 'Nina Simone Live at Montreux 1976 soul jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Marvin Gaye (Trouble Man)', query: 'Marvin Gaye Trouble Man Inner City Blues live', vibe: 'anthem', energy: 4 },
+  { artist: 'Funkadelic (Maggot Brain)', query: 'Funkadelic Maggot Brain Can You Get to That', vibe: 'anthem', energy: 4 },
+  { artist: 'Isaac Hayes', query: 'Isaac Hayes Walk On By Hyperbolicsyllabicsesquedalymistic soul', vibe: 'anthem', energy: 4 },
+  { artist: 'Betty Davis', query: 'Betty Davis They Say Im Different funk 1974', vibe: 'anthem', energy: 4 },
+  { artist: 'Herbie Hancock (Head Hunters)', query: 'Herbie Hancock Chameleon Watermelon Man Head Hunters live', vibe: 'anthem', energy: 4 },
+  { artist: 'Parcels (Live Vol. 1)', query: 'Parcels Live Vol 1 Hansa Studios funk', vibe: 'anthem', energy: 4 },
+  { artist: 'Jungle (Live)', query: 'Jungle Busy Earnin Back on 74 live session', vibe: 'anthem', energy: 4 },
+  { artist: 'Ezra Collective', query: 'Ezra Collective NPR Tiny Desk UK jazz', vibe: 'anthem', energy: 4 }
 ];
 
 const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
@@ -586,7 +606,14 @@ const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
   { artist: 'Los Mirlos & Los Destellos', query: 'Los Mirlos Los Destellos cumbia psicodelica Peru', vibe: 'discovery', energy: 3 },
   { artist: 'Opa (Hugo Fattoruso)', query: 'Opa Hugo Fattoruso Goldenwings Uruguay jazz funk', vibe: 'discovery', energy: 3 },
   { artist: 'Manal & Aquelarre', query: 'Manal Aquelarre Color Humano rock argentino 70s', vibe: 'discovery', energy: 3 },
-  { artist: 'Piero Umiliani', query: 'Piero Umiliani Italian library jazz funk rare', vibe: 'discovery', energy: 3 }
+  { artist: 'Piero Umiliani', query: 'Piero Umiliani Italian library jazz funk rare', vibe: 'discovery', energy: 3 },
+  { artist: 'Dorothy Ashby', query: 'Dorothy Ashby Afro Harping Soul Vibrations jazz harp', vibe: 'discovery', energy: 3 },
+  { artist: 'Ahmad Jamal (Awakening)', query: 'Ahmad Jamal The Awakening I Love Music jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Kamasi Washington', query: 'Kamasi Washington Truth Street Fighter Mas live jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Alfa Mist', query: 'Alfa Mist Antiphon Keep On live UK jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Marlena Shaw', query: 'Marlena Shaw California Soul Woman of the Ghetto', vibe: 'discovery', energy: 3 },
+  { artist: 'Bobby Caldwell & Leon Ware', query: 'Bobby Caldwell Leon Ware What You Wont Do For Love soul', vibe: 'discovery', energy: 3 },
+  { artist: 'Cerati (11 Episodios Sinfónicos)', query: 'Gustavo Cerati 11 Episodios Sinfonicos Teatro Colon en vivo', vibe: 'discovery', energy: 3 }
 ];
 
 const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
@@ -604,7 +631,17 @@ const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
   { artist: 'Gal Costa & João Donato', query: 'Gal Costa Joao Donato bossa nova psicodelica', vibe: 'acoustic', energy: 2 },
   { artist: 'Serge Gainsbourg', query: 'Serge Gainsbourg Histoire de Melody Nelson groove', vibe: 'acoustic', energy: 2 },
   { artist: 'Luis Salinas & Pedro Aznar', query: 'Luis Salinas Pedro Aznar acustico guitarra en vivo', vibe: 'acoustic', energy: 2 },
-  { artist: 'Dino Saluzzi', query: 'Dino Saluzzi bandoneon jazz argentino en vivo', vibe: 'acoustic', energy: 2 }
+  { artist: 'Dino Saluzzi', query: 'Dino Saluzzi bandoneon jazz argentino en vivo', vibe: 'acoustic', energy: 2 },
+  { artist: 'Portishead (Roseland NYC)', query: 'Portishead Roseland NYC Live Glory Box Roads', vibe: 'acoustic', energy: 2 },
+  { artist: 'Bonobo (Live)', query: 'Bonobo KEXP Live Black Sands Cirrus downtempo', vibe: 'acoustic', energy: 2 },
+  { artist: 'Thievery Corporation', query: 'Thievery Corporation Lebanese Blonde KEXP live downtempo', vibe: 'acoustic', energy: 2 },
+  { artist: 'Air (Moon Safari)', query: 'Air La Femme dArgent Moon Safari live', vibe: 'acoustic', energy: 2 },
+  { artist: 'Zero 7', query: 'Zero 7 In The Waiting Line Destiny live downtempo', vibe: 'acoustic', energy: 2 },
+  { artist: 'Massive Attack', query: 'Massive Attack Teardrop Unfinished Sympathy live', vibe: 'acoustic', energy: 2 },
+  { artist: 'Nujabes', query: 'Nujabes Feather Aruarian Dance jazz hip hop', vibe: 'acoustic', energy: 2 },
+  { artist: 'Chet Baker & Bill Evans', query: 'Chet Baker Bill Evans Autumn Leaves Almost Blue jazz', vibe: 'acoustic', energy: 2 },
+  { artist: 'Pharoah Sanders & Alice Coltrane', query: 'Pharoah Sanders Alice Coltrane Journey in Satchidananda spiritual jazz', vibe: 'acoustic', energy: 2 },
+  { artist: 'Roberta Flack', query: 'Roberta Flack Feel Like Makin Love First Time Ever soul', vibe: 'acoustic', energy: 2 }
 ];
 
 function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSeed {
@@ -621,21 +658,61 @@ export async function buildExquisiteHiddenGemsSignal(
   targetCount = 12
 ): Promise<AgeDjSignalResult | null> {
   const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
-  const chosenSeeds: DjArtistSeed[] = [
-    pickOneFreshFrom(EXQUISITE_WARMUP_SEEDS, recentArtists),
-    pickOneFreshFrom(EXQUISITE_PEAK_SEEDS, recentArtists),
-    pickOneFreshFrom(EXQUISITE_BRIDGE_SEEDS, recentArtists),
-    pickOneFreshFrom(EXQUISITE_OUTRO_SEEDS, recentArtists)
-  ];
+  const h = new Date().getHours();
+  const isMorning = h >= 6 && h < 13;
+  const isNight = h >= 20 || h < 6;
+
+  // Clima automático por hora del día:
+  // Mañana: Bossa, Soul acústico y Guitarras | Tarde: Rare Soul, Jazz-Funk y Groove Global | Noche: Downtempo, Jazz Espiritual y City Pop
+  const chosenSeeds: DjArtistSeed[] = isNight
+    ? [
+        pickOneFreshFrom(EXQUISITE_OUTRO_SEEDS, recentArtists),
+        pickOneFreshFrom(EXQUISITE_BRIDGE_SEEDS, recentArtists),
+        pickOneFreshFrom(EXQUISITE_WARMUP_SEEDS, recentArtists),
+        pickOneFreshFrom(
+          EXQUISITE_OUTRO_SEEDS.filter((s) => !recentArtists.has(s.artist)),
+          recentArtists
+        )
+      ]
+    : isMorning
+      ? [
+          pickOneFreshFrom(EXQUISITE_WARMUP_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_BRIDGE_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_PEAK_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_OUTRO_SEEDS, recentArtists)
+        ]
+      : [
+          pickOneFreshFrom(EXQUISITE_WARMUP_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_PEAK_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_BRIDGE_SEEDS, recentArtists),
+          pickOneFreshFrom(EXQUISITE_OUTRO_SEEDS, recentArtists)
+        ];
+
+  // Evitar artista repetido dentro de los 4 slots
+  const uniqueChosen: DjArtistSeed[] = [];
+  const seenLocal = new Set<string>();
+  for (const s of chosenSeeds) {
+    if (s && !seenLocal.has(s.artist)) {
+      seenLocal.add(s.artist);
+      uniqueChosen.push(s);
+    }
+  }
+  while (uniqueChosen.length < 4) {
+    const extra = pickOneFreshFrom(EXQUISITE_PEAK_SEEDS, seenLocal);
+    if (!seenLocal.has(extra.artist)) {
+      seenLocal.add(extra.artist);
+      uniqueChosen.push(extra);
+    } else break;
+  }
 
   writeLocalList(
     DJ_SEEN_ARTISTS_KEY,
-    [...readLocalList(DJ_SEEN_ARTISTS_KEY), ...chosenSeeds.map((s) => s.artist)],
-    14
+    [...readLocalList(DJ_SEEN_ARTISTS_KEY), ...uniqueChosen.map((s) => s.artist)],
+    18
   );
 
   const drafts = await Promise.all(
-    chosenSeeds.map((seed) =>
+    uniqueChosen.map((seed) =>
       buildAtlasDraftSignal({
         topic: seed.query,
         style: 'musica',
@@ -679,13 +756,22 @@ export async function buildExquisiteHiddenGemsSignal(
     60
   );
 
-  const artists = chosenSeeds.map((s) => s.artist);
-  const mood = getTimeMood();
+  const artists = uniqueChosen.map((s) => s.artist);
+  const sessionLabel = isNight
+    ? 'Sesión nocturna · Jazz Espiritual, Downtempo y City Pop'
+    : isMorning
+      ? 'Sesión de mañana · Bossa, Soul acústico y Guitarras'
+      : 'Sesión de tarde · Rare Soul, Jazz-Funk y Groove Global';
+  const curatorIntro = isNight
+    ? `Sesión nocturna de vinilos en YOUAPP: hoy suena ${artists.slice(0, 3).join(', ')} y ${artists[3] || 'joyas de culto'}. Disfrutá el viaje.`
+    : isMorning
+      ? `Arrancamos la mañana con joyas exquisitas: ${artists.slice(0, 3).join(', ')}. Todo curado en vinilo para vos.`
+      : `Sesión de tarde de selectores de culto: hoy mezclamos ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
   const signal = convertAtlasDraftToCustomSignal(
     { ...baseDraft, videos: finalVideos },
     '💎 Joyas Ocultas · DJ Exquisito',
     {
-      subtitle: `Rare Groove, Soul & Culto · ${artists.join(' · ')}`,
+      subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
       visibility: 'public'
     }
   );
@@ -694,8 +780,9 @@ export async function buildExquisiteHiddenGemsSignal(
     signal,
     artists,
     hiddenGem: artists[0],
-    eraLabel: 'Joyas Ocultas · Soul, Jazz-Funk & Culto',
-    moodLabel: mood.moodLabel,
+    curatorIntro,
+    eraLabel: sessionLabel,
+    moodLabel: sessionLabel,
     videoCount: finalVideos.length
   };
 }

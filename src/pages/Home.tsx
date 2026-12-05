@@ -129,7 +129,7 @@ export default function Home() {
         useSignalStore.getState().setSignal(res.signal);
         const top3 = res.artists.slice(0, 3).join(', ');
         void speakPiperHostLine(
-          `Listo, tu set de joyas ocultas con ${top3} ya está sonando.`,
+          res.curatorIntro || `Listo, tu set de joyas ocultas con ${top3} ya está sonando.`,
           true
         );
         navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);

@@ -66,3 +66,117 @@ export function pushAtlasVoiceTurn(role: 'user' | 'atlas', text: string): void {
     // ignore
   }
 }
+
+export interface AtlasVoiceSuggestion {
+  label: string;
+  command: string;
+}
+
+export function getAtlasVoiceSuggestions(): AtlasVoiceSuggestion[] {
+  const h = new Date().getHours();
+  if (h >= 6 && h < 13) {
+    return [
+      { label: '«Joyas de Brasil»', command: 'joyas de brasil' },
+      { label: '«Resumen de hoy»', command: 'resumen del dia' },
+      { label: '«Tango de Piazzolla y Goyeneche»', command: 'joyas de tango' },
+      { label: '«Joyas de Japón»', command: 'joyas de japon' },
+      { label: '«Seguí donde dejé»', command: 'segui donde deje' }
+    ];
+  }
+  if (h >= 20 || h < 6) {
+    return [
+      { label: '«Joyas de jazz nocturno»', command: 'joyas de jazz' },
+      { label: '«Tango de culto»', command: 'joyas de tango' },
+      { label: '«Joyas de Japón»', command: 'joyas de japon' },
+      { label: '«Clásica íntima de piano»', command: 'joyas de clasica' },
+      { label: '«Seguí donde dejé»', command: 'segui donde deje' }
+    ];
+  }
+  return [
+    { label: '«Joyas de Japón»', command: 'joyas de japon' },
+    { label: '«Joyas de tango»', command: 'joyas de tango' },
+    { label: '«Joyas de soul raro»', command: 'joyas de soul' },
+    { label: '«Documental de historia argentina»', command: 'documental de historia argentina' },
+    { label: '«Seguí donde dejé»', command: 'segui donde deje' }
+  ];
+}
+
+/**
+ * Mide el volumen real del micrófono (0..1) usando Web Audio AnalyserNode
+ * para animar en vivo los arcos de la señal mientras el usuario habla.
+ * Retorna una función `stop()` segura. Si el dispositivo no permite getUserMedia, no lanza error.
+ */
+export function startVoiceLevelMonitor(onLevel: (level: number) => void): () => void {
+  let stopped = false;
+  let rafId = 0;
+  let stream: MediaStream | null = null;
+  let ctx: AudioContext | null = null;
+
+  const stop = () => {
+    stopped = true;
+    if (rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    if (stream) {
+      try {
+        stream.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore
+      }
+      stream = null;
+    }
+    if (ctx) {
+      try {
+        void ctx.close();
+      } catch {
+        // ignore
+      }
+      ctx = null;
+    }
+    onLevel(0);
+  };
+
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+    return stop;
+  }
+
+  void navigator.mediaDevices
+    .getUserMedia({ audio: true })
+    .then((mediaStream) => {
+      if (stopped) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream = mediaStream;
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      ctx = new AudioCtx();
+      const source = ctx.createMediaStreamSource(mediaStream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const tick = () => {
+        if (stopped) return;
+        analyser.getByteTimeDomainData(data);
+        let sum = 0;
+        for (let i = 0; i < data.length; i += 1) {
+          const v = (data[i] - 128) / 128;
+          sum += v * v;
+        }
+        const rms = Math.sqrt(sum / data.length);
+        const norm = Math.min(1, Math.max(0, rms * 4.2));
+        onLevel(norm);
+        rafId = window.requestAnimationFrame(tick);
+      };
+      rafId = window.requestAnimationFrame(tick);
+    })
+    .catch(() => {
+      // ignore if user denied or busy
+    });
+
+  return stop;
+}

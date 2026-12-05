@@ -786,7 +786,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
 
-    if (/\b(siguiente|pasa al siguiente|otro video|salta este|cambiar video)\b/.test(low)) {
+    if (/\b(siguiente|pasa al siguiente|pasa este|otro video|salta este|cambiar video)\b/.test(low)) {
+      if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
       useSignalStore.getState().next();
       showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
       return;
@@ -794,6 +795,59 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (/\b(anterior|volver al anterior)\b/.test(low)) {
       useSignalStore.getState().previous();
       showAtlasVoiceBanner('⏮ Volviendo al video anterior', undefined, 2500);
+      return;
+    }
+    if (/\b(pausa|pausar|frena|frenar|detene|detener)\b/.test(low)) {
+      postYtCommand('pauseVideo');
+      usePlayerStore.getState().setIsPlaying(false);
+      showAtlasVoiceBanner('⏸ Pausado por voz', undefined, 2500);
+      return;
+    }
+    if (/\b(segui|seguir|reproduci|dale play|play|continuar)\b/.test(low)) {
+      postYtCommand('playVideo');
+      usePlayerStore.getState().setIsPlaying(true);
+      showAtlasVoiceBanner('▶ Reproduciendo', undefined, 2500);
+      return;
+    }
+    if (/\b(mas rapido|velocidad doble|por dos|x2|acelera)\b/.test(low)) {
+      setSpeedRate(2);
+      showAtlasVoiceBanner('⚡ Velocidad x2 activada', undefined, 2500);
+      return;
+    }
+    if (/\b(velocidad normal|por uno|1x|mas lento|normal)\b/.test(low)) {
+      setSpeedRate(1);
+      showAtlasVoiceBanner('▶ Velocidad normal 1x', undefined, 2500);
+      return;
+    }
+    if (/\b(que tema es|quien esta tocando|quien canta|que estoy escuchando|como se llama este tema|que suena)\b/.test(low)) {
+      const t = String(quickSaveItem?.title || 'este video').trim();
+      const ch = String(quickSaveItem?.channelName || '').replace(/\s*-\s*Topic$/i, '').trim();
+      const info = ch ? `Está sonando ${t}, de ${ch}.` : `Está sonando ${t}.`;
+      pushAtlasVoiceTurn('atlas', info);
+      showAtlasVoiceBanner(`🎵 ${info}`, undefined, 5500);
+      void speakPiperHostLine(info, true);
+      return;
+    }
+    if (/\b(guarda este|guardar este|me encanta|favorito|sumalo a favoritos)\b/.test(low)) {
+      if (quickSaveItem) {
+        if (!isAtlasQuickSaved(quickSaveItem)) toggleAtlasQuickSave(quickSaveItem);
+        recordDjTrackFeedback(quickSaveItem.title, 'engage');
+        const msg = 'Guardado en tus favoritos.';
+        pushAtlasVoiceTurn('atlas', msg);
+        showAtlasVoiceBanner(`❤️ ${msg}`, undefined, 3200);
+        void speakPiperHostLine(msg, true);
+      }
+      return;
+    }
+    if (/\b(comparti esto|compartir esto|compartir senal|comparti esta senal|mandar por whatsapp|enviar por whatsapp)\b/.test(low)) {
+      const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
+      const title = quickSaveItem?.title || useSignalStore.getState().activeSignal?.name || 'YOUAPP TV';
+      showAtlasVoiceBanner('↗ Abriendo compartir…', undefined, 2500);
+      void shareContentUniversal({
+        title,
+        text: `Mirá esto en YOUAPP TV: ${title}`,
+        url: shareUrl
+      });
       return;
     }
 

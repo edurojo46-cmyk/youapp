@@ -36,8 +36,10 @@ import {
 import { speakPiperHostLine, stopPiperHostLine } from '../lib/audio/piperBrowserTts';
 import {
   getAtlasVoiceMemory,
+  getAtlasVoiceSuggestions,
   playAtlasChime,
-  pushAtlasVoiceTurn
+  pushAtlasVoiceTurn,
+  startVoiceLevelMonitor
 } from '../lib/audio/atlasVoiceUx';
 import {
   buildAtlasDraftSignal,
@@ -155,7 +157,28 @@ export default function Home() {
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [showTextBuilder, setShowTextBuilder] = useState(false);
+  const [voiceLevel, setVoiceLevel] = useState(0);
+  const [suggestionIdx, setSuggestionIdx] = useState(0);
+  const voiceSuggestions = useMemo(() => getAtlasVoiceSuggestions(), []);
   const voiceRecRef = useRef<any>(null);
+  const voiceMonitorStopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (atlasListening || atlasVoiceBusy || atlasTranscript || atlasReplyText) return;
+    const id = window.setInterval(() => {
+      setSuggestionIdx((i) => (i + 1) % voiceSuggestions.length);
+    }, 4500);
+    return () => window.clearInterval(id);
+  }, [atlasListening, atlasVoiceBusy, atlasTranscript, atlasReplyText, voiceSuggestions.length]);
+
+  useEffect(() => {
+    return () => {
+      if (voiceMonitorStopRef.current) {
+        voiceMonitorStopRef.current();
+        voiceMonitorStopRef.current = null;
+      }
+    };
+  }, []);
 
   const handleAtlasVoiceOrder = async (rawTranscript: string) => {
     const cleanRaw = String(rawTranscript || '').trim();
@@ -170,6 +193,32 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      if (/\b(segui donde deje|seguir donde deje|volve a lo ultimo|volver a lo ultimo|continuar viendo|retomar)\b/.test(low)) {
+        const contState = useWatchContinuityStore.getState();
+        const scopeId = useAtlasAuthStore.getState().user?.id || null;
+        const lastCont = contState.getLatestForUser(scopeId, 1)[0] || null;
+        const activeSig = useSignalStore.getState().activeSignal;
+        if (lastCont) {
+          contState.requestResume(lastCont.blockId, lastCont.positionSec);
+          const msg = `Retomando ${lastCont.signalName || 'tu última señal'} donde dejaste.`;
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakPiperHostLine(msg, true);
+          navigate(lastCont.route || `/misenal1?signal=${encodeURIComponent(lastCont.signalId)}&autoplay=1`);
+        } else if (activeSig?.id) {
+          const msg = `Retomando ${activeSig.name || 'tu última señal'}.`;
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakPiperHostLine(msg, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(activeSig.id)}&autoplay=1`);
+        } else {
+          const msg = 'Todavía no tenés una señal pendiente. Te armo una sorpresa ahora.';
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          await handleAcceptSurpriseSignal();
+        }
+        return;
+      }
       if (/\b(joyas ocultas|joyas|soul raro|musica exquisita|vinilos de culto|rare groove)\b/.test(low)) {
         const themeMatch = low.match(
           /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
@@ -379,7 +428,9 @@ export default function Home() {
       rec.onstart = () => {
         setAtlasListening(true);
         setAtlasTranscript('');
-        setAtlasReplyText('Te escucho… pedime cualquier música, documental, película o noticia.');
+        setAtlasReplyText('Te escucho… pedime cualquier música, tango, joyas ocultas o noticia.');
+        if (voiceMonitorStopRef.current) voiceMonitorStopRef.current();
+        voiceMonitorStopRef.current = startVoiceLevelMonitor((lvl) => setVoiceLevel(lvl));
       };
 
       rec.onresult = (event: any) => {
@@ -400,6 +451,10 @@ export default function Home() {
 
       rec.onerror = () => {
         setAtlasListening(false);
+        if (voiceMonitorStopRef.current) {
+          voiceMonitorStopRef.current();
+          voiceMonitorStopRef.current = null;
+        }
         if (!handledFinal) {
           setAtlasReplyText('No pude escucharte. Tocá el ícono de señal y hablá cerca del micrófono.');
         }
@@ -407,6 +462,10 @@ export default function Home() {
 
       rec.onend = () => {
         setAtlasListening(false);
+        if (voiceMonitorStopRef.current) {
+          voiceMonitorStopRef.current();
+          voiceMonitorStopRef.current = null;
+        }
         if (latestText && !handledFinal) {
           handledFinal = true;
           void handleAtlasVoiceOrder(latestText);
@@ -914,6 +973,7 @@ export default function Home() {
               className={`home-atlas-signal-mic is-hero-star ${atlasListening ? 'is-listening' : ''} ${
                 atlasVoiceBusy ? 'is-busy' : ''
               }`}
+              style={{ ['--voice-level' as any]: atlasListening ? voiceLevel.toFixed(3) : '0' }}
               onClick={toggleAtlasVoiceListener}
               aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
               title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
@@ -942,11 +1002,20 @@ export default function Home() {
                   : '¿Qué querés ver o escuchar?'}
             </h1>
 
-            <p className="home-hero-voice-hint">
-              {atlasTranscript
-                ? `«${atlasTranscript}»`
-                : atlasReplyText || 'Tocá la señal y pedime música, tango, joyas ocultas o noticias'}
-            </p>
+            {atlasTranscript || atlasReplyText ? (
+              <p className="home-hero-voice-hint">
+                {atlasTranscript ? `«${atlasTranscript}»` : atlasReplyText}
+              </p>
+            ) : (
+              <button
+                type="button"
+                className="home-hero-voice-suggestion"
+                onClick={() => void handleAtlasVoiceOrder(voiceSuggestions[suggestionIdx].command)}
+                title="Tocá esta sugerencia o pedila con tu voz"
+              >
+                Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
+              </button>
+            )}
 
             {briefing.active && (
               <button
@@ -1814,6 +1883,8 @@ export default function Home() {
           width: calc(100% - 4px);
           height: calc(100% - 4px);
           pointer-events: none;
+          transform: scale(calc(1 + var(--voice-level, 0) * 0.22));
+          transition: transform 0.07s linear;
         }
         .home-atlas-mic-core {
           position: relative;
@@ -1969,6 +2040,27 @@ export default function Home() {
           color: #bae6fd;
           opacity: 0.92;
           text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+        }
+        .home-hero-voice-suggestion {
+          margin: 0;
+          padding: 5px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(125, 211, 252, 0.22);
+          background: rgba(15, 23, 42, 0.34);
+          color: #bae6fd;
+          font-size: 13px;
+          line-height: 1.35;
+          cursor: pointer;
+          transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+        }
+        .home-hero-voice-suggestion strong {
+          color: #ffffff;
+          font-weight: 700;
+        }
+        .home-hero-voice-suggestion:hover {
+          background: rgba(14, 116, 144, 0.32);
+          border-color: rgba(125, 211, 252, 0.55);
+          transform: translateY(-1px);
         }
         .home-quick-chips {
           margin-top: 8px;

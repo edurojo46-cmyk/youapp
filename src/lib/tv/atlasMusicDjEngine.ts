@@ -721,16 +721,20 @@ async function fetchHiddenGemsFromVault(params: {
   const resolvedTheme = resolveVaultTheme(themeFilter);
 
   try {
+    const isOroMode = Boolean(resolvedTheme?.tags.includes('musica-oro'));
     let query = supabase
       .from('youapp_index')
-      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags')
+      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
       .contains('tags', ['joya-oculta'])
       .eq('embeddable', true);
 
     if (resolvedTheme) {
       query = query.overlaps('tags', resolvedTheme.tags);
+      if (isOroMode) {
+        query = query.order('views', { ascending: false, nullsFirst: false });
+      }
     } else {
-      // Ventana aleatoria sobre la bóveda de 10.000+ joyas para máxima variedad instantánea
+      // Ventana aleatoria sobre la bóveda de 14.600+ joyas para máxima variedad instantánea
       const randomOffset = Math.floor(Math.random() * 7500);
       query = query.range(randomOffset, randomOffset + 139);
     }
@@ -739,12 +743,28 @@ async function fetchHiddenGemsFromVault(params: {
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
-    const shuffled = [...data].sort(() => Math.random() - 0.5);
+    // En Modo Oro: mezclar los 6 pilares equilibrados (Soul, Jazz, Mundo, Argentina, Clásicos, Maestros) priorizando vistas reales
+    let orderedCandidates = [...data].sort(() => Math.random() - 0.5);
+    if (isOroMode) {
+      const pillars = ['oro-soul', 'oro-jazz', 'oro-mundo', 'oro-argentina', 'oro-clasicos', 'oro-maestros'];
+      const buckets = pillars.map((p) =>
+        data
+          .filter((r) => Array.isArray(r.tags) && r.tags.includes(p))
+          .sort(() => Math.random() - 0.5)
+      );
+      const interleaved: typeof data = [];
+      for (let round = 0; round < 20; round += 1) {
+        for (const b of buckets) {
+          if (b[round]) interleaved.push(b[round]);
+        }
+      }
+      orderedCandidates = interleaved.length >= 6 ? interleaved : orderedCandidates;
+    }
 
     // Priorizar no vistos y limitar a máximo 1 video por canal/creador para variedad de vinilo real
     const freshFirst = [
-      ...shuffled.filter((r) => r.video_id && !recentVideos.has(String(r.video_id))),
-      ...shuffled.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
+      ...orderedCandidates.filter((r) => r.video_id && !recentVideos.has(String(r.video_id))),
+      ...orderedCandidates.filter((r) => r.video_id && recentVideos.has(String(r.video_id)))
     ];
 
     // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews) + cero temas repetidos

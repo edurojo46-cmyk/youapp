@@ -8,6 +8,7 @@ import {
   Film,
   ChevronLeft,
   ChevronRight,
+  Mic,
   Music,
   BookOpen,
   Bookmark,
@@ -111,6 +112,181 @@ export default function Home() {
   const [buildingSurprise, setBuildingSurprise] = useState(false);
   const buildingSurpriseRef = useRef(false);
   const [buildingDj, setBuildingDj] = useState(false);
+  const [atlasListening, setAtlasListening] = useState(false);
+  const [atlasVoiceBusy, setAtlasVoiceBusy] = useState(false);
+  const [atlasTranscript, setAtlasTranscript] = useState('');
+  const [atlasReplyText, setAtlasReplyText] = useState('');
+  const voiceRecRef = useRef<any>(null);
+
+  const handleAtlasVoiceOrder = async (rawTranscript: string) => {
+    const cleanRaw = String(rawTranscript || '').trim();
+    if (!cleanRaw) return;
+    setAtlasTranscript(cleanRaw);
+    setAtlasVoiceBusy(true);
+    const low = cleanRaw
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    try {
+      if (/\b(sorprendeme|sorpresa)\b/.test(low)) {
+        setAtlasReplyText('Dale, ya te armo tu señal sorpresa con música, documentales y cine.');
+        await handleAcceptSurpriseSignal();
+        return;
+      }
+      if (/\b(dj|decadas|poneme musica para mi edad)\b/.test(low)) {
+        setAtlasReplyText('Prendiendo el Motor DJ de ATLAS para vos.');
+        await handleLaunchAgeDj();
+        return;
+      }
+      if (/\b(clima|noticias de hoy|resumen del dia|que hora es|mi agenda)\b/.test(low)) {
+        setAtlasReplyText('Perfecto, te paso el resumen de hoy.');
+        void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
+        return;
+      }
+      if (/\b(onda viva|ondas vivas|lanzar onda)\b/.test(low)) {
+        setAtlasReplyText('Te llevo directo a YOUAPP Onda Viva.');
+        void speakPiperHostLine('Te llevo directo a Onda Viva.', true);
+        navigate('/ondas');
+        return;
+      }
+
+      // Extraer tema limpio sacando muletillas habladas
+      const topic = cleanRaw
+        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+        .replace(
+          /^(armame|arma|haceme|hace|poneme|pone|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|crea|mostrame)\s+/i,
+          ''
+        )
+        .replace(/^(una\s+se[ñn]al\s+de|una\s+lista\s+de|un\s+canal\s+de|videos\s+de|algo\s+de)\s+/i, '')
+        .trim();
+
+      const finalTopic = topic.length >= 2 ? topic : cleanRaw;
+      const detectedStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
+        /\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)
+          ? 'pelicula'
+          : /\b(documental|documentales|historia|universo|ciencia|naturaleza|patagonia)\b/.test(low)
+            ? 'documental'
+            : /\b(noticia|noticias|actualidad|economia|politica|deportes hoy)\b/.test(low)
+              ? 'noticias'
+              : /\b(musica|rock|recital|recitales|canciones|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|jazz|blues)\b/.test(
+                    low
+                  )
+                ? 'musica'
+                : 'general';
+
+      const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;
+      setAtlasReplyText(replyStart);
+      void speakPiperHostLine(replyStart, true);
+
+      const draft = await buildAtlasDraftSignal({
+        topic: finalTopic,
+        style: detectedStyle,
+        targetCount: 12
+      });
+      if (draft && draft.videos.length > 0) {
+        const sig = convertAtlasDraftToCustomSignal(draft, `ATLAS · ${finalTopic}`, {
+          subtitle: `Pedida por voz · ${draft.videos.length} videos curados`,
+          visibility: 'public'
+        });
+        useSignalStore.getState().setSignal(sig);
+        const replyDone = `Listo, tu señal de ${finalTopic} ya está al aire.`;
+        setAtlasReplyText(replyDone);
+        void speakPiperHostLine(replyDone, true);
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+      } else {
+        const replyEmpty = `No encontré suficientes videos de ${finalTopic}. Probá decírmelo de otra forma.`;
+        setAtlasReplyText(replyEmpty);
+        void speakPiperHostLine(replyEmpty, true);
+      }
+    } catch {
+      const replyErr = 'Hubo un problema buscando tu señal. Probá de nuevo.';
+      setAtlasReplyText(replyErr);
+      void speakPiperHostLine(replyErr, true);
+    } finally {
+      setAtlasVoiceBusy(false);
+    }
+  };
+
+  const toggleAtlasVoiceListener = () => {
+    if (atlasVoiceBusy) return;
+    if (atlasListening && voiceRecRef.current) {
+      try {
+        voiceRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setAtlasListening(false);
+      return;
+    }
+
+    stopHomeDailyBriefing(setBriefing);
+    const SpeechRec =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+
+    if (!SpeechRec) {
+      const msg = 'Tu navegador no soporta micrófono por voz. Escribí tu pedido abajo y lo armo al instante.';
+      setAtlasReplyText(msg);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'es-AR';
+      rec.interimResults = true;
+      rec.maxAlternatives = 1;
+      rec.continuous = false;
+      voiceRecRef.current = rec;
+
+      let latestText = '';
+      let handledFinal = false;
+
+      rec.onstart = () => {
+        setAtlasListening(true);
+        setAtlasTranscript('');
+        setAtlasReplyText('Te escucho… pedime cualquier música, documental, película o noticia.');
+      };
+
+      rec.onresult = (event: any) => {
+        let full = '';
+        let isFinal = false;
+        for (let i = event.resultIndex; i < event.results.length; i += 1) {
+          full += event.results[i][0]?.transcript || '';
+          if (event.results[i].isFinal) isFinal = true;
+        }
+        latestText = full.trim();
+        if (latestText) setAtlasTranscript(latestText);
+        if (isFinal && latestText && !handledFinal) {
+          handledFinal = true;
+          setAtlasListening(false);
+          void handleAtlasVoiceOrder(latestText);
+        }
+      };
+
+      rec.onerror = () => {
+        setAtlasListening(false);
+        if (!handledFinal) {
+          setAtlasReplyText('No pude escucharte. Tocá el ícono de señal y hablá cerca del micrófono.');
+        }
+      };
+
+      rec.onend = () => {
+        setAtlasListening(false);
+        if (latestText && !handledFinal) {
+          handledFinal = true;
+          void handleAtlasVoiceOrder(latestText);
+        }
+      };
+
+      rec.start();
+    } catch {
+      setAtlasListening(false);
+      setAtlasReplyText('Permití el micrófono para hablar con ATLAS.');
+    }
+  };
 
   const handleLaunchAgeDj = async () => {
     if (buildingDj || buildingSurpriseRef.current) return;
@@ -594,6 +770,50 @@ export default function Home() {
         {/* ── 1. HERO PROTAGONISTA ── */}
         <section className="home-hero" aria-label="Armá tu propio canal de TV">
           <div className="home-hero-copy">
+            {/* PROTAGONISTA DE VOZ: ÍCONO DE SEÑAL CON MICRÓFONO ADENTRO PARA HABLAR CON ATLAS */}
+            <div className="home-atlas-voice-hero">
+              <button
+                type="button"
+                className={`home-atlas-signal-mic ${atlasListening ? 'is-listening' : ''} ${
+                  atlasVoiceBusy ? 'is-busy' : ''
+                }`}
+                onClick={toggleAtlasVoiceListener}
+                aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
+                title="Tocá y pedile a ATLAS cualquier señal a la carta con tu voz"
+              >
+                <svg
+                  className="home-atlas-signal-arcs"
+                  viewBox="0 0 88 88"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  {/* Arcos de señal izquierda */}
+                  <path d="M23 28 C14 37 14 51 23 60" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.92" />
+                  <path d="M14 20 C2 33 2 55 14 68" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.52" />
+                  {/* Arcos de señal derecha */}
+                  <path d="M65 28 C74 37 74 51 65 60" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.92" />
+                  <path d="M74 20 C86 33 86 55 74 68" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" opacity="0.52" />
+                </svg>
+                <span className="home-atlas-mic-core">
+                  <Mic size={22} strokeWidth={2.3} />
+                </span>
+              </button>
+              <div className="home-atlas-voice-caption">
+                <strong>
+                  {atlasListening
+                    ? 'Escuchando… hablá ahora'
+                    : atlasVoiceBusy
+                      ? 'ATLAS está armando tu señal…'
+                      : 'Hablar con ATLAS'}
+                </strong>
+                <span>
+                  {atlasTranscript
+                    ? `«${atlasTranscript}»`
+                    : atlasReplyText || 'Pedile música, documentales, cine o noticias a la carta'}
+                </span>
+              </div>
+            </div>
+
             <h1 className="home-hero-title">
               <button
                 type="button"
@@ -1386,6 +1606,107 @@ export default function Home() {
           border-color: rgba(125, 211, 252, 0.78);
           box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.24), 0 0 22px rgba(56, 189, 248, 0.55);
           animation: homeTowerPulse 1.4s ease-in-out infinite;
+        }
+        .home-atlas-voice-hero {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 14px;
+          margin: 0 auto 12px;
+          padding: 8px 18px 8px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(100, 210, 255, 0.28);
+          background: linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(14, 116, 144, 0.22));
+          backdrop-filter: blur(18px) saturate(160%);
+          -webkit-backdrop-filter: blur(18px) saturate(160%);
+          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+          max-width: 100%;
+        }
+        .home-atlas-signal-mic {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 62px;
+          height: 62px;
+          padding: 0;
+          border: 1px solid rgba(125, 211, 252, 0.55);
+          border-radius: 999px;
+          background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.42), rgba(14, 165, 233, 0.14) 65%, rgba(2, 6, 23, 0.85) 100%);
+          color: #7dd3fc;
+          cursor: pointer;
+          flex-shrink: 0;
+          box-shadow: 0 0 24px rgba(56, 189, 248, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.32);
+          transition: transform 0.18s ease, box-shadow 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+        }
+        .home-atlas-signal-mic:hover {
+          transform: scale(1.06);
+          box-shadow: 0 0 32px rgba(56, 189, 248, 0.62);
+          border-color: rgba(186, 230, 253, 0.85);
+        }
+        .home-atlas-signal-mic:active {
+          transform: scale(0.95);
+        }
+        .home-atlas-signal-mic.is-listening {
+          color: #ff6961;
+          border-color: rgba(255, 90, 82, 0.9);
+          background: radial-gradient(circle at 35% 30%, rgba(255, 59, 48, 0.52), rgba(220, 38, 38, 0.2) 68%, rgba(2, 6, 23, 0.88) 100%);
+          box-shadow: 0 0 0 6px rgba(255, 59, 48, 0.22), 0 0 34px rgba(255, 59, 48, 0.68);
+          animation: homeAtlasSignalPulse 1.15s ease-in-out infinite;
+        }
+        .home-atlas-signal-mic.is-busy {
+          border-color: rgba(56, 189, 248, 0.95);
+          box-shadow: 0 0 0 5px rgba(56, 189, 248, 0.22), 0 0 30px rgba(56, 189, 248, 0.65);
+        }
+        @keyframes homeAtlasSignalPulse {
+          0%, 100% { transform: scale(1); }
+          50% { transform: scale(1.07); }
+        }
+        .home-atlas-signal-arcs {
+          position: absolute;
+          inset: 2px;
+          width: calc(100% - 4px);
+          height: calc(100% - 4px);
+          pointer-events: none;
+        }
+        .home-atlas-mic-core {
+          position: relative;
+          z-index: 2;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.14);
+          border: 1px solid rgba(255, 255, 255, 0.3);
+          color: #ffffff;
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+        }
+        .home-atlas-voice-caption {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          text-align: left;
+          gap: 2px;
+          min-width: 0;
+        }
+        .home-atlas-voice-caption strong {
+          font-size: 14px;
+          font-weight: 800;
+          color: #ffffff;
+          letter-spacing: -0.01em;
+        }
+        .home-atlas-voice-caption span {
+          font-size: 12px;
+          color: #bae6fd;
+          max-width: 280px;
+          line-height: 1.3;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
         }
         @keyframes homeTowerPulse {
           0%, 100% { box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.24), 0 0 18px rgba(56, 189, 248, 0.45); }

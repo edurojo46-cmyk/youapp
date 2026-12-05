@@ -880,7 +880,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           pushAtlasVoiceTurn('atlas', msg);
           showAtlasVoiceBanner(`💬 ${msg}`, undefined, 3500);
           void speakPiperHostLine(msg, true);
-          window.open(buildWhatsAppDirectUrl(contact.phone, shareText), '_blank', 'noopener,noreferrer');
+          const waUrl = buildWhatsAppDirectUrl(contact.phone, shareText);
+          const popup = window.open(waUrl, '_blank', 'noopener,noreferrer');
+          if (!popup) window.location.href = waUrl;
           return;
         }
         const askMsg = `No tengo el WhatsApp de ${spokenRecipient}. Cargalo una vez y lo abro directo.`;

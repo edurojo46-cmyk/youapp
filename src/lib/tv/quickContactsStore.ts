@@ -117,18 +117,34 @@ export function findQuickContactByName(spokenName: string): QuickWhatsAppContact
 }
 
 export function extractRecipientFromShareSpeech(rawText: string): string | null {
-  const clean = String(rawText || '')
+  const norm = String(rawText || '')
     .trim()
-    .replace(/[?.!,]+$/g, '');
-  const m = clean.match(
-    /\b(?:compart(?:i|ir|ilo|ime|iselo)?|mand(?:a|ar|alo|aselo)?|envi(?:a|ar|alo|aselo)?)\s+(?:esto\s+|este\s+video\s+|esta\s+se[ñn]al\s+|este\s+tema\s+)?(?:a|con|para)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s]{1,28})$/i
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[?.!,]+$/g, '')
+    .replace(/\s+/g, ' ');
+
+  // 1) Primero, si el texto menciona alguno de los contactos ya guardados, lo devolvemos directo
+  const savedContacts = loadQuickContacts();
+  for (const c of savedContacts) {
+    const ck = normalizeNameKey(c.name);
+    if (ck.length >= 2 && new RegExp(`\\b${ck.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(norm)) {
+      return c.name;
+    }
+  }
+
+  // 2) Patrón general sin tildes (compartí / compartilo / compartile / mandá / mandale / enviá / whatsapp)
+  const m = norm.match(
+    /\b(?:compart(?:i|ir|ilo|ile|ime|iselo)?|mand(?:a|ar|alo|ale|aselo)?|envi(?:a|ar|alo|ale|aselo)?|whatsapp)\s+(?:(?:esto|este video|esta senal|este tema|el video|la senal)\s+)?(?:(?:a|con|para)\s+)?([a-z][a-z0-9\s]{1,28})$/i
   );
   if (!m?.[1]) return null;
   const candidate = m[1]
-    .replace(/\b(por\s+whatsapp|en\s+whatsapp|whatsapp|por\s+favor)\b/gi, '')
+    .replace(/\b(por whatsapp|en whatsapp|whatsapp|por favor|esto|este video|esta senal|este tema)\b/gi, '')
+    .replace(/^(a|con|para)\s+/i, '')
     .trim();
-  if (!candidate || /^(whatsapp|todos|amigos|mi\s+grupo)$/i.test(candidate)) return null;
-  return candidate;
+  if (!candidate || /^(whatsapp|todos|amigos|mi grupo|esto|senal|video|tema)$/i.test(candidate)) return null;
+  return candidate.charAt(0).toUpperCase() + candidate.slice(1);
 }
 
 export function buildWhatsAppDirectUrl(phone: string, text: string): string {

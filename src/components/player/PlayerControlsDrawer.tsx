@@ -58,7 +58,10 @@ import {
   findQuickContactByName
 } from '../../lib/tv/quickContactsStore';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
-import { buildAtlasDraftSignal } from '../../lib/tv/atlasSignalBuilder';
+import {
+  buildAtlasDraftSignal,
+  buildShareableSignalUrl
+} from '../../lib/tv/atlasSignalBuilder';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
 import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
 import {
@@ -869,9 +872,42 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       return;
     }
     if (/\b(compart\w*|mand[ae]\w*|envi[ae]\w*|whatsapp)\b/.test(low)) {
-      const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
-      const title = quickSaveItem?.title || useSignalStore.getState().activeSignal?.name || 'YOUAPP TV';
-      const shareText = `Mirá esto en YOUAPP TV: ${title} ${shareUrl}`;
+      const sig = useSignalStore.getState().activeSignal;
+      const curVid =
+        String(
+          quickSaveItem?.videoId ||
+            usePlayerStore.getState().currentBlock?.contentItem?.providerId ||
+            usePlayerStore.getState().currentBlock?.contentItem?.id ||
+            ''
+        ).trim();
+      let shareUrl =
+        typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
+      if (sig && Array.isArray(sig.schedule) && sig.schedule.length > 0) {
+        // Poner el video actual primero en la señal compartida para que WhatsApp muestre SU imagen
+        const reorderedSchedule = curVid
+          ? [
+              ...sig.schedule.filter(
+                (b) => (b?.contentItem?.providerId || b?.contentItem?.id) === curVid
+              ),
+              ...sig.schedule.filter(
+                (b) => (b?.contentItem?.providerId || b?.contentItem?.id) !== curVid
+              )
+            ]
+          : sig.schedule;
+        shareUrl = buildShareableSignalUrl({
+          id: sig.id,
+          name: sig.name,
+          schedule: reorderedSchedule,
+          bgMood: (sig as any).bgMood,
+          bgVolume: (sig as any).bgVolume,
+          bgVideoId: (sig as any).bgVideoId
+        });
+      } else if (/^[A-Za-z0-9_-]{11}$/.test(curVid)) {
+        shareUrl = `https://youapptv.com/?v=${encodeURIComponent(curVid)}`;
+      }
+      const title = sig?.name || quickSaveItem?.title || 'YOUAPP TV';
+      const subtitle = quickSaveItem?.title && quickSaveItem.title !== title ? ` — ${quickSaveItem.title}` : '';
+      const shareText = `📡 ${title}${subtitle}\n${shareUrl}`;
       const spokenRecipient = extractRecipientFromShareSpeech(clean);
       if (spokenRecipient) {
         const contact = findQuickContactByName(spokenRecipient);
@@ -895,8 +931,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       showAtlasVoiceBanner('↗ Abriendo compartir…', undefined, 2500);
       void shareContentUniversal({
         title,
-        text: `Mirá esto en YOUAPP TV: ${title}`,
-        url: shareUrl
+        text: `📡 ${title}${subtitle}`,
+        url: shareUrl,
+        thumbnailUrl: quickSaveItem?.thumbnailUrl || undefined
       });
       return;
     }

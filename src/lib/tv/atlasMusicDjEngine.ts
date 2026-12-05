@@ -25,6 +25,8 @@ interface DjBrainState {
   transitions: Record<string, number>;
   /** Último artista escuchado completo para aprender transiciones A -> B */
   lastCompletedArtist: string;
+  /** Contador de skips consecutivos para pivotar de clima rápido (Ley 5) */
+  consecutiveSkips: number;
 }
 
 const KNOWN_ARTIST_MATCHERS: Array<{ key: string; re: RegExp }> = [
@@ -64,19 +66,20 @@ const KNOWN_ARTIST_MATCHERS: Array<{ key: string; re: RegExp }> = [
 
 function readDjBrain(): DjBrainState {
   if (typeof window === 'undefined') {
-    return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+    return { artistScores: {}, transitions: {}, lastCompletedArtist: '', consecutiveSkips: 0 };
   }
   try {
     const raw = localStorage.getItem(DJ_BRAIN_KEY);
-    if (!raw) return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+    if (!raw) return { artistScores: {}, transitions: {}, lastCompletedArtist: '', consecutiveSkips: 0 };
     const parsed = JSON.parse(raw);
     return {
       artistScores: parsed?.artistScores && typeof parsed.artistScores === 'object' ? parsed.artistScores : {},
       transitions: parsed?.transitions && typeof parsed.transitions === 'object' ? parsed.transitions : {},
-      lastCompletedArtist: String(parsed?.lastCompletedArtist || '')
+      lastCompletedArtist: String(parsed?.lastCompletedArtist || ''),
+      consecutiveSkips: Number(parsed?.consecutiveSkips || 0)
     };
   } catch {
-    return { artistScores: {}, transitions: {}, lastCompletedArtist: '' };
+    return { artistScores: {}, transitions: {}, lastCompletedArtist: '', consecutiveSkips: 0 };
   }
 }
 
@@ -131,6 +134,9 @@ export function recordDjTrackFeedback(input: {
 
   if (input.outcome === 'complete' || input.outcome === 'engage') {
     brain.lastCompletedArtist = primary;
+    brain.consecutiveSkips = 0;
+  } else if (input.outcome === 'skip') {
+    brain.consecutiveSkips = Math.min(5, (brain.consecutiveSkips || 0) + 1);
   }
 
   writeDjBrain(brain);
@@ -141,6 +147,10 @@ interface DjArtistSeed {
   query: string;
   nightQuery?: string;
   vibe: 'anthem' | 'folk' | 'acoustic' | 'discovery';
+  /** Nivel de energía 1 (íntimo) a 5 (estadio) para la Curva de Energía + Ley del Puente */
+  energy?: 1 | 2 | 3 | 4 | 5;
+  /** Candidato ideal para Tema #1 Anzuelo (Ley 1) */
+  isHook?: boolean;
   weightFem?: number;
   weightMasc?: number;
 }
@@ -274,6 +284,45 @@ function writeLocalList(key: string, items: string[], maxLen: number): void {
   }
 }
 
+function inferSeedEnergy(seed: DjArtistSeed): number {
+  if (seed.energy) return seed.energy;
+  if (seed.vibe === 'anthem') return 4;
+  if (seed.vibe === 'discovery') return 4;
+  if (seed.vibe === 'folk') return 3;
+  return 2; // acoustic
+}
+
+/**
+ * Ordena los 4 artistas elegidos según las Leyes 1, 2 y 3 del Manual del Buen DJ:
+ * Slot 0: Anzuelo (clásico infalible, energía 4)
+ * Slot 1: Subida/Pico (energía 4-5)
+ * Slot 2: Puente suave (energía 3, folk/acústico) — evita saltos bruscos de clima
+ * Slot 3: Respiro emocional o descubrimiento (energía 2-4)
+ */
+function arrangeSeedsInDjWave(seeds: DjArtistSeed[], brain: DjBrainState): DjArtistSeed[] {
+  if (seeds.length <= 2) return seeds;
+  const remaining = [...seeds];
+
+  // Ley 1: elegir el mejor Anzuelo (anthem/isHook con mejor afinidad aprendida)
+  let hookIdx = remaining.findIndex(
+    (s) => (s.isHook || s.vibe === 'anthem') && Number(brain.artistScores[s.artist] || 0) >= 0
+  );
+  if (hookIdx < 0) hookIdx = remaining.findIndex((s) => s.vibe === 'anthem');
+  if (hookIdx < 0) hookIdx = 0;
+  const [hook] = remaining.splice(hookIdx, 1);
+
+  // Ley 2 + 3: ordenar los restantes formando una ola suave (subida -> puente -> respiro)
+  remaining.sort((a, b) => inferSeedEnergy(b) - inferSeedEnergy(a));
+  if (remaining.length >= 3) {
+    // [peak (4-5), bridge (3), calm/discovery (2-3)]
+    const peak = remaining[0];
+    const calm = remaining[remaining.length - 1];
+    const bridge = remaining[1];
+    return [hook, peak, bridge, calm, ...remaining.slice(2, -1)];
+  }
+  return [hook, ...remaining];
+}
+
 function pickWeightedFreshSeeds(
   era: DjEraProfile,
   gender: PiperGender,
@@ -281,10 +330,11 @@ function pickWeightedFreshSeeds(
 ): DjArtistSeed[] {
   const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));
   const brain = readDjBrain();
+  const pivotMode = brain.consecutiveSkips >= 2;
   const fresh = era.seeds.filter((s) => !recentArtists.has(s.artist));
   const pool = fresh.length >= count ? [...fresh] : [...era.seeds];
 
-  // Regla 80/20: 80% explotar lo que ATLAS aprendió que retenés + 20% exploración fresca
+  // Regla 80/20 + pivote inmediato si hubo >= 2 skips seguidos (Ley 5)
   const scored = pool.map((s) => {
     const gBoost =
       gender === 'femenino'
@@ -294,18 +344,19 @@ function pickWeightedFreshSeeds(
           : 1;
     const freshBoost = recentArtists.has(s.artist) ? 0.35 : 1.0;
     const learnedScore = Number(brain.artistScores[s.artist] || 0);
-    // Afín positivo sube hasta ~2.4x; artista saltado baja hasta 0.25x
     const affinityBoost = Math.max(0.25, 1 + learnedScore * 0.12);
     const transKey = brain.lastCompletedArtist ? `${brain.lastCompletedArtist}->${s.artist}` : '';
     const transBoost = transKey ? Math.max(0.6, 1 + Number(brain.transitions[transKey] || 0) * 0.15) : 1;
-    const exploreBonus = learnedScore === 0 && Math.random() < 0.2 ? 1.45 : 1;
+    const exploreBonus =
+      (pivotMode && learnedScore <= 0) || (learnedScore === 0 && Math.random() < 0.2) ? 1.55 : 1;
     return {
       seed: s,
       score: (0.4 + Math.random() * 0.9) * gBoost * freshBoost * affinityBoost * transBoost * exploreBonus
     };
   });
   scored.sort((a, b) => b.score - a.score);
-  const picked = scored.slice(0, count).map((x) => x.seed);
+  const rawPicked = scored.slice(0, count).map((x) => x.seed);
+  const picked = count >= 3 ? arrangeSeedsInDjWave(rawPicked, brain) : rawPicked;
 
   writeLocalList(
     DJ_SEEN_ARTISTS_KEY,

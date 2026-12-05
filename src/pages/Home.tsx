@@ -211,14 +211,25 @@ export default function Home() {
         }
         return;
       }
-      if (/\b(joyas|joya|ocultas|vinilo|vinilos|soul raro|musica exquisita|exquisita|rare groove)\b/.test(low)) {
-        const themeMatch = low.match(
-          /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|folklore|flamenco|blues|bolero|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
-        );
-        const pickedTheme = themeMatch ? themeMatch[1] : undefined;
+      const vaultDirectGenreMatch =
+        !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia)\b/.test(low) &&
+        low.split(/\s+/).length <= 5
+          ? low.match(
+              /\b(tango|tangos|milonga|flamenco|bolero|boleros|bossa|city pop|afrobeat|jazz|blues|soul|reggae|dub|folklore|clasica|fado)\b/
+            )
+          : null;
+      if (
+        /\b(joyas|joya|ocultas|vinilo|vinilos|soul raro|musica exquisita|exquisita|rare groove)\b/.test(low) ||
+        vaultDirectGenreMatch
+      ) {
+        const themeMatch =
+          low.match(
+            /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|tangos|milonga|folklore|flamenco|blues|bolero|boleros|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
+          ) || vaultDirectGenreMatch;
+        const pickedTheme = themeMatch ? themeMatch[1].replace(/^(tango|bolero)s$/, '$1') : undefined;
         const msg = pickedTheme
-          ? `Abriendo tu bóveda de Joyas Ocultas de ${pickedTheme}.`
-          : 'Abriendo tu bóveda de diez mil Joyas Ocultas.';
+          ? `Abriendo tu bóveda curada de ${pickedTheme}.`
+          : 'Abriendo tu bóveda de joyas ocultas.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
         await handleLaunchHiddenGems(pickedTheme);

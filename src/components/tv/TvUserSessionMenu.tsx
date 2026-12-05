@@ -22,6 +22,7 @@ import {
   Search
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
+import { QuickContactsModal } from './QuickContactsModal';
 import { useAtlasAuthStore } from '../../store/atlas/atlasAuthStore';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -121,6 +122,7 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
   const [savingPassword, setSavingPassword] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [connectedSocialCount, setConnectedSocialCount] = useState<number | null>(null);
+  const [quickContactsOpen, setQuickContactsOpen] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1094,6 +1096,14 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                   }}
                 />
                 <MenuRow
+                  icon={<Smartphone size={15} />}
+                  label="Contactos del celular (WhatsApp)"
+                  onClick={() => {
+                    setOpen(false);
+                    setQuickContactsOpen(true);
+                  }}
+                />
+                <MenuRow
                   icon={<Sliders size={15} />}
                   label="Configuración"
                   hasSubmenu
@@ -1134,6 +1144,10 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
         </div>
       )}
       </div>
+      <QuickContactsModal
+        open={quickContactsOpen}
+        onClose={() => setQuickContactsOpen(false)}
+      />
     </div>
   );
 }

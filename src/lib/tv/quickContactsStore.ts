@@ -1,0 +1,161 @@
+/**
+ * YOUAPP TV — Agenda Rápida de Contactos WhatsApp para compartir por voz (US$ 0)
+ * Soporta importación directa del celular en Android Chrome (Contact Picker API)
+ * y carga manual rápida en PC / iPhone. Todo guardado localmente en el dispositivo.
+ */
+
+export interface QuickWhatsAppContact {
+  id: string;
+  name: string;
+  phone: string;
+  createdAt: string;
+}
+
+const STORAGE_KEY = 'youapp_quick_whatsapp_contacts_v1';
+
+export function normalizeNameKey(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function normalizeWhatsAppPhone(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  // Argentina: si ingresan 10 dígitos locales (ej: 1155551234), anteponer 549
+  if (digits.length === 10) return `549${digits}`;
+  // Si empieza con 0 + 10 dígitos (ej: 01155551234)
+  if (digits.length === 11 && digits.startsWith('0')) return `549${digits.slice(1)}`;
+  // Si empieza con 54 sin el 9 móvil (12 dígitos)
+  if (digits.length === 12 && digits.startsWith('54') && !digits.startsWith('549')) {
+    return `549${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+export function loadQuickContacts(): QuickWhatsAppContact[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? (parsed as QuickWhatsAppContact[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveQuickContacts(list: QuickWhatsAppContact[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 80)));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+export function upsertQuickContact(name: string, rawPhone: string): QuickWhatsAppContact | null {
+  const cleanName = String(name || '').trim();
+  const cleanPhone = normalizeWhatsAppPhone(rawPhone);
+  if (!cleanName || cleanPhone.length < 8) return null;
+
+  const list = loadQuickContacts();
+  const key = normalizeNameKey(cleanName);
+  const existingIdx = list.findIndex(
+    (c) => normalizeNameKey(c.name) === key || c.phone === cleanPhone
+  );
+
+  const item: QuickWhatsAppContact = {
+    id: existingIdx >= 0 ? list[existingIdx].id : `qc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    name: cleanName,
+    phone: cleanPhone,
+    createdAt: new Date().toISOString()
+  };
+
+  if (existingIdx >= 0) {
+    list[existingIdx] = item;
+  } else {
+    list.unshift(item);
+  }
+  saveQuickContacts(list);
+  return item;
+}
+
+export function deleteQuickContact(id: string): QuickWhatsAppContact[] {
+  const next = loadQuickContacts().filter((c) => c.id !== id);
+  saveQuickContacts(next);
+  return next;
+}
+
+export function findQuickContactByName(spokenName: string): QuickWhatsAppContact | null {
+  const target = normalizeNameKey(spokenName);
+  if (!target || target.length < 2) return null;
+  const list = loadQuickContacts();
+
+  // 1) Coincidencia exacta
+  const exact = list.find((c) => normalizeNameKey(c.name) === target);
+  if (exact) return exact;
+
+  // 2) Prefijo (ej: "edu" -> "Eduardo" o "Edu")
+  const prefix = list.find((c) => {
+    const k = normalizeNameKey(c.name);
+    return k.startsWith(target) || target.startsWith(k);
+  });
+  if (prefix) return prefix;
+
+  // 3) Palabra contenida
+  return (
+    list.find((c) => {
+      const words = normalizeNameKey(c.name).split(' ');
+      return words.some((w) => w.startsWith(target) || target.startsWith(w));
+    }) || null
+  );
+}
+
+export function extractRecipientFromShareSpeech(rawText: string): string | null {
+  const clean = String(rawText || '')
+    .trim()
+    .replace(/[?.!,]+$/g, '');
+  const m = clean.match(
+    /\b(?:compart(?:i|ir|ilo|ime|iselo)?|mand(?:a|ar|alo|aselo)?|envi(?:a|ar|alo|aselo)?)\s+(?:esto\s+|este\s+video\s+|esta\s+se[ñn]al\s+|este\s+tema\s+)?(?:a|con|para)\s+([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ0-9\s]{1,28})$/i
+  );
+  if (!m?.[1]) return null;
+  const candidate = m[1]
+    .replace(/\b(por\s+whatsapp|en\s+whatsapp|whatsapp|por\s+favor)\b/gi, '')
+    .trim();
+  if (!candidate || /^(whatsapp|todos|amigos|mi\s+grupo)$/i.test(candidate)) return null;
+  return candidate;
+}
+
+export function buildWhatsAppDirectUrl(phone: string, text: string): string {
+  const digits = normalizeWhatsAppPhone(phone);
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+export function isDeviceContactPickerSupported(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return 'contacts' in navigator && typeof (navigator as any).contacts?.select === 'function';
+}
+
+export async function pickPhoneContactsFromDevice(): Promise<QuickWhatsAppContact[]> {
+  if (!isDeviceContactPickerSupported()) return [];
+  try {
+    const picked = await (navigator as any).contacts.select(['name', 'tel'], { multiple: true });
+    if (!Array.isArray(picked)) return [];
+    const added: QuickWhatsAppContact[] = [];
+    for (const entry of picked) {
+      const name = Array.isArray(entry?.name) ? String(entry.name[0] || '').trim() : '';
+      const tel = Array.isArray(entry?.tel) ? String(entry.tel[0] || '').trim() : '';
+      if (!name || !tel) continue;
+      const saved = upsertQuickContact(name, tel);
+      if (saved) added.push(saved);
+    }
+    return added;
+  } catch {
+    return [];
+  }
+}

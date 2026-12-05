@@ -51,6 +51,12 @@ import {
   type SignalPromoItem
 } from '../../lib/tv/signalPromoStore';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
+import { QuickContactsModal } from '../tv/QuickContactsModal';
+import {
+  buildWhatsAppDirectUrl,
+  extractRecipientFromShareSpeech,
+  findQuickContactByName
+} from '../../lib/tv/quickContactsStore';
 import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
 import { buildAtlasDraftSignal } from '../../lib/tv/atlasSignalBuilder';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
@@ -154,6 +160,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [atlasVoiceStatus, setAtlasVoiceStatus] = useState<{
     text: string;
     addedBlockId?: string;
+  } | null>(null);
+  const [quickContactPrompt, setQuickContactPrompt] = useState<{
+    name: string;
+    shareText: string;
   } | null>(null);
   const atlasCmdRecRef = useRef<any>(null);
   const atlasCmdMutedPrevRef = useRef<boolean | null>(null);
@@ -861,6 +871,25 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (/\b(comparti|compartir|compartilo|compartime|mandalo|mandar|envia|enviar|whatsapp)\b/.test(low)) {
       const shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
       const title = quickSaveItem?.title || useSignalStore.getState().activeSignal?.name || 'YOUAPP TV';
+      const shareText = `Mirá esto en YOUAPP TV: ${title} ${shareUrl}`;
+      const spokenRecipient = extractRecipientFromShareSpeech(clean);
+      if (spokenRecipient) {
+        const contact = findQuickContactByName(spokenRecipient);
+        if (contact) {
+          const msg = `Abriendo WhatsApp de ${contact.name}.`;
+          pushAtlasVoiceTurn('atlas', msg);
+          showAtlasVoiceBanner(`💬 ${msg}`, undefined, 3500);
+          void speakPiperHostLine(msg, true);
+          window.open(buildWhatsAppDirectUrl(contact.phone, shareText), '_blank', 'noopener,noreferrer');
+          return;
+        }
+        const askMsg = `No tengo el WhatsApp de ${spokenRecipient}. Cargalo una vez y lo abro directo.`;
+        pushAtlasVoiceTurn('atlas', askMsg);
+        showAtlasVoiceBanner(`📱 ${askMsg}`, undefined, 4500);
+        void speakPiperHostLine(askMsg, true);
+        setQuickContactPrompt({ name: spokenRecipient, shareText });
+        return;
+      }
       showAtlasVoiceBanner('↗ Abriendo compartir…', undefined, 2500);
       void shareContentUniversal({
         title,
@@ -2769,6 +2798,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           display: none;
         }
       `}</style>
+      <QuickContactsModal
+        open={Boolean(quickContactPrompt)}
+        onClose={() => setQuickContactPrompt(null)}
+        pendingName={quickContactPrompt?.name || ''}
+        pendingShareText={quickContactPrompt?.shareText || ''}
+      />
     </div>
   );
 };

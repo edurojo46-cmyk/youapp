@@ -554,7 +554,11 @@ const EXQUISITE_WARMUP_SEEDS: DjArtistSeed[] = [
   { artist: 'Ali Farka Touré', query: 'Ali Farka Toure Ry Cooder Talking Timbuktu guitar', vibe: 'folk', energy: 3 },
   { artist: 'Tinariwen', query: 'Tinariwen KEXP live desert blues', vibe: 'folk', energy: 3 },
   { artist: 'Bombino', query: 'Bombino KEXP live Tuareg guitar', vibe: 'folk', energy: 3 },
-  { artist: 'Al Green (70s)', query: 'Al Green Love and Happiness live 1973 soul', vibe: 'acoustic', energy: 3 }
+  { artist: 'Al Green (70s)', query: 'Al Green Love and Happiness live 1973 soul', vibe: 'acoustic', energy: 3 },
+  { artist: 'Aloha Got Soul', query: 'Aloha Got Soul Hawaii rare soul AOR vinyl', vibe: 'acoustic', energy: 3 },
+  { artist: 'Light in the Attic', query: 'Light in the Attic rare soul ambient vinyl reissue', vibe: 'acoustic', energy: 2 },
+  { artist: 'Melodies International', query: 'Melodies International Floating Points rare soul vinyl', vibe: 'acoustic', energy: 3 },
+  { artist: 'COLORSxSTUDIOS', query: 'COLORS show live neo soul rare session', vibe: 'acoustic', energy: 3 }
 ];
 
 const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
@@ -584,7 +588,12 @@ const EXQUISITE_PEAK_SEEDS: DjArtistSeed[] = [
   { artist: 'Herbie Hancock (Head Hunters)', query: 'Herbie Hancock Chameleon Watermelon Man Head Hunters live', vibe: 'anthem', energy: 4 },
   { artist: 'Parcels (Live Vol. 1)', query: 'Parcels Live Vol 1 Hansa Studios funk', vibe: 'anthem', energy: 4 },
   { artist: 'Jungle (Live)', query: 'Jungle Busy Earnin Back on 74 live session', vibe: 'anthem', energy: 4 },
-  { artist: 'Ezra Collective', query: 'Ezra Collective NPR Tiny Desk UK jazz', vibe: 'anthem', energy: 4 }
+  { artist: 'Ezra Collective', query: 'Ezra Collective NPR Tiny Desk UK jazz', vibe: 'anthem', energy: 4 },
+  { artist: 'Analog Africa', query: 'Analog Africa afro funk highlife cumbia vinyl', vibe: 'anthem', energy: 4 },
+  { artist: 'Soundway Records', query: 'Soundway Records Nigerian disco Colombian cumbia rare', vibe: 'anthem', energy: 4 },
+  { artist: 'Now-Again Records', query: 'Now-Again Records deep funk private press soul vinyl', vibe: 'anthem', energy: 4 },
+  { artist: 'Athens of the North', query: 'Athens of the North modern soul boogie rare 7 inch', vibe: 'anthem', energy: 4 },
+  { artist: 'Vampisoul', query: 'Vampisoul boogaloo Latin soul chicha vinyl', vibe: 'anthem', energy: 4 }
 ];
 
 const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
@@ -613,7 +622,12 @@ const EXQUISITE_BRIDGE_SEEDS: DjArtistSeed[] = [
   { artist: 'Alfa Mist', query: 'Alfa Mist Antiphon Keep On live UK jazz', vibe: 'discovery', energy: 3 },
   { artist: 'Marlena Shaw', query: 'Marlena Shaw California Soul Woman of the Ghetto', vibe: 'discovery', energy: 3 },
   { artist: 'Bobby Caldwell & Leon Ware', query: 'Bobby Caldwell Leon Ware What You Wont Do For Love soul', vibe: 'discovery', energy: 3 },
-  { artist: 'Cerati (11 Episodios Sinfónicos)', query: 'Gustavo Cerati 11 Episodios Sinfonicos Teatro Colon en vivo', vibe: 'discovery', energy: 3 }
+  { artist: 'Cerati (11 Episodios Sinfónicos)', query: 'Gustavo Cerati 11 Episodios Sinfonicos Teatro Colon en vivo', vibe: 'discovery', energy: 3 },
+  { artist: 'My Analog Journal', query: 'My Analog Journal vinyl set rare groove jazz soul', vibe: 'discovery', energy: 3 },
+  { artist: 'The Lot Radio', query: 'The Lot Radio vinyl set soul funk jazz', vibe: 'discovery', energy: 3 },
+  { artist: 'Worldwide FM', query: 'Worldwide FM Gilles Peterson vinyl session jazz soul', vibe: 'discovery', energy: 3 },
+  { artist: 'Strut Records', query: 'Strut Records spiritual jazz afrobeat rare groove', vibe: 'discovery', energy: 3 },
+  { artist: 'Soul Jazz Records', query: 'Soul Jazz Records New Orleans funk spiritual jazz vinyl', vibe: 'discovery', energy: 3 }
 ];
 
 const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
@@ -641,7 +655,11 @@ const EXQUISITE_OUTRO_SEEDS: DjArtistSeed[] = [
   { artist: 'Nujabes', query: 'Nujabes Feather Aruarian Dance jazz hip hop', vibe: 'acoustic', energy: 2 },
   { artist: 'Chet Baker & Bill Evans', query: 'Chet Baker Bill Evans Autumn Leaves Almost Blue jazz', vibe: 'acoustic', energy: 2 },
   { artist: 'Pharoah Sanders & Alice Coltrane', query: 'Pharoah Sanders Alice Coltrane Journey in Satchidananda spiritual jazz', vibe: 'acoustic', energy: 2 },
-  { artist: 'Roberta Flack', query: 'Roberta Flack Feel Like Makin Love First Time Ever soul', vibe: 'acoustic', energy: 2 }
+  { artist: 'Roberta Flack', query: 'Roberta Flack Feel Like Makin Love First Time Ever soul', vibe: 'acoustic', energy: 2 },
+  { artist: 'Terminal Passage', query: 'Terminal Passage spiritual jazz library rare vinyl', vibe: 'acoustic', energy: 2 },
+  { artist: 'Dublab', query: 'Dublab Los Angeles vinyl session rare soul ambient', vibe: 'acoustic', energy: 2 },
+  { artist: 'Soho Radio', query: 'Soho Radio London vinyl selector soul jazz', vibe: 'acoustic', energy: 2 },
+  { artist: 'Jazzman Records', query: 'Jazzman Records spiritual jazz UK jazz funk rare', vibe: 'acoustic', energy: 2 }
 ];
 
 function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSeed {

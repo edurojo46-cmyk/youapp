@@ -211,6 +211,30 @@ export default function Home() {
         }
         return;
       }
+      if (/\b(modo correr|salgo a correr|para correr|correr|running|entrenar|gimnasio|trotar)\b/.test(low)) {
+        const msg = 'Modo Correr activado: ritmo arriba y sin pausas. ¡Buen entrenamiento!';
+        setAtlasReplyText(`🏃‍♂️ ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        try {
+          if ('wakeLock' in navigator && typeof (navigator as any).wakeLock?.request === 'function') {
+            void (navigator as any).wakeLock.request('screen').catch(() => {});
+          }
+        } catch {
+          // ignore unsupported WakeLock
+        }
+        await handleLaunchHiddenGems('correr');
+        return;
+      }
+      if (/\b(que hora es|la hora|dime la hora|decime la hora)\b/.test(low)) {
+        const now = new Date();
+        const hh = now.getHours();
+        const mm = now.getMinutes();
+        const timeText = mm === 0 ? `Son las ${hh} en punto.` : `Son las ${hh} y ${mm}.`;
+        setAtlasReplyText(`🕒 ${timeText}`);
+        pushAtlasVoiceTurn('atlas', timeText);
+        void speakPiperHostLine(timeText, true);
+        return;
+      }
       const vaultDirectGenreMatch =
         !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia)\b/.test(low) &&
         low.split(/\s+/).length <= 5

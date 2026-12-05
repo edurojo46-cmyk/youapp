@@ -58,7 +58,10 @@ import {
   findQuickContactByName,
   hydrateQuickContactsFromCloud
 } from '../../lib/tv/quickContactsStore';
-import { recordDjTrackFeedback } from '../../lib/tv/atlasMusicDjEngine';
+import {
+  buildExquisiteHiddenGemsSignal,
+  recordDjTrackFeedback
+} from '../../lib/tv/atlasMusicDjEngine';
 import {
   buildAtlasDraftSignal,
   buildShareableSignalUrl
@@ -172,6 +175,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const atlasCmdRecRef = useRef<any>(null);
   const atlasCmdMutedPrevRef = useRef<boolean | null>(null);
   const atlasVoiceStatusTimerRef = useRef<number | null>(null);
+  const sleepTimerRef = useRef<number | null>(null);
 
   const showAtlasVoiceBanner = (text: string, addedBlockId?: string, durationMs = 5200) => {
     setAtlasVoiceStatus({ text, addedBlockId });
@@ -802,6 +806,148 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     const words = low.split(/\s+/).filter(Boolean);
     const isShortCmd = words.length <= 4;
+
+    // 1) TEMPORIZADOR DE SUEÑO ("apagate en 30 minutos", "frená en 15", "cancelar temporizador")
+    if (/\b(cancelar temporizador|sacar temporizador|quitar temporizador)\b/.test(low)) {
+      if (sleepTimerRef.current) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      const msg = 'Temporizador cancelado.';
+      showAtlasVoiceBanner(`⏱ ${msg}`, undefined, 3000);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+    const sleepMatch = low.match(
+      /\b(?:apagate|apagar|frena|pausa|detene|dormir|temporizador|corta)\s+(?:en\s+)?(\d{1,3})\s*(?:minutos?|min|m\b)?/
+    );
+    if (sleepMatch?.[1]) {
+      const mins = Math.min(180, Math.max(1, parseInt(sleepMatch[1], 10)));
+      if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = window.setTimeout(() => {
+        postYtCommand('pauseVideo');
+        usePlayerStore.getState().setIsPlaying(false);
+        showAtlasVoiceBanner('🌙 Apagado automático completado', undefined, 5000);
+        sleepTimerRef.current = null;
+      }, mins * 60 * 1000);
+      const msg = `Listo, me apago solo en ${mins} minuto${mins === 1 ? '' : 's'}. Descansá.`;
+      pushAtlasVoiceTurn('atlas', msg);
+      showAtlasVoiceBanner(`🌙 Apagado en ${mins} min`, undefined, 4500);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+
+    // 2) REPETIR TEMA ACTUAL ("repetilo", "de nuevo", "otra vez", "desde el principio")
+    if (/\b(repeti\w*|de nuevo|otra vez|desde el principio|empeza de nuevo)\b/.test(low)) {
+      postYtCommand('seekTo', [0, true]);
+      postYtCommand('playVideo');
+      usePlayerStore.getState().setIsPlaying(true);
+      showAtlasVoiceBanner('🔁 Repitiendo tema desde el inicio', undefined, 2600);
+      return;
+    }
+
+    // 3) QUÉ HORA ES (sin cortar la señal)
+    if (/\b(que hora es|la hora|decime la hora|dime la hora)\b/.test(low)) {
+      const now = new Date();
+      const hh = now.getHours();
+      const mm = now.getMinutes();
+      const timeText = mm === 0 ? `Son las ${hh} en punto.` : `Son las ${hh} y ${mm}.`;
+      pushAtlasVoiceTurn('atlas', timeText);
+      showAtlasVoiceBanner(`🕒 ${timeText}`, undefined, 4500);
+      void speakPiperHostLine(timeText, true);
+      return;
+    }
+
+    // 4) VOLUMEN Y SILENCIO POR VOZ
+    if (/\b(subi el volumen|subir volumen|mas fuerte|subile)\b/.test(low)) {
+      usePlayerStore.getState().setIsMuted(false, true);
+      postYtCommand('unMute');
+      postYtCommand('setVolume', [95]);
+      showAtlasVoiceBanner('🔊 Volumen arriba', undefined, 2400);
+      return;
+    }
+    if (/\b(baja el volumen|bajar volumen|mas bajo|bajale)\b/.test(low)) {
+      postYtCommand('setVolume', [35]);
+      showAtlasVoiceBanner('🔉 Volumen suave', undefined, 2400);
+      return;
+    }
+    if (/\b(con sonido|desmutear|activa el sonido|pone sonido)\b/.test(low)) {
+      usePlayerStore.getState().setIsMuted(false, true);
+      postYtCommand('unMute');
+      showAtlasVoiceBanner('🔊 Sonido activado', undefined, 2400);
+      return;
+    }
+    if (/\b(mutear|mute|sin sonido)\b/.test(low)) {
+      usePlayerStore.getState().setIsMuted(true, true);
+      postYtCommand('mute');
+      showAtlasVoiceBanner('🔇 Silenciado', undefined, 2400);
+      return;
+    }
+
+    // 5) GUARDAR ESTE MOMENTO EXACTO ("guardá este momento", "marcá este minuto")
+    if (/\b(este momento|este minuto|este segundo|marca este|marcar este|marca el momento)\b/.test(low)) {
+      const curSec = Math.max(0, Math.floor(usePlayerStore.getState().currentTime || 0));
+      const clock = formatCutClock(curSec);
+      if (quickSaveItem) {
+        const momentItem: AtlasQuickSaveInput = {
+          ...quickSaveItem,
+          videoId: `${quickSaveItem.videoId}?t=${curSec}`,
+          title: `⏱ ${clock} · ${quickSaveItem.title}`
+        };
+        if (!isAtlasQuickSaved(momentItem)) toggleAtlasQuickSave(momentItem);
+        const msg = `Momento guardado en el minuto ${clock}.`;
+        pushAtlasVoiceTurn('atlas', msg);
+        showAtlasVoiceBanner(`📌 ${msg}`, undefined, 4000);
+        void speakPiperHostLine(msg, true);
+      }
+      return;
+    }
+
+    // 6) MODO CORRER O CAMBIO DE ENERGÍA AL VUELO ("modo correr", "más tranquilo", "más arriba")
+    const energyShift = /\b(modo correr|salgo a correr|para correr|correr|running|entrenar|gimnasio)\b/.test(low)
+      ? 'correr'
+      : /\b(mas tranquilo|baja un cambio|para relajar|calmo|mas suave)\b/.test(low)
+        ? 'tranquilo'
+        : /\b(mas arriba|levanta el ritmo|mas energia|para bailar|arriba)\b/.test(low)
+          ? 'arriba'
+          : null;
+    if (energyShift) {
+      setAtlasCmdBusy(true);
+      const label =
+        energyShift === 'correr'
+          ? '🏃‍♂️ Activando Modo Correr…'
+          : energyShift === 'tranquilo'
+            ? '🌙 Buscando clima tranquilo…'
+            : '⚡ Subiendo el ritmo…';
+      showAtlasVoiceBanner(label, undefined, 0);
+      if (energyShift === 'correr') {
+        try {
+          if ('wakeLock' in navigator && typeof (navigator as any).wakeLock?.request === 'function') {
+            void (navigator as any).wakeLock.request('screen').catch(() => {});
+          }
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        const res = await buildExquisiteHiddenGemsSignal(energyShift === 'correr' ? 15 : 12, energyShift);
+        if (res?.signal) {
+          useSignalStore.getState().setSignal(res.signal);
+          const spoken =
+            energyShift === 'correr'
+              ? 'Modo Correr activado: 15 temas arriba y sin pausas. ¡Buen entrenamiento!'
+              : energyShift === 'tranquilo'
+                ? 'Bajamos un cambio: ya suena clima tranquilo.'
+                : 'Levantamos el ritmo: ya suenan joyas bien arriba.';
+          pushAtlasVoiceTurn('atlas', spoken);
+          showAtlasVoiceBanner(`✅ ${spoken}`, undefined, 4500);
+          void speakPiperHostLine(spoken, true);
+        }
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+      return;
+    }
 
     if (
       /\b(siguiente|proxim[oa]|salta|saltar|saltalo|cambia|cambiar|cambialo|pasa este|pasalo|otro video)\b/.test(low) ||

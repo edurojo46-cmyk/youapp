@@ -44,6 +44,7 @@ import { resolveAtlasLocalIntent } from '../lib/audio/atlasSemanticBrain';
 import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
+  loadAtlasAlarms,
   parseVoiceAlarmOrder
 } from '../lib/tv/atlasAlarmsStore';
 import { loadQuickContacts } from '../lib/tv/quickContactsStore';
@@ -200,6 +201,21 @@ export default function Home() {
           created.leadMinutes > 0
             ? `Agendado: ${created.title} a las ${evClock}. A las ${trigClock} te aviso con música.`
             : `Alarma musical lista para las ${evClock}: ${created.title}.`;
+        setAtlasReplyText(`🔔 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        return;
+      }
+
+      if (/\b(mi agenda|ver agenda|que tengo agendado|mis citas|mis alarmas|tengo algo agendado)\b/.test(low)) {
+        const pending = loadAtlasAlarms().filter((a) => !a.fired);
+        const msg =
+          pending.length > 0
+            ? `Tenés ${pending.length} pendiente${pending.length > 1 ? 's' : ''}: ${pending
+                .slice(0, 3)
+                .map((a) => `${a.title} a las ${formatAlarmClock(a.eventHour, a.eventMinute)}`)
+                .join(', ')}.`
+            : 'No tenés citas agendadas por ahora. Decime por ejemplo: agendame a las 18 horas psicólogo.';
         setAtlasReplyText(`🔔 ${msg}`);
         pushAtlasVoiceTurn('atlas', msg);
         void speakPiperHostLine(msg, true);

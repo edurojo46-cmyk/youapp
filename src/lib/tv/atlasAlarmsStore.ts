@@ -114,8 +114,35 @@ export interface ParsedVoiceAlarm {
   musicTheme?: string;
 }
 
+const SPANISH_HOUR_WORDS: Array<[RegExp, string]> = [
+  [/\bveintitres\b/g, '23'],
+  [/\bveintidos\b/g, '22'],
+  [/\bveintiuna?\b/g, '21'],
+  [/\bveinte\b/g, '20'],
+  [/\bdiecinueve\b/g, '19'],
+  [/\bdieciocho\b/g, '18'],
+  [/\bdiecisiete\b/g, '17'],
+  [/\bdieciseis\b/g, '16'],
+  [/\bquince\b/g, '15'],
+  [/\bcatorce\b/g, '14'],
+  [/\btrece\b/g, '13'],
+  [/\bdoce\b|\bmediodia\b/g, '12'],
+  [/\bonce\b/g, '11'],
+  [/\bdiez\b/g, '10'],
+  [/\bnueve\b/g, '9'],
+  [/\bocho\b/g, '8'],
+  [/\bsiete\b/g, '7'],
+  [/\bseis\b/g, '6'],
+  [/\bcinco\b/g, '5'],
+  [/\bcuatro\b/g, '4'],
+  [/\btres\b/g, '3'],
+  [/\bdos\b/g, '2'],
+  [/\ba la una\b/g, 'a las 1'],
+  [/\bmedianoche\b/g, '0']
+];
+
 export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
-  const norm = String(rawText || '')
+  let norm = String(rawText || '')
     .trim()
     .toLowerCase()
     .normalize('NFD')
@@ -128,14 +155,47 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
     return null;
   }
 
-  // Extraer hora: "18 hs", "18 horas", "18:30", "a las 7 y media", "a las 18"
+  // Convertir horas dichas en letras ("a las seis", "a las dieciocho") a dígitos
+  for (const [re, num] of SPANISH_HOUR_WORDS) {
+    norm = norm.replace(re, num);
+  }
+
+  // Tema musical opcional ("con tango", "con jazz", etc.)
+  const themeMatch = norm.match(
+    /\bcon\s+(tango|jazz|soul|blues|flamenco|clasica|bolero|folklore|brasil|japon|tranquilo|arriba|correr)\b/
+  );
+  const musicTheme = themeMatch?.[1];
+
+  // 1) Soporte relativo: "agendame en 2 minutos prueba" / "alarma en 1 minuto"
+  const relMatch = norm.match(/\ben\s+(\d{1,3})\s*(?:minutos?|min)\b/);
+  if (relMatch?.[1]) {
+    const relMin = Math.min(180, Math.max(1, parseInt(relMatch[1], 10)));
+    const target = new Date(Date.now() + relMin * 60_000);
+    const titleClean = norm
+      .replace(/\b(agend\w*|recorda\w*|alarma|desperta\w*|avisame|anotame)\b/g, ' ')
+      .replace(/\ben\s+\d{1,3}\s*(?:minutos?|min)\b/g, ' ')
+      .replace(/\bcon\s+(?:tango|jazz|soul|blues|flamenco|clasica|bolero|folklore|brasil|japon|tranquilo|arriba|correr)\b/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return {
+      title: titleClean.length >= 2 ? titleClean.charAt(0).toUpperCase() + titleClean.slice(1) : 'Recordatorio',
+      hour: target.getHours(),
+      minute: target.getMinutes(),
+      leadMinutes: 0,
+      musicTheme
+    };
+  }
+
+  // 2) Hora de reloj: "18 hs", "18 horas", "18:30", "a las 7 y media", "a las 18", "las 18"
   let hour = -1;
   let minute = 0;
 
   const hmMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s*[:.]\s*(\d{2})\b/);
   const hHalfMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s+y\s+media\b/);
   const hQuarterMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s+y\s+cuarto\b/);
-  const hOnlyMatch = norm.match(/\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s*(?:hs|hrs|horas?)\b|\ba\s+las?\s+(\d{1,2})\b/);
+  const hOnlyMatch = norm.match(
+    /\b(?:a\s+las?\s+|las?\s+)?(\d{1,2})\s*(?:hs|hrs|horas?)\b|\b(?:a\s+las?|las)\s+(\d{1,2})\b/
+  );
 
   if (hmMatch) {
     hour = parseInt(hmMatch[1], 10);
@@ -153,7 +213,7 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
 
   if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
 
-  // Ajuste AM/PM si dice "de la tarde" o "de la noche"
+  // Ajuste AM/PM si dice "de la tarde" / "de la noche"
   if (/\b(de la tarde|de la noche|pm)\b/.test(norm) && hour >= 1 && hour <= 11) {
     hour += 12;
   }
@@ -162,19 +222,13 @@ export function parseVoiceAlarmOrder(rawText: string): ParsedVoiceAlarm | null {
   const isExactAlarm = /\b(alarma|desperta\w*)\b/.test(norm);
   const leadMinutes = isExactAlarm ? 0 : 60;
 
-  // Tema musical opcional ("con tango", "con jazz", "con folklore", "con joyas")
-  const themeMatch = norm.match(
-    /\bcon\s+(tango|jazz|soul|blues|flamenco|clasica|bolero|folklore|brasil|japon|tranquilo|arriba|correr)\b/
-  );
-  const musicTheme = themeMatch?.[1];
-
   // Limpiar título del evento
   const titleClean = norm
     .replace(/\b(agend\w*|recorda\w*|alarma|desperta\w*|avisame|anotame)\b/g, ' ')
     .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s*[:.]\s*\d{2}\b/g, ' ')
     .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s+y\s+(?:media|cuarto)\b/g, ' ')
     .replace(/\b(?:a\s+las?\s+|las?\s+)?\d{1,2}\s*(?:hs|hrs|horas?)\b/g, ' ')
-    .replace(/\ba\s+las?\s+\d{1,2}\b/g, ' ')
+    .replace(/\b(?:a\s+las?|las)\s+\d{1,2}\b/g, ' ')
     .replace(/\b(de la tarde|de la noche|de la manana|por favor|para el|para la|hoy|manana|que tengo|tengo)\b/g, ' ')
     .replace(/\bcon\s+(?:tango|jazz|soul|blues|flamenco|clasica|bolero|folklore|brasil|japon|tranquilo|arriba|correr)\b/g, ' ')
     .replace(/\s+/g, ' ')

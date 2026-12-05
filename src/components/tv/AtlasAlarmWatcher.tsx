@@ -18,8 +18,10 @@ import { useSignalStore } from '../../lib/tv/signalStore';
 import { playAtlasChime } from '../../lib/audio/atlasVoiceUx';
 import { speakPiperHostLine } from '../../lib/audio/piperBrowserTts';
 
+export const TEST_ATLAS_ALARM_EVENT = 'youapp:test-atlas-alarm';
+
 /**
- * Vigilante global silencioso: cada 15 s verifica si toca disparar alguna
+ * Vigilante global silencioso: cada 5 s verifica si toca disparar alguna
  * Música-Alarma (1 hora antes de una cita o a la hora exacta de una alarma).
  */
 export const AtlasAlarmWatcher: React.FC = () => {
@@ -41,27 +43,39 @@ export const AtlasAlarmWatcher: React.FC = () => {
     }
   };
 
+  const triggerAlarmNow = (alarm: AtlasMusicalAlarm, isTest = false) => {
+    if (!isTest) markAlarmFired(alarm.id);
+    setRingingAlarm(alarm);
+    playAtlasChime('start');
+    const clock = formatAlarmClock(alarm.eventHour, alarm.eventMinute);
+    const spoken =
+      alarm.leadMinutes > 0
+        ? `Atención: en una hora, a las ${clock}, tenés ${alarm.title}. Te pongo un tema lindo para prepararte.`
+        : `Son las ${clock}: ${alarm.title}. Te pongo música para arrancar.`;
+    void speakPiperHostLine(spoken, true);
+    void launchMusicForAlarm(alarm);
+  };
+
   useEffect(() => {
     const check = () => {
       const now = Date.now();
       const pending = loadAtlasAlarms().find((a) => !a.fired && a.triggerTimeMs <= now);
       if (!pending) return;
-
-      markAlarmFired(pending.id);
-      setRingingAlarm(pending);
-      playAtlasChime('start');
-
-      const clock = formatAlarmClock(pending.eventHour, pending.eventMinute);
-      const spoken =
-        pending.leadMinutes > 0
-          ? `Atención: en una hora, a las ${clock}, tenés ${pending.title}. Te pongo un tema lindo para prepararte.`
-          : `Son las ${clock}: ${pending.title}. Te pongo música para arrancar.`;
-      void speakPiperHostLine(spoken, true);
-      void launchMusicForAlarm(pending);
+      triggerAlarmNow(pending, false);
     };
 
-    const id = window.setInterval(check, 15_000);
-    return () => window.clearInterval(id);
+    const onTest = (ev: Event) => {
+      const detail = (ev as CustomEvent<AtlasMusicalAlarm>).detail;
+      if (detail) triggerAlarmNow(detail, true);
+    };
+
+    check();
+    const id = window.setInterval(check, 5_000);
+    window.addEventListener(TEST_ATLAS_ALARM_EVENT, onTest);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(TEST_ATLAS_ALARM_EVENT, onTest);
+    };
   }, []);
 
   if (!ringingAlarm || typeof document === 'undefined') return null;
@@ -393,6 +407,26 @@ export const AtlasAlarmsModal: React.FC<AtlasAlarmsModalProps> = ({ open, onClos
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      title="Probar música-alarma ahora"
+                      onClick={() => {
+                        onClose();
+                        window.dispatchEvent(new CustomEvent(TEST_ATLAS_ALARM_EVENT, { detail: a }));
+                      }}
+                      style={{
+                        background: 'rgba(34, 197, 94, 0.2)',
+                        border: 'none',
+                        borderRadius: 8,
+                        padding: '5px 8px',
+                        color: '#86efac',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Probar
+                    </button>
                     <button
                       type="button"
                       title="Guardar en el calendario del celular (.ics)"

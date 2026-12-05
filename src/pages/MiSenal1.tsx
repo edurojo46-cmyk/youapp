@@ -68,6 +68,16 @@ import {
   resetAutoSkip
 } from '../lib/player/videoResilience';
 import { usePlayerStore } from '../store/usePlayerStore';
+import { buildAgeDjMusicSignal } from '../lib/tv/atlasMusicDjEngine';
+import {
+  buildAtlasDraftSignal,
+  convertAtlasDraftToCustomSignal
+} from '../lib/tv/atlasSignalBuilder';
+import {
+  buildDemographicSurpriseTopics,
+  inferUserDemographics,
+  loadPiperProfileConfig
+} from '../lib/audio/piperProfileConfig';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
@@ -2242,6 +2252,66 @@ export default function MiSenal1() {
     coverVideoId?: string;
     secondsLeft: number;
   } | null>(null);
+  const [buildingAtlasNext, setBuildingAtlasNext] = useState(false);
+
+  const executeRepeaterHandoff = useCallback(
+    async (targetId: string) => {
+      setRepeaterHandoff(null);
+      usePlayerStore.getState().setIsMuted(false, true);
+      if (targetId !== '__atlas_auto__') {
+        navigate(
+          `/misenal1?signal=${encodeURIComponent(targetId)}&src=repetidora&from_signal=${encodeURIComponent(
+            activeSignalKey
+          )}&autoplay=1`
+        );
+        return;
+      }
+      if (buildingAtlasNext) return;
+      setBuildingAtlasNext(true);
+      setCuratedToast('ATLAS está armando una nueva señal para continuar…');
+      try {
+        const piperCfg = loadPiperProfileConfig();
+        const { ageRange, gender } = inferUserDemographics(piperCfg, null);
+        const wasMusic = /dj|m[uú]sica|rock|recital|d[eé]cadas/i.test(activeSignal?.name || '');
+        if (wasMusic) {
+          const djRes = await buildAgeDjMusicSignal({ ageRange, gender, targetCount: 12 });
+          if (djRes) {
+            useSignalStore.getState().setSignal(djRes.signal);
+            navigate(`/misenal1?signal=${encodeURIComponent(djRes.signal.id)}&autoplay=1`);
+            return;
+          }
+        }
+        const demo = buildDemographicSurpriseTopics(ageRange, gender);
+        const picks = [
+          { topic: demo.docTopic, style: 'documental' as const, label: 'Documentales' },
+          { topic: demo.musicTopic, style: 'musica' as const, label: 'Música en Vivo' },
+          { topic: demo.movieTopic, style: 'pelicula' as const, label: 'Cine Completo' }
+        ];
+        const chosen = picks[Math.floor(Math.random() * picks.length)];
+        const draft = await buildAtlasDraftSignal({
+          topic: chosen.topic,
+          style: chosen.style,
+          targetCount: 10
+        });
+        if (draft && draft.videos.length > 0) {
+          const sig = convertAtlasDraftToCustomSignal(
+            draft,
+            `ATLAS Continua · ${chosen.label}`,
+            { subtitle: 'Generada automáticamente por ATLAS al cerrar la señal anterior', visibility: 'public' }
+          );
+          useSignalStore.getState().setSignal(sig);
+          navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+          return;
+        }
+        next();
+      } catch {
+        next();
+      } finally {
+        setBuildingAtlasNext(false);
+      }
+    },
+    [activeSignal?.name, activeSignalKey, buildingAtlasNext, navigate, next]
+  );
 
   useEffect(() => {
     setRepeaterHandoff(null);
@@ -2250,14 +2320,7 @@ export default function MiSenal1() {
   useEffect(() => {
     if (!repeaterHandoff) return;
     if (repeaterHandoff.secondsLeft <= 0) {
-      const targetId = repeaterHandoff.id;
-      setRepeaterHandoff(null);
-      usePlayerStore.getState().setIsMuted(false, true);
-      navigate(
-        `/misenal1?signal=${encodeURIComponent(targetId)}&src=repetidora&from_signal=${encodeURIComponent(
-          activeSignalKey
-        )}&autoplay=1`
-      );
+      void executeRepeaterHandoff(repeaterHandoff.id);
       return;
     }
     const timer = window.setTimeout(() => {
@@ -2266,7 +2329,7 @@ export default function MiSenal1() {
       );
     }, 1000);
     return () => window.clearTimeout(timer);
-  }, [repeaterHandoff, activeSignalKey, navigate]);
+  }, [repeaterHandoff, executeRepeaterHandoff]);
 
   const handleVideoEndedWithContinuousMode = useCallback(() => {
     const totalBlocks = activeSignal?.schedule?.length || 0;
@@ -2288,6 +2351,13 @@ export default function MiSenal1() {
         });
         return;
       }
+      // Si no hay repetidora afín para mostrar, ATLAS arma automáticamente una señal nueva
+      setRepeaterHandoff({
+        id: '__atlas_auto__',
+        title: 'Nueva señal curada por ATLAS',
+        secondsLeft: 5
+      });
+      return;
     }
     if (!continuousChannelMode || channelGroups.length <= 1 || !currentBlock) {
       next();
@@ -3640,16 +3710,7 @@ export default function MiSenal1() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button
                   type="button"
-                  onClick={() => {
-                    const targetId = repeaterHandoff.id;
-                    setRepeaterHandoff(null);
-                    usePlayerStore.getState().setIsMuted(false, true);
-                    navigate(
-                      `/misenal1?signal=${encodeURIComponent(targetId)}&src=repetidora&from_signal=${encodeURIComponent(
-                        activeSignalKey
-                      )}&autoplay=1`
-                    );
-                  }}
+                  onClick={() => void executeRepeaterHandoff(repeaterHandoff.id)}
                   style={{
                     padding: '5px 11px',
                     borderRadius: 999,

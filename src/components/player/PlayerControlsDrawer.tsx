@@ -881,8 +881,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           ? `${finalTopic} oficial`
           : finalTopic;
       const ytHits = await searchYouTubeVideos(ytQuery, 8).catch(() => []);
+      const validYtHits = ytHits.filter(
+        (v) => typeof v?.videoId === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(v.videoId)
+      );
       const ytMatch =
-        ytHits.find((v) => v.id && !existingIds.has(v.id)) || ytHits[0] || null;
+        validYtHits.find((v) => !existingIds.has(v.videoId)) || validYtHits[0] || null;
 
       let picked: {
         videoId: string;
@@ -894,12 +897,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         publishedAt?: string;
       } | null = ytMatch
         ? {
-            videoId: ytMatch.id,
+            videoId: ytMatch.videoId,
             title: ytMatch.title,
             channelTitle: ytMatch.channelTitle || finalTopic,
-            thumbnailUrl: ytMatch.thumbnail || `https://i.ytimg.com/vi/${ytMatch.id}/hqdefault.jpg`,
-            durationSec: ytMatch.durationSec || 240,
-            viewCount: ytMatch.viewCount,
+            thumbnailUrl: ytMatch.thumbnail || `https://i.ytimg.com/vi/${ytMatch.videoId}/hqdefault.jpg`,
+            durationSec: 240,
             publishedAt: ytMatch.publishedAt
           }
         : null;

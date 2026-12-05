@@ -574,13 +574,27 @@ export default function Home() {
         /\b(esa pelicula|ese tema|esa cancion|esa banda|ese cantante|ese musico|ese documental|parecido a|otro parecido|para un dia|nostalg|melancol|triste|vino|lluvia|sobre el|sobre la|que me recomendas|recomendame|sugerime)\b/i.test(
           low
         );
+      const isDirectNewsRequest =
+        !/\b(que paso|quien gano|cuanto esta|por que|como salio|explicame|contame)\b/i.test(low) &&
+        !/[?¿]/.test(cleanRaw) &&
+        /\b(ultimas noticias|noticias ultimas|noticias de hoy|noticias hoy|noticiero|noticias argentina|ultimas novedades|ultimo momento)\b/i.test(
+          low
+        );
+      const isDirectMediaTopic =
+        !/\b(que es|quien|como|por que|cuando|donde|sabes|decime|contame|explicame|receta|cuanto)\b/i.test(low) &&
+        !/[?¿]/.test(cleanRaw) &&
+        /^(noticias|peliculas?|cine|documentales?|musica|recitales?|futbol|deportes|comedia|suspenso|terror|accion|historia|ciencia|rock|cumbia|cuarteto|trap|folklore|tango)\b/i.test(
+          low
+        );
       const isExplicitDirectMediaCommand =
         !chatModeRef.current &&
         !isIndirectOrAtmospheric &&
         !/[?¿]/.test(cleanRaw) &&
-        /^(poneme|pone|armame|arma|haceme|hace|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|videos de|una senal de|un canal de)\s+\S+/i.test(
-          low
-        );
+        (isDirectNewsRequest ||
+          isDirectMediaTopic ||
+          /^(poneme|pone|armame|arma|haceme|hace|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|videos de|una senal de|un canal de)\s+\S+/i.test(
+            low
+          ));
       const isConversationalOrMood = !isExplicitDirectMediaCommand;
 
       let aiTopic = '';
@@ -669,7 +683,15 @@ export default function Home() {
         .replace(/^([uú]ltimas?\s+noticias?\s+de|lo\s+[uú]ltimo\s+de|actualidad\s+de|novedades\s+de)\s+/i, '')
         .trim();
 
-      const finalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
+      const rawFinalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
+      const finalTopic = /^(noticias?|ultimas?\s+noticias?|noticias?\s+ultimas?|noticiero|noticias?\s+de\s+hoy|ultimo\s+momento)$/i.test(
+        rawFinalTopic
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .trim()
+      )
+        ? 'noticias argentina hoy'
+        : rawFinalTopic;
       const detectedStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
         aiStyle ||
         (/\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)

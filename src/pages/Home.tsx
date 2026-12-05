@@ -47,6 +47,7 @@ import {
   normalizeArgentineVoiceTranscript,
   recordAtlasTaste,
   resolveAtlasLocalIntent,
+  searchAtlasSemanticVectors,
   setAtlasRadioHostMode,
   setPendingSleepTimerMinutes,
   splitCompoundVoiceOrder
@@ -622,6 +623,45 @@ export default function Home() {
         const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;
         setAtlasReplyText(replyStart);
         void speakPiperHostLine(replyStart, true);
+      }
+
+      // Búsqueda semántica vectorial (pgvector + puntaje aprendido) para climas/emociones musicales
+      const isAtmosphericMusicAsk =
+        detectedStyle === 'musica' &&
+        /\b(nostalg|melancol|triste|alegre|suave|calido|cálido|vino|noche|tarde|manana|mañana|lluvia|guitarra|piano|saxo|bandoneon|bandoneón|instrumental|romantic|romántic|viaje|ruta|playa|atardecer|cafe|café|vinilo|raro|exquisit|energia|energía|bailar)\b/i.test(
+          low
+        );
+      if (isAtmosphericMusicAsk) {
+        const vecHits = await searchAtlasSemanticVectors(finalTopic, 16);
+        if (vecHits.length >= 6) {
+          const vecDraft = {
+            id: `atlas-vec-${Date.now()}`,
+            title: `🧠 ATLAS · ${finalTopic}`,
+            subtitle: `Curaduría semántica vectorial (${vecHits.length} joyas afines)`,
+            topic: finalTopic,
+            style: 'musica' as const,
+            videos: vecHits.slice(0, 12).map((v, idx) => ({
+              videoId: v.video_id,
+              provider: 'youtube' as const,
+              title: v.title,
+              channelName: v.creator_name,
+              thumbnailUrl: v.thumbnail_url || `https://i.ytimg.com/vi/${v.video_id}/hqdefault.jpg`,
+              durationSec: v.duration_seconds || 260,
+              role: idx === 0 ? 'apertura' : idx === 11 ? 'cierre' : 'desarrollo'
+            }))
+          } as any;
+          const sig = convertAtlasDraftToCustomSignal(vecDraft, `🧠 ${finalTopic}`, {
+            subtitle: `Búsqueda semántica ATLAS · aprende de tus gustos`,
+            visibility: 'public'
+          });
+          recordAtlasTaste(finalTopic, 'musica');
+          useSignalStore.getState().setSignal(sig);
+          const doneMsg = `Listo, armé tu señal semántica de ${finalTopic}.`;
+          setAtlasReplyText(doneMsg);
+          void speakPiperHostLine(doneMsg, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+          return;
+        }
       }
 
       let draft = await buildAtlasDraftSignal({

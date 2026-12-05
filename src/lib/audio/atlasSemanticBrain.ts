@@ -8,7 +8,64 @@
  * - Control natural del reproductor ("no me gusta este" -> next, "volvé a ponerlo" -> repeat)
  */
 
-import { supabase } from '../supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
+
+export interface AtlasVectorMatch {
+  video_id: string;
+  title: string;
+  creator_name: string;
+  thumbnail_url: string;
+  duration_seconds: number;
+  views: number;
+  tags: string[];
+  atlas_score: number;
+  similarity: number;
+  final_rank: number;
+}
+
+/** Envía aprendizaje real (like / complete / skip) al motor vectorial de ATLAS en Supabase (US$ 0). */
+export function sendAtlasVectorFeedback(
+  videoId: string | undefined,
+  event: 'like' | 'complete' | 'skip'
+): void {
+  const cleanId = String(videoId || '').trim();
+  if (!/^[A-Za-z0-9_-]{11}$/.test(cleanId) || !supabaseUrl) return;
+  const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+  void fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-vector-feedback`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+    },
+    body: JSON.stringify({ videoId: cleanId, event })
+  }).catch(() => {});
+}
+
+/** Busca en la bóveda vectorial por significado, clima y emoción (pgvector + puntaje aprendido). */
+export async function searchAtlasSemanticVectors(
+  query: string,
+  limit = 16
+): Promise<AtlasVectorMatch[]> {
+  const clean = String(query || '').trim();
+  if (clean.length < 3 || !supabaseUrl) return [];
+  try {
+    const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+    const res = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-vector-search`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+      },
+      body: JSON.stringify({ query: clean, limit }),
+      signal: AbortSignal.timeout(5500)
+    });
+    if (!res.ok) return [];
+    const data = (await res.json().catch(() => null)) as { ok?: boolean; items?: AtlasVectorMatch[] } | null;
+    return data?.ok && Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
 
 export type AtlasSemanticIntent =
   | { type: 'sleep_timer'; minutes: number }

@@ -498,6 +498,121 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (mode === 'atlas-vector-feedback') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+      const sbKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+      const body = (await req.json().catch(() => ({}))) as { videoId?: string; event?: string };
+      const vid = String(body?.videoId || '').trim();
+      const ev = String(body?.event || '').trim();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || !['like', 'complete', 'skip'].includes(ev)) {
+        return new Response(JSON.stringify({ ok: false, error: 'invalid feedback' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      if (sbUrl && sbKey) {
+        await fetch(`${sbUrl}/rest/v1/rpc/record_atlas_vector_feedback`, {
+          method: 'POST',
+          headers: {
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ p_video_id: vid, p_event: ev })
+        }).catch(() => {});
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 200,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
+    if (mode === 'atlas-vector-search') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
+      const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+      const sbKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+      if (!geminiKey || !sbUrl || !sbKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'config missing' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const body = (await req.json().catch(() => ({}))) as { query?: string; limit?: number };
+      const q = String(body?.query || '').trim().slice(0, 260);
+      const matchCount = Math.min(30, Math.max(4, Number(body?.limit || 16)));
+      if (q.length < 3) {
+        return new Response(JSON.stringify({ ok: false, error: 'short query' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      try {
+        const embRes = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent?key=${geminiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              model: 'models/gemini-embedding-001',
+              outputDimensionality: 768,
+              content: { parts: [{ text: q }] }
+            }),
+            signal: AbortSignal.timeout(6000)
+          }
+        );
+        if (!embRes.ok) {
+          return new Response(JSON.stringify({ ok: false, error: `embed ${embRes.status}` }), {
+            status: 502,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        const embJson = await embRes.json();
+        const vec = embJson?.embedding?.values;
+        if (!Array.isArray(vec) || vec.length !== 768) {
+          return new Response(JSON.stringify({ ok: false, error: 'bad vector' }), {
+            status: 502,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        const rpcRes = await fetch(`${sbUrl}/rest/v1/rpc/match_atlas_semantic_vectors`, {
+          method: 'POST',
+          headers: {
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            query_embedding: `[${vec.join(',')}]`,
+            match_count: matchCount,
+            min_similarity: 0.35
+          }),
+          signal: AbortSignal.timeout(5000)
+        });
+        const items = rpcRes.ok ? await rpcRes.json().catch(() => []) : [];
+        return new Response(JSON.stringify({ ok: true, items }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      } catch {
+        return new Response(JSON.stringify({ ok: false, error: 'vector_search_failed' }), {
+          status: 502,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+    }
+
     if (mode === 'atlas-stt') {
       if (req.method !== 'POST') {
         return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {

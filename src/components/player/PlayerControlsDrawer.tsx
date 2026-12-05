@@ -81,6 +81,7 @@ import {
   loadAtlasPersonalRules,
   normalizeArgentineVoiceTranscript,
   resolveAtlasLocalIntent,
+  sendAtlasVectorFeedback,
   setAtlasRadioHostMode
 } from '../../lib/audio/atlasSemanticBrain';
 import { isAtlasProMicSupported, startAtlasProMic } from '../../lib/audio/atlasProMic';
@@ -956,6 +957,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
     if (localIntent?.type === 'control' && localIntent.command === 'next') {
       if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
+      sendAtlasVectorFeedback(quickSaveItem?.videoId, 'skip');
       useSignalStore.getState().next();
       showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
       return;
@@ -1146,6 +1148,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       (isShortCmd && !/\bde\b/.test(low) && /\b(pasa|pasar|otro|otra)\b/.test(low))
     ) {
       if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
+      sendAtlasVectorFeedback(quickSaveItem?.videoId, 'skip');
       useSignalStore.getState().next();
       showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
       return;
@@ -1203,6 +1206,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       if (quickSaveItem) {
         if (!isAtlasQuickSaved(quickSaveItem)) toggleAtlasQuickSave(quickSaveItem);
         recordDjTrackFeedback(quickSaveItem.title, 'engage');
+        sendAtlasVectorFeedback(quickSaveItem.videoId, 'like');
         const msg = 'Guardado en tus favoritos.';
         pushAtlasVoiceTurn('atlas', msg);
         showAtlasVoiceBanner(`❤️ ${msg}`, undefined, 3200);

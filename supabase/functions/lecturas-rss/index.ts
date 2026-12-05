@@ -518,6 +518,8 @@ Deno.serve(async (req: Request) => {
         userName?: string;
         context?: 'home' | 'player';
         history?: Array<{ role?: string; text?: string }>;
+        contactNames?: string[];
+        localHour?: number;
       };
       const userPrompt = String(body?.prompt || '').trim().slice(0, 320);
       if (!userPrompt) {
@@ -532,12 +534,21 @@ Deno.serve(async (req: Request) => {
             .map((h) => `${h.role === 'atlas' ? 'ATLAS' : 'Usuario'}: ${String(h.text || '').slice(0, 140)}`)
             .join('\n')
         : '';
+      const contactList = Array.isArray(body?.contactNames)
+        ? body.contactNames.map((n) => String(n || '').trim().slice(0, 24)).filter(Boolean).slice(0, 20)
+        : [];
+      const hourLabel =
+        typeof body?.localHour === 'number' && body.localHour >= 0 && body.localHour <= 23
+          ? `Hora local del usuario: ${body.localHour}:00.`
+          : '';
       const ctxInfo = [
         body?.userName ? `Usuario: ${String(body.userName).slice(0, 30)}.` : '',
+        hourLabel,
         body?.currentVideoTitle ? `Video actual en pantalla: "${String(body.currentVideoTitle).slice(0, 90)}".` : '',
+        contactList.length > 0 ? `Contactos rápidos de WhatsApp del usuario (solo nombres): ${contactList.join(', ')}.` : '',
         body?.context === 'player'
-          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video").'
-          : 'El usuario está en la pantalla de Inicio (si pide armar una señal o recomienda ver/escuchar algo, usá action="build_signal"; si pide joyas ocultas o soul raro de vinilo, usá action="gems").',
+          ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video"; si pide saltar/pausar/repetir/volumen/guardar, usá action="control"; si pide mandar o mostrar esto a alguien, usá action="share"; si pide apagarse en X minutos o dormir, usá action="sleep_timer").'
+          : 'El usuario está en la pantalla de Inicio (si pide un género/clima de nuestra bóveda curada —tango, japon, brasil, soul, jazz, blues, flamenco, clasica, bolero, folklore, correr, tranquilo, arriba, tailandia, india, portugal, africa— usá action="gems" con theme; si pide armar otra señal concreta usá action="build_signal").',
         historyLines ? `Conversación reciente:\n${historyLines}` : ''
       ]
         .filter(Boolean)
@@ -547,10 +558,9 @@ Deno.serve(async (req: Request) => {
         `Sos ATLAS, el asistente de voz de YOUAPP TV (hablás en español argentino cálido, natural y conciso, máximo 2 frases cortas). ` +
         `${ctxInfo}\n` +
         `Devolvé SOLO un JSON válido con esta forma exacta: ` +
-        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing","topic":"consulta limpia para buscar videos en YouTube si action es build_signal o queue_video, si no vacio","style":"musica|documental|pelicula|noticias|general"}. ` +
-        `Usá la conversación reciente para resolver referencias como "de qué país es", "poneme otro parecido", "contame más". ` +
-        `Si el usuario hace una pregunta general o charla, respondé claro y usá action="chat". ` +
-        `Si pide un clima/estado de ánimo musical o recomendación para ver/escuchar, contestá cálido y elegí un topic concreto de búsqueda con action="${body?.context === 'player' ? 'queue_video' : 'build_signal'}".\n\nPedido del usuario: ${userPrompt}`;
+        `{"reply":"tu respuesta hablada corta en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"consulta limpia para buscar videos si action es build_signal o queue_video","style":"musica|documental|pelicula|noticias|general","theme":"tango|japon|brasil|soul|jazz|blues|flamenco|clasica|bolero|folklore|correr|tranquilo|arriba|tailandia|india|portugal|africa si action=gems, si no vacio","minutes":0,"recipient":"nombre exacto del contacto si action=share","command":"next|prev|pause|play|repeat|speed2|speed1|vol_up|vol_down|mute|unmute|save|save_moment|what_is_playing|resume si action=control"}. ` +
+        `Usá la conversación reciente y tu cultura general para resolver referencias indirectas ("el bandoneonista de Adiós Nonino" -> Astor Piazzolla, "me voy a dormir en media hora" -> sleep_timer 30, "que Edu escuche esto" -> share recipient Edu, "día pesado / lluvia" -> gems theme tranquilo). ` +
+        `Si el usuario hace una pregunta general o charla, respondé claro y usá action="chat".\n\nPedido del usuario: ${userPrompt}`;
 
       try {
         const gRes = await fetch(
@@ -561,8 +571,8 @@ Deno.serve(async (req: Request) => {
             body: JSON.stringify({
               contents: [{ parts: [{ text: sysPrompt }] }],
               generationConfig: {
-                temperature: 0.5,
-                maxOutputTokens: 220,
+                temperature: 0.4,
+                maxOutputTokens: 260,
                 responseMimeType: 'application/json'
               }
             }),
@@ -582,16 +592,36 @@ Deno.serve(async (req: Request) => {
           action?: string;
           topic?: string;
           style?: string;
+          theme?: string;
+          minutes?: number;
+          recipient?: string;
+          command?: string;
         };
-        const allowedActions = new Set(['chat', 'build_signal', 'queue_video', 'surprise', 'dj', 'gems', 'briefing']);
+        const allowedActions = new Set([
+          'chat',
+          'build_signal',
+          'queue_video',
+          'surprise',
+          'dj',
+          'gems',
+          'briefing',
+          'sleep_timer',
+          'share',
+          'control'
+        ]);
         const allowedStyles = new Set(['musica', 'documental', 'pelicula', 'noticias', 'general']);
+        const minsVal = Number(parsed?.minutes || 0);
         return new Response(
           JSON.stringify({
             ok: true,
             reply: String(parsed?.reply || 'Acá estoy para ayudarte en YOUAPP TV.').slice(0, 260),
             action: allowedActions.has(String(parsed?.action || '')) ? parsed.action : 'chat',
             topic: String(parsed?.topic || '').trim().slice(0, 90),
-            style: allowedStyles.has(String(parsed?.style || '')) ? parsed.style : 'general'
+            style: allowedStyles.has(String(parsed?.style || '')) ? parsed.style : 'general',
+            theme: String(parsed?.theme || '').trim().slice(0, 32),
+            minutes: Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0,
+            recipient: String(parsed?.recipient || '').trim().slice(0, 32),
+            command: String(parsed?.command || '').trim().slice(0, 24)
           }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );

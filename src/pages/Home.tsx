@@ -40,6 +40,8 @@ import {
   playAtlasChime,
   pushAtlasVoiceTurn
 } from '../lib/audio/atlasVoiceUx';
+import { resolveAtlasLocalIntent } from '../lib/audio/atlasSemanticBrain';
+import { loadQuickContacts } from '../lib/tv/quickContactsStore';
 import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
@@ -182,6 +184,35 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
+      const localIntent = resolveAtlasLocalIntent(cleanRaw, 'home');
+      if (localIntent?.type === 'clock') {
+        const now = new Date();
+        const hh = now.getHours();
+        const mm = now.getMinutes();
+        const timeText = mm === 0 ? `Son las ${hh} en punto.` : `Son las ${hh} y ${mm}.`;
+        setAtlasReplyText(`🕒 ${timeText}`);
+        pushAtlasVoiceTurn('atlas', timeText);
+        void speakPiperHostLine(timeText, true);
+        return;
+      }
+      if (localIntent?.type === 'vault') {
+        if (localIntent.theme === 'correr') {
+          try {
+            if ('wakeLock' in navigator && typeof (navigator as any).wakeLock?.request === 'function') {
+              void (navigator as any).wakeLock.request('screen').catch(() => {});
+            }
+          } catch {
+            // ignore
+          }
+        }
+        const msg = `Abriendo ${localIntent.label || localIntent.theme || 'tu bóveda de joyas'}.`;
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
+        await handleLaunchHiddenGems(localIntent.theme);
+        return;
+      }
+
       if (
         /\b(donde deje|lo ultimo|ultima senal|retoma|retomar|continuar viendo)\b/.test(low) ||
         (low.split(/\s+/).length <= 3 && /\b(segui|seguir|continuar|continua|volve|volver)\b/.test(low))
@@ -289,12 +320,11 @@ export default function Home() {
         return;
       }
 
-      // Modo híbrido inteligente: si es pregunta abierta, charla o pedido creativo/de estado de ánimo,
-      // consulta a Gemini Flash Lite (US$ 0) con memoria de últimos turnos.
+      // CAPA 2 — Traductor Semántico Híbrido (Gemini Flash Lite, US$ 0) para frases naturales (4+ palabras o preguntas)
       const isConversationalOrMood =
-        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|otro parecido|estilo)\b|[?¿]/i.test(
+        /\b(hola|como estas|quien|que es|que significa|de que ano|de que pais|cuando|donde|por que|contame|explicame|recomendame|sugerime|para un dia|tranquilo|alegre|triste|lluvia|trabajar|estudiar|dormir|relajarme|parecido a|otro parecido|estilo|esa banda|ese cantante|ese musico)\b|[?¿]/i.test(
           low
-        ) || cleanRaw.split(/\s+/).length >= 6;
+        ) || cleanRaw.split(/\s+/).length >= 4;
 
       let aiTopic = '';
       let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -313,7 +343,9 @@ export default function Home() {
               prompt: cleanRaw,
               userName: loadPiperProfileConfig().userName || '',
               context: 'home',
-              history: getAtlasVoiceMemory()
+              history: getAtlasVoiceMemory(),
+              contactNames: loadQuickContacts().map((c) => c.name),
+              localHour: new Date().getHours()
             }),
             signal: AbortSignal.timeout(7500)
           });
@@ -322,6 +354,7 @@ export default function Home() {
             reply?: string;
             action?: string;
             topic?: string;
+            theme?: string;
             style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
           } | null;
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
@@ -331,7 +364,7 @@ export default function Home() {
             aiSpokeAlready = true;
             if (aiJson.action === 'chat') return;
             if (aiJson.action === 'gems') {
-              await handleLaunchHiddenGems(aiJson.topic || low);
+              await handleLaunchHiddenGems(aiJson.theme || aiJson.topic || low);
               return;
             }
             if (aiJson.action === 'surprise') {

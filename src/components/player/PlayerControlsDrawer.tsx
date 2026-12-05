@@ -56,7 +56,8 @@ import {
   buildWhatsAppDirectUrl,
   extractRecipientFromShareSpeech,
   findQuickContactByName,
-  hydrateQuickContactsFromCloud
+  hydrateQuickContactsFromCloud,
+  loadQuickContacts
 } from '../../lib/tv/quickContactsStore';
 import {
   buildExquisiteHiddenGemsSignal,
@@ -73,6 +74,7 @@ import {
   playAtlasChime,
   pushAtlasVoiceTurn
 } from '../../lib/audio/atlasVoiceUx';
+import { resolveAtlasLocalIntent } from '../../lib/audio/atlasSemanticBrain';
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
@@ -807,6 +809,79 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const words = low.split(/\s+/).filter(Boolean);
     const isShortCmd = words.length <= 4;
 
+    // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
+    const savedNames = loadQuickContacts().map((c) => c.name);
+    const localIntent = resolveAtlasLocalIntent(clean, 'player', savedNames);
+    if (localIntent?.type === 'cancel_sleep_timer') {
+      if (sleepTimerRef.current) {
+        window.clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      const msg = 'Temporizador cancelado.';
+      showAtlasVoiceBanner(`⏱ ${msg}`, undefined, 3000);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+    if (localIntent?.type === 'sleep_timer') {
+      const mins = localIntent.minutes;
+      if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+      sleepTimerRef.current = window.setTimeout(() => {
+        postYtCommand('pauseVideo');
+        usePlayerStore.getState().setIsPlaying(false);
+        showAtlasVoiceBanner('🌙 Apagado automático completado', undefined, 5000);
+        sleepTimerRef.current = null;
+      }, mins * 60 * 1000);
+      const msg = `Listo, me apago solo en ${mins} minuto${mins === 1 ? '' : 's'}. Descansá.`;
+      pushAtlasVoiceTurn('atlas', msg);
+      showAtlasVoiceBanner(`🌙 Apagado en ${mins} min`, undefined, 4500);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+    if (localIntent?.type === 'control' && localIntent.command === 'next') {
+      if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
+      useSignalStore.getState().next();
+      showAtlasVoiceBanner('⏭ Pasando al siguiente video', undefined, 2500);
+      return;
+    }
+    if (localIntent?.type === 'control' && localIntent.command === 'repeat') {
+      postYtCommand('seekTo', [0, true]);
+      postYtCommand('playVideo');
+      usePlayerStore.getState().setIsPlaying(true);
+      showAtlasVoiceBanner('🔁 Repitiendo tema desde el inicio', undefined, 2600);
+      return;
+    }
+    if (localIntent?.type === 'share' && localIntent.recipient) {
+      await hydrateQuickContactsFromCloud();
+      const sig = useSignalStore.getState().activeSignal;
+      const curVid = String(
+        quickSaveItem?.videoId ||
+          usePlayerStore.getState().currentBlock?.contentItem?.providerId ||
+          usePlayerStore.getState().currentBlock?.contentItem?.id ||
+          ''
+      ).trim();
+      const shareUrl =
+        sig && Array.isArray(sig.schedule) && sig.schedule.length > 0
+          ? buildShareableSignalUrl({ id: sig.id, name: sig.name, schedule: sig.schedule })
+          : typeof window !== 'undefined'
+            ? window.location.href
+            : 'https://youapptv.com';
+      const title = sig?.name || quickSaveItem?.title || 'YOUAPP TV';
+      const shareText = `📡 ${title}${quickSaveItem?.title ? ` — ${quickSaveItem.title}` : ''}\n${shareUrl}`;
+      const contact = findQuickContactByName(localIntent.recipient);
+      if (contact) {
+        const msg = `Abriendo WhatsApp de ${contact.name}.`;
+        pushAtlasVoiceTurn('atlas', msg);
+        showAtlasVoiceBanner(`💬 ${msg}`, undefined, 3500);
+        void speakPiperHostLine(msg, true);
+        const waUrl = buildWhatsAppDirectUrl(contact.phone, shareText);
+        const popup = window.open(waUrl, '_blank', 'noopener,noreferrer');
+        if (!popup) window.location.href = waUrl;
+        return;
+      }
+      setQuickContactPrompt({ name: localIntent.recipient, shareText });
+      return;
+    }
+
     // 1) TEMPORIZADOR DE SUEÑO ("apagate en 30 minutos", "frená en 15", "cancelar temporizador")
     if (/\b(cancelar temporizador|sacar temporizador|quitar temporizador)\b/.test(low)) {
       if (sleepTimerRef.current) {
@@ -1088,9 +1163,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
     const isConversational =
-      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia)\b|[?¿]/i.test(
+      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|tranquilo|alegre|triste|lluvia|esa banda|ese musico|ese cantante)\b|[?¿]/i.test(
         low
-      );
+      ) || words.length >= 4;
 
     let aiTopic = '';
     let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -1109,7 +1184,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             prompt: clean,
             currentVideoTitle: quickSaveItem?.title || '',
             context: 'player',
-            history: getAtlasVoiceMemory()
+            history: getAtlasVoiceMemory(),
+            contactNames: savedNames,
+            localHour: new Date().getHours()
           }),
           signal: AbortSignal.timeout(7500)
         });
@@ -1118,12 +1195,49 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           reply?: string;
           action?: string;
           topic?: string;
+          theme?: string;
+          minutes?: number;
+          recipient?: string;
+          command?: string;
           style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
         } | null;
         if (aiRes.ok && aiJson?.ok && aiJson.reply) {
           pushAtlasVoiceTurn('atlas', aiJson.reply);
           showAtlasVoiceBanner(`📡 ${aiJson.reply}`, undefined, 6500);
           void speakPiperHostLine(aiJson.reply, true);
+          if (aiJson.action === 'sleep_timer' && aiJson.minutes && aiJson.minutes > 0) {
+            if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
+            sleepTimerRef.current = window.setTimeout(() => {
+              postYtCommand('pauseVideo');
+              usePlayerStore.getState().setIsPlaying(false);
+              showAtlasVoiceBanner('🌙 Apagado automático completado', undefined, 5000);
+              sleepTimerRef.current = null;
+            }, aiJson.minutes * 60 * 1000);
+            setAtlasCmdBusy(false);
+            return;
+          }
+          if (aiJson.action === 'gems') {
+            const res = await buildExquisiteHiddenGemsSignal(12, aiJson.theme || aiJson.topic || undefined);
+            if (res?.signal) useSignalStore.getState().setSignal(res.signal);
+            setAtlasCmdBusy(false);
+            return;
+          }
+          if (aiJson.action === 'control' && aiJson.command) {
+            if (aiJson.command === 'next') useSignalStore.getState().next();
+            else if (aiJson.command === 'prev') useSignalStore.getState().previous();
+            else if (aiJson.command === 'pause') {
+              postYtCommand('pauseVideo');
+              usePlayerStore.getState().setIsPlaying(false);
+            } else if (aiJson.command === 'play') {
+              postYtCommand('playVideo');
+              usePlayerStore.getState().setIsPlaying(true);
+            } else if (aiJson.command === 'repeat') {
+              postYtCommand('seekTo', [0, true]);
+              postYtCommand('playVideo');
+            }
+            setAtlasCmdBusy(false);
+            return;
+          }
           if (aiJson.action === 'chat' || !aiJson.topic) {
             setAtlasCmdBusy(false);
             return;

@@ -16,6 +16,11 @@ import {
 import type { CustomSignal } from './signalTypes';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 import { supabase } from '../supabase';
+import {
+  getTodayServedMusicState,
+  isTrackServedToday,
+  recordTodayServedTracks
+} from './dailyServedMusicTracker';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_48H_KEY = 'youapp_dj_seen_48h_v1';
@@ -623,6 +628,7 @@ export async function buildAgeDjMusicSignal(params: {
   );
 
   const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+  const todayServed = getTodayServedMusicState();
   const usedIds = new Set<string>();
   const perArtistBuckets: Array<AtlasDraftSignal['videos']> = [];
 
@@ -633,6 +639,9 @@ export async function buildAgeDjMusicSignal(params: {
     const candidates = d.videos
       .filter((v) => v.videoId && !usedIds.has(v.videoId))
       .sort((a, b) => {
+        const aServedToday = isTrackServedToday(a.videoId, a.title, todayServed) ? 0 : 1;
+        const bServedToday = isTrackServedToday(b.videoId, b.title, todayServed) ? 0 : 1;
+        if (aServedToday !== bServedToday) return bServedToday - aServedToday;
         const aFresh = recentVideos.has(a.videoId) ? 0 : 1;
         const bFresh = recentVideos.has(b.videoId) ? 0 : 1;
         if (aFresh !== bFresh) return bFresh - aFresh;
@@ -660,8 +669,9 @@ export async function buildAgeDjMusicSignal(params: {
   writeLocalList(
     DJ_SEEN_VIDEOS_KEY,
     [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...finalVideos.map((v) => v.videoId)],
-    60
+    120
   );
+  recordTodayServedTracks(finalVideos);
 
   const artists = chosenSeeds.map((s) => s.artist);
   const title = `🎧 DJ YOUAPP · ${era.eraLabel}`;
@@ -855,7 +865,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\btop100-irlanda\b/i, label: '🇮🇪 Irlanda · Top 100 Populares', tags: ['top100-irlanda'] },
   { match: /\btop100-australia\b/i, label: '🇦🇺 Australia · Top 100 Populares', tags: ['top100-australia'] },
   { match: /\btop100-canada\b/i, label: '🇨🇦 Canadá · Top 100 Populares', tags: ['top100-canada'] },
-  { match: /\b(oro|musica oro|lo mejor de lo mejor|obras maestras|seleccion oro)\b/i, label: '🏆 Música Oro · Lo Mejor de lo Mejor', tags: ['musica-oro'] },
+  { match: /\b(oro|musica oro|musica de oro|musica hora|lo mejor de lo mejor|obras maestras|seleccion oro)\b/i, label: '🏆 Música Oro · Lo Mejor de lo Mejor', tags: ['musica-oro'] },
   { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },
   { match: /\b(brasil|brasileno|brasilena|bossa|mpb|samba)\b/i, label: 'Brasil · MPB, Bossa & Boogie', tags: ['brasil-culto', 'far-out', 'mr-bongo'] },
   { match: /\b(soul|funk|boogie|motown|stax)\b/i, label: 'Rare Soul, Deep Funk & Boogie', tags: ['rare-soul', 'southern-soul', 'northern-soul', 'sweet-soul', 'modern-soul', 'neo-soul', 'deep-funk', 'boogie-funk', 'numero-group', 'daptone', 'big-crown', 'colemine', 'athens-of-the-north'] },
@@ -922,38 +932,66 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 320 : 140) : query);
+    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 700 : 300) : query);
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
-    // En Modo Oro: mezclar los 6 pilares equilibrados (Soul, Jazz, Mundo, Argentina, Clásicos, Maestros) priorizando vistas reales
+    const todayServed = getTodayServedMusicState();
+
+    // En Modo Oro: mezclar los 6 pilares clásicos + la colección de 36 géneros de culto
+    // (sin descartar NINGUNA de las 583+ joyas verificadas de Música Oro)
     let orderedCandidates = [...data].sort(() => Math.random() - 0.5);
     if (isOroMode) {
       const pillars = ['oro-soul', 'oro-jazz', 'oro-mundo', 'oro-argentina', 'oro-clasicos', 'oro-maestros'];
+      const pillarSet = new Set(pillars);
       const buckets = pillars.map((p) =>
         data
           .filter((r) => Array.isArray(r.tags) && r.tags.includes(p))
           .sort(() => Math.random() - 0.5)
       );
+      // 7º pilar: las joyas de los 36 géneros de culto que no llevan etiqueta oro-* heredada
+      const cult36Bucket = data
+        .filter((r) => !Array.isArray(r.tags) || !r.tags.some((t) => pillarSet.has(t)))
+        .sort(() => Math.random() - 0.5);
+      if (cult36Bucket.length > 0) buckets.push(cult36Bucket);
+
+      const maxBucketLen = Math.max(...buckets.map((b) => b.length), 0);
       const interleaved: typeof data = [];
-      for (let round = 0; round < 55; round += 1) {
+      const seenInterleaved = new Set<string>();
+      for (let round = 0; round < maxBucketLen; round += 1) {
         for (const b of buckets) {
-          if (b[round]) interleaved.push(b[round]);
+          const item = b[round];
+          const vid = item?.video_id ? String(item.video_id) : '';
+          if (item && vid && !seenInterleaved.has(vid)) {
+            seenInterleaved.add(vid);
+            interleaved.push(item);
+          }
         }
       }
       orderedCandidates = interleaved.length >= 6 ? interleaved : orderedCandidates;
     }
 
-    // Ley FIP / KEXP #1: Anti-repetición estricta de 48 horas (primero los no escuchados en 48h, luego los más antiguos)
-    const freshFirst = [
-      ...orderedCandidates.filter(
-        (r) => r.video_id && !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id))
-      ),
-      ...orderedCandidates
-        .filter((r) => r.video_id && (seen48hMap[String(r.video_id)] || recentVideos.has(String(r.video_id))))
-        .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0))
-    ];
+    // LEY ESTRICTA ANTI-REPETICIÓN EN EL DÍA:
+    // 1) Nunca repetir ningún videoId ni tema equivalente ya servido HOY (00:00-23:59 local),
+    //    aunque el usuario pida Música Oro 5, 10 o 40 veces en el mismo día.
+    // 2) Dentro de los no servidos hoy, priorizar los no escuchados en las últimas 48h.
+    // 3) Solo si se agotó por completo toda la bóveda disponible del día, reciclar los más antiguos.
+    const notServedToday = orderedCandidates.filter(
+      (r) => r.video_id && !isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed)
+    );
+    const servedTodayFallback = orderedCandidates
+      .filter((r) => r.video_id && isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed))
+      .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));
+
+    const freshTodayAnd48h = notServedToday.filter(
+      (r) => !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id))
+    );
+    const freshTodayOnly = notServedToday
+      .filter((r) => seen48hMap[String(r.video_id)] || recentVideos.has(String(r.video_id)))
+      .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));
+
+    const freshFirst = [...freshTodayAnd48h, ...freshTodayOnly, ...servedTodayFallback];
 
     // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews) + cero temas repetidos
     const musicOnlyRows = freshFirst.filter(
@@ -1014,9 +1052,10 @@ async function fetchHiddenGemsFromVault(params: {
     writeLocalList(
       DJ_SEEN_VIDEOS_KEY,
       [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...playedIds],
-      120
+      180
     );
     recordSeen48hVideos(playedIds);
+    recordTodayServedTracks(finalVideos);
 
     const artists = Array.from(
       new Set(
@@ -1154,6 +1193,7 @@ export async function buildExquisiteHiddenGemsSignal(
   );
 
   const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+  const todayServedFallback = getTodayServedMusicState();
   const usedIds = new Set<string>();
   const buckets: Array<AtlasDraftSignal['videos']> = [];
 
@@ -1162,6 +1202,9 @@ export async function buildExquisiteHiddenGemsSignal(
     const candidates = d.videos
       .filter((v) => v.videoId && !usedIds.has(v.videoId))
       .sort((a, b) => {
+        const aNotToday = isTrackServedToday(a.videoId, a.title, todayServedFallback) ? 0 : 1;
+        const bNotToday = isTrackServedToday(b.videoId, b.title, todayServedFallback) ? 0 : 1;
+        if (aNotToday !== bNotToday) return bNotToday - aNotToday;
         const aFresh = recentVideos.has(a.videoId) ? 0 : 1;
         const bFresh = recentVideos.has(b.videoId) ? 0 : 1;
         if (aFresh !== bFresh) return bFresh - aFresh;
@@ -1185,8 +1228,10 @@ export async function buildExquisiteHiddenGemsSignal(
   writeLocalList(
     DJ_SEEN_VIDEOS_KEY,
     [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...finalVideos.map((v) => v.videoId)],
-    60
+    180
   );
+  recordSeen48hVideos(finalVideos.map((v) => v.videoId));
+  recordTodayServedTracks(finalVideos);
 
   const artists = uniqueChosen.map((s) => s.artist);
   const sessionLabel = isNight

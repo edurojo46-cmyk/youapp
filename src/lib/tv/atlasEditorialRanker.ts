@@ -13,6 +13,7 @@
  */
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
+import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
 
 export interface EditorialRankableVideo {
   videoId: string;
@@ -170,7 +171,20 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   // 1. Filtrar videos marcados como no embebibles (Error 150/101/100)
   const blockedSet = await fetchKnownUnplayableSet(candidates.map((c) => c.videoId));
   const cleanPool = candidates.filter((c) => c?.videoId && !blockedSet.has(c.videoId));
-  const workingPool = cleanPool.length >= Math.min(3, candidates.length) ? cleanPool : candidates;
+  let workingPool = cleanPool.length >= Math.min(3, candidates.length) ? cleanPool : candidates;
+
+  // 1b. En música: anti-repetición estricta en el mismo día (solo usa temas ya servidos hoy si se agota el pool)
+  if (opts.style === 'musica') {
+    const todayServed = getTodayServedMusicState();
+    if (todayServed.videoIds.size > 0 || todayServed.trackKeys.size > 0) {
+      const freshToday = workingPool.filter(
+        (c) => !isTrackServedToday(c.videoId, c.title, todayServed)
+      );
+      if (freshToday.length >= Math.min(opts.targetCount, 4)) {
+        workingPool = freshToday;
+      }
+    }
+  }
 
   // 2. Deduplicar y puntuar editorialmente
   const seenVid = new Set<string>();

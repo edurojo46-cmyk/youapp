@@ -12,6 +12,11 @@ import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
 import { runAtlasCrateDigger, shouldUseCrateDigger } from './atlasCrateDigger';
+import {
+  getTodayServedMusicState,
+  isTrackServedToday,
+  recordTodayServedTracks
+} from './dailyServedMusicTracker';
 import { getActiveCountryProfile } from '../geo/userCountry';
 import {
   isChannelMutedByUser,
@@ -1215,6 +1220,13 @@ function readCachedDraft(cacheKey: string, style: AtlasSignalStyle): AtlasDraftS
     // Filtrar videos que hayan sido marcados como no reproducibles desde que se guardó la caché
     const cleanVideos = entry.draft.videos.filter((v) => !isVideoMarkedUnplayable(v.videoId));
     if (cleanVideos.length < Math.min(3, entry.draft.videos.length)) return null;
+    // En señales de música: NUNCA devolver un borrador cacheado cuyos temas ya se sirvieron hoy
+    if (style === 'musica') {
+      const todayServed = getTodayServedMusicState();
+      if (cleanVideos.some((v) => isTrackServedToday(v.videoId, v.title, todayServed))) {
+        return null;
+      }
+    }
     return { ...entry.draft, videos: cleanVideos, coverVideoId: cleanVideos[0].videoId };
   } catch {
     return null;
@@ -2595,6 +2607,9 @@ export async function buildAtlasDraftSignal(opts: {
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
+  if (effectiveStyle === 'musica' && picked.length > 0) {
+    recordTodayServedTracks(picked);
+  }
   const reservePool = directorFinal.slice(targetCount, targetCount + 20);
 
   const formattedTopic = titleCaseTopic(cleanTopic);

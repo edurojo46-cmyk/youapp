@@ -133,6 +133,25 @@ const checks = [
       if (!builderTxt.includes('shouldUseCrateDigger')) return 'buildAtlasDraftSignal no invoca shouldUseCrateDigger';
       return null;
     }
+  },
+  {
+    name: 'Anti-repetición estricta en el mismo día para Música Oro y señales musicales',
+    run: () => {
+      const trackerTxt = readRel('src/lib/tv/dailyServedMusicTracker.ts');
+      const djTxt = readRel('src/lib/tv/atlasMusicDjEngine.ts');
+      const builderTxt = readRel('src/lib/tv/atlasSignalBuilder.ts');
+      if (!trackerTxt.includes('youapp_daily_served_tracks_v1')) return 'Falta clave diaria en dailyServedMusicTracker.ts';
+      if (!djTxt.includes('isTrackServedToday') || !djTxt.includes('recordTodayServedTracks')) {
+        return 'atlasMusicDjEngine.ts no aplica anti-repetición estricta diaria';
+      }
+      if (!djTxt.includes('isOroMode ? 700')) {
+        return 'fetchHiddenGemsFromVault debe traer hasta 700 joyas de Música Oro para cubrir toda la bóveda';
+      }
+      if (!builderTxt.includes('isTrackServedToday') || !builderTxt.includes('recordTodayServedTracks')) {
+        return 'atlasSignalBuilder.ts debe invalidar caché musical repetido hoy y registrar temas servidos';
+      }
+      return null;
+    }
   }
 ];
 

@@ -91,14 +91,33 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     };
   }, [isListeningRoom, isHosting]);
 
+  const lastHostVideoChangeRef = useRef<{ videoId: string; at: number }>({
+    videoId: currentVideoId,
+    at: 0
+  });
+
+  const getSafeHostCurrentTime = () => {
+    const raw = Number(latestPropsRef.current.getCurrentTime() || 0);
+    const { videoId, at } = lastHostVideoChangeRef.current;
+    // Durante los primeros 2.5s tras cambiar de video, usePlayerStore puede traer todavía
+    // el segundo viejo del video anterior: enviar 0 para no forzar un seek fuera de rango en los oyentes.
+    if (videoId === latestPropsRef.current.currentVideoId && Date.now() - at < 2500 && raw > 6) {
+      return 0;
+    }
+    return Math.max(0, raw);
+  };
+
   // Al cambiar de tema o play/pause siendo Director, emitir inmediato a todos los oyentes
   useEffect(() => {
+    if (currentVideoId && lastHostVideoChangeRef.current.videoId !== currentVideoId) {
+      lastHostVideoChangeRef.current = { videoId: currentVideoId, at: Date.now() };
+    }
     if (!isHosting || !hostRef.current || !currentVideoId) return;
     hostRef.current.broadcast({
       videoId: currentVideoId,
       blockIndex: currentBlockIndex,
       title: currentTitle,
-      currentTime: getCurrentTime(),
+      currentTime: getSafeHostCurrentTime(),
       isPlaying
     });
   }, [isHosting, currentVideoId, currentBlockIndex, currentTitle, isPlaying]);
@@ -133,7 +152,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
           videoId: p.currentVideoId,
           blockIndex: p.currentBlockIndex,
           title: p.currentTitle,
-          currentTime: p.getCurrentTime(),
+          currentTime: getSafeHostCurrentTime(),
           isPlaying: p.isPlaying
         };
       }

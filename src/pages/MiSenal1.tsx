@@ -1665,6 +1665,7 @@ export default function MiSenal1() {
   );
 
   const hydratedSharedUrlKeyRef = useRef<string>('');
+  const lastRemoteSyncJumpRef = useRef<{ videoId: string; at: number }>({ videoId: '', at: 0 });
   const sharedIdsParam = searchParams.get('ids') || '';
   const incomingSyncParam = searchParams.get('sync') || '';
 
@@ -3409,7 +3410,7 @@ export default function MiSenal1() {
           <LiveSyncStationBar
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
             incomingSyncRoomId={searchParams.get('sync')}
-            currentVideoId={String(currentBlock?.contentItem?.providerId || '')}
+            currentVideoId={String(currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '')}
             currentBlockIndex={currentBlockIndex}
             currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}
             isPlaying={isPlaying}
@@ -3418,13 +3419,34 @@ export default function MiSenal1() {
               activeSignal
                 ? buildShareableSignalUrl(activeSignal, {
                     activeBlockId: currentBlock?.id,
-                    activeVideoId: String(currentBlock?.contentItem?.providerId || '')
+                    activeVideoId: String(
+                      currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || ''
+                    )
                   })
                 : window.location.href
             }
             onRemoteSync={(st) => {
               const remoteVid = String(st.videoId || '').trim();
-              if (!activeSignal) {
+              if (!remoteVid) return;
+
+              const safeSeekTo = (targetSec: number) => {
+                if (!Number.isFinite(targetSec) || targetSec < 3) return;
+                const dur = Number(playerRef.current?.getDuration() || 0);
+                const clamped = dur > 10 ? Math.min(targetSec, Math.max(0, dur - 4)) : targetSec;
+                if (clamped >= 2) {
+                  void playerRef.current?.seek(clamped);
+                }
+              };
+
+              // Leer siempre el estado FRESCO del store (evita cierres viejos y bucles de salto doble)
+              const store = useSignalStore.getState();
+              const liveActiveSignal = store.activeSignal;
+              const liveCurrentBlock = liveActiveSignal?.schedule?.[store.currentBlockIndex] || null;
+              const currentVid = String(
+                liveCurrentBlock?.contentItem?.providerId || liveCurrentBlock?.contentItem?.id || ''
+              ).trim();
+
+              if (!liveActiveSignal) {
                 if (/^[A-Za-z0-9_-]{11}$/.test(remoteVid)) {
                   const nowIso = new Date().toISOString();
                   const liveSig: any = {
@@ -3451,44 +3473,60 @@ export default function MiSenal1() {
                       }
                     ]
                   };
+                  lastRemoteSyncJumpRef.current = { videoId: remoteVid, at: Date.now() };
                   setSignal(liveSig, { saveToOwn: false, preservePlayback: false });
-                  window.setTimeout(() => {
-                    void playerRef.current?.seek(st.compensatedTime);
-                  }, 1100);
+                  window.setTimeout(() => safeSeekTo(st.compensatedTime), 1500);
                 }
                 return;
               }
 
-              const byVidIdx = remoteVid
-                ? activeSignal.schedule.findIndex(
-                    (b) => String(b.contentItem?.providerId || b.contentItem?.id || '') === remoteVid
-                  )
-                : -1;
+              // Ya estamos en el mismo video del Director: solo ajustar segundo si pasó el tiempo de carga inicial
+              if (currentVid === remoteVid) {
+                if (
+                  lastRemoteSyncJumpRef.current.videoId === remoteVid &&
+                  Date.now() - lastRemoteSyncJumpRef.current.at < 4500
+                ) {
+                  return;
+                }
+                const localSec = Number(usePlayerStore.getState().currentTime || 0);
+                if (localSec > 0.5 && Math.abs(localSec - st.compensatedTime) > 5.5) {
+                  safeSeekTo(st.compensatedTime);
+                }
+                return;
+              }
+
+              // Si acabamos de saltar a este mismo video hace < 3s, esperar a que termine de montar
+              if (
+                lastRemoteSyncJumpRef.current.videoId === remoteVid &&
+                Date.now() - lastRemoteSyncJumpRef.current.at < 3000
+              ) {
+                return;
+              }
+
+              const byVidIdx = liveActiveSignal.schedule.findIndex(
+                (b) => String(b.contentItem?.providerId || b.contentItem?.id || '') === remoteVid
+              );
 
               if (byVidIdx >= 0) {
-                const targetBlock = activeSignal.schedule[byVidIdx];
-                if (byVidIdx !== currentBlockIndex && targetBlock?.id) {
+                const targetBlock = liveActiveSignal.schedule[byVidIdx];
+                if (targetBlock?.id) {
+                  lastRemoteSyncJumpRef.current = { videoId: remoteVid, at: Date.now() };
                   jumpTo(targetBlock.id);
-                  window.setTimeout(() => {
-                    void playerRef.current?.seek(st.compensatedTime);
-                  }, 900);
-                } else {
-                  const localSec = Number(usePlayerStore.getState().currentTime || 0);
-                  if (Math.abs(localSec - st.compensatedTime) > 3.5) {
-                    void playerRef.current?.seek(st.compensatedTime);
+                  if (st.compensatedTime > 4) {
+                    window.setTimeout(() => safeSeekTo(st.compensatedTime), 1500);
                   }
                 }
                 return;
               }
 
               // Si el Director está pasando un video que NO estaba en esta señal local,
-              // inyectarlo al frente y saltar directo a él (nunca caer en otro video por blockIndex)
+              // inyectarlo al frente y saltar directo a él una sola vez (sin bucles)
               if (/^[A-Za-z0-9_-]{11}$/.test(remoteVid)) {
                 const injectedBlock: ScheduleBlock = {
-                  id: `live-sync-${remoteVid}-${Date.now()}`,
+                  id: `live-sync-${remoteVid}`,
                   startOffset: 0,
                   duration: 480,
-                  topic: st.stationName || activeSignal.name || 'En vivo',
+                  topic: st.stationName || liveActiveSignal.name || 'En vivo',
                   contentItem: {
                     id: remoteVid,
                     provider: 'youtube',
@@ -3499,20 +3537,18 @@ export default function MiSenal1() {
                     duration: 480
                   } as any
                 };
+                lastRemoteSyncJumpRef.current = { videoId: remoteVid, at: Date.now() };
                 setSignal(
                   {
-                    ...activeSignal,
-                    name: st.stationName || activeSignal.name,
-                    schedule: [injectedBlock, ...activeSignal.schedule]
+                    ...liveActiveSignal,
+                    name: st.stationName || liveActiveSignal.name,
+                    schedule: [injectedBlock, ...liveActiveSignal.schedule]
                   } as any,
                   { saveToOwn: false, preservePlayback: false }
                 );
-                window.setTimeout(() => {
-                  jumpTo(injectedBlock.id);
-                  window.setTimeout(() => {
-                    void playerRef.current?.seek(st.compensatedTime);
-                  }, 900);
-                }, 120);
+                if (st.compensatedTime > 4) {
+                  window.setTimeout(() => safeSeekTo(st.compensatedTime), 1600);
+                }
               }
             }}
             onToast={(msg) => setCuratedToast(msg)}

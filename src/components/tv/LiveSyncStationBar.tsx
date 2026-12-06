@@ -22,7 +22,7 @@ interface LiveSyncStationBarProps {
   getCurrentTime: () => number;
   buildBaseShareUrl: () => string;
   onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
-  onListeningChange?: (listening: boolean) => void;
+  onListeningChange?: (listening: boolean, mode?: 'live-host' | 'virtual-247') => void;
   onToast?: (msg: string) => void;
 }
 
@@ -84,11 +84,14 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   // Modo Oyente Sincronizado (?sync=live-xxxxxx)
   useEffect(() => {
     const activeListener = Boolean(isListeningRoom && !isHosting);
-    onListeningChange?.(activeListener);
+    onListeningChange?.(activeListener, listenerSyncMode);
     if (!activeListener || !isListeningRoom) return;
     const handle = joinListenerLiveStation(isListeningRoom, {
       onListenersChange: (cnt) => setListenersCount(cnt),
-      onSyncModeChange: (mode) => setListenerSyncMode(mode),
+      onSyncModeChange: (mode) => {
+        setListenerSyncMode(mode);
+        onListeningChange?.(true, mode);
+      },
       onSyncState: (st) => {
         if (st.hostName) setRemoteHostName(st.hostName);
         latestPropsRef.current.onRemoteSync(st);

@@ -271,7 +271,7 @@ export function startHostLiveStation(opts: {
 
     const expiresAtIso = new Date(now + 24 * 60 * 60 * 1000).toISOString();
     try {
-      await supabase.from('atlas_live_stations').upsert(
+      const { error } = await supabase.from('atlas_live_stations').upsert(
         {
           room_id: roomId,
           station_name: opts.stationName.slice(0, 80),
@@ -293,10 +293,18 @@ export function startHostLiveStation(opts: {
         },
         { onConflict: 'room_id' }
       );
-    } catch {
-      // non-blocking
+      if (error) {
+        console.warn('[LiveSync] atlas_live_stations upsert error:', error.message);
+      }
+    } catch (err) {
+      console.warn('[LiveSync] atlas_live_stations upsert exception:', err);
     }
   };
+
+  // Persistir inmediatamente al iniciar (sin esperar al callback de subscribe Realtime)
+  if (isPublic || isContinuous) {
+    void pushDbHeartbeat(true, true);
+  }
 
   channel
     .on('presence', { event: 'sync' }, () => {
@@ -420,6 +428,7 @@ export function joinListenerLiveStation(
 ): ListenerStationHandle {
   const peerId = `listener-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   let lastLiveHostMsgAt = 0;
+  let lastDbFetchAt = 0;
   let cachedStation: GeoLiveStationRow | null = null;
   let virtualTimer: number | null = null;
 
@@ -430,15 +439,30 @@ export function joinListenerLiveStation(
     }
   });
 
-  const emitVirtualClockIfHostOffline = () => {
-    // Si el Director está en vivo (< 10s desde su último latido), manda el Director
-    if (Date.now() - lastLiveHostMsgAt < 10000) return;
-    if (!cachedStation || !cachedStation.is_continuous) return;
+  const emitVirtualClockIfHostOffline = async () => {
+    // Si el Director está en vivo (< 8s desde su último latido), manda el Director
+    if (Date.now() - lastLiveHostMsgAt < 8000) return;
+
+    // Refrescar fila de Supabase si no la tenemos o tiene más de 25s (por si el Director cambió de tema antes de cerrar)
+    if (!cachedStation || Date.now() - lastDbFetchAt > 25000) {
+      lastDbFetchAt = Date.now();
+      const fresh = await fetchLiveStationByRoomId(roomId);
+      if (fresh) cachedStation = fresh;
+    }
+
+    if (!cachedStation || !cachedStation.is_continuous) {
+      // Incluso si no llegó la fila a DB, pasar a modo autónomo 24/7 para que la PC NO se detenga
+      callbacks.onSyncModeChange?.('virtual-247');
+      return;
+    }
     const pos = computeVirtualLivePosition(
       cachedStation.schedule_json || [],
       cachedStation.started_at || cachedStation.created_at || new Date().toISOString()
     );
-    if (!pos) return;
+    if (!pos) {
+      callbacks.onSyncModeChange?.('virtual-247');
+      return;
+    }
     callbacks.onSyncModeChange?.('virtual-247');
     callbacks.onSyncState({
       videoId: pos.videoId,
@@ -503,13 +527,13 @@ export function joinListenerLiveStation(
 
   // Precargar metadatos de la emisora 24/7 por si el celular del Director está cerrado
   void fetchLiveStationByRoomId(roomId).then((row) => {
-    if (!row) return;
-    cachedStation = row;
-    window.setTimeout(emitVirtualClockIfHostOffline, 1800);
+    lastDbFetchAt = Date.now();
+    if (row) cachedStation = row;
+    window.setTimeout(() => void emitVirtualClockIfHostOffline(), 1800);
   });
 
-  // Latido suave del Reloj Virtual 24/7 cada 12s (solo actúa si el Director no está conectado)
-  virtualTimer = window.setInterval(emitVirtualClockIfHostOffline, 12000);
+  // Latido suave del Reloj Virtual 24/7 cada 8s (solo actúa si el Director no está conectado)
+  virtualTimer = window.setInterval(() => void emitVirtualClockIfHostOffline(), 8000);
 
   return {
     roomId,

@@ -1674,6 +1674,7 @@ export default function MiSenal1() {
   const sharedIdsParam = searchParams.get('ids') || '';
   const incomingSyncParam = searchParams.get('sync') || '';
   const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
+  const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
 
   // Sincronización inicial y soporte de enlaces compartidos (?signal=...&channels=...&quick15=1&ids=...&sync=...)
   useEffect(() => {
@@ -2366,9 +2367,9 @@ export default function MiSenal1() {
   }, [repeaterHandoff, executeRepeaterHandoff]);
 
   const handleVideoEndedWithContinuousMode = useCallback(() => {
-    // En modo Oyente Sincronizado, el Director (o el reloj 24/7) manda cuándo cambiar de video:
-    // nunca avanzar localmente con next() porque choca con el latido cada 3s y genera bucle 1↔2.
-    if (isListeningLiveSync) {
+    // Si el Director está en vivo conectado ('live-host'), esperamos su cambio para no chocar (bucle 1↔2).
+    // Si el Director cerró el celular ('virtual-247'), la PC sigue pasando sola al siguiente video sin cortarse jamás.
+    if (isListeningLiveSync && liveSyncListenerMode === 'live-host') {
       return;
     }
     const totalBlocks = activeSignal?.schedule?.length || 0;
@@ -2415,6 +2416,7 @@ export default function MiSenal1() {
     executeRepeaterHandoff,
     isListeningLiveSync,
     jumpTo,
+    liveSyncListenerMode,
     next
   ]);
 
@@ -3568,7 +3570,10 @@ export default function MiSenal1() {
                 }
               }
             }}
-            onListeningChange={(listening) => setIsListeningLiveSync(listening)}
+            onListeningChange={(listening, mode) => {
+              setIsListeningLiveSync(listening);
+              if (mode) setLiveSyncListenerMode(mode);
+            }}
             onToast={(msg) => setCuratedToast(msg)}
           />
           {/* Tarjeta unificada del reproductor (Video + Franja MiTV + SmartBar 3 puntos) */}

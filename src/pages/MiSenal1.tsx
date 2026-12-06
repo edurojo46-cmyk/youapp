@@ -2534,49 +2534,6 @@ export default function MiSenal1() {
 
       {/* --- HERO DE LA SEÑAL: PORTADA GRANDE DEBAJO DE YOUAPP TV + FOTO DE PERFIL A LA IZQUIERDA --- */}
       <section className="ms-hero-shell" aria-label={`Identidad de ${activeSignal?.name || 'Mi Señal'}`}>
-        <LiveSyncStationBar
-          stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
-          incomingSyncRoomId={searchParams.get('sync')}
-          currentVideoId={String(currentBlock?.contentItem?.providerId || '')}
-          currentBlockIndex={currentBlockIndex}
-          currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}
-          isPlaying={isPlaying}
-          getCurrentTime={() => Number(usePlayerStore.getState().currentTime || 0)}
-          buildBaseShareUrl={() =>
-            activeSignal
-              ? buildShareableSignalUrl(activeSignal, {
-                  activeBlockId: currentBlock?.id,
-                  activeVideoId: String(currentBlock?.contentItem?.providerId || '')
-                })
-              : window.location.href
-          }
-          onRemoteSync={(st) => {
-            if (!activeSignal) return;
-            const byVidIdx = st.videoId
-              ? activeSignal.schedule.findIndex(
-                  (b) => String(b.contentItem?.providerId || '') === st.videoId
-                )
-              : -1;
-            const targetIdx =
-              byVidIdx >= 0
-                ? byVidIdx
-                : st.blockIndex >= 0 && st.blockIndex < activeSignal.schedule.length
-                  ? st.blockIndex
-                  : -1;
-            if (targetIdx >= 0 && targetIdx !== currentBlockIndex) {
-              jumpTo(targetIdx);
-              window.setTimeout(() => {
-                void playerRef.current?.seek(st.compensatedTime);
-              }, 900);
-            } else {
-              const localSec = Number(usePlayerStore.getState().currentTime || 0);
-              if (Math.abs(localSec - st.compensatedTime) > 3.5) {
-                void playerRef.current?.seek(st.compensatedTime);
-              }
-            }
-          }}
-          onToast={(msg) => setCuratedToast(msg)}
-        />
         {isFollowInvitePrompt && (
           <div className="ms-follow-invite-banner" role="region" aria-label="Invitación a seguir esta señal">
             <span>
@@ -3402,6 +3359,49 @@ export default function MiSenal1() {
       <main className="ms-main">
         {/* COLUMNA IZQUIERDA: REPRODUCTOR IDÉNTICO A MITV */}
         <div className="ms-player-section">
+          <LiveSyncStationBar
+            stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
+            incomingSyncRoomId={searchParams.get('sync')}
+            currentVideoId={String(currentBlock?.contentItem?.providerId || '')}
+            currentBlockIndex={currentBlockIndex}
+            currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}
+            isPlaying={isPlaying}
+            getCurrentTime={() => Number(usePlayerStore.getState().currentTime || 0)}
+            buildBaseShareUrl={() =>
+              activeSignal
+                ? buildShareableSignalUrl(activeSignal, {
+                    activeBlockId: currentBlock?.id,
+                    activeVideoId: String(currentBlock?.contentItem?.providerId || '')
+                  })
+                : window.location.href
+            }
+            onRemoteSync={(st) => {
+              if (!activeSignal) return;
+              const byVidIdx = st.videoId
+                ? activeSignal.schedule.findIndex(
+                    (b) => String(b.contentItem?.providerId || '') === st.videoId
+                  )
+                : -1;
+              const targetIdx =
+                byVidIdx >= 0
+                  ? byVidIdx
+                  : st.blockIndex >= 0 && st.blockIndex < activeSignal.schedule.length
+                    ? st.blockIndex
+                    : -1;
+              if (targetIdx >= 0 && targetIdx !== currentBlockIndex) {
+                jumpTo(targetIdx);
+                window.setTimeout(() => {
+                  void playerRef.current?.seek(st.compensatedTime);
+                }, 900);
+              } else {
+                const localSec = Number(usePlayerStore.getState().currentTime || 0);
+                if (Math.abs(localSec - st.compensatedTime) > 3.5) {
+                  void playerRef.current?.seek(st.compensatedTime);
+                }
+              }
+            }}
+            onToast={(msg) => setCuratedToast(msg)}
+          />
           {/* Tarjeta unificada del reproductor (Video + Franja MiTV + SmartBar 3 puntos) */}
           <section className={`ms-player-card ${isStageExpanded ? 'is-expanded' : ''}`}>
           {liveGreetings.length > 0 && (

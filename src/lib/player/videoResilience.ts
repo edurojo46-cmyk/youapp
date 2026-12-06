@@ -1,4 +1,4 @@
-import { supabase } from '../supabase';
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
 
 /**
  * ATLAS Video Resilience — Autocuración pasiva a 0 cuota de API.
@@ -107,13 +107,17 @@ export async function reportUnplayableYouTubeVideo(
   );
 
   try {
-    await supabase
-      .from('youapp_index')
-      .update({ embeddable: false })
-      .eq('provider', 'youtube')
-      .eq('video_id', cleanId);
+    await fetch(`${supabaseUrl}/rest/v1/rpc/flag_youapp_video_unplayable`, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ p_video_id: cleanId })
+    });
   } catch {
-    // Silencioso: nunca interrumpir la reproducción si falla la telemetría de red/RLS
+    // Silencioso: nunca interrumpir la reproducción si falla la telemetría de red
   }
 
   return true;

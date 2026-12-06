@@ -1179,6 +1179,7 @@ export default function Home() {
     }>
   >([]);
   const signalsTrackRef = useRef<HTMLDivElement | null>(null);
+  const countryMusicTrackRef = useRef<HTMLDivElement | null>(null);
   const cineTrackRef = useRef<HTMLDivElement | null>(null);
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
@@ -1299,6 +1300,30 @@ export default function Home() {
     const step = Math.max(240, Math.round(track.clientWidth * 0.78));
     track.scrollBy({ left: dir * step, behavior: 'smooth' });
   };
+
+  const scrollCountryMusicTrack = (dir: -1 | 1) => {
+    const track = countryMusicTrackRef.current;
+    if (!track) return;
+    track.scrollBy({ left: dir * Math.max(240, Math.round(track.clientWidth * 0.78)), behavior: 'smooth' });
+  };
+
+  const COUNTRY_MUSIC_CARDS = useMemo(
+    () => [
+      { id: 'ar', flag: '🇦🇷', country: 'Argentina', sub: 'Tango, Folklore & Culto Rioplatense', theme: 'argentina', bg: 'linear-gradient(135deg, #0c4a6e 0%, #1e3a8a 55%, #0f172a 100%)', accent: '#38bdf8' },
+      { id: 'br', flag: '🇧🇷', country: 'Brasil', sub: 'Bossa Nova, MPB & Samba Soul', theme: 'brasil', bg: 'linear-gradient(135deg, #065f46 0%, #14532d 55%, #0f172a 100%)', accent: '#34d399' },
+      { id: 'jp', flag: '🇯🇵', country: 'Japón', sub: 'City Pop 80s & Jazz Nocturno', theme: 'japon', bg: 'linear-gradient(135deg, #701a75 0%, #3b0764 55%, #0f172a 100%)', accent: '#e879f9' },
+      { id: 'es', flag: '🇪🇸', country: 'España', sub: 'Flamenco Puro & Guitarra', theme: 'flamenco', bg: 'linear-gradient(135deg, #7f1d1d 0%, #9a3412 55%, #0f172a 100%)', accent: '#fb923c' },
+      { id: 'fr', flag: '🇫🇷', country: 'Francia', sub: 'Chanson, Cine & Groove Parisino', theme: 'francia', bg: 'linear-gradient(135deg, #1e3a8a 0%, #312e81 55%, #0f172a 100%)', accent: '#818cf8' },
+      { id: 'it', flag: '🇮🇹', country: 'Italia', sub: 'Clásicos Italianos & Library 70s', theme: 'italia', bg: 'linear-gradient(135deg, #115e59 0%, #134e4a 55%, #0f172a 100%)', accent: '#2dd4bf' },
+      { id: 'af', flag: '🌍', country: 'África', sub: 'Afrobeat, Ethio-Jazz & Vinilo', theme: 'africa', bg: 'linear-gradient(135deg, #78350f 0%, #92400e 55%, #0f172a 100%)', accent: '#fbbf24' },
+      { id: 'cu', flag: '🇨🇺', country: 'Cuba & Caribe', sub: 'Son, Bolero & Boogaloo', theme: 'cuba', bg: 'linear-gradient(135deg, #155e75 0%, #1e40af 55%, #0f172a 100%)', accent: '#22d3ee' },
+      { id: 'pt', flag: '🇵🇹', country: 'Portugal', sub: 'Fado & Guitarra Portuguesa', theme: 'portugal', bg: 'linear-gradient(135deg, #064e3b 0%, #7f1d1d 60%, #0f172a 100%)', accent: '#f87171' },
+      { id: 'jm', flag: '🇯🇲', country: 'Jamaica', sub: 'Roots Reggae & Dub Clásico', theme: 'reggae', bg: 'linear-gradient(135deg, #365314 0%, #713f12 55%, #0f172a 100%)', accent: '#a3e635' },
+      { id: 'th', flag: '🇹🇭', country: 'Tailandia', sub: 'Molam & Thai Funk 70s', theme: 'tailandia', bg: 'linear-gradient(135deg, #831843 0%, #4c1d95 55%, #0f172a 100%)', accent: '#f472b6' },
+      { id: 'in', flag: '🇮🇳', country: 'India', sub: 'Sitar Psicodélico & Raga-Funk', theme: 'india', bg: 'linear-gradient(135deg, #9a3412 0%, #713f12 55%, #0f172a 100%)', accent: '#facc15' }
+    ],
+    []
+  );
 
   const scrollSignalsTrack = (dir: -1 | 1) => {
     const track = signalsTrackRef.current;
@@ -1933,6 +1958,77 @@ export default function Home() {
             </div>
           </section>
         )}
+
+        {/* ── 2B. MÚSICA POR PAÍS (CARRUSEL EDITORIAL · BÓVEDA DE 14.600+ JOYAS) ── */}
+        <section
+          className="home-section"
+          aria-roledescription="carousel"
+          aria-label="Música por país"
+        >
+          <div className="home-sec-head">
+            <div>
+              <div className="home-sec-title">
+                <Music size={15} color="#64d2ff" />
+                <h2>Música por país</h2>
+              </div>
+              <span className="home-sec-sub">
+                Tocá un país y ATLAS arma tu señal en vinilo al instante
+              </span>
+            </div>
+            <div className="home-sec-controls">
+              <div className="home-carousel-nav">
+                <button
+                  type="button"
+                  className="home-carousel-btn"
+                  onClick={() => scrollCountryMusicTrack(-1)}
+                  aria-label="Ver países anteriores"
+                >
+                  <ChevronLeft size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="home-carousel-btn"
+                  onClick={() => scrollCountryMusicTrack(1)}
+                  aria-label="Ver países siguientes"
+                >
+                  <ChevronRight size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div
+            ref={countryMusicTrackRef}
+            className="home-hscroll"
+            role="group"
+            aria-label="Lista de música por país"
+          >
+            {COUNTRY_MUSIC_CARDS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className="home-sig-card home-country-music-card"
+                disabled={buildingGems}
+                style={{ background: item.bg }}
+                onClick={() => void handleLaunchHiddenGems(item.theme)}
+                aria-label={`Escuchar música de ${item.country}: ${item.sub}`}
+              >
+                <div className="home-sig-scrim" />
+                <span className="home-sig-pill" style={{ borderColor: item.accent }}>
+                  <Music size={10} color={item.accent} />
+                  <span>Bóveda curada</span>
+                </span>
+                <div className="home-country-music-flag" aria-hidden="true">
+                  {item.flag}
+                </div>
+                <div className="home-sig-info">
+                  <strong>{item.country}</strong>
+                  <span>{item.sub}</span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
 
         {/* ── 3. SEÑALES LISTAS PARA SINTONIZAR AHORA ── */}
         <section
@@ -2875,6 +2971,18 @@ export default function Home() {
           border-color: rgba(255, 255, 255, 0.26);
           color: #ffffff;
           box-shadow: none;
+        }
+        .home-country-music-card {
+          position: relative;
+        }
+        .home-country-music-flag {
+          position: absolute;
+          top: 14px;
+          right: 16px;
+          font-size: 34px;
+          line-height: 1;
+          filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
+          pointer-events: none;
         }
         .home-atlas-signal-mic.is-hero-star {
           width: 96px;

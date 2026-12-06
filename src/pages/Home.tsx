@@ -1536,6 +1536,12 @@ export default function Home() {
               aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
               title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
             >
+              <RadioTower
+                size={68}
+                strokeWidth={1.55}
+                className="home-atlas-tower-backdrop"
+                aria-hidden="true"
+              />
               <svg
                 className="home-atlas-signal-arcs"
                 viewBox="0 0 96 96"
@@ -3009,11 +3015,29 @@ export default function Home() {
           border: 1.5px solid rgba(125, 211, 252, 0.58);
           box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
         }
+        .home-atlas-tower-backdrop {
+          position: absolute;
+          inset: 0;
+          margin: auto;
+          color: rgba(125, 211, 252, 0.42);
+          filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.45));
+          pointer-events: none;
+          z-index: 0;
+          transition: color 0.2s ease, transform 0.2s ease;
+        }
+        .home-atlas-signal-mic.is-listening .home-atlas-tower-backdrop {
+          color: rgba(255, 105, 97, 0.55);
+          transform: scale(1.06);
+        }
         .home-atlas-mic-core.is-hero-star {
+          position: relative;
+          z-index: 2;
           width: 46px;
           height: 46px;
-          background: rgba(255, 255, 255, 0.16);
-          border: 1px solid rgba(255, 255, 255, 0.36);
+          background: rgba(15, 23, 42, 0.52);
+          backdrop-filter: blur(6px);
+          -webkit-backdrop-filter: blur(6px);
+          border: 1px solid rgba(255, 255, 255, 0.38);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

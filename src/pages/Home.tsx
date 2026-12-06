@@ -65,6 +65,7 @@ import {
   fetchOutletHeadlinesForVoice,
   parseVoiceNewsReadRequest,
   parseVoiceReadArticleNumber,
+  splitTextForSmoothSpeech,
   type FullArticleVoiceResult,
   type VoiceNewsReadResult
 } from '../lib/audio/atlasNewsReader';
@@ -224,11 +225,13 @@ export default function Home() {
     }
 
     setAtlasActiveArticle(full);
-    // Leer título + cada párrafo en secuencia limpia (cancelable al instante con Detener)
-    const chunks = [full.title, ...full.paragraphs];
-    for (const chunk of chunks) {
+    // Leer título + cada párrafo dividido en oraciones <= 210 chars (cero cortes ni truncado)
+    const allChunks = [full.title, ...full.paragraphs].flatMap((p) =>
+      splitTextForSmoothSpeech(p, 210)
+    );
+    for (const chunk of allChunks) {
       if (articleReadNonceRef.current !== myNonce) return;
-      await speakPiperHostLine(chunk.slice(0, 480), true);
+      await speakPiperHostLine(chunk, true);
     }
     if (articleReadNonceRef.current === myNonce) {
       setReadingArticleIdx(null);
@@ -381,7 +384,13 @@ export default function Home() {
         setAtlasNewsCard(newsRes);
         setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName} · Decí «leeme la 1» o tocá 🔊`);
         pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
-        await speakPiperHostLine(newsRes.spokenReply, true);
+        const headlinesNonce = articleReadNonceRef.current + 1;
+        articleReadNonceRef.current = headlinesNonce;
+        const headlineChunks = splitTextForSmoothSpeech(newsRes.spokenReply, 210);
+        for (const chunk of headlineChunks) {
+          if (articleReadNonceRef.current !== headlinesNonce) return;
+          await speakPiperHostLine(chunk, true);
+        }
         if (chatModeRef.current) {
           window.setTimeout(() => {
             if (chatModeRef.current || !atlasListening) {

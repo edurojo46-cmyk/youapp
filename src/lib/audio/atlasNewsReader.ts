@@ -252,7 +252,7 @@ export async function fetchFullArticleForVoice(
     const cleanParagraphs = rawParagraphs
       .map((p) => String(p || '').replace(/\s+/g, ' ').trim())
       .filter((p) => p.length >= 35 && !/^(seguí leyendo|te puede interesar|compartir|leer más)/i.test(p))
-      .slice(0, 12);
+      .slice(0, 28);
 
     return {
       ok: cleanParagraphs.length > 0,
@@ -263,4 +263,51 @@ export async function fetchFullArticleForVoice(
   } catch {
     return { ok: false, title: fallbackTitle, link: articleUrl, paragraphs: [] };
   }
+}
+
+/**
+ * Divide texto largo en oraciones limpias de hasta `maxLen` caracteres (<= 210)
+ * para que `speakPiperHostLine` (límite 260 chars) y Chrome SpeechSynthesis nunca corten ni trunquen.
+ */
+export function splitTextForSmoothSpeech(text: string, maxLen = 210): string[] {
+  const normalized = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!normalized) return [];
+  if (normalized.length <= maxLen) return [normalized];
+
+  const sentences = normalized.split(/(?<=[.!?…;:])\s+/);
+  const chunks: string[] = [];
+  let current = '';
+
+  for (const s of sentences) {
+    const part = s.trim();
+    if (!part) continue;
+    if (part.length > maxLen) {
+      if (current) {
+        chunks.push(current);
+        current = '';
+      }
+      // Si una sola oración es muy larga, partir por comas o espacios sin cortar palabras
+      let rest = part;
+      while (rest.length > maxLen) {
+        let cut = rest.lastIndexOf(', ', maxLen);
+        if (cut < maxLen * 0.45) cut = rest.lastIndexOf(' ', maxLen);
+        if (cut < 40) cut = maxLen;
+        chunks.push(rest.slice(0, cut).trim());
+        rest = rest.slice(cut).replace(/^,\s*/, '').trim();
+      }
+      if (rest) current = rest;
+      continue;
+    }
+
+    if (!current) {
+      current = part;
+    } else if (current.length + 1 + part.length <= maxLen) {
+      current = `${current} ${part}`;
+    } else {
+      chunks.push(current);
+      current = part;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
 }

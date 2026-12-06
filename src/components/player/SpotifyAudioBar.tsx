@@ -1,0 +1,569 @@
+import React, { useEffect, useState } from 'react';
+import {
+  Headphones,
+  Loader2,
+  Pause,
+  Play,
+  Radio,
+  Search,
+  SkipBack,
+  SkipForward,
+  Volume2,
+  X
+} from 'lucide-react';
+import {
+  getSpotifyAudioState,
+  nextSpotifyAudioStation,
+  playDirectAudioStation,
+  playSpotifyAudioMood,
+  prevSpotifyAudioStation,
+  searchDirectAudioStations,
+  setSpotifyAudioVolume,
+  SPOTIFY_AUDIO_MOODS,
+  stopSpotifyAudio,
+  subscribeSpotifyAudio,
+  toggleSpotifyAudioPlay,
+  type DirectAudioStation,
+  type SpotifyAudioState
+} from '../../lib/audio/atlasSpotifyAudioEngine';
+
+const OPEN_DRAWER_EVENT = 'youapp:open-spotify-audio-drawer';
+
+export function openSpotifyAudioDrawer(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(OPEN_DRAWER_EVENT));
+  }
+}
+
+export const SpotifyAudioBar: React.FC = () => {
+  const [audioState, setAudioState] = useState<SpotifyAudioState>(() => getSpotifyAudioState());
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<DirectAudioStation[]>([]);
+  const [searching, setSearching] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribeSpotifyAudio(setAudioState);
+    const onOpen = () => setDrawerOpen(true);
+    window.addEventListener(OPEN_DRAWER_EVENT, onOpen);
+    return () => {
+      unsub();
+      window.removeEventListener(OPEN_DRAWER_EVENT, onOpen);
+    };
+  }, []);
+
+  const handleSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    setSearching(true);
+    try {
+      const res = await searchDirectAudioStations(q);
+      setSearchResults(res);
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const activeList = searchResults.length > 0 ? searchResults : audioState.queue;
+
+  if (!audioState.current && !drawerOpen) {
+    return null;
+  }
+
+  return (
+    <>
+      {/* Drawer Selector de Géneros y Radios HD (Pantalla Apagada OK) */}
+      {drawerOpen && (
+        <div
+          className="ya-spot-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Audio en segundo plano YOUAPP"
+          onClick={() => setDrawerOpen(false)}
+        >
+          <div className="ya-spot-drawer" onClick={(e) => e.stopPropagation()}>
+            <div className="ya-spot-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <span className="ya-spot-badge-icon">
+                  <Headphones size={16} color="#34d399" />
+                </span>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 650, color: '#f8fafc' }}>
+                    Audio en Segundo Plano · 24/7
+                  </h3>
+                  <p style={{ margin: '2px 0 0', fontSize: 11.5, color: '#94a3b8' }}>
+                    Sigue sonando con la pantalla apagada y controles en bloqueo (100 % legal · US$ 0)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="ya-spot-close"
+                onClick={() => setDrawerOpen(false)}
+                aria-label="Cerrar selector de audio"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSearch} className="ya-spot-search">
+              <Search size={14} color="#94a3b8" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar género, artista o ciudad (ej. tango, jazz, rock, lofi)..."
+              />
+              <button type="submit" disabled={searching}>
+                {searching ? 'Buscando...' : 'Buscar'}
+              </button>
+            </form>
+
+            <div className="ya-spot-moods">
+              {SPOTIFY_AUDIO_MOODS.map((m) => {
+                const isActive = audioState.activeMoodId === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`ya-spot-mood-chip ${isActive ? 'is-active' : ''}`}
+                    onClick={() => {
+                      setSearchResults([]);
+                      void playSpotifyAudioMood(m.id);
+                    }}
+                  >
+                    <span>{m.emoji}</span>
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {audioState.error && (
+              <div className="ya-spot-error" role="alert">
+                {audioState.error}
+              </div>
+            )}
+
+            <div className="ya-spot-list">
+              {activeList.length === 0 ? (
+                <div style={{ textAlign: 'center', padding: '18px 10px', color: '#94a3b8', fontSize: 12.5 }}>
+                  Elegí un género arriba o buscá cualquier radio musical del mundo.
+                </div>
+              ) : (
+                activeList.map((st) => {
+                  const isCurrent = audioState.current?.streamUrl === st.streamUrl;
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      className={`ya-spot-item ${isCurrent ? 'is-current' : ''}`}
+                      onClick={() => void playDirectAudioStation(st, activeList)}
+                    >
+                      <span className="ya-spot-item-icon">
+                        {isCurrent && audioState.isPlaying ? (
+                          <Radio size={14} color="#34d399" />
+                        ) : (
+                          <Play size={13} color="#cbd5e1" />
+                        )}
+                      </span>
+                      <div className="ya-spot-item-meta">
+                        <span className="ya-spot-item-name">{st.name}</span>
+                        <span className="ya-spot-item-sub">
+                          {st.genre}
+                          {st.country ? ` · ${st.country}` : ''}
+                          {st.bitrate ? ` · ${st.bitrate} kbps` : ''}
+                        </span>
+                      </div>
+                      {isCurrent && (
+                        <span className="ya-spot-live-tag">
+                          {audioState.isLoading ? 'Cargando...' : audioState.isPlaying ? 'SONANDO' : 'PAUSA'}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Barra fija inferior tipo Spotify (solo visible mientras suena o está pausada una estación) */}
+      {audioState.current && (
+        <aside className="ya-spot-bar" role="region" aria-label="Reproductor de audio en segundo plano">
+          <button
+            type="button"
+            className="ya-spot-bar-info"
+            onClick={() => setDrawerOpen(true)}
+            title="Cambiar de radio o género"
+          >
+            <span className={`ya-spot-dot ${audioState.isPlaying ? 'is-live' : ''}`} />
+            <div className="ya-spot-bar-text">
+              <strong>{audioState.current.name}</strong>
+              <span>
+                {audioState.isLoading
+                  ? 'Conectando stream HD...'
+                  : `${audioState.current.genre} · Pantalla apagada OK`}
+              </span>
+            </div>
+          </button>
+
+          <div className="ya-spot-bar-controls">
+            <button
+              type="button"
+              onClick={() => void prevSpotifyAudioStation()}
+              title="Estación anterior"
+              aria-label="Estación anterior"
+            >
+              <SkipBack size={15} />
+            </button>
+            <button
+              type="button"
+              className="ya-spot-play-btn"
+              onClick={toggleSpotifyAudioPlay}
+              title={audioState.isPlaying ? 'Pausar' : 'Reproducir'}
+              aria-label={audioState.isPlaying ? 'Pausar' : 'Reproducir'}
+            >
+              {audioState.isLoading ? (
+                <Loader2 size={16} className="ya-spot-spin" />
+              ) : audioState.isPlaying ? (
+                <Pause size={16} />
+              ) : (
+                <Play size={16} />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => void nextSpotifyAudioStation()}
+              title="Siguiente estación"
+              aria-label="Siguiente estación"
+            >
+              <SkipForward size={15} />
+            </button>
+
+            <div className="ya-spot-vol">
+              <Volume2 size={14} color="#94a3b8" />
+              <input
+                type="range"
+                min={0}
+                max={100}
+                value={audioState.volume}
+                onChange={(e) => setSpotifyAudioVolume(Number(e.target.value))}
+                aria-label="Volumen de audio en segundo plano"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setDrawerOpen(true)}
+              title="Cambiar género o radio"
+              aria-label="Cambiar género o radio"
+            >
+              <Headphones size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={stopSpotifyAudio}
+              title="Cerrar reproductor de audio"
+              aria-label="Cerrar reproductor de audio"
+            >
+              <X size={15} />
+            </button>
+          </div>
+        </aside>
+      )}
+
+      <style>{`
+        .ya-spot-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 99995;
+          background: rgba(2, 6, 14, 0.72);
+          backdrop-filter: blur(10px);
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          padding: 16px;
+        }
+        @media (min-width: 720px) {
+          .ya-spot-backdrop {
+            align-items: center;
+          }
+        }
+        .ya-spot-drawer {
+          width: 100%;
+          max-width: 560px;
+          max-height: 82vh;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+          padding: 16px;
+          border-radius: 20px;
+          background: rgba(12, 16, 26, 0.96);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+          color: #f8fafc;
+        }
+        .ya-spot-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .ya-spot-badge-icon {
+          width: 34px;
+          height: 34px;
+          border-radius: 10px;
+          background: rgba(16, 185, 129, 0.16);
+          border: 1px solid rgba(52, 211, 153, 0.35);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ya-spot-close {
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #cbd5e1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+        .ya-spot-search {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 10px;
+          border-radius: 12px;
+          background: rgba(255, 255, 255, 0.06);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+        }
+        .ya-spot-search input {
+          flex: 1;
+          border: 0;
+          background: transparent;
+          color: #f8fafc;
+          font-size: 13px;
+          outline: none;
+        }
+        .ya-spot-search button {
+          padding: 5px 11px;
+          border-radius: 8px;
+          border: 0;
+          background: rgba(52, 211, 153, 0.22);
+          color: #d1fae5;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .ya-spot-moods {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 7px;
+        }
+        .ya-spot-mood-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 6px 11px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.05);
+          color: #e2e8f0;
+          font-size: 12px;
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+        .ya-spot-mood-chip:hover,
+        .ya-spot-mood-chip.is-active {
+          border-color: rgba(52, 211, 153, 0.65);
+          background: rgba(16, 185, 129, 0.2);
+          color: #ecfdf5;
+        }
+        .ya-spot-error {
+          padding: 8px 10px;
+          border-radius: 10px;
+          background: rgba(239, 68, 68, 0.16);
+          border: 1px solid rgba(248, 113, 113, 0.4);
+          color: #fecaca;
+          font-size: 12px;
+        }
+        .ya-spot-list {
+          overflow-y: auto;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          max-height: 290px;
+          padding-right: 4px;
+        }
+        .ya-spot-item {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 11px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          background: rgba(255, 255, 255, 0.04);
+          color: #f8fafc;
+          text-align: left;
+          cursor: pointer;
+        }
+        .ya-spot-item.is-current {
+          border-color: rgba(52, 211, 153, 0.5);
+          background: rgba(16, 185, 129, 0.14);
+        }
+        .ya-spot-item-icon {
+          width: 28px;
+          height: 28px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          flex-shrink: 0;
+        }
+        .ya-spot-item-meta {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+        }
+        .ya-spot-item-name {
+          font-size: 13px;
+          font-weight: 600;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ya-spot-item-sub {
+          font-size: 11px;
+          color: #94a3b8;
+        }
+        .ya-spot-live-tag {
+          font-size: 10px;
+          font-weight: 700;
+          padding: 3px 7px;
+          border-radius: 999px;
+          background: rgba(16, 185, 129, 0.24);
+          color: #6ee7b7;
+          letter-spacing: 0.04em;
+        }
+        .ya-spot-bar {
+          position: fixed;
+          left: 50%;
+          transform: translateX(-50%);
+          bottom: max(12px, env(safe-area-inset-bottom));
+          width: min(680px, calc(100vw - 24px));
+          z-index: 99988;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 9px 14px;
+          border-radius: 999px;
+          background: rgba(10, 14, 24, 0.92);
+          border: 1px solid rgba(52, 211, 153, 0.42);
+          box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          color: #f8fafc;
+        }
+        .ya-spot-bar-info {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          border: 0;
+          background: transparent;
+          color: inherit;
+          text-align: left;
+          cursor: pointer;
+          padding: 0;
+        }
+        .ya-spot-dot {
+          width: 9px;
+          height: 9px;
+          border-radius: 999px;
+          background: #64748b;
+          flex-shrink: 0;
+        }
+        .ya-spot-dot.is-live {
+          background: #34d399;
+          box-shadow: 0 0 10px #34d399;
+        }
+        .ya-spot-bar-text {
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+        }
+        .ya-spot-bar-text strong {
+          font-size: 12.5px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ya-spot-bar-text span {
+          font-size: 10.5px;
+          color: #94a3b8;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ya-spot-bar-controls {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-shrink: 0;
+        }
+        .ya-spot-bar-controls button {
+          width: 30px;
+          height: 30px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.08);
+          color: #f8fafc;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+        }
+        .ya-spot-bar-controls .ya-spot-play-btn {
+          width: 34px;
+          height: 34px;
+          border-color: rgba(52, 211, 153, 0.6);
+          background: rgba(16, 185, 129, 0.28);
+          color: #ecfdf5;
+        }
+        .ya-spot-vol {
+          display: none;
+          align-items: center;
+          gap: 5px;
+          margin: 0 4px;
+        }
+        .ya-spot-vol input {
+          width: 66px;
+          accent-color: #34d399;
+        }
+        @media (min-width: 640px) {
+          .ya-spot-vol {
+            display: inline-flex;
+          }
+        }
+        @keyframes yaSpotSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .ya-spot-spin {
+          animation: yaSpotSpin 0.9s linear infinite;
+        }
+      `}</style>
+    </>
+  );
+};

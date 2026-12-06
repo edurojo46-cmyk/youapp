@@ -99,6 +99,7 @@ import {
   setBackgroundAudioTrack,
   setBackgroundAudioVolume
 } from '../components/player/BackgroundAudioPlayer';
+import { setGlobalMiniVideo } from '../components/player/GlobalMiniPlayer';
 import {
   recordBridgeFollow,
   recordBridgeVisit,
@@ -1675,6 +1676,47 @@ export default function MiSenal1() {
   const incomingSyncParam = searchParams.get('sync') || '';
   const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
   const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
+
+  // Al navegar fuera de /misenal1 mientras reproduce un video, continuar en GlobalMiniPlayer desde el segundo exacto
+  useEffect(() => {
+    const vid = String(currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '').trim();
+    if (!vid || !isPlaying) return;
+    const title = String(currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal YOUAPP');
+    const channelName = String(currentBlock?.contentItem?.channelTitle || activeSignal?.name || 'YOUAPP TV');
+    const provider = (currentBlock?.contentItem?.provider || 'youtube') as any;
+    const originPath = activeSignal?.id ? `/misenal1?signal=${encodeURIComponent(activeSignal.id)}` : '/misenal1';
+    setGlobalMiniVideo({
+      videoId: vid,
+      title,
+      channelName,
+      provider,
+      startSec: Math.floor(Number(usePlayerStore.getState().currentTime || 0)),
+      originPath
+    });
+    return () => {
+      // Actualizar el segundo exacto justo al desmontar / cambiar de pantalla
+      const latestSec = Math.floor(Number(usePlayerStore.getState().currentTime || 0));
+      if (latestSec > 1) {
+        setGlobalMiniVideo({
+          videoId: vid,
+          title,
+          channelName,
+          provider,
+          startSec: latestSec,
+          originPath
+        });
+      }
+    };
+  }, [
+    activeSignal?.id,
+    activeSignal?.name,
+    currentBlock?.contentItem?.channelTitle,
+    currentBlock?.contentItem?.id,
+    currentBlock?.contentItem?.provider,
+    currentBlock?.contentItem?.providerId,
+    currentBlock?.contentItem?.title,
+    isPlaying
+  ]);
 
   // Sincronización inicial y soporte de enlaces compartidos (?signal=...&channels=...&quick15=1&ids=...&sync=...)
   useEffect(() => {

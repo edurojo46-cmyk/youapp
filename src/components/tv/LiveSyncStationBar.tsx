@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Globe, Radio, RefreshCw, Share2, Square, Users } from 'lucide-react';
+import { Globe, Headphones, Radio, RefreshCw, Share2, Square, Users } from 'lucide-react';
+import { openSpotifyAudioDrawer } from '../player/SpotifyAudioBar';
 import {
   joinListenerLiveStation,
   startHostLiveStation,
@@ -331,7 +332,29 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   // MODO DIRECTOR (inactivo -> botón compacto / activo -> barra en vivo)
   if (!isHosting) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginBottom: '8px' }}>
+        <button
+          type="button"
+          onClick={openSpotifyAudioDrawer}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '7px 13px',
+            borderRadius: '999px',
+            border: '1px solid rgba(52, 211, 153, 0.4)',
+            background: 'rgba(15, 23, 42, 0.62)',
+            backdropFilter: 'blur(14px)',
+            color: '#a7f3d0',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+          title="Audio en segundo plano 24/7 (sigue sonando con la pantalla apagada)"
+        >
+          <Headphones size={13} color="#34d399" />
+          <span>Audio 24/7</span>
+        </button>
         <button
           type="button"
           onClick={handleStartHosting}

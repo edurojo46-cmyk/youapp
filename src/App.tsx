@@ -55,6 +55,7 @@ import { useStore } from './store/useStore';
 import DesktopLayout from './components/DesktopLayout';
 import { MobileTopBar } from './components/ui/MobileTopBar';
 import { GlobalMiniPlayer } from './components/player/GlobalMiniPlayer';
+import { SpotifyAudioBar } from './components/player/SpotifyAudioBar';
 import { BackgroundAudioPlayer } from './components/player/BackgroundAudioPlayer';
 import { GlobalShareSheet } from './components/ui/GlobalShareSheet';
 import { AtlasAlarmWatcher } from './components/tv/AtlasAlarmWatcher';
@@ -311,6 +312,7 @@ function App() {
       
       <MobileTopBar />
       <GlobalMiniPlayer />
+      <SpotifyAudioBar />
       <BackgroundAudioPlayer />
       <GlobalShareSheet />
       <AtlasAlarmWatcher />

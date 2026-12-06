@@ -22,6 +22,7 @@ import {
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
+import { openSpotifyAudioDrawer } from '../components/player/SpotifyAudioBar';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import {
   stopHomeDailyBriefing,
@@ -2215,6 +2216,14 @@ export default function Home() {
                       ? 'Sí, sorprendeme'
                       : 'Sorprendeme'}
                 </span>
+              </button>
+              <button
+                type="button"
+                className="home-glass-chip is-apple"
+                onClick={openSpotifyAudioDrawer}
+                title="Música en audio directo que sigue sonando con la pantalla apagada"
+              >
+                <span>🎧 Audio 24/7</span>
               </button>
             </div>
           </div>

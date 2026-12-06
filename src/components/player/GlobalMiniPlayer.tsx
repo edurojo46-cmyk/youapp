@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Maximize2, X } from 'lucide-react';
+import { Maximize2, PictureInPicture2, X } from 'lucide-react';
+import { getSpotifyAudioState, subscribeSpotifyAudio } from '../../lib/audio/atlasSpotifyAudioEngine';
 
 export interface GlobalMiniVideoItem {
   videoId: string;
@@ -9,6 +10,7 @@ export interface GlobalMiniVideoItem {
   provider?: 'youtube' | 'vimeo' | 'peertube' | 'archive' | 'odysee' | 'twitch' | 'dailymotion';
   embedUrl?: string;
   watchUrl?: string;
+  startSec?: number;
   originPath: string;
 }
 
@@ -67,19 +69,63 @@ function buildEmbedSrc(v: GlobalMiniVideoItem): string | null {
   if (v.provider === 'dailymotion') {
     return null;
   }
-  return `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`;
+  const startParam =
+    v.startSec && Number.isFinite(v.startSec) && Math.floor(v.startSec) > 2
+      ? `&start=${Math.floor(v.startSec)}`
+      : '';
+  return `https://www.youtube.com/embed/${encodeURIComponent(v.videoId)}?autoplay=1&rel=0&modestbranding=1&playsinline=1${startParam}`;
 }
 
 export const GlobalMiniPlayer: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [video, setVideo] = useState<GlobalMiniVideoItem | null>(() => currentGlobalMiniVideo);
+  const [hasSpotifyBar, setHasSpotifyBar] = useState<boolean>(() =>
+    Boolean(getSpotifyAudioState().current)
+  );
 
   useEffect(() => {
     const onSync = () => setVideo(currentGlobalMiniVideo);
     window.addEventListener(GLOBAL_MINI_EVENT, onSync);
-    return () => window.removeEventListener(GLOBAL_MINI_EVENT, onSync);
+    const unsubAudio = subscribeSpotifyAudio((s) => setHasSpotifyBar(Boolean(s.current)));
+    return () => {
+      window.removeEventListener(GLOBAL_MINI_EVENT, onSync);
+      unsubAudio();
+    };
   }, []);
+
+  const handleOpenPip = async () => {
+    if (!video) return;
+    const androidBridge = (window as any).YouAppAndroidPiP;
+    if (androidBridge && typeof androidBridge.enterPiP === 'function') {
+      androidBridge.enterPiP();
+      return;
+    }
+    const docPiP = (window as any).documentPictureInPicture;
+    if (docPiP && typeof docPiP.requestWindow === 'function') {
+      try {
+        const pipWin = await docPiP.requestWindow({ width: 400, height: 245 });
+        const iframe = pipWin.document.createElement('iframe');
+        iframe.src = `${window.location.origin}/pip-frame?provider=${encodeURIComponent(
+          video.provider || 'youtube'
+        )}&id=${encodeURIComponent(video.videoId)}`;
+        iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen';
+        iframe.style.cssText = 'border:0;width:100vw;height:100vh;display:block;';
+        pipWin.document.body.style.cssText = 'margin:0;background:#000;overflow:hidden;';
+        pipWin.document.body.appendChild(iframe);
+        return;
+      } catch {
+        // fallback to popup
+      }
+    }
+    window.open(
+      `${window.location.origin}/pip-frame?provider=${encodeURIComponent(
+        video.provider || 'youtube'
+      )}&id=${encodeURIComponent(video.videoId)}`,
+      'youapp_pip',
+      'width=420,height=260,resizable=yes'
+    );
+  };
 
   if (!video) return null;
 
@@ -94,12 +140,25 @@ export const GlobalMiniPlayer: React.FC = () => {
 
   return (
     <>
-      <aside className="ya-global-mini" aria-label="Mini-reproductor flotante YOUAPP">
+      <aside
+        className="ya-global-mini"
+        style={hasSpotifyBar ? { bottom: '76px' } : undefined}
+        aria-label="Mini-reproductor flotante YOUAPP"
+      >
         <div className="ya-global-mini-bar">
           <span className="ya-global-mini-title" title={video.title}>
             {video.title}
           </span>
           <div className="ya-global-mini-actions">
+            <button
+              type="button"
+              className="ya-global-mini-btn"
+              onClick={() => void handleOpenPip()}
+              title="Ventana flotante PiP (para salir a otras apps)"
+              aria-label="Ventana flotante PiP"
+            >
+              <PictureInPicture2 size={12} />
+            </button>
             <button
               type="button"
               className="ya-global-mini-btn"

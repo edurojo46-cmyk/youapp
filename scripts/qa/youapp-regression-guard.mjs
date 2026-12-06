@@ -152,6 +152,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Botón «Más como este» conectado a radio semántica vectorial ATLAS en MiSenal1',
+    run: () => {
+      const djTxt = readRel('src/lib/tv/atlasMusicDjEngine.ts');
+      const msTxt = readRel('src/pages/MiSenal1.tsx');
+      if (!djTxt.includes('export async function buildMoreLikeThisTrackSignal')) {
+        return 'Falta buildMoreLikeThisTrackSignal en atlasMusicDjEngine.ts';
+      }
+      if (!msTxt.includes('buildMoreLikeThisTrackSignal') || !msTxt.includes('Más como este')) {
+        return 'MiSenal1.tsx no tiene conectado el botón «Más como este»';
+      }
+      return null;
+    }
   }
 ];
 

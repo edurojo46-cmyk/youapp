@@ -21,6 +21,7 @@ import {
   isTrackServedToday,
   recordTodayServedTracks
 } from './dailyServedMusicTracker';
+import { searchAtlasSemanticVectors } from '../audio/atlasSemanticBrain';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_48H_KEY = 'youapp_dj_seen_48h_v1';
@@ -1260,6 +1261,156 @@ export async function buildExquisiteHiddenGemsSignal(
     curatorIntro,
     eraLabel: sessionLabel,
     moodLabel: sessionLabel,
+    videoCount: finalVideos.length
+  };
+}
+
+/**
+ * «✨ Más como este tema» — Radio infinita por ADN sonoro (pgvector + anti-repetición diaria).
+ * Usa los 1.287+ vectores semánticos de ATLAS en Supabase para encontrar los vecinos musicales
+ * más cercanos en clima, textura e instrumentación al tema que está sonando.
+ * Si pgvector no devuelve suficientes vecinos, hace fallback limpio a búsqueda musical ATLAS.
+ */
+export async function buildMoreLikeThisTrackSignal(params: {
+  videoId: string;
+  title: string;
+  channelName?: string;
+  targetCount?: number;
+}): Promise<AgeDjSignalResult | null> {
+  const seedId = String(params.videoId || '').trim();
+  const rawTitle = String(params.title || '').trim();
+  const rawChannel = String(params.channelName || '').replace(/\s*-\s*Topic$/i, '').trim();
+  const targetCount = params.targetCount ?? 12;
+  if (!rawTitle && !rawChannel) return null;
+
+  const shortSeedLabel = (rawTitle || rawChannel).slice(0, 44);
+  const seedQuery = `${rawTitle} ${rawChannel}`.trim().slice(0, 220);
+  const todayServed = getTodayServedMusicState();
+  const h = new Date().getHours();
+  const isNight = h >= 20 || h < 6;
+
+  // 1) Vecindad semántica real vía pgvector (atlas_semantic_vectors + puntaje aprendido)
+  const vecHits = await searchAtlasSemanticVectors(seedQuery, 30).catch(() => []);
+  const cleanVec = vecHits
+    .filter((v) => v?.video_id && v.video_id !== seedId)
+    .filter((v) => !isNonMusicTalkOrInterview(String(v.title || ''), String(v.creator_name || '')));
+
+  if (cleanVec.length >= 4) {
+    const notServedToday = cleanVec.filter(
+      (v) => !isTrackServedToday(v.video_id, v.title, todayServed)
+    );
+    const orderedPool =
+      notServedToday.length >= 4
+        ? [...notServedToday, ...cleanVec.filter((v) => isTrackServedToday(v.video_id, v.title, todayServed))]
+        : cleanVec;
+
+    const deduped = dedupeSignalVideosByTrack(
+      orderedPool.map((row) => ({
+        ...row,
+        videoId: String(row.video_id || '').trim()
+      }))
+    );
+
+    // Máximo 2 temas por artista/canal para mantener viaje diverso
+    const pickedRows: typeof deduped = [];
+    const creatorCounts = new Map<string, number>();
+    const seenIds = new Set<string>();
+    for (const row of deduped) {
+      if (!row.videoId || seenIds.has(row.videoId)) continue;
+      const ck = String(row.creator_name || '').trim().toLowerCase();
+      if (ck && (creatorCounts.get(ck) || 0) >= 2) continue;
+      seenIds.add(row.videoId);
+      if (ck) creatorCounts.set(ck, (creatorCounts.get(ck) || 0) + 1);
+      pickedRows.push(row);
+      if (pickedRows.length >= targetCount) break;
+    }
+
+    if (pickedRows.length >= 4) {
+      const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight);
+      const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => ({
+        videoId: row.videoId,
+        provider: 'youtube',
+        title: String(row.title || 'Joya afín').trim(),
+        channelName: String(row.creator_name || 'ATLAS Radio').trim(),
+        thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${row.videoId}/hqdefault.jpg`),
+        durationSec: Number(row.duration_seconds || 260),
+        role: idx === 0 ? 'opening' : idx === sequencedRows.length - 1 ? 'close' : 'explainer'
+      }));
+
+      const playedIds = finalVideos.map((v) => v.videoId);
+      recordSeen48hVideos(playedIds);
+      recordTodayServedTracks(finalVideos);
+
+      const artists = Array.from(
+        new Set(
+          finalVideos
+            .map((v) => String(v.channelName || '').replace(/\s*-\s*Topic$/i, '').trim())
+            .filter(Boolean)
+        )
+      ).slice(0, 4);
+
+      const signalTitle = `✨ Más como: ${shortSeedLabel}`;
+      const subtitle = `Radio por ADN sonoro ATLAS · ${artists.join(' · ')}`;
+      const draftStub: AtlasDraftSignal = {
+        id: `atlas-similar-${Date.now()}`,
+        title: signalTitle,
+        subtitle,
+        topic: seedQuery,
+        style: 'musica',
+        coverVideoId: finalVideos[0].videoId,
+        videos: finalVideos,
+        reservePool: []
+      };
+
+      const signal = convertAtlasDraftToCustomSignal(draftStub, signalTitle, {
+        subtitle,
+        visibility: 'public'
+      });
+
+      return {
+        signal,
+        artists,
+        hiddenGem: artists[0] || shortSeedLabel,
+        curatorIntro: `Sintonizando radio similar a ${shortSeedLabel}: siguen ${artists.slice(0, 3).join(', ')}.`,
+        eraLabel: 'Radio semántica ATLAS',
+        moodLabel: 'ADN sonoro afín',
+        videoCount: finalVideos.length
+      };
+    }
+  }
+
+  // 2) Fallback limpio si el tema aún no tiene vecinos vectoriales suficientes
+  const fallbackTopic = rawChannel ? `${rawChannel} musica similar` : `${rawTitle} musica similar`;
+  const draft = await buildAtlasDraftSignal({
+    topic: fallbackTopic,
+    style: 'musica',
+    count: targetCount,
+    bypassCache: true
+  }).catch(() => null);
+  if (!draft || !draft.videos?.length) return null;
+
+  const filtered = draft.videos.filter((v) => v.videoId !== seedId);
+  const finalVideos = filtered.length >= 3 ? filtered : draft.videos;
+  recordTodayServedTracks(finalVideos);
+
+  const artists = Array.from(
+    new Set(finalVideos.map((v) => String(v.channelName || '').trim()).filter(Boolean))
+  ).slice(0, 4);
+
+  const signalTitle = `✨ Más como: ${shortSeedLabel}`;
+  const subtitle = `Radio ATLAS afín · ${artists.join(' · ')}`;
+  const signal = convertAtlasDraftToCustomSignal({ ...draft, videos: finalVideos }, signalTitle, {
+    subtitle,
+    visibility: 'public'
+  });
+
+  return {
+    signal,
+    artists,
+    hiddenGem: artists[0] || shortSeedLabel,
+    curatorIntro: `Armé una radio afín a ${shortSeedLabel}.`,
+    eraLabel: 'Radio ATLAS',
+    moodLabel: 'Clima afín',
     videoCount: finalVideos.length
   };
 }

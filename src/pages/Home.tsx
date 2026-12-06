@@ -3016,11 +3016,14 @@ export default function Home() {
           border: 1px solid rgba(255, 255, 255, 0.36);
         }
         .home-hero-voice-title {
-          font-size: clamp(22px, 3.2vw, 31px) !important;
-          font-weight: 800 !important;
-          letter-spacing: -0.025em !important;
-          color: #ffffff;
-          margin: 2px 0 0 !important;
+          font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif !important;
+          font-size: clamp(23px, 3.5vw, 34px) !important;
+          font-weight: 300 !important;
+          letter-spacing: -0.022em !important;
+          line-height: 1.18 !important;
+          color: rgba(255, 255, 255, 0.96);
+          text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+          margin: 4px 0 0 !important;
         }
         .home-hero-voice-hint {
           margin: 0;

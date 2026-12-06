@@ -105,13 +105,16 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
 
       const playerVars: any = {
         autoplay: item.autoplay ? 1 : 0,
-        mute: 0,
+        mute: item.muted ? 1 : 0,
         controls: 0,
         iv_load_policy: 3,
         rel: 0,
         modestbranding: 1,
         playsinline: 1,
-        enablejsapi: 1
+        enablejsapi: 1,
+        ...(typeof window !== 'undefined' && window.location?.origin
+          ? { origin: window.location.origin }
+          : {})
       };
 
       let effectiveStart = item.startOffsetSec;
@@ -153,8 +156,12 @@ export class YouTubePlayerAdapter implements PlayerAdapter {
           onReady: (e: any) => {
             if (this.isDestroyed || currentGen !== this.generation) return;
             try {
-              e.target?.unMute?.();
-              e.target?.setVolume?.(100);
+              if (item.muted) {
+                e.target?.mute?.();
+              } else {
+                e.target?.unMute?.();
+                e.target?.setVolume?.(100);
+              }
               if (item.autoplay) {
                 e.target?.playVideo?.();
               }

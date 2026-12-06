@@ -21,7 +21,10 @@ import {
   isTrackServedToday,
   recordTodayServedTracks
 } from './dailyServedMusicTracker';
-import { searchAtlasSemanticVectors } from '../audio/atlasSemanticBrain';
+import {
+  searchAtlasSemanticVectors,
+  sendAtlasVectorFeedback
+} from '../audio/atlasSemanticBrain';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_48H_KEY = 'youapp_dj_seen_48h_v1';
@@ -1412,5 +1415,184 @@ export async function buildMoreLikeThisTrackSignal(params: {
     eraLabel: 'Radio ATLAS',
     moodLabel: 'Clima afín',
     videoCount: finalVideos.length
+  };
+}
+
+/**
+ * «🔄 Otro» en la grilla: si al usuario no le gusta un bloque, ATLAS lo reemplaza en el acto
+ * por otro video fresco del mismo clima/señal, aprende el rechazo (`skip`) y nunca repite
+ * nada que ya esté en la grilla ni servido hoy.
+ */
+export async function findAtlasReplacementVideo(params: {
+  rejectedVideoId: string;
+  rejectedTitle: string;
+  rejectedChannel?: string;
+  signalName?: string;
+  excludeVideoIds: string[];
+}): Promise<{
+  videoId: string;
+  title: string;
+  channelName: string;
+  thumbnailUrl: string;
+  durationSec: number;
+  source: 'vault' | 'semantic' | 'search';
+} | null> {
+  const rejectedId = String(params.rejectedVideoId || '').trim();
+  const rejectedTitle = String(params.rejectedTitle || '').trim();
+  const rejectedChannel = String(params.rejectedChannel || '').trim();
+  const signalName = String(params.signalName || '').trim();
+
+  // 1) Aprender rechazo y marcar el video rechazado como ya visto hoy para que no vuelva
+  if (rejectedId) {
+    sendAtlasVectorFeedback(rejectedId, 'skip');
+    recordTodayServedTracks([{ videoId: rejectedId, title: rejectedTitle }]);
+  }
+  recordDjTrackFeedback({
+    title: rejectedTitle,
+    channel: rejectedChannel,
+    outcome: 'skip'
+  });
+
+  const excludeSet = new Set(
+    [rejectedId, ...(params.excludeVideoIds || [])].map((id) => String(id || '').trim()).filter(Boolean)
+  );
+  const todayServed = getTodayServedMusicState();
+
+  const isAcceptable = (vid: string, title: string, allowTodayFallback = false): boolean => {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) return false;
+    if (excludeSet.has(vid)) return false;
+    if (!allowTodayFallback && isTrackServedToday(vid, title, todayServed)) return false;
+    return true;
+  };
+
+  const cleanSignalTopic = signalName
+    .replace(/[🏆💎✨🎧🧠📻🌊•·|]+/g, ' ')
+    .replace(/\b(m[aá]s como|joyas ocultas|dj exquisito|lo mejor de lo mejor|radio sem[aá]ntica|atlas|mi se[nñ]al)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const isOroSignal = /\b(oro|musica oro|lo mejor de lo mejor)\b/i.test(signalName);
+  const isGemsSignal = /\b(joyas|vinilo|culto|dj exquisito|más como|mas como)\b/i.test(signalName);
+
+  // 2) Tier 1: si es señal de Música Oro o Joyas Ocultas, traer reemplazo instantáneo de la bóveda
+  if (isOroSignal || isGemsSignal) {
+    try {
+      let query = supabase
+        .from('youapp_index')
+        .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags')
+        .contains('tags', isOroSignal ? ['musica-oro'] : ['joya-oculta'])
+        .eq('embeddable', true);
+
+      if (!isOroSignal) {
+        const offset = Math.floor(Math.random() * 5000);
+        query = query.range(offset, offset + 120);
+      } else {
+        query = query.limit(700);
+      }
+
+      const { data } = await query;
+      if (Array.isArray(data) && data.length > 0) {
+        const shuffled = [...data].sort(() => Math.random() - 0.5);
+        const pick =
+          shuffled.find(
+            (r) =>
+              r.video_id &&
+              !isNonMusicTalkOrInterview(String(r.title || ''), String(r.creator_name || '')) &&
+              isAcceptable(String(r.video_id), String(r.title || ''), false)
+          ) ||
+          shuffled.find(
+            (r) =>
+              r.video_id &&
+              !isNonMusicTalkOrInterview(String(r.title || ''), String(r.creator_name || '')) &&
+              isAcceptable(String(r.video_id), String(r.title || ''), true)
+          );
+
+        if (pick?.video_id) {
+          const vid = String(pick.video_id).trim();
+          const title = String(pick.title || 'Joya de reemplazo').trim();
+          recordTodayServedTracks([{ videoId: vid, title }]);
+          recordSeen48hVideos([vid]);
+          return {
+            videoId: vid,
+            title,
+            channelName: String(pick.creator_name || 'Archivo Vinilo').trim(),
+            thumbnailUrl: String(pick.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+            durationSec: Math.max(90, Number(pick.duration_seconds || 260)),
+            source: 'vault'
+          };
+        }
+      }
+    } catch {
+      // sigue a Tier 2
+    }
+  }
+
+  // 3) Tier 2: vecinos semánticos (pgvector) cuando la señal es musical
+  const looksMusic =
+    isOroSignal ||
+    isGemsSignal ||
+    /\b(m[uú]sica|jazz|soul|funk|rock|tango|folklore|bossa|ambient|cumbia|chicha|blues|disco|vinyl|vinilo|recital|concierto|radio|dj)\b/i.test(
+      `${signalName} ${rejectedTitle}`
+    );
+
+  if (looksMusic) {
+    const semQuery = (cleanSignalTopic || `${rejectedChannel} ${rejectedTitle}`).trim().slice(0, 200);
+    const vecHits = await searchAtlasSemanticVectors(semQuery, 24).catch(() => []);
+    const pick =
+      vecHits.find(
+        (v) =>
+          v?.video_id &&
+          !isNonMusicTalkOrInterview(String(v.title || ''), String(v.creator_name || '')) &&
+          isAcceptable(v.video_id, String(v.title || ''), false)
+      ) ||
+      vecHits.find(
+        (v) =>
+          v?.video_id &&
+          !isNonMusicTalkOrInterview(String(v.title || ''), String(v.creator_name || '')) &&
+          isAcceptable(v.video_id, String(v.title || ''), true)
+      );
+
+    if (pick?.video_id) {
+      recordTodayServedTracks([{ videoId: pick.video_id, title: pick.title }]);
+      recordSeen48hVideos([pick.video_id]);
+      return {
+        videoId: pick.video_id,
+        title: String(pick.title || 'Tema afín').trim(),
+        channelName: String(pick.creator_name || 'ATLAS Radio').trim(),
+        thumbnailUrl: String(pick.thumbnail_url || `https://i.ytimg.com/vi/${pick.video_id}/hqdefault.jpg`),
+        durationSec: Math.max(90, Number(pick.duration_seconds || 260)),
+        source: 'semantic'
+      };
+    }
+  }
+
+  // 4) Tier 3: búsqueda universal ATLAS (funciona para cualquier señal: noticias, documentales, deportes, música, etc.)
+  const searchTopic = cleanSignalTopic || rejectedChannel || rejectedTitle;
+  if (!searchTopic) return null;
+
+  const draft = await buildAtlasDraftSignal({
+    topic: searchTopic,
+    style: looksMusic ? 'musica' : 'general',
+    count: 14,
+    bypassCache: true
+  }).catch(() => null);
+
+  const pool = [...(draft?.videos || []), ...(draft?.reservePool || [])];
+  const pick =
+    pool.find((v) => isAcceptable(v.videoId, v.title, false)) ||
+    pool.find((v) => isAcceptable(v.videoId, v.title, true));
+
+  if (!pick) return null;
+  if (looksMusic) {
+    recordTodayServedTracks([{ videoId: pick.videoId, title: pick.title }]);
+    recordSeen48hVideos([pick.videoId]);
+  }
+  return {
+    videoId: pick.videoId,
+    title: pick.title,
+    channelName: pick.channelName || 'ATLAS',
+    thumbnailUrl: pick.thumbnailUrl || `https://i.ytimg.com/vi/${pick.videoId}/hqdefault.jpg`,
+    durationSec: Math.max(60, Number(pick.durationSec || 260)),
+    source: 'search'
   };
 }

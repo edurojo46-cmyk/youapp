@@ -71,7 +71,8 @@ import {
 import { usePlayerStore } from '../store/usePlayerStore';
 import {
   buildAgeDjMusicSignal,
-  buildMoreLikeThisTrackSignal
+  buildMoreLikeThisTrackSignal,
+  findAtlasReplacementVideo
 } from '../lib/tv/atlasMusicDjEngine';
 import {
   buildAtlasDraftSignal,
@@ -504,6 +505,7 @@ export default function MiSenal1() {
     previous,
     insert,
     remove,
+    replace,
     jumpTo
   } = useSignalStore();
 
@@ -1652,6 +1654,67 @@ export default function MiSenal1() {
   }, [isPlaying, viewMode, currentBlock?.id]);
 
   const [findingSimilarTrack, setFindingSimilarTrack] = useState(false);
+  const [swappingBlockId, setSwappingBlockId] = useState<string | null>(null);
+
+  const handleSwapGridBlockWithAtlas = useCallback(
+    async (block: ScheduleBlock) => {
+      if (!activeSignal || swappingBlockId) return;
+      const rejectedId = String(block.contentItem?.providerId || block.contentItem?.id || '').trim();
+      const rejectedTitle = String(block.contentItem?.title || '').trim();
+      const rejectedChannel = String(
+        block.contentItem?.channelTitle || (block.contentItem as any)?.channelName || ''
+      ).trim();
+
+      setSwappingBlockId(block.id);
+      setCuratedToast('🔄 ATLAS buscando otro tema mejor para este lugar…');
+      try {
+        const excludeVideoIds = (activeSignal.schedule || [])
+          .map((b) => String(b.contentItem?.providerId || b.contentItem?.id || '').trim())
+          .filter(Boolean);
+
+        const picked = await findAtlasReplacementVideo({
+          rejectedVideoId: rejectedId,
+          rejectedTitle,
+          rejectedChannel,
+          signalName: activeSignal.name || '',
+          excludeVideoIds
+        });
+
+        if (!picked) {
+          setCuratedToast('No encontré otro reemplazo distinto ahora mismo.');
+          return;
+        }
+
+        const nextBlock: ScheduleBlock = {
+          ...block,
+          durationSec: picked.durationSec,
+          contentItem: {
+            ...block.contentItem,
+            id: picked.videoId,
+            providerId: picked.videoId,
+            provider: 'youtube',
+            type: 'video',
+            title: picked.title,
+            channelTitle: picked.channelName,
+            channelName: picked.channelName,
+            thumbnailUrl: picked.thumbnailUrl,
+            thumbnail: picked.thumbnailUrl,
+            videoUrl: `https://www.youtube.com/watch?v=${picked.videoId}`,
+            durationSec: picked.durationSec,
+            isVerified: true
+          } as any
+        };
+
+        replace(block.id, nextBlock);
+        setCuratedToast(`🔄 Cambiado por: ${picked.title.slice(0, 58)}`);
+      } catch {
+        setCuratedToast('No se pudo cambiar este bloque en este momento.');
+      } finally {
+        setSwappingBlockId(null);
+      }
+    },
+    [activeSignal, replace, swappingBlockId]
+  );
 
   const refreshMemberships = useCallback(() => {
     listSignalMemberships(activeSignal?.id || 'justicia-social-signal-1')
@@ -5968,18 +6031,35 @@ export default function MiSenal1() {
                                   )}
                                 </span>
 
-                                <button
-                                  type="button"
-                                  className="ms-program-remove-btn"
-                                  title="Eliminar este video de la grilla"
-                                  aria-label={`Eliminar ${block.contentItem.title} de la grilla`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    remove(block.id);
-                                  }}
-                                >
-                                  <Trash2 size={12} />
-                                </button>
+                                <div className="ms-program-card-actions">
+                                  <button
+                                    type="button"
+                                    className="ms-program-swap-btn"
+                                    disabled={swappingBlockId === block.id}
+                                    title="No me gusta · Pedirle a ATLAS que cambie este bloque por otro"
+                                    aria-label={`Cambiar ${block.contentItem.title} por otro video con ATLAS`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleSwapGridBlockWithAtlas(block);
+                                    }}
+                                  >
+                                    <RotateCcw size={11} />
+                                    <span>{swappingBlockId === block.id ? '…' : 'Otro'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="ms-program-remove-btn"
+                                    title="Eliminar este video de la grilla"
+                                    aria-label={`Eliminar ${block.contentItem.title} de la grilla`}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      remove(block.id);
+                                    }}
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </div>
                               </div>
 
                               <h4>{block.contentItem.title}</h4>
@@ -8221,6 +8301,39 @@ export default function MiSenal1() {
         .ms-program-badge.live {
           color: #0071e3;
           font-weight: 650;
+        }
+        .ms-program-card-actions {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          flex-shrink: 0;
+        }
+        .ms-program-swap-btn {
+          height: 24px;
+          padding: 0 8px;
+          border-radius: 999px;
+          border: 1px solid rgba(0, 113, 227, 0.16);
+          background: rgba(0, 113, 227, 0.08);
+          color: #0071e3;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 4px;
+          font-size: 11px;
+          font-weight: 600;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: 0.16s ease;
+          white-space: nowrap;
+        }
+        .ms-program-swap-btn:hover {
+          background: rgba(0, 113, 227, 0.18);
+          border-color: rgba(0, 113, 227, 0.38);
+          color: #0058b0;
+        }
+        .ms-program-swap-btn:disabled {
+          opacity: 0.6;
+          cursor: wait;
         }
         .ms-program-remove-btn {
           width: 24px;

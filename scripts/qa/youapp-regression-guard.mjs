@@ -166,6 +166,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Botón «Otro» en cada bloque de la grilla reemplaza en el acto con ATLAS y aprende el rechazo',
+    run: () => {
+      const djTxt = readRel('src/lib/tv/atlasMusicDjEngine.ts');
+      const msTxt = readRel('src/pages/MiSenal1.tsx');
+      if (!djTxt.includes('export async function findAtlasReplacementVideo')) {
+        return 'Falta findAtlasReplacementVideo en atlasMusicDjEngine.ts';
+      }
+      if (!msTxt.includes('handleSwapGridBlockWithAtlas') || !msTxt.includes('ms-program-swap-btn')) {
+        return 'MiSenal1.tsx no tiene conectado el botón «Otro» en la grilla';
+      }
+      return null;
+    }
   }
 ];
 

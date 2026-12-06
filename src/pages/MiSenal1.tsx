@@ -75,6 +75,11 @@ import {
   findAtlasReplacementVideo
 } from '../lib/tv/atlasMusicDjEngine';
 import {
+  resolveArtistLinerNote,
+  type ArtistLinerNote
+} from '../lib/tv/atlasArtistLinerNotes';
+import { findExpertBridgesForTrack } from '../lib/tv/atlasExpertBridges';
+import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
 } from '../lib/tv/atlasSignalBuilder';
@@ -1655,6 +1660,59 @@ export default function MiSenal1() {
 
   const [findingSimilarTrack, setFindingSimilarTrack] = useState(false);
   const [swappingBlockId, setSwappingBlockId] = useState<string | null>(null);
+  const [activeLinerNote, setActiveLinerNote] = useState<ArtistLinerNote | null>(null);
+  const [launchingBridgeArtist, setLaunchingBridgeArtist] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const t = String(currentBlock?.contentItem?.title || '').trim();
+    const ch = String(
+      currentBlock?.contentItem?.channelTitle || (currentBlock?.contentItem as any)?.channelName || ''
+    ).trim();
+    if (!t && !ch) {
+      setActiveLinerNote(null);
+      return;
+    }
+    setActiveLinerNote(null);
+    void resolveArtistLinerNote(t, ch).then((note) => {
+      if (!cancelled) setActiveLinerNote(note);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentBlock?.id, currentBlock?.contentItem?.title, currentBlock?.contentItem?.channelTitle]);
+
+  const handleLaunchExpertBridge = useCallback(
+    async (artistName: string) => {
+      if (!artistName || launchingBridgeArtist) return;
+      setLaunchingBridgeArtist(artistName);
+      setCuratedToast(`🔗 Cruzando puente DJ hacia ${artistName}…`);
+      try {
+        const draft = await buildAtlasDraftSignal({
+          topic: `${artistName} musica`,
+          style: 'musica',
+          count: 12,
+          bypassCache: true
+        });
+        if (draft && draft.videos?.length) {
+          const sig = convertAtlasDraftToCustomSignal(draft, `🔗 ${artistName} · Puente ATLAS`, {
+            subtitle: `Descubrimiento por linaje musical ATLAS`,
+            visibility: 'public'
+          });
+          setSignal(sig, { saveToOwn: false });
+          setCuratedToast(`✨ Sonando puente DJ: ${artistName} (${draft.videos.length} temas)`);
+          navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+        } else {
+          setCuratedToast(`No encontramos suficientes videos de ${artistName} ahora.`);
+        }
+      } catch {
+        setCuratedToast('No se pudo abrir ese puente musical ahora.');
+      } finally {
+        setLaunchingBridgeArtist(null);
+      }
+    },
+    [launchingBridgeArtist, navigate, setSignal]
+  );
 
   const handleSwapGridBlockWithAtlas = useCallback(
     async (block: ScheduleBlock) => {
@@ -4605,6 +4663,76 @@ export default function MiSenal1() {
                     {[viewsLabel, dateLabel].filter(Boolean).join(' · ')}
                   </span>
                 )}
+                {activeLinerNote && (
+                  <div
+                    className="ms-atlas-liner-note"
+                    style={{
+                      marginTop: 6,
+                      fontSize: 12,
+                      lineHeight: 1.4,
+                      color: 'rgba(245, 245, 247, 0.78)',
+                      display: 'flex',
+                      alignItems: 'baseline',
+                      gap: 6
+                    }}
+                  >
+                    <span style={{ color: '#34d399', fontWeight: 700, flexShrink: 0 }}>
+                      🎙️ {activeLinerNote.artist}:
+                    </span>
+                    <span>{activeLinerNote.note}</span>
+                  </div>
+                )}
+                {(() => {
+                  const bridgeInfo = findExpertBridgesForTrack(ci?.title, authorName);
+                  if (!bridgeInfo || bridgeInfo.bridges.length === 0) return null;
+                  return (
+                    <div
+                      className="ms-atlas-expert-bridges"
+                      style={{
+                        marginTop: 7,
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 6
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 600,
+                          color: 'rgba(255, 255, 255, 0.56)',
+                          letterSpacing: '0.01em'
+                        }}
+                      >
+                        🔗 Puente DJ:
+                      </span>
+                      {bridgeInfo.bridges.map((artist) => (
+                        <button
+                          key={artist}
+                          type="button"
+                          disabled={Boolean(launchingBridgeArtist)}
+                          onClick={() => void handleLaunchExpertBridge(artist)}
+                          title={`Descubrir señal de ${artist} (puente curatorial de ${bridgeInfo.label})`}
+                          style={{
+                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                            background:
+                              launchingBridgeArtist === artist
+                                ? 'rgba(0, 113, 227, 0.35)'
+                                : 'rgba(255, 255, 255, 0.07)',
+                            color: '#f5f5f7',
+                            borderRadius: 999,
+                            padding: '3px 9px',
+                            fontSize: 11,
+                            fontWeight: 600,
+                            cursor: launchingBridgeArtist ? 'wait' : 'pointer'
+                          }}
+                        >
+                          {launchingBridgeArtist === artist ? 'Abriendo…' : artist}
+                        </button>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

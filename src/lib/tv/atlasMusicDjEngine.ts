@@ -25,6 +25,7 @@ import {
   searchAtlasSemanticVectors,
   sendAtlasVectorFeedback
 } from '../audio/atlasSemanticBrain';
+import { findExpertBridgesForTrack } from './atlasExpertBridges';
 
 const DJ_SEEN_VIDEOS_KEY = 'youapp_dj_seen_videos_v1';
 const DJ_SEEN_48H_KEY = 'youapp_dj_seen_48h_v1';
@@ -936,7 +937,7 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 1000 : 300) : query);
+    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 1200 : 300) : query);
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
@@ -1287,7 +1288,9 @@ export async function buildMoreLikeThisTrackSignal(params: {
   if (!rawTitle && !rawChannel) return null;
 
   const shortSeedLabel = (rawTitle || rawChannel).slice(0, 44);
-  const seedQuery = `${rawTitle} ${rawChannel}`.trim().slice(0, 220);
+  const expertBridge = findExpertBridgesForTrack(rawTitle, rawChannel);
+  const bridgeHint = expertBridge ? ` ${expertBridge.bridges.slice(0, 3).join(' ')}` : '';
+  const seedQuery = `${rawTitle} ${rawChannel}${bridgeHint}`.trim().slice(0, 240);
   const todayServed = getTodayServedMusicState();
   const h = new Date().getHours();
   const isNight = h >= 20 || h < 6;
@@ -1487,7 +1490,7 @@ export async function findAtlasReplacementVideo(params: {
         const offset = Math.floor(Math.random() * 5000);
         query = query.range(offset, offset + 120);
       } else {
-        query = query.limit(1000);
+        query = query.limit(1200);
       }
 
       const { data } = await query;

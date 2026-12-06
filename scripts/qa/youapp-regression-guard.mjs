@@ -144,8 +144,8 @@ const checks = [
       if (!djTxt.includes('isTrackServedToday') || !djTxt.includes('recordTodayServedTracks')) {
         return 'atlasMusicDjEngine.ts no aplica anti-repetición estricta diaria';
       }
-      if (!djTxt.includes('isOroMode ? 1000')) {
-        return 'fetchHiddenGemsFromVault debe traer hasta 1000 joyas de Música Oro para cubrir toda la bóveda';
+      if (!djTxt.includes('isOroMode ? 1200')) {
+        return 'fetchHiddenGemsFromVault debe traer hasta 1200 joyas de Música Oro para cubrir toda la bóveda';
       }
       if (!builderTxt.includes('isTrackServedToday') || !builderTxt.includes('recordTodayServedTracks')) {
         return 'atlasSignalBuilder.ts debe invalidar caché musical repetido hoy y registrar temas servidos';
@@ -177,6 +177,20 @@ const checks = [
       }
       if (!msTxt.includes('handleSwapGridBlockWithAtlas') || !msTxt.includes('ms-program-swap-btn')) {
         return 'MiSenal1.tsx no tiene conectado el botón «Otro» en la grilla';
+      }
+      return null;
+    }
+  },
+  {
+    name: 'Radio con Alma: micro-ficha editorial (liner notes) y Puentes DJ de expertos en MiSenal1',
+    run: () => {
+      const linerTxt = readRel('src/lib/tv/atlasArtistLinerNotes.ts');
+      const bridgeTxt = readRel('src/lib/tv/atlasExpertBridges.ts');
+      const msTxt = readRel('src/pages/MiSenal1.tsx');
+      if (!linerTxt.includes('resolveArtistLinerNote')) return 'Falta resolveArtistLinerNote en atlasArtistLinerNotes.ts';
+      if (!bridgeTxt.includes('findExpertBridgesForTrack')) return 'Falta findExpertBridgesForTrack en atlasExpertBridges.ts';
+      if (!msTxt.includes('ms-atlas-liner-note') || !msTxt.includes('ms-atlas-expert-bridges')) {
+        return 'MiSenal1.tsx debe mostrar micro-ficha editorial y Puentes DJ';
       }
       return null;
     }

@@ -558,6 +558,28 @@ export default function Home() {
         void toggleHomeDailyBriefing(setBriefing, () => void handleAcceptSurpriseSignal(true));
         return;
       }
+      if (
+        /\b(canales en vivo|canal en vivo|tv en vivo|tele en vivo|television en vivo|canales ahora|abrir mitv|ir a mitv|ver tv|ver tele|canales de tv|canales de television)\b/.test(
+          low
+        )
+      ) {
+        setAtlasTranscript('');
+        const msg = 'Abriendo tus canales de TV en vivo ahora.';
+        setAtlasReplyText(`📺 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/mitv');
+        return;
+      }
+      if (/\b(ver senales|las 100 senales|todas las senales|directorio de senales)\b/.test(low)) {
+        setAtlasTranscript('');
+        const msg = 'Abriendo el directorio de las 100 señales.';
+        setAtlasReplyText(`📡 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/senales');
+        return;
+      }
       if (/\b(onda viva|ondas vivas|ondas|lanzar onda)\b/.test(low)) {
         const msg = 'Te llevo directo a YOUAPP Onda Viva.';
         setAtlasReplyText(msg);

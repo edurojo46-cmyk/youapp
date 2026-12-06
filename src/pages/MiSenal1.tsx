@@ -1286,7 +1286,12 @@ export default function MiSenal1() {
     loadCloudSignalsForUser()
       .then((cloudSignals) => {
         if (!cancelled && cloudSignals.length > 0) {
-          mergeCloudSignals(cloudSignals);
+          const isIncomingSharedOrSync = Boolean(
+            searchParams.get('sharedSignal') === '1' ||
+              searchParams.get('sync') ||
+              searchParams.get('ids')
+          );
+          mergeCloudSignals(cloudSignals, { preserveActive: isIncomingSharedOrSync });
         }
       })
       .catch(() => {});

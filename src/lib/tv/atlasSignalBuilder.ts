@@ -3042,7 +3042,8 @@ export function hydrateSharedSignalFromParams(
     visibility: 'public',
     created_at: nowIso,
     updated_at: nowIso,
-    schedule
+    schedule,
+    __isSharedLink: true
   } as unknown as CustomSignal;
 }
 

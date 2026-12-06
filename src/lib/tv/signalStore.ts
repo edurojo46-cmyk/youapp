@@ -17,7 +17,7 @@ export interface SignalState {
   ) => void;
   saveSignalToOwn: (signal: CustomSignal) => void;
   removeSavedSignal: (signalId: string) => void;
-  mergeCloudSignals: (signals: CustomSignal[]) => void;
+  mergeCloudSignals: (signals: CustomSignal[], options?: { preserveActive?: boolean }) => void;
   renameSignal: (newName: string) => void;
   getSavedSignal: (signalId: string) => CustomSignal | null;
   setPersistStatus: (status: 'local' | 'saving' | 'saved' | 'failed') => void;
@@ -146,7 +146,7 @@ export const useSignalStore = create<SignalState>()(
         });
       },
 
-      mergeCloudSignals: (signals: CustomSignal[]) => {
+      mergeCloudSignals: (signals: CustomSignal[], options?: { preserveActive?: boolean }) => {
         if (!signals?.length) return;
         set((state) => {
           const nextSaved = { ...(state.savedSignalsById || {}) };
@@ -159,8 +159,14 @@ export const useSignalStore = create<SignalState>()(
             }
           }
           const activeId = state.activeSignal?.id;
+          const isEphemeralShared = Boolean(
+            options?.preserveActive || (state.activeSignal as any)?.__isSharedLink
+          );
           const updatedActive =
-            activeId && nextSaved[activeId] && nextSaved[activeId] !== state.activeSignal
+            !isEphemeralShared &&
+            activeId &&
+            nextSaved[activeId] &&
+            nextSaved[activeId] !== state.activeSignal
               ? nextSaved[activeId]
               : state.activeSignal;
           return {

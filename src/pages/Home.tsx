@@ -571,6 +571,35 @@ export default function Home() {
         navigate('/mitv?tab=live');
         return;
       }
+      if (
+        /\b(reels?|shorts?|videos cortos|abrir reels|ver reels|poneme reels)\b/.test(low)
+      ) {
+        setAtlasTranscript('');
+        const msg = 'Abriendo Reels ahora.';
+        setAtlasReplyText(`🎬 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/reels');
+        return;
+      }
+      if (/\b(lecturas|diarios|leer noticias|abrir lecturas)\b/.test(low)) {
+        setAtlasTranscript('');
+        const msg = 'Abriendo Lecturas y diarios de hoy.';
+        setAtlasReplyText(`📰 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/lecturas');
+        return;
+      }
+      if (/\b(youmusic|you music|abrir youmusic)\b/.test(low)) {
+        setAtlasTranscript('');
+        const msg = 'Abriendo YouMusic.';
+        setAtlasReplyText(`🎵 ${msg}`);
+        pushAtlasVoiceTurn('atlas', msg);
+        void speakPiperHostLine(msg, true);
+        navigate('/youmusic');
+        return;
+      }
       if (/\b(ver senales|las 100 senales|todas las senales|directorio de senales)\b/.test(low)) {
         setAtlasTranscript('');
         const msg = 'Abriendo el directorio de las 100 señales.';

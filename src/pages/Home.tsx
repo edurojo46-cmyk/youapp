@@ -1310,15 +1310,20 @@ export default function Home() {
   const COUNTRY_MUSIC_CARDS = useMemo(
     () => [
       { id: 'ar', flag: '🇦🇷', country: 'Argentina', sub: 'Top 100 · Rock, Tango & Folklore', theme: 'top100-argentina', bg: 'linear-gradient(135deg, #0c4a6e 0%, #1e3a8a 55%, #0f172a 100%)', accent: '#38bdf8' },
+      { id: 'uy', flag: '🇺🇾', country: 'Uruguay', sub: 'Top 100 · Rock, Candombe & Murga', theme: 'top100-uruguay', bg: 'linear-gradient(135deg, #0369a1 0%, #1e40af 55%, #0f172a 100%)', accent: '#60a5fa' },
       { id: 'br', flag: '🇧🇷', country: 'Brasil', sub: 'Top 100 · Bossa, MPB & Samba', theme: 'top100-brasil', bg: 'linear-gradient(135deg, #065f46 0%, #14532d 55%, #0f172a 100%)', accent: '#34d399' },
-      { id: 'jp', flag: '🇯🇵', country: 'Japón', sub: 'Top 100 · City Pop, J-Rock & Jazz', theme: 'top100-japon', bg: 'linear-gradient(135deg, #701a75 0%, #3b0764 55%, #0f172a 100%)', accent: '#e879f9' },
+      { id: 'mx', flag: '🇲🇽', country: 'México', sub: 'Top 100 · Bolero, Rock & Ranchera', theme: 'top100-mexico', bg: 'linear-gradient(135deg, #065f46 0%, #7f1d1d 60%, #0f172a 100%)', accent: '#4ade80' },
+      { id: 'co', flag: '🇨🇴', country: 'Colombia', sub: 'Top 100 · Salsa, Cumbia & Pop', theme: 'top100-colombia', bg: 'linear-gradient(135deg, #854d0e 0%, #1e3a8a 60%, #0f172a 100%)', accent: '#facc15' },
+      { id: 'us', flag: '🇺🇸', country: 'Estados Unidos', sub: 'Top 100 · Soul, Jazz, Rock & Pop', theme: 'top100-usa', bg: 'linear-gradient(135deg, #1e3a8a 0%, #7f1d1d 60%, #0f172a 100%)', accent: '#93c5fd' },
+      { id: 'gb', flag: '🇬🇧', country: 'Reino Unido', sub: 'Top 100 · Beatles, Queen & Britpop', theme: 'top100-uk', bg: 'linear-gradient(135deg, #312e81 0%, #881337 60%, #0f172a 100%)', accent: '#f43f5e' },
       { id: 'es', flag: '🇪🇸', country: 'España', sub: 'Top 100 · Flamenco, Pop & Clásicos', theme: 'top100-espana', bg: 'linear-gradient(135deg, #7f1d1d 0%, #9a3412 55%, #0f172a 100%)', accent: '#fb923c' },
-      { id: 'fr', flag: '🇫🇷', country: 'Francia', sub: 'Top 100 · Chanson, French Touch & Cine', theme: 'top100-francia', bg: 'linear-gradient(135deg, #1e3a8a 0%, #312e81 55%, #0f172a 100%)', accent: '#818cf8' },
       { id: 'it', flag: '🇮🇹', country: 'Italia', sub: 'Top 100 · Clásicos, Pop & Cantautores', theme: 'top100-italia', bg: 'linear-gradient(135deg, #115e59 0%, #134e4a 55%, #0f172a 100%)', accent: '#2dd4bf' },
-      { id: 'af', flag: '🌍', country: 'África', sub: 'Top 100 · Afrobeat, Amapiano & Vinilo', theme: 'top100-africa', bg: 'linear-gradient(135deg, #78350f 0%, #92400e 55%, #0f172a 100%)', accent: '#fbbf24' },
+      { id: 'fr', flag: '🇫🇷', country: 'Francia', sub: 'Top 100 · Chanson, French Touch & Cine', theme: 'top100-francia', bg: 'linear-gradient(135deg, #1e3a8a 0%, #312e81 55%, #0f172a 100%)', accent: '#818cf8' },
+      { id: 'jp', flag: '🇯🇵', country: 'Japón', sub: 'Top 100 · City Pop, J-Rock & Jazz', theme: 'top100-japon', bg: 'linear-gradient(135deg, #701a75 0%, #3b0764 55%, #0f172a 100%)', accent: '#e879f9' },
       { id: 'cu', flag: '🇨🇺', country: 'Cuba & Caribe', sub: 'Top 100 · Son, Salsa & Bolero', theme: 'top100-cuba', bg: 'linear-gradient(135deg, #155e75 0%, #1e40af 55%, #0f172a 100%)', accent: '#22d3ee' },
       { id: 'pt', flag: '🇵🇹', country: 'Portugal', sub: 'Top 100 · Fado, Guitarra & Rock', theme: 'top100-portugal', bg: 'linear-gradient(135deg, #064e3b 0%, #7f1d1d 60%, #0f172a 100%)', accent: '#f87171' },
       { id: 'jm', flag: '🇯🇲', country: 'Jamaica', sub: 'Top 100 · Roots Reggae & Dub', theme: 'top100-jamaica', bg: 'linear-gradient(135deg, #365314 0%, #713f12 55%, #0f172a 100%)', accent: '#a3e635' },
+      { id: 'af', flag: '🌍', country: 'África', sub: 'Top 100 · Afrobeat, Amapiano & Vinilo', theme: 'top100-africa', bg: 'linear-gradient(135deg, #78350f 0%, #92400e 55%, #0f172a 100%)', accent: '#fbbf24' },
       { id: 'th', flag: '🇹🇭', country: 'Tailandia', sub: 'Top 100 · Thai Rock, Pop & Molam', theme: 'top100-tailandia', bg: 'linear-gradient(135deg, #831843 0%, #4c1d95 55%, #0f172a 100%)', accent: '#f472b6' },
       { id: 'in', flag: '🇮🇳', country: 'India', sub: 'Top 100 · Bollywood, Sitar & Indie', theme: 'top100-india', bg: 'linear-gradient(135deg, #9a3412 0%, #713f12 55%, #0f172a 100%)', accent: '#facc15' }
     ],

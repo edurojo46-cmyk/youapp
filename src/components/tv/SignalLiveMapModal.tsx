@@ -345,7 +345,7 @@ export const SignalLiveMapModal: React.FC<SignalLiveMapModalProps> = ({
             onClick={() => setActiveTab('geo')}
           >
             <Compass size={14} />
-            <span>ATLAS GEO · Repetidoras Locales</span>
+            <span>ATLAS GEO · Señales Locales</span>
           </button>
         </div>
 

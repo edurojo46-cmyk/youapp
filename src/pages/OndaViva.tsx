@@ -334,7 +334,7 @@ export default function OndaViva() {
                 <input type="text" value={city} onChange={(e) => setCity(e.target.value)} maxLength={40} />
               </label>
               <label>
-                <span>Tu señal / repetidora</span>
+                <span>Tu señal</span>
                 <input
                   type="text"
                   value={signalName}
@@ -393,7 +393,7 @@ export default function OndaViva() {
                   value={approvalMode}
                   onChange={(e) => setApprovalMode(e.target.value === 'curated' ? 'curated' : 'open')}
                 >
-                  <option value="open">Abierta (cualquier repetidora suma su aporte)</option>
+                  <option value="open">Abierta (cualquier señal suma su aporte)</option>
                   <option value="curated">Curada (con revisión del iniciador)</option>
                 </select>
               </label>
@@ -433,7 +433,7 @@ export default function OndaViva() {
                       <Users size={13} /> {onda.contributions.length} aportes
                     </span>
                     <span>
-                      <Radio size={13} /> {onda.amplifiersCount} repetidoras
+                      <Radio size={13} /> {onda.amplifiersCount} señales
                     </span>
                   </div>
                 </div>
@@ -513,7 +513,7 @@ export default function OndaViva() {
                         type="text"
                         value={cSignal}
                         onChange={(e) => setCSignal(e.target.value)}
-                        placeholder="Tu señal / repetidora"
+                        placeholder="Tu señal"
                       />
                       <input
                         type="text"

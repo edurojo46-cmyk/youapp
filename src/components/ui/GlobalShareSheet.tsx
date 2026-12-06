@@ -40,6 +40,7 @@ import {
   selectAtlasRedNodesForShare,
   type AtlasRedSelection
 } from '../../lib/tv/atlasRedEngine';
+import { SHOW_CREATOR_REPEATERS_UI } from '../../lib/tv/launchFeatureFlags';
 
 export interface ShareSheetPayload {
   title: string;
@@ -1545,7 +1546,7 @@ export const GlobalShareSheet: React.FC = () => {
         )}
 
         {/* INTERRUPTOR DE RED DE SEÑALES (REPETIDOR + REPETIDORA) */}
-        {signalShare && hasNetworkNodes && !showQr && (
+        {SHOW_CREATOR_REPEATERS_UI && signalShare && hasNetworkNodes && !showQr && (
           <button
             type="button"
             className={`ya-share-net-toggle ${includeNetwork ? 'is-on' : ''}`}

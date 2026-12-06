@@ -2866,9 +2866,9 @@ export default function Home() {
                 </span>
               </div>
               <div className="home-mb-pillar">
-                <strong>2. Repetidoras (Yo repito · Me repiten)</strong>
+                <strong>2. Lanzá tu Onda</strong>
                 <span>
-                  Conectá tu señal con otras comunidades por afinidad o territorio (pruebas de 7 días) para crecer sin pagar publicidad.
+                  Compartí tu señal por WhatsApp, Instagram o en vivo con 1 toque. Cada persona que entra puede volver a propagarla.
                 </span>
               </div>
               <div className="home-mb-pillar">

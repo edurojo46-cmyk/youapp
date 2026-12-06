@@ -22,6 +22,7 @@ import {
   extractSignalScheduleThumbs
 } from '../components/tv/SignalMosaicCover';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
+import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import {
   FAVORITE_SIGNALS_CHANGED_EVENT,
   SIGNALS_100_CATALOG,
@@ -314,14 +315,16 @@ export default function SignalsDirectoryPage() {
                 <Plus size={15} />
                 <span>Armar señal</span>
               </button>
-              <button
-                type="button"
-                className="sd-my-secondary-btn"
-                onClick={() => navigate('/repetidoras')}
-              >
-                <Compass size={13} />
-                <span>Repetidoras</span>
-              </button>
+              {SHOW_CREATOR_REPEATERS_UI && (
+                <button
+                  type="button"
+                  className="sd-my-secondary-btn"
+                  onClick={() => navigate('/repetidoras')}
+                >
+                  <Compass size={13} />
+                  <span>Repetidoras</span>
+                </button>
+              )}
             </div>
           </div>
 

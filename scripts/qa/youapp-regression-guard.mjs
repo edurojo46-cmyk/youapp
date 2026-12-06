@@ -135,7 +135,7 @@ for (const c of checks) {
 if (fullMode && failed === 0) {
   console.log('\n🔎 Ejecutando tsc --noEmit...');
   const tscCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  const r = spawnSync(tscCmd, ['tsc', '--noEmit'], { stdio: 'inherit', cwd: root });
+  const r = spawnSync(tscCmd, ['tsc', '--noEmit'], { stdio: 'inherit', cwd: root, shell: process.platform === 'win32' });
   if (r.status !== 0) {
     failed += 1;
     console.error('  ❌ FAIL: tsc --noEmit falló');

@@ -4003,7 +4003,7 @@ export default function MiSenal1() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                 <Radio size={15} color="#64d2ff" />
                 <span>
-                  Fin de señal · Sintonizando repetidora <strong>{repeaterHandoff.title}</strong> en{' '}
+                  Fin de señal · Sintonizando siguiente señal <strong>{repeaterHandoff.title}</strong> en{' '}
                   <strong>{repeaterHandoff.secondsLeft}s</strong>
                 </span>
               </div>

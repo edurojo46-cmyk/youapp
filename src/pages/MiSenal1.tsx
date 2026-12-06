@@ -4319,6 +4319,165 @@ export default function MiSenal1() {
             </div>
           )}
 
+          {/* BARRA SIEMPRE VISIBLE: 🌊 ATLAS RESONANCIA + RADIO CON ALMA + PUENTES DJ */}
+          {currentBlock && (() => {
+            const ciNow = currentBlock.contentItem as any;
+            const ytNowId =
+              (ciNow?.providerId && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.providerId)) && String(ciNow.providerId)) ||
+              (ciNow?.id && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.id)) && String(ciNow.id)) ||
+              '';
+            const nowTitle = String(ciNow?.title || '').trim();
+            const nowAuthor = String(ciNow?.channelTitle || ciNow?.author || activeSignal?.name || '').trim();
+            const bridgeInfo = findExpertBridgesForTrack(nowTitle, nowAuthor);
+            if (!ytNowId && !activeLinerNote && !bridgeInfo) return null;
+
+            return (
+              <div
+                className="ms-atlas-resonancia-strip"
+                style={{
+                  margin: '8px 0 4px',
+                  padding: '8px 12px',
+                  borderRadius: 14,
+                  background: 'rgba(255, 255, 255, 0.88)',
+                  border: '1px solid rgba(0, 113, 227, 0.14)',
+                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 6
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                  {ytNowId && nowTitle && (
+                    <button
+                      type="button"
+                      disabled={findingSimilarTrack}
+                      onClick={async () => {
+                        if (findingSimilarTrack) return;
+                        setFindingSimilarTrack(true);
+                        setCuratedToast('🌊 ATLAS Resonancia buscando joyas de todo el mundo que vibren parecido…');
+                        try {
+                          const res =
+                            (await buildAtlasResonanciaSignal({
+                              videoId: ytNowId,
+                              title: nowTitle,
+                              channelName: nowAuthor,
+                              targetCount: 12
+                            })) ||
+                            (await buildMoreLikeThisTrackSignal({
+                              videoId: ytNowId,
+                              title: nowTitle,
+                              channelName: nowAuthor,
+                              targetCount: 12
+                            }));
+                          if (res && res.signal) {
+                            useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+                            setCuratedToast(
+                              `🌊 Resonancia lista (${res.videoCount} joyas) · ${res.moodLabel}`
+                            );
+                            navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+                          } else {
+                            setCuratedToast('No encontramos suficientes temas afines todavía.');
+                          }
+                        } catch {
+                          setCuratedToast('No se pudo armar la señal de Resonancia en este momento.');
+                        } finally {
+                          setFindingSimilarTrack(false);
+                        }
+                      }}
+                      title="ATLAS Resonancia · Descubrí joyas de otros países y décadas que suenan parecido"
+                      aria-label="ATLAS Resonancia"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 30,
+                        padding: '0 12px',
+                        borderRadius: 999,
+                        border: 'none',
+                        background: findingSimilarTrack
+                          ? '#0071e3'
+                          : 'linear-gradient(135deg, #0071e3, #10b981)',
+                        color: '#ffffff',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: findingSimilarTrack ? 'wait' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: '0 2px 8px rgba(0, 113, 227, 0.25)'
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      <span>{findingSimilarTrack ? 'Buscando…' : '🌊 Resonancia'}</span>
+                    </button>
+                  )}
+
+                  {activeLinerNote && (
+                    <div
+                      className="ms-atlas-liner-note"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.38,
+                        color: '#1d1d1f',
+                        flex: '1 1 240px',
+                        minWidth: 0
+                      }}
+                    >
+                      <strong style={{ color: '#059669' }}>🎙️ {activeLinerNote.artist}: </strong>
+                      <span>{activeLinerNote.note}</span>
+                    </div>
+                  )}
+                </div>
+
+                {bridgeInfo && bridgeInfo.bridges.length > 0 && (
+                  <div
+                    className="ms-atlas-expert-bridges"
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 6
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: '#6e6e73',
+                        letterSpacing: '0.01em'
+                      }}
+                    >
+                      🔗 Puente DJ:
+                    </span>
+                    {bridgeInfo.bridges.map((artist) => (
+                      <button
+                        key={artist}
+                        type="button"
+                        disabled={Boolean(launchingBridgeArtist)}
+                        onClick={() => void handleLaunchExpertBridge(artist)}
+                        title={`Descubrir señal de ${artist} (puente curatorial de ${bridgeInfo.label})`}
+                        style={{
+                          border: '1px solid rgba(0, 113, 227, 0.22)',
+                          background:
+                            launchingBridgeArtist === artist
+                              ? '#0071e3'
+                              : 'rgba(0, 113, 227, 0.08)',
+                          color: launchingBridgeArtist === artist ? '#ffffff' : '#0071e3',
+                          borderRadius: 999,
+                          padding: '3px 10px',
+                          fontSize: 11,
+                          fontWeight: 650,
+                          cursor: launchingBridgeArtist ? 'wait' : 'pointer'
+                        }}
+                      >
+                        {launchingBridgeArtist === artist ? 'Abriendo…' : artist}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
           {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON PUNTO BLANCO */}
           <PlayerControlsDrawer
             handleVariant="white-dot"
@@ -4520,70 +4679,6 @@ export default function MiSenal1() {
                   </div>
 
                   <div className="ms-mitv-actions-right">
-                    {ytId && ci?.title && (
-                      <button
-                        type="button"
-                        disabled={findingSimilarTrack}
-                        onClick={async () => {
-                          if (findingSimilarTrack) return;
-                          setFindingSimilarTrack(true);
-                          setCuratedToast('🌊 ATLAS Resonancia buscando temas de todo el mundo que vibren parecido…');
-                          try {
-                            const res =
-                              (await buildAtlasResonanciaSignal({
-                                videoId: ytId,
-                                title: String(ci.title || ''),
-                                channelName: authorName,
-                                targetCount: 12
-                              })) ||
-                              (await buildMoreLikeThisTrackSignal({
-                                videoId: ytId,
-                                title: String(ci.title || ''),
-                                channelName: authorName,
-                                targetCount: 12
-                              }));
-                            if (res && res.signal) {
-                              useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
-                              setCuratedToast(
-                                `🌊 Resonancia lista (${res.videoCount} joyas) · ${res.moodLabel}`
-                              );
-                              navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
-                            } else {
-                              setCuratedToast('No encontramos suficientes temas afines todavía.');
-                            }
-                          } catch {
-                            setCuratedToast('No se pudo armar la señal de Resonancia en este momento.');
-                          } finally {
-                            setFindingSimilarTrack(false);
-                          }
-                        }}
-                        title="ATLAS Resonancia · Descubrí joyas de otros países y décadas que suenan parecido"
-                        aria-label="ATLAS Resonancia"
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          height: 32,
-                          padding: '0 11px',
-                          borderRadius: 999,
-                          border: '1px solid rgba(255, 255, 255, 0.18)',
-                          background: findingSimilarTrack
-                            ? 'rgba(0, 113, 227, 0.25)'
-                            : 'linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(0, 113, 227, 0.24))',
-                          color: '#f5f5f7',
-                          fontSize: 12,
-                          fontWeight: 600,
-                          letterSpacing: '-0.01em',
-                          cursor: findingSimilarTrack ? 'wait' : 'pointer',
-                          whiteSpace: 'nowrap',
-                          backdropFilter: 'blur(10px)'
-                        }}
-                      >
-                        <Sparkles size={13} />
-                        <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
-                      </button>
-                    )}
-
                     <button
                       type="button"
                       className="ms-top-icon-btn"
@@ -4671,76 +4766,6 @@ export default function MiSenal1() {
                     {[viewsLabel, dateLabel].filter(Boolean).join(' · ')}
                   </span>
                 )}
-                {activeLinerNote && (
-                  <div
-                    className="ms-atlas-liner-note"
-                    style={{
-                      marginTop: 6,
-                      fontSize: 12,
-                      lineHeight: 1.4,
-                      color: 'rgba(245, 245, 247, 0.78)',
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      gap: 6
-                    }}
-                  >
-                    <span style={{ color: '#34d399', fontWeight: 700, flexShrink: 0 }}>
-                      🎙️ {activeLinerNote.artist}:
-                    </span>
-                    <span>{activeLinerNote.note}</span>
-                  </div>
-                )}
-                {(() => {
-                  const bridgeInfo = findExpertBridgesForTrack(ci?.title, authorName);
-                  if (!bridgeInfo || bridgeInfo.bridges.length === 0) return null;
-                  return (
-                    <div
-                      className="ms-atlas-expert-bridges"
-                      style={{
-                        marginTop: 7,
-                        display: 'flex',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: 6
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 11,
-                          fontWeight: 600,
-                          color: 'rgba(255, 255, 255, 0.56)',
-                          letterSpacing: '0.01em'
-                        }}
-                      >
-                        🔗 Puente DJ:
-                      </span>
-                      {bridgeInfo.bridges.map((artist) => (
-                        <button
-                          key={artist}
-                          type="button"
-                          disabled={Boolean(launchingBridgeArtist)}
-                          onClick={() => void handleLaunchExpertBridge(artist)}
-                          title={`Descubrir señal de ${artist} (puente curatorial de ${bridgeInfo.label})`}
-                          style={{
-                            border: '1px solid rgba(255, 255, 255, 0.14)',
-                            background:
-                              launchingBridgeArtist === artist
-                                ? 'rgba(0, 113, 227, 0.35)'
-                                : 'rgba(255, 255, 255, 0.07)',
-                            color: '#f5f5f7',
-                            borderRadius: 999,
-                            padding: '3px 9px',
-                            fontSize: 11,
-                            fontWeight: 600,
-                            cursor: launchingBridgeArtist ? 'wait' : 'pointer'
-                          }}
-                        >
-                          {launchingBridgeArtist === artist ? 'Abriendo…' : artist}
-                        </button>
-                      ))}
-                    </div>
-                  );
-                })()}
               </div>
             );
           })()}

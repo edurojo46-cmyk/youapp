@@ -1537,8 +1537,8 @@ export default function Home() {
               title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
             >
               <RadioTower
-                size={68}
-                strokeWidth={1.55}
+                size={40}
+                strokeWidth={1.9}
                 className="home-atlas-tower-backdrop"
                 aria-hidden="true"
               />
@@ -3017,27 +3017,29 @@ export default function Home() {
         }
         .home-atlas-tower-backdrop {
           position: absolute;
-          inset: 0;
-          margin: auto;
-          color: rgba(125, 211, 252, 0.42);
-          filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.45));
+          left: 50%;
+          bottom: 5px;
+          transform: translateX(-50%);
+          color: rgba(125, 211, 252, 0.82);
+          filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
           pointer-events: none;
-          z-index: 0;
+          z-index: 1;
           transition: color 0.2s ease, transform 0.2s ease;
         }
         .home-atlas-signal-mic.is-listening .home-atlas-tower-backdrop {
-          color: rgba(255, 105, 97, 0.55);
-          transform: scale(1.06);
+          color: rgba(255, 105, 97, 0.9);
+          transform: translateX(-50%) scale(1.06);
         }
         .home-atlas-mic-core.is-hero-star {
           position: relative;
           z-index: 2;
-          width: 46px;
-          height: 46px;
-          background: rgba(15, 23, 42, 0.52);
+          width: 42px;
+          height: 42px;
+          transform: translateY(-14px);
+          background: rgba(15, 23, 42, 0.62);
           backdrop-filter: blur(6px);
           -webkit-backdrop-filter: blur(6px);
-          border: 1px solid rgba(255, 255, 255, 0.38);
+          border: 1px solid rgba(255, 255, 255, 0.42);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

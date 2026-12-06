@@ -1679,6 +1679,7 @@ export default function MiSenal1() {
   const incomingWaveParam = searchParams.get('onda') || '';
   const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
   const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
+  const [sharedAudioUnlocked, setSharedAudioUnlocked] = useState<boolean>(() => !isSharedSignalView);
 
   // Registrar visita real atribuible a una Onda (?onda=w-xxxxxx) una vez por sesión
   useEffect(() => {
@@ -3877,7 +3878,7 @@ export default function MiSenal1() {
                         title: currentBlock.contentItem.title,
                         durationSec: currentBlock.durationSec,
                         autoplay: true,
-                        muted: false
+                        muted: isSharedSignalView && !sharedAudioUnlocked
                       }}
                       onEnded={handleVideoEndedWithContinuousMode}
                       onError={(err) => {
@@ -3908,6 +3909,43 @@ export default function MiSenal1() {
                       }}
                       hideResumePrompt
                     />
+                  )}
+
+                  {/* Botón visible de 1 toque para activar sonido en links compartidos (política autoplay Chrome/Safari) */}
+                  {((isSharedSignalView && !sharedAudioUnlocked) || isMuted) && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSharedAudioUnlocked(true);
+                        usePlayerStore.getState().setIsMuted(false, true);
+                        void playerRef.current?.unmute();
+                        void playerRef.current?.play();
+                      }}
+                      style={{
+                        position: 'absolute',
+                        top: '16px',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 42,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        padding: '10px 18px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(56, 189, 248, 0.7)',
+                        background: 'rgba(10, 15, 28, 0.88)',
+                        backdropFilter: 'blur(14px)',
+                        color: '#f8fafc',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        boxShadow: '0 10px 30px rgba(0,0,0,0.55)',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Volume2 size={16} color="#38bdf8" />
+                      <span>Tocar para activar sonido</span>
+                    </button>
                   )}
 
                   {/* Capa sutil que se atenúa sola mientras reproduce (video limpio sin textos superpuestos) */}

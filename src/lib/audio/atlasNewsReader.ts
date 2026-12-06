@@ -98,6 +98,14 @@ function norm(s: string): string {
     .trim();
 }
 
+export function findNewsOutletById(idOrName: string): NewsOutletDef {
+  const low = norm(idOrName);
+  return (
+    OUTLETS.find((o) => o.id === low || o.match.test(low)) ||
+    OUTLETS[0]
+  );
+}
+
 /**
  * Detecta si el usuario pidió que ATLAS le lea/diga las últimas noticias o titulares de un diario.
  */

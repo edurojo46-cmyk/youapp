@@ -63,6 +63,7 @@ import {
 import {
   fetchFullArticleForVoice,
   fetchOutletHeadlinesForVoice,
+  findNewsOutletById,
   parseVoiceNewsReadRequest,
   parseVoiceReadArticleNumber,
   splitTextForSmoothSpeech,
@@ -758,7 +759,14 @@ export default function Home() {
               history: getAtlasVoiceMemory(),
               contactNames: loadQuickContacts().map((c) => c.name),
               personalRules: loadAtlasPersonalRules(),
-              localHour: new Date().getHours()
+              localHour: new Date().getHours(),
+              screenState: {
+                activeNewsOutlet: atlasNewsCard?.outletName || undefined,
+                activeNewsHeadlines: atlasNewsCard?.items?.map((x) => x.title) || undefined,
+                activeRouteOrigin: atlasRouteCard?.originLabel || undefined,
+                activeRouteDestination: atlasRouteCard?.destinationLabel || undefined,
+                activeSignalName: useSignalStore.getState().activeSignal?.name || undefined
+              }
             }),
             signal: AbortSignal.timeout(10500)
           });
@@ -768,9 +776,18 @@ export default function Home() {
             action?: string;
             topic?: string;
             theme?: string;
+            outlet?: string;
+            articleIndex?: number;
+            origin?: string;
+            destination?: string;
+            travelMode?: 'driving' | 'walking' | 'cycling' | 'transit';
+            city?: string;
+            day?: 'today' | 'tomorrow';
+            section?: string;
             style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
           } | null;
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
+            setAtlasTranscript('');
             setAtlasReplyText(aiJson.reply);
             pushAtlasVoiceTurn('atlas', aiJson.reply);
             aiSpokeAlready = true;
@@ -785,6 +802,75 @@ export default function Home() {
                 }, 260);
               }
               return;
+            }
+            // Herramienta unificada: Leer diario o nota completa por contexto
+            if (aiJson.action === 'read_news') {
+              const idx = typeof aiJson.articleIndex === 'number' ? aiJson.articleIndex : -1;
+              if (idx >= 0 && atlasNewsCard?.items?.[idx]) {
+                void handleReadFullNewsArticle(idx, atlasNewsCard);
+                return;
+              }
+              const targetOutlet = findNewsOutletById(aiJson.outlet || 'infobae');
+              stopFullArticleReading();
+              setAtlasActiveArticle(null);
+              const newsRes = await fetchOutletHeadlinesForVoice(targetOutlet);
+              setAtlasNewsCard(newsRes);
+              setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName} · Decí «leeme la 1» o tocá 🔊`);
+              pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
+              const nNonce = articleReadNonceRef.current + 1;
+              articleReadNonceRef.current = nNonce;
+              for (const chunk of splitTextForSmoothSpeech(newsRes.spokenReply, 210)) {
+                if (articleReadNonceRef.current !== nNonce) return;
+                await speakPiperHostLine(chunk, true);
+              }
+              return;
+            }
+            // Herramienta unificada: Ruta y mapa interactivo (incluso invertir ida/vuelta por contexto)
+            if (aiJson.action === 'route' && aiJson.destination) {
+              setAtlasReplyText('🗺️ Calculando la mejor ruta…');
+              const routeRes = await buildAtlasVoiceRoute({
+                originText: aiJson.origin || null,
+                destinationText: aiJson.destination,
+                mode: aiJson.travelMode || 'driving'
+              });
+              if (routeRes) {
+                setAtlasRouteCard(routeRes);
+                setRouteMapTab(
+                  routeRes.mode === 'walking' ? 'walking' : routeRes.mode === 'driving' ? 'driving' : 'transit'
+                );
+                setAtlasReplyText(`🗺️ ${routeRes.spokenReply}`);
+                pushAtlasVoiceTurn('atlas', routeRes.spokenReply);
+                await speakPiperHostLine(routeRes.spokenReply, true);
+                return;
+              }
+            }
+            // Herramienta unificada: Clima real en vivo (Open-Meteo)
+            if (aiJson.action === 'weather') {
+              const qWeather = `${aiJson.city || ''} ${aiJson.day === 'tomorrow' ? 'mañana' : 'hoy'}`.trim();
+              const weatherReply = await fetchLiveWeatherVoiceAnswer(qWeather || cleanRaw);
+              setAtlasReplyText(`🌦️ ${weatherReply}`);
+              pushAtlasVoiceTurn('atlas', weatherReply);
+              await speakPiperHostLine(weatherReply, true);
+              return;
+            }
+            // Herramienta unificada: Abrir secciones de YOUAPP (TV en vivo, Reels, Lecturas, Señales, YouMusic, Onda Viva, Cine)
+            if (aiJson.action === 'open_section' && aiJson.section) {
+              const routeMap: Record<string, string> = {
+                mitv_live: '/mitv?tab=live',
+                reels: '/reels',
+                lecturas: '/lecturas',
+                senales: '/senales',
+                youmusic: '/youmusic',
+                ondas: '/ondas',
+                cine: '/cine'
+              };
+              const targetRoute = routeMap[aiJson.section];
+              if (targetRoute) {
+                if (chatModeRef.current) setChatMode(false);
+                void speakPiperHostLine(aiJson.reply, true);
+                navigate(targetRoute);
+                return;
+              }
             }
             // Si en medio de la charla pidió reproducir algo, salimos del Modo Charla y lanzamos la señal
             if (chatModeRef.current) setChatMode(false);

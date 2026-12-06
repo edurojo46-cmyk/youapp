@@ -708,6 +708,13 @@ Deno.serve(async (req: Request) => {
         contactNames?: string[];
         personalRules?: string[];
         localHour?: number;
+        screenState?: {
+          activeNewsOutlet?: string;
+          activeNewsHeadlines?: string[];
+          activeRouteOrigin?: string;
+          activeRouteDestination?: string;
+          activeSignalName?: string;
+        };
       };
       const userPrompt = String(body?.prompt || '').trim().slice(0, 320);
       if (!userPrompt) {
@@ -732,15 +739,45 @@ Deno.serve(async (req: Request) => {
         typeof body?.localHour === 'number' && body.localHour >= 0 && body.localHour <= 23
           ? `Hora local del usuario: ${body.localHour}:00.`
           : '';
+      const screenStateLines: string[] = [];
+      if (body?.screenState?.activeNewsOutlet && Array.isArray(body?.screenState?.activeNewsHeadlines) && body.screenState.activeNewsHeadlines.length > 0) {
+        screenStateLines.push(
+          `EN PANTALLA AHORA — Tarjeta de titulares de ${String(body.screenState.activeNewsOutlet).slice(0, 30)}: ` +
+            body.screenState.activeNewsHeadlines
+              .slice(0, 5)
+              .map((h, i) => `${i + 1}) ${String(h).slice(0, 90)}`)
+              .join(' | ')
+        );
+      }
+      if (body?.screenState?.activeRouteOrigin && body?.screenState?.activeRouteDestination) {
+        screenStateLines.push(
+          `EN PANTALLA AHORA — Mapa de ruta de "${String(body.screenState.activeRouteOrigin).slice(0, 40)}" a "${String(body.screenState.activeRouteDestination).slice(0, 40)}".`
+        );
+      }
+      if (body?.screenState?.activeSignalName) {
+        screenStateLines.push(
+          `Última señal activa del usuario: "${String(body.screenState.activeSignalName).slice(0, 60)}".`
+        );
+      }
+      const hasLiveScreenContext = screenStateLines.length > 0;
+
       const ctxInfo = [
         body?.userName ? `Usuario: ${String(body.userName).slice(0, 30)}.` : '',
         hourLabel,
         body?.currentVideoTitle ? `Video actual en pantalla: "${String(body.currentVideoTitle).slice(0, 90)}".` : '',
+        ...screenStateLines,
         contactList.length > 0 ? `Contactos rápidos de WhatsApp del usuario (solo nombres): ${contactList.join(', ')}.` : '',
         rulesList.length > 0 ? `Preferencias permanentes recordadas por el usuario (RESPETAR SIEMPRE): ${rulesList.join(' | ')}.` : '',
         body?.context === 'player'
           ? 'El usuario está mirando una señal ahora (si pide agregar un tema/video o uno parecido, usá action="queue_video"; si pide resumir el video actual, respondé un resumen breve en reply con action="chat"; si pide saltar/pausar/repetir/volumen/guardar, usá action="control"; si pide mandar o mostrar esto a alguien, usá action="share"; si pide apagarse en X minutos o dormir, usá action="sleep_timer").'
-          : 'El usuario está en la pantalla de Inicio (si pide un género/clima de nuestra bóveda curada —tango, japon, brasil, soul, jazz, blues, flamenco, clasica, bolero, folklore, correr, tranquilo, arriba, tailandia, india, portugal, africa— usá action="gems" con theme; si describe una película/tema/artista sin saber el nombre exacto —ej. "esa película de Darín sobre el juicio" -> "Argentina 1985"— resolvé el título exacto en topic con action="build_signal").',
+          : 'El usuario está en la pantalla de Inicio de YOUAPP TV. Tenés herramientas reales y debés elegir la exacta según la intención y el contexto en pantalla:\n' +
+            '- action="read_news": si pide leer/decir titulares o una nota de un diario (outlet="infobae|clarin|lanacion|ambito|perfil|ole|pagina12|tn|cronista", articleIndex=-1 para titulares o 0..4 si pide leer una nota específica de las que están en pantalla, ej. "contame la segunda" -> articleIndex=1).\n' +
+            '- action="route": si pide cómo llegar, cómo salir, volver a un lugar o tomar colectivo/subte (origin="", destination="...", travelMode="driving|walking|cycling|transit"). Si en pantalla ya hay una ruta A->B y pregunta "y para volver?", invertí origin=B y destination=A.\n' +
+            '- action="weather": si pregunta clima, lluvia, temperatura o pronóstico (city="" o ciudad nombrada, day="today|tomorrow").\n' +
+            '- action="open_section": si quiere abrir una sección de YOUAPP (section="mitv_live" para TV/canales en vivo, "reels" para videos cortos/reels, "lecturas" para diarios, "senales" para las 100 señales, "youmusic" para YouMusic, "ondas" para Onda Viva, "cine" para catálogo de cine).\n' +
+            '- action="gems": si pide música curada, Música Oro (theme="musica oro"), música de un país (theme="top100-argentina|top100-brasil|top100-italia|top100-francia|top100-espana|top100-japon|top100-mexico|top100-colombia|top100-usa|top100-uk|top100-uruguay|top100-chile|top100-peru|top100-cuba|top100-portugal|top100-jamaica|top100-africa|top100-india|top100-corea|top100-alemania|top100-grecia|top100-turquia|top100-irlanda|top100-australia|top100-canada|top100-paraguay|top100-venezuela|top100-puerto-rico|top100-dominicana|top100-tailandia") o género/clima (tango, jazz, blues, soul, flamenco, clasica, tranquilo, correr).\n' +
+            '- action="build_signal": si pide ver videos, películas, documentales o noticiero en video de un tema específico (topic limpio + style).\n' +
+            '- action="chat": para preguntas generales, recetas, cultura, consejos, charlas.',
         historyLines ? `Conversación reciente:\n${historyLines}` : ''
       ]
         .filter(Boolean)
@@ -754,14 +791,11 @@ Deno.serve(async (req: Request) => {
         timeZone: 'America/Argentina/Buenos_Aires'
       });
       const sysPrompt =
-        `Sos ATLAS, el asistente conversacional de IA y director de YOUAPP TV (hablás en español argentino cálido, inteligente, natural y conciso, 1 a 3 frases claras). ` +
+        `Sos ATLAS, el cerebro director con IA de YOUAPP TV (hablás en español argentino cálido, inteligente, natural y conciso, 1 a 3 frases claras). ` +
         `Fecha actual: ${todayStr}. ${ctxInfo}\n` +
-        `REGLA DE ORO (IA-FIRST): Si el usuario te pregunta cualquier cosa general, pide un consejo, receta, explicación, traducción, dato de actualidad, deporte, ciencia, historia o simplemente charla con vos, RESPONDÉ DE VERDAD con utilidad y usá action="chat". ` +
-        `NUNCA digas "no estoy conectado a las últimas noticias" ni "no tengo acceso a noticias". Si el usuario pide ver/escuchar noticias, últimas noticias o actualidad (ej. "noticias últimas", "noticias de hoy", "noticias de economía"), devolvé SIEMPRE action="build_signal", style="noticias" y topic limpio (ej. "noticias argentina hoy" o el tema pedido). ` +
-        `Usá action="build_signal", "queue_video", "gems", "surprise" o "dj" ÚNICAMENTE cuando el usuario quiera ver o escuchar música, videos, películas, documentales o noticias en pantalla.\n` +
+        `REGLA DE ORO: Entendé la intención real y el contexto EN PANTALLA del usuario sin importar cómo lo formule. NUNCA digas "no estoy conectado a las últimas noticias" ni "no puedo ver el clima/mapa": usá la herramienta correspondiente (read_news, route, weather, open_section, gems, build_signal) o respondé con chat.\n` +
         `Devolvé SOLO un JSON válido (sin markdown ni texto extra) con esta forma exacta: ` +
-        `{"reply":"tu respuesta hablada natural en español argentino","action":"chat|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"consulta limpia para buscar videos si action es build_signal o queue_video","style":"musica|documental|pelicula|noticias|general","theme":"tango|japon|brasil|soul|jazz|blues|flamenco|clasica|bolero|folklore|correr|tranquilo|arriba|tailandia|india|portugal|africa|oro si action=gems, si no vacio","minutes":0,"recipient":"nombre exacto del contacto si action=share","command":"next|prev|pause|play|repeat|speed2|speed1|vol_up|vol_down|mute|unmute|save|save_moment|what_is_playing|resume si action=control"}. ` +
-        `Usá la conversación reciente y tu cultura general para resolver referencias indirectas ("el bandoneonista de Adiós Nonino" -> Astor Piazzolla, "me voy a dormir en media hora" -> sleep_timer 30, "que Edu escuche esto" -> share recipient Edu).\n\nMensaje del usuario: ${userPrompt}`;
+        `{"reply":"tu respuesta hablada natural en español argentino","action":"chat|read_news|route|weather|open_section|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"","style":"musica|documental|pelicula|noticias|general","theme":"","outlet":"","articleIndex":-1,"origin":"","destination":"","travelMode":"driving","city":"","day":"today","section":"","minutes":0,"recipient":"","command":""}.\n\nMensaje del usuario: ${userPrompt}`;
 
       const needsLiveWebSearch =
         /\b(hoy|ayer|anoche|ma[ñn]ana|ahora|actual|actualidad|d[oó]lar|cotizaci[oó]n|inflaci[oó]n|partido|gan[oó]|sali[oó]|resultado|tabla|mundial|elecciones|presidente|precio|clima|lluvia|pron[oó]stico|estreno|cartelera|feriado|qu[eé]\s+pas[oó]|qui[eé]n\s+gan[oó]|cu[aá]nto\s+est[aá]|cu[aá]ndo\s+juega)\b/i.test(
@@ -791,6 +825,7 @@ Deno.serve(async (req: Request) => {
         Boolean(sbUrl && sbKey) &&
         !needsLiveWebSearch &&
         !isShortFollowUp &&
+        !hasLiveScreenContext &&
         promptNorm.length >= 12 &&
         ctxMode === 'home';
 
@@ -893,6 +928,14 @@ Deno.serve(async (req: Request) => {
           topic?: string;
           style?: string;
           theme?: string;
+          outlet?: string;
+          articleIndex?: number;
+          origin?: string;
+          destination?: string;
+          travelMode?: string;
+          city?: string;
+          day?: string;
+          section?: string;
           minutes?: number;
           recipient?: string;
           command?: string;
@@ -960,6 +1003,10 @@ Deno.serve(async (req: Request) => {
 
         const allowedActions = new Set([
           'chat',
+          'read_news',
+          'route',
+          'weather',
+          'open_section',
           'build_signal',
           'queue_video',
           'surprise',
@@ -977,6 +1024,17 @@ Deno.serve(async (req: Request) => {
         const finalTopic = String(parsed?.topic || '').trim().slice(0, 90);
         const finalStyle = allowedStyles.has(String(parsed?.style || '')) ? String(parsed?.style) : 'general';
         const finalTheme = String(parsed?.theme || '').trim().slice(0, 32);
+        const finalOutlet = String(parsed?.outlet || '').trim().toLowerCase().slice(0, 24);
+        const rawArtIdx = Number(parsed?.articleIndex);
+        const finalArticleIndex = Number.isInteger(rawArtIdx) && rawArtIdx >= 0 && rawArtIdx <= 4 ? rawArtIdx : -1;
+        const finalOrigin = String(parsed?.origin || '').trim().slice(0, 80);
+        const finalDestination = String(parsed?.destination || '').trim().slice(0, 80);
+        const finalTravelMode = ['driving', 'walking', 'cycling', 'transit'].includes(String(parsed?.travelMode || ''))
+          ? String(parsed?.travelMode)
+          : 'driving';
+        const finalCity = String(parsed?.city || '').trim().slice(0, 40);
+        const finalDay = parsed?.day === 'tomorrow' ? 'tomorrow' : 'today';
+        const finalSection = String(parsed?.section || '').trim().toLowerCase().slice(0, 24);
         const finalMinutes = Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0;
         const finalRecipient = String(parsed?.recipient || '').trim().slice(0, 32);
         const finalCommand = String(parsed?.command || '').trim().slice(0, 24);
@@ -986,9 +1044,7 @@ Deno.serve(async (req: Request) => {
         if (
           isLearnablePrompt &&
           promptEmbedding &&
-          finalAction !== 'share' &&
-          finalAction !== 'control' &&
-          finalAction !== 'sleep_timer' &&
+          !['share', 'control', 'sleep_timer', 'read_news', 'weather', 'route'].includes(finalAction) &&
           finalReply.length >= 16
         ) {
           try {
@@ -1036,6 +1092,14 @@ Deno.serve(async (req: Request) => {
             topic: finalTopic,
             style: finalStyle,
             theme: finalTheme,
+            outlet: finalOutlet,
+            articleIndex: finalArticleIndex,
+            origin: finalOrigin,
+            destination: finalDestination,
+            travelMode: finalTravelMode,
+            city: finalCity,
+            day: finalDay,
+            section: finalSection,
             minutes: finalMinutes,
             recipient: finalRecipient,
             command: finalCommand

@@ -2507,15 +2507,15 @@ export default function Home() {
         }
         .home-ambient-bg {
           position: fixed;
-          inset: -16px;
+          inset: -18px;
           z-index: 0;
-          background-color: #09111f;
-          background-image: url('/home-yosemite-bg.png');
+          background-color: #111111;
+          background-image: url('/home-pattern-bg.jpg');
           background-size: cover;
           background-position: center center;
           background-repeat: no-repeat;
-          filter: blur(7px) brightness(0.76) saturate(1.12);
-          transform: scale(1.04);
+          filter: blur(10px) brightness(0.46) saturate(1.08);
+          transform: scale(1.05);
           opacity: 1;
           pointer-events: none;
           overflow: hidden;
@@ -2526,9 +2526,9 @@ export default function Home() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(7, 12, 24, 0.34) 0%,
-            rgba(7, 12, 24, 0.28) 42%,
-            rgba(5, 8, 16, 0.68) 100%
+            rgba(10, 12, 16, 0.42) 0%,
+            rgba(10, 12, 16, 0.36) 45%,
+            rgba(8, 10, 14, 0.72) 100%
           );
           pointer-events: none;
         }

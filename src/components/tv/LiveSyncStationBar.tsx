@@ -1,6 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookmarkPlus, Check, Headphones, Link2, Loader2, Plus, Sparkles, Waves, X } from 'lucide-react';
+import { BookmarkPlus, Check, Headphones, Link2, Loader2, Mic, MicOff, Plus, Sparkles, Waves, X } from 'lucide-react';
 import {
   computeAlignedStartedAtIso,
   liveStationRest,
@@ -64,10 +64,11 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   const [addVideoOpen, setAddVideoOpen] = useState(false);
   const [addVideoInput, setAddVideoInput] = useState('');
   const [addingVideo, setAddingVideo] = useState(false);
+  const [listeningVoice, setListeningVoice] = useState(false);
+  const speechRecRef = useRef<any>(null);
 
-  const handleSubmitQuickVideo = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const raw = addVideoInput.trim();
+  const submitVideoInput = async (rawValue: string) => {
+    const raw = rawValue.trim();
     if (!raw || !onAddVideoUrl || addingVideo) return;
     setAddingVideo(true);
     try {
@@ -78,6 +79,48 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       }
     } finally {
       setAddingVideo(false);
+    }
+  };
+
+  const handleSubmitQuickVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitVideoInput(addVideoInput);
+  };
+
+  const handleToggleVoiceAdd = () => {
+    if (listeningVoice && speechRecRef.current) {
+      try {
+        speechRecRef.current.stop();
+      } catch {
+        // ignore
+      }
+      setListeningVoice(false);
+      return;
+    }
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) {
+      onToast?.('Tu navegador no soporta dictado por voz; escribí el nombre del video o pegá el link.');
+      return;
+    }
+    try {
+      const rec = new SR();
+      rec.lang = 'es-AR';
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+      rec.onstart = () => setListeningVoice(true);
+      rec.onerror = () => setListeningVoice(false);
+      rec.onend = () => setListeningVoice(false);
+      rec.onresult = (ev: any) => {
+        const spoken = String(ev?.results?.[0]?.[0]?.transcript || '').trim();
+        if (spoken) {
+          setAddVideoInput(spoken);
+          void submitVideoInput(spoken);
+        }
+      };
+      speechRecRef.current = rec;
+      rec.start();
+    } catch {
+      setListeningVoice(false);
     }
   };
 
@@ -342,7 +385,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
               >
                 <Plus size={15} color="#e0f2fe" />
               </span>
-              <span>Sumar mi video de YouTube o Instagram</span>
+              <span>Sumar video por link, texto o voz con ATLAS</span>
             </button>
           ) : (
             <form
@@ -352,10 +395,12 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
                 alignItems: 'center',
                 gap: '8px',
                 width: '100%',
-                maxWidth: '620px',
+                maxWidth: '640px',
                 padding: '7px 10px 7px 14px',
                 borderRadius: '999px',
-                border: '1px solid rgba(255, 255, 255, 0.4)',
+                border: listeningVoice
+                  ? '1px solid rgba(248, 113, 113, 0.75)'
+                  : '1px solid rgba(255, 255, 255, 0.4)',
                 background:
                   'linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(15, 23, 42, 0.72) 100%)',
                 boxShadow:
@@ -366,12 +411,16 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
             >
               <Link2 size={16} color="#bae6fd" style={{ flexShrink: 0 }} />
               <input
-                type="url"
+                type="text"
                 autoFocus
                 value={addVideoInput}
                 onChange={(e) => setAddVideoInput(e.target.value)}
-                placeholder="Pegá el link de tu video de YouTube, Short o Instagram..."
-                aria-label="Link de tu video de YouTube o Instagram"
+                placeholder={
+                  listeningVoice
+                    ? 'Escuchando… decí qué video querés sumar'
+                    : 'Pegá un link o pedile a ATLAS (ej. Soda Stereo De Música Ligera)...'
+                }
+                aria-label="Link o pedido de video para sumar a la señal"
                 style={{
                   flex: 1,
                   minWidth: 0,
@@ -382,6 +431,29 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
                   outline: 'none'
                 }}
               />
+              <button
+                type="button"
+                onClick={handleToggleVoiceAdd}
+                title={listeningVoice ? 'Detener micrófono' : 'Pedir video por voz a ATLAS'}
+                aria-label="Pedir video por voz a ATLAS"
+                style={{
+                  width: 32,
+                  height: 32,
+                  borderRadius: '999px',
+                  border: listeningVoice
+                    ? '1px solid rgba(248, 113, 113, 0.8)'
+                    : '1px solid rgba(255, 255, 255, 0.24)',
+                  background: listeningVoice ? 'rgba(239, 68, 68, 0.35)' : 'rgba(255, 255, 255, 0.1)',
+                  color: '#ffffff',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                {listeningVoice ? <MicOff size={14} /> : <Mic size={14} />}
+              </button>
               <button
                 type="submit"
                 disabled={addingVideo || !addVideoInput.trim()}

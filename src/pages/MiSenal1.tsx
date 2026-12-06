@@ -3519,18 +3519,71 @@ export default function MiSenal1() {
                   setCuratedToast('✓ Link de Instagram sumado a la señal (tocá «Lanzar tu Onda» para compartirlo).');
                   return true;
                 }
-                const { block, kind } = await resolveUrlToScheduleBlock(
-                  trimmed,
-                  activeSignal?.schedule?.length || 0
-                );
-                handleAddBlockToSignal(block);
-                window.setTimeout(() => jumpTo(block.id), 120);
-                setCuratedToast(
-                  `✓ ${kind === 'channel' ? 'Canal' : 'Video'} sumado y sonando: ${block.contentItem.title}`
-                );
-                return true;
+
+                const looksLikeUrlOrId =
+                  /^https?:\/\//i.test(trimmed) ||
+                  /(youtube\.com|youtu\.be|vimeo\.com|dailymotion\.com|twitch\.tv|archive\.org)/i.test(trimmed) ||
+                  /^[A-Za-z0-9_-]{11}$/.test(trimmed);
+
+                if (looksLikeUrlOrId) {
+                  const { block, kind } = await resolveUrlToScheduleBlock(
+                    trimmed,
+                    activeSignal?.schedule?.length || 0
+                  );
+                  handleAddBlockToSignal(block);
+                  window.setTimeout(() => jumpTo(block.id), 120);
+                  setCuratedToast(
+                    `✓ ${kind === 'channel' ? 'Canal' : 'Video'} sumado y sonando: ${block.contentItem.title}`
+                  );
+                  return true;
+                }
+
+                // Pedido por texto o voz a ATLAS: buscar en YouTube/catálogo y sumar el mejor video reproducible
+                const cleanTopic = trimmed
+                  .replace(
+                    /^(?:por favor\s+)?(?:agreg[aá](?:me)?|sum[aá](?:me)?|pon[eé](?:me)?|busc[aá](?:me)?|tra[eé](?:me)?)\s+/i,
+                    ''
+                  )
+                  .replace(/^(?:este\s+video|el\s+video\s+de|la\s+canci[oó]n\s+de|el\s+tema\s+de)\s+/i, '')
+                  .replace(/\s+(?:a\s+la\s+se[ñn]al|a\s+mi\s+se[ñn]al)$/i, '')
+                  .trim();
+
+                const queryTopic = cleanTopic || trimmed;
+                setCuratedToast(`🔎 ATLAS buscando «${queryTopic}» en YouTube…`);
+                const draft = await buildAtlasDraftSignal({
+                  topic: queryTopic,
+                  targetCount: 3
+                });
+                if (draft && draft.videos.length > 0) {
+                  const existingVids = new Set(
+                    (activeSignal?.schedule || []).map((b) =>
+                      String(b.contentItem?.providerId || b.contentItem?.id || '').trim()
+                    )
+                  );
+                  const chosen =
+                    draft.videos.find((v) => !existingVids.has(v.videoId)) || draft.videos[0];
+                  const converted = convertAtlasDraftToCustomSignal(
+                    { ...draft, videos: [chosen] },
+                    queryTopic,
+                    { visibility: 'public' }
+                  );
+                  const newBlock = converted.schedule[0];
+                  if (newBlock) {
+                    const stampedBlock: ScheduleBlock = {
+                      ...newBlock,
+                      id: `atlas-add-${chosen.videoId}-${Date.now()}`,
+                      position: activeSignal?.schedule?.length || 0
+                    };
+                    handleAddBlockToSignal(stampedBlock);
+                    window.setTimeout(() => jumpTo(stampedBlock.id), 120);
+                    setCuratedToast(`✓ ATLAS encontró y sumó: ${stampedBlock.contentItem.title}`);
+                    return true;
+                  }
+                }
+                setCuratedToast(`No encontré un video reproducible para «${queryTopic}». Probá con otro título o pegá el link.`);
+                return false;
               } catch {
-                setCuratedToast('Pegá un link válido de YouTube, Short, Vimeo o Instagram.');
+                setCuratedToast('No se pudo sumar ese video. Probá con otro título o link.');
                 return false;
               }
             }}

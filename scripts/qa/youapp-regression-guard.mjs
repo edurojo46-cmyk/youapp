@@ -123,6 +123,16 @@ const checks = [
       if (!builderTxt.includes('curateAndSequenceEditorialSignal')) return 'buildAtlasDraftSignal no está usando curateAndSequenceEditorialSignal';
       return null;
     }
+  },
+  {
+    name: 'ATLAS Crate-Digger DJ Experto conectado para nichos musicales de culto',
+    run: () => {
+      const crateTxt = readRel('src/lib/tv/atlasCrateDigger.ts');
+      const builderTxt = readRel('src/lib/tv/atlasSignalBuilder.ts');
+      if (!crateTxt.includes('runAtlasCrateDigger')) return 'Falta runAtlasCrateDigger en atlasCrateDigger.ts';
+      if (!builderTxt.includes('shouldUseCrateDigger')) return 'buildAtlasDraftSignal no invoca shouldUseCrateDigger';
+      return null;
+    }
   }
 ];
 

@@ -11,6 +11,7 @@
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
+import { runAtlasCrateDigger, shouldUseCrateDigger } from './atlasCrateDigger';
 import { getActiveCountryProfile } from '../geo/userCountry';
 import {
   isChannelMutedByUser,
@@ -2029,6 +2030,45 @@ export async function buildAtlasDraftSignal(opts: {
         : axes.durationHint === 'short'
           ? 'medium'
           : undefined;
+    // MODO CURADOR DJ EXPERTO (Crate-Digger): para nichos exquisitos de música
+    // (ej. "jazz japonés de los setenta", "soul brasileño", "rock progresivo italiano", "tango olvidado", "música africana")
+    if (shouldUseCrateDigger(cleanTopic, effectiveStyle)) {
+      const crateRes = await runAtlasCrateDigger(cleanTopic, targetCount);
+      if (crateRes && crateRes.videos.length >= 4) {
+        const formattedTopic = titleCaseTopic(cleanTopic);
+        const slug = cleanTopic
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 28);
+        const pickedCrate: AtlasDraftVideo[] = crateRes.videos.slice(0, targetCount).map((v, idx) => ({
+          videoId: v.videoId,
+          title: v.title,
+          channelTitle: v.channelTitle,
+          thumbnail: v.thumbnail,
+          durationSec: v.durationSec,
+          viewsCount: v.viewsCount,
+          publishedAt: v.publishedAt,
+          reason: v.reason,
+          role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
+        }));
+        const crateDraft: AtlasDraftSignal = {
+          id: `atlas-custom-${slug || 'joyas'}-${Date.now().toString(36)}`,
+          title: `💿 ${formattedTopic}`,
+          subtitle: crateRes.curatorSubtitle,
+          topic: cleanTopic,
+          style: 'musica',
+          coverVideoId: pickedCrate[0].videoId,
+          videos: pickedCrate,
+          reservePool: []
+        };
+        writeCachedDraft(draftCacheKey, crateDraft);
+        return crateDraft;
+      }
+    }
+
     // En Noticias/General/Fútbol traer actualidad (order=date); en Música/Documental priorizar popularidad y formato largo
     const recentPromise = searchYouTubeVideos(recentQuery, 24, {
       sortByDate: !isMusicMode && !isDocMode,

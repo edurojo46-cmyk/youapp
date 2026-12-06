@@ -4335,18 +4335,22 @@ export default function MiSenal1() {
               <div
                 className="ms-atlas-resonancia-strip"
                 style={{
-                  margin: '8px 0 4px',
-                  padding: '8px 12px',
-                  borderRadius: 14,
-                  background: 'rgba(255, 255, 255, 0.88)',
-                  border: '1px solid rgba(0, 113, 227, 0.14)',
-                  boxShadow: '0 2px 10px rgba(0, 0, 0, 0.04)',
+                  margin: '10px 0 4px',
+                  padding: '10px 14px',
+                  borderRadius: 18,
+                  background:
+                    'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 41, 59, 0.62))',
+                  backdropFilter: 'blur(18px) saturate(165%)',
+                  WebkitBackdropFilter: 'blur(18px) saturate(165%)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)',
+                  boxShadow:
+                    'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 28px rgba(15, 23, 42, 0.22)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 6
+                  gap: 8
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9 }}>
                   {ytNowId && nowTitle && (
                     <button
                       type="button"
@@ -4389,25 +4393,27 @@ export default function MiSenal1() {
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
-                        gap: 5,
-                        height: 30,
-                        padding: '0 12px',
+                        gap: 6,
+                        height: 31,
+                        padding: '0 14px',
                         borderRadius: 999,
-                        border: 'none',
+                        border: '1px solid rgba(56, 189, 248, 0.55)',
                         background: findingSimilarTrack
-                          ? '#0071e3'
-                          : 'linear-gradient(135deg, #0071e3, #10b981)',
-                        color: '#ffffff',
+                          ? 'rgba(14, 165, 233, 0.35)'
+                          : 'linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(16, 185, 129, 0.28))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#e0f2fe',
                         fontSize: 12,
                         fontWeight: 700,
                         letterSpacing: '-0.01em',
                         cursor: findingSimilarTrack ? 'wait' : 'pointer',
                         whiteSpace: 'nowrap',
-                        boxShadow: '0 2px 8px rgba(0, 113, 227, 0.25)'
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
                       }}
                     >
-                      <Sparkles size={13} />
-                      <span>{findingSimilarTrack ? 'Buscando…' : '🌊 Resonancia'}</span>
+                      <Sparkles size={13} color="#38bdf8" />
+                      <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
                     </button>
                   )}
 
@@ -4416,13 +4422,13 @@ export default function MiSenal1() {
                       className="ms-atlas-liner-note"
                       style={{
                         fontSize: 12,
-                        lineHeight: 1.38,
-                        color: '#1d1d1f',
+                        lineHeight: 1.4,
+                        color: 'rgba(241, 245, 249, 0.9)',
                         flex: '1 1 240px',
                         minWidth: 0
                       }}
                     >
-                      <strong style={{ color: '#059669' }}>🎙️ {activeLinerNote.artist}: </strong>
+                      <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>🎙️ {activeLinerNote.artist}: </strong>
                       <span>{activeLinerNote.note}</span>
                     </div>
                   )}
@@ -4441,8 +4447,8 @@ export default function MiSenal1() {
                     <span
                       style={{
                         fontSize: 11,
-                        fontWeight: 700,
-                        color: '#6e6e73',
+                        fontWeight: 600,
+                        color: 'rgba(226, 232, 240, 0.72)',
                         letterSpacing: '0.01em'
                       }}
                     >
@@ -4456,17 +4462,20 @@ export default function MiSenal1() {
                         onClick={() => void handleLaunchExpertBridge(artist)}
                         title={`Descubrir señal de ${artist} (puente curatorial de ${bridgeInfo.label})`}
                         style={{
-                          border: '1px solid rgba(0, 113, 227, 0.22)',
+                          border: '1px solid rgba(255, 255, 255, 0.18)',
                           background:
                             launchingBridgeArtist === artist
-                              ? '#0071e3'
-                              : 'rgba(0, 113, 227, 0.08)',
-                          color: launchingBridgeArtist === artist ? '#ffffff' : '#0071e3',
+                              ? 'rgba(14, 165, 233, 0.38)'
+                              : 'rgba(255, 255, 255, 0.1)',
+                          backdropFilter: 'blur(10px)',
+                          WebkitBackdropFilter: 'blur(10px)',
+                          color: '#f8fafc',
                           borderRadius: 999,
                           padding: '3px 10px',
                           fontSize: 11,
-                          fontWeight: 650,
-                          cursor: launchingBridgeArtist ? 'wait' : 'pointer'
+                          fontWeight: 600,
+                          cursor: launchingBridgeArtist ? 'wait' : 'pointer',
+                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
                         }}
                       >
                         {launchingBridgeArtist === artist ? 'Abriendo…' : artist}

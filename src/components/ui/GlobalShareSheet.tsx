@@ -203,6 +203,12 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
     const clean = new URL(parsed.pathname || '/', CANONICAL_SHARE_ORIGIN);
     const keepParams = [
       'signal',
+      'sharedSignal',
+      'ids',
+      'sync',
+      'follow',
+      'channels',
+      'quick15',
       'v',
       't',
       'end',
@@ -215,6 +221,7 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
       'senal',
       'q',
       'ch',
+      'bg',
       'bgVid',
       'bgVol',
       'voice',

@@ -86,7 +86,10 @@ export const useSignalStore = create<SignalState>()(
           const isSameSignal = Boolean(
             state.activeSignal && state.activeSignal.id === signal.id
           );
-          const shouldPreserve = Boolean(options?.preservePlayback || isSameSignal);
+          const shouldPreserve =
+            options?.preservePlayback === false
+              ? false
+              : Boolean(options?.preservePlayback || isSameSignal);
           let nextBlockId: string | null = signal.schedule[0]?.id || null;
           let nextBlockIndex = 0;
 

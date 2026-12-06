@@ -1683,7 +1683,7 @@ export default function MiSenal1() {
         const sharedFromUrl = hydrateSharedSignalFromParams(searchParams);
         if (sharedFromUrl) {
           hydratedSharedUrlKeyRef.current = sharedUrlKey;
-          setSignal(sharedFromUrl as any, { saveToOwn: false });
+          setSignal(sharedFromUrl as any, { saveToOwn: false, preservePlayback: false });
           return;
         }
       } else {
@@ -3192,13 +3192,27 @@ export default function MiSenal1() {
                           className="ms-hero-switcher-item"
                           onClick={() => {
                             setShowShareMenu(false);
-                            openWhatsAppSignalShare({
-                              signalId: activeSignal?.id || 'justicia-social-signal-1',
-                              signalName: activeSignal?.name || 'Mi Señal',
-                              itemCount: activeSignal?.schedule?.length || 0,
-                              description: activeSignal?.prompt || ''
+                            const shareUrl = activeSignal
+                              ? buildShareableSignalUrl(activeSignal, {
+                                  activeBlockId: currentBlock?.id,
+                                  activeVideoId: String(
+                                    currentBlock?.contentItem?.providerId ||
+                                      currentBlock?.contentItem?.id ||
+                                      ''
+                                  )
+                                })
+                              : buildYouAppFullSignalShareUrl('justicia-social-signal-1');
+                            const name = (activeSignal?.name || 'Mi Señal').trim();
+                            const countTxt =
+                              activeSignal?.schedule?.length
+                                ? ` (${activeSignal.schedule.length} videos)`
+                                : '';
+                            void shareContentUniversal({
+                              title: `📺 ${name}${countTxt}`,
+                              text: `Mirá mi señal «${name}» en YOUAPP TV`,
+                              url: shareUrl
                             });
-                            setCuratedToast('Abriendo WhatsApp para compartir tu señal…');
+                            setCuratedToast('Compartiendo tu señal con el video actual…');
                           }}
                         >
                           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
@@ -3241,9 +3255,16 @@ export default function MiSenal1() {
                           className="ms-hero-switcher-item"
                           onClick={async () => {
                             setShowShareMenu(false);
-                            const url = buildYouAppFullSignalShareUrl(
-                              activeSignal?.id || 'justicia-social-signal-1'
-                            );
+                            const url = activeSignal
+                              ? buildShareableSignalUrl(activeSignal, {
+                                  activeBlockId: currentBlock?.id,
+                                  activeVideoId: String(
+                                    currentBlock?.contentItem?.providerId ||
+                                      currentBlock?.contentItem?.id ||
+                                      ''
+                                  )
+                                })
+                              : buildYouAppFullSignalShareUrl('justicia-social-signal-1');
                             try {
                               await navigator.clipboard.writeText(url);
                               setCuratedToast(
@@ -3430,7 +3451,7 @@ export default function MiSenal1() {
                       }
                     ]
                   };
-                  setSignal(liveSig, { saveToOwn: false });
+                  setSignal(liveSig, { saveToOwn: false, preservePlayback: false });
                   window.setTimeout(() => {
                     void playerRef.current?.seek(st.compensatedTime);
                   }, 1100);
@@ -3445,8 +3466,9 @@ export default function MiSenal1() {
                 : -1;
 
               if (byVidIdx >= 0) {
-                if (byVidIdx !== currentBlockIndex) {
-                  jumpTo(byVidIdx);
+                const targetBlock = activeSignal.schedule[byVidIdx];
+                if (byVidIdx !== currentBlockIndex && targetBlock?.id) {
+                  jumpTo(targetBlock.id);
                   window.setTimeout(() => {
                     void playerRef.current?.seek(st.compensatedTime);
                   }, 900);
@@ -3483,10 +3505,10 @@ export default function MiSenal1() {
                     name: st.stationName || activeSignal.name,
                     schedule: [injectedBlock, ...activeSignal.schedule]
                   } as any,
-                  { saveToOwn: false }
+                  { saveToOwn: false, preservePlayback: false }
                 );
                 window.setTimeout(() => {
-                  jumpTo(0);
+                  jumpTo(injectedBlock.id);
                   window.setTimeout(() => {
                     void playerRef.current?.seek(st.compensatedTime);
                   }, 900);

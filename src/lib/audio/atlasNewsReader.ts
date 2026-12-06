@@ -1,0 +1,199 @@
+/**
+ * ATLAS NEWS READER V1 — Lector de titulares en vivo de diarios argentinos por voz (100 % US$ 0)
+ *
+ * Usa nuestra Edge Function `lecturas-rss` para leer en vivo los titulares más recientes de
+ * Infobae, Clarín, La Nación, Perfil, Ámbito, Olé, Página/12, TN y El Cronista.
+ */
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
+
+export interface NewsOutletDef {
+  id: string;
+  name: string;
+  match: RegExp;
+  feeds: string[];
+}
+
+export interface VoiceNewsItem {
+  title: string;
+  link: string;
+}
+
+export interface VoiceNewsReadResult {
+  ok: boolean;
+  outletName: string;
+  items: VoiceNewsItem[];
+  spokenReply: string;
+}
+
+const OUTLETS: NewsOutletDef[] = [
+  {
+    id: 'infobae',
+    name: 'Infobae',
+    match: /\binfobae\b/i,
+    feeds: [
+      'https://www.infobae.com/arc/outboundfeeds/rss/category/politica/',
+      'https://www.infobae.com/arc/outboundfeeds/rss/'
+    ]
+  },
+  {
+    id: 'clarin',
+    name: 'Clarín',
+    match: /\bclarin\b/i,
+    feeds: ['https://www.clarin.com/rss/politica/', 'https://www.clarin.com/rss/lo-ultimo/']
+  },
+  {
+    id: 'lanacion',
+    name: 'La Nación',
+    match: /\bla\s+nacion\b/i,
+    feeds: [
+      'https://www.lanacion.com.ar/arc/outboundfeeds/rss/category/politica/?outputType=xml',
+      'https://www.lanacion.com.ar/arc/outboundfeeds/rss/'
+    ]
+  },
+  {
+    id: 'ambito',
+    name: 'Ámbito',
+    match: /\bambito\b/i,
+    feeds: ['https://www.ambito.com/rss/pages/home.xml']
+  },
+  {
+    id: 'perfil',
+    name: 'Perfil',
+    match: /\bperfil\b/i,
+    feeds: ['https://www.perfil.com/feed']
+  },
+  {
+    id: 'ole',
+    name: 'Olé',
+    match: /\b(diario\s+ole|ole)\b/i,
+    feeds: ['https://www.ole.com.ar/rss/ultimas-noticias/']
+  },
+  {
+    id: 'pagina12',
+    name: 'Página/12',
+    match: /\bpagina\s*12\b/i,
+    feeds: ['https://news.google.com/rss/search?q=site:pagina12.com.ar&hl=es-419&gl=AR&ceid=AR:es-419']
+  },
+  {
+    id: 'tn',
+    name: 'TN',
+    match: /\b(todo noticias|diario tn|noticias de tn)\b/i,
+    feeds: ['https://news.google.com/rss/search?q=site:tn.com.ar&hl=es-419&gl=AR&ceid=AR:es-419']
+  },
+  {
+    id: 'cronista',
+    name: 'El Cronista',
+    match: /\b(el\s+)?cronista\b/i,
+    feeds: ['https://news.google.com/rss/search?q=site:cronista.com&hl=es-419&gl=AR&ceid=AR:es-419']
+  }
+];
+
+function norm(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[¿?¡!,.;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detecta si el usuario pidió que ATLAS le lea/diga las últimas noticias o titulares de un diario.
+ */
+export function parseVoiceNewsReadRequest(rawQuery: string): NewsOutletDef | null {
+  const low = norm(rawQuery);
+  if (!low || low.length < 5) return null;
+
+  // Si pidió explícitamente videos o señal de TV, no interceptar como lectura hablada
+  if (/\b(video|videos|senal|canal en vivo|tv en vivo|youtube)\b/.test(low)) {
+    return null;
+  }
+
+  const matchedOutlet = OUTLETS.find((o) => o.match.test(low)) || null;
+  const hasReadVerb =
+    /\b(decime|leeme|lee|leer|contame|que dice|que paso en|titulares|portada|tapa)\b/.test(low);
+  const hasNewsWord = /\b(noticias?|novedades|titulares|diario|portada|ultimo|ultimas)\b/.test(low);
+
+  // Caso 1: nombró un diario específico (ej. "decime las últimas noticias de infobae", "infobae hoy", "leeme clarín")
+  if (matchedOutlet && (hasReadVerb || hasNewsWord || low.split(' ').length <= 4)) {
+    return matchedOutlet;
+  }
+
+  // Caso 2: pidió explícitamente leer titulares generales ("leeme las noticias de hoy", "decime los titulares")
+  if (hasReadVerb && /\b(titulares|noticias de hoy|ultimas noticias)\b/.test(low)) {
+    return OUTLETS[0]; // Infobae + titulares del día
+  }
+
+  return null;
+}
+
+export async function fetchOutletHeadlinesForVoice(
+  outlet: NewsOutletDef
+): Promise<VoiceNewsReadResult> {
+  const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) {
+    return {
+      ok: false,
+      outletName: outlet.name,
+      items: [],
+      spokenReply: `No pude conectarme para leer ${outlet.name} en este momento.`
+    };
+  }
+
+  const collected: VoiceNewsItem[] = [];
+  const seen = new Set<string>();
+
+  for (const rssUrl of outlet.feeds) {
+    if (collected.length >= 5) break;
+    try {
+      const res = await fetch(
+        `${base}/functions/v1/lecturas-rss?url=${encodeURIComponent(rssUrl)}&limit=8`,
+        {
+          headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
+          signal: AbortSignal.timeout(5500)
+        }
+      );
+      if (!res.ok) continue;
+      const json = await res.json().catch(() => null);
+      const rawItems = Array.isArray(json?.items) ? json.items : [];
+      for (const it of rawItems) {
+        const cleanTitle = String(it?.title || '')
+          .replace(/\s*-\s*(Infobae|Clar[ií]n|LA NACION|P[aá]gina\/?12|TN|El Cronista|Perfil|[ÁA]mbito|Ol[eé]).*$/i, '')
+          .replace(/\s+/g, ' ')
+          .trim();
+        const link = String(it?.link || '').trim();
+        const key = cleanTitle.toLowerCase().slice(0, 48);
+        if (cleanTitle.length >= 16 && !seen.has(key)) {
+          seen.add(key);
+          collected.push({ title: cleanTitle, link });
+          if (collected.length >= 5) break;
+        }
+      }
+    } catch {
+      // probar siguiente feed de respaldo
+    }
+  }
+
+  if (collected.length === 0) {
+    return {
+      ok: false,
+      outletName: outlet.name,
+      items: [],
+      spokenReply: `En este momento no pude traer los titulares de ${outlet.name}. Probá con otro diario o en unos segundos.`
+    };
+  }
+
+  const ordinals = ['Primero', 'Segundo', 'Tercero', 'Cuarto', 'Quinto'];
+  const spokenList = collected
+    .map((item, idx) => `${ordinals[idx] || `${idx + 1}`}: ${item.title}.`)
+    .join(' ');
+  const spokenReply = `Estas son las últimas noticias de ${outlet.name}. ${spokenList}`;
+
+  return {
+    ok: true,
+    outletName: outlet.name,
+    items: collected,
+    spokenReply
+  };
+}

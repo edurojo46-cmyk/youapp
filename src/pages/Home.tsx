@@ -61,6 +61,11 @@ import {
   type AtlasRouteResult
 } from '../lib/audio/atlasRouteNavigator';
 import {
+  fetchOutletHeadlinesForVoice,
+  parseVoiceNewsReadRequest,
+  type VoiceNewsReadResult
+} from '../lib/audio/atlasNewsReader';
+import {
   createAtlasMusicalAlarm,
   formatAlarmClock,
   loadAtlasAlarms,
@@ -183,6 +188,7 @@ export default function Home() {
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
+  const [atlasNewsCard, setAtlasNewsCard] = useState<VoiceNewsReadResult | null>(null);
   const [routeMapTab, setRouteMapTab] = useState<'transit' | 'driving' | 'walking'>('transit');
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [exploreMenuOpen, setExploreMenuOpen] = useState(false);
@@ -519,6 +525,24 @@ export default function Home() {
         setAtlasReplyText(`🌦️ ${weatherReply}`);
         pushAtlasVoiceTurn('atlas', weatherReply);
         await speakPiperHostLine(weatherReply, true);
+        if (chatModeRef.current) {
+          window.setTimeout(() => {
+            if (chatModeRef.current || !atlasListening) {
+              toggleAtlasVoiceListener();
+            }
+          }, 260);
+        }
+        return;
+      }
+      const newsOutletReq = parseVoiceNewsReadRequest(cleanRaw);
+      if (newsOutletReq) {
+        setAtlasTranscript('');
+        setAtlasReplyText(`📰 Buscando las últimas noticias de ${newsOutletReq.name}…`);
+        const newsRes = await fetchOutletHeadlinesForVoice(newsOutletReq);
+        setAtlasNewsCard(newsRes);
+        setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName}`);
+        pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
+        await speakPiperHostLine(newsRes.spokenReply, true);
         if (chatModeRef.current) {
           window.setTimeout(() => {
             if (chatModeRef.current || !atlasListening) {
@@ -1616,6 +1640,82 @@ export default function Home() {
               <p className="home-hero-voice-hint">
                 {atlasTranscript ? `«${atlasTranscript}»` : atlasReplyText}
               </p>
+            )}
+
+            {atlasNewsCard && atlasNewsCard.items.length > 0 && (
+              <div
+                style={{
+                  marginTop: '12px',
+                  maxWidth: '520px',
+                  width: '100%',
+                  background: 'rgba(15, 23, 42, 0.84)',
+                  border: '1px solid rgba(148, 163, 184, 0.28)',
+                  borderRadius: '16px',
+                  padding: '12px 14px',
+                  backdropFilter: 'blur(14px)',
+                  textAlign: 'left',
+                  boxShadow: '0 14px 36px rgba(0,0,0,0.38)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 700, color: '#f8fafc' }}>
+                    📰 Últimas de {atlasNewsCard.outletName}
+                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      onClick={() => stopPiperHostLine()}
+                      style={{
+                        background: 'rgba(255,255,255,0.1)',
+                        border: '1px solid rgba(255,255,255,0.18)',
+                        color: '#e2e8f0',
+                        borderRadius: '999px',
+                        fontSize: '11px',
+                        padding: '3px 9px',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      ⏹ Silenciar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopPiperHostLine();
+                        setAtlasNewsCard(null);
+                      }}
+                      aria-label="Cerrar noticias"
+                      style={{
+                        background: 'transparent',
+                        border: 'none',
+                        color: '#94a3b8',
+                        cursor: 'pointer',
+                        fontSize: '15px',
+                        padding: '2px 6px'
+                      }}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+                <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                  {atlasNewsCard.items.map((it, idx) => (
+                    <li key={idx} style={{ fontSize: '12.5px', lineHeight: 1.4, color: '#e2e8f0' }}>
+                      {it.link ? (
+                        <a
+                          href={it.link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{ color: '#e0f2fe', textDecoration: 'none' }}
+                        >
+                          {it.title}
+                        </a>
+                      ) : (
+                        it.title
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </div>
             )}
 
             {atlasRouteCard && (

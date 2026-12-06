@@ -23,6 +23,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
 import { openSpotifyAudioDrawer } from '../components/player/SpotifyAudioBar';
+import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import {
   stopHomeDailyBriefing,
@@ -2267,9 +2268,9 @@ export default function Home() {
               <button
                 type="button"
                 className="home-sec-link"
-                onClick={() => navigate('/repetidoras')}
+                onClick={() => navigate(SHOW_CREATOR_REPEATERS_UI ? '/repetidoras' : '/senales')}
               >
-                <span>Red de repetidoras</span>
+                <span>{SHOW_CREATOR_REPEATERS_UI ? 'Red de repetidoras' : 'Explorar señales'}</span>
                 <ChevronRight size={14} />
               </button>
             </div>

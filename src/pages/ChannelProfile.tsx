@@ -53,6 +53,7 @@ import {
 } from '../lib/tv/signals100Catalog';
 import { findCuratedSignalById } from '../lib/tv/curatedSignalsCatalog';
 import { buildShareableSignalUrl } from '../lib/tv/atlasSignalBuilder';
+import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { SOCIAL_GRAPH_CHANGED_EVENT, loadSocialGraph } from '../lib/tv/youappSocialStore';
 import {
   loadYouMusicWorkspace,
@@ -1364,14 +1365,16 @@ export default function ChannelProfile() {
               </div>
             </div>
             <div className="fbp-studio-actions">
-              <button
-                type="button"
-                className="fbp-studio-btn"
-                onClick={() => navigate('/repetidoras')}
-              >
-                <Repeat2 size={13} />
-                <span>Repetidoras</span>
-              </button>
+              {SHOW_CREATOR_REPEATERS_UI && (
+                <button
+                  type="button"
+                  className="fbp-studio-btn"
+                  onClick={() => navigate('/repetidoras')}
+                >
+                  <Repeat2 size={13} />
+                  <span>Repetidoras</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="fbp-studio-btn is-accent"
@@ -2362,10 +2365,12 @@ export default function ChannelProfile() {
                 </div>
               </div>
               <div className="fbp-shortcuts">
-                <button type="button" className="fbp-shortcut-btn" onClick={() => navigate('/repetidoras')}>
-                  <Link2 size={15} color="#64d2ff" />
-                  <span>Repetidoras</span>
-                </button>
+                {SHOW_CREATOR_REPEATERS_UI && (
+                  <button type="button" className="fbp-shortcut-btn" onClick={() => navigate('/repetidoras')}>
+                    <Link2 size={15} color="#64d2ff" />
+                    <span>Repetidoras</span>
+                  </button>
+                )}
                 <button type="button" className="fbp-shortcut-btn" onClick={() => navigate('/my-algorithm')}>
                   <SlidersHorizontal size={15} color="#64d2ff" />
                   <span>Mi Algoritmo</span>

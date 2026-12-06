@@ -85,6 +85,7 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openRemixEditor } from '../components/player/RemixEditorDrawer';
 import { startInstantYouTrailer } from '../components/player/YouTrailerOverlay';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
+import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscoveryBanner';
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
@@ -3430,26 +3431,30 @@ export default function MiSenal1() {
                           <span>Radio y Noticias</span>
                         </span>
                       </button>
-                      <div
-                        style={{
-                          height: '1px',
-                          background: 'rgba(255, 255, 255, 0.12)',
-                          margin: '4px'
-                        }}
-                      />
-                      <button
-                        type="button"
-                        className="ms-hero-switcher-item"
-                        onClick={() => {
-                          setShowToolsMenu(false);
-                          navigate('/repetidoras');
-                        }}
-                      >
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-                          <Repeat size={13} color="#64d2ff" />
-                          <span>Repetidoras</span>
-                        </span>
-                      </button>
+                      {SHOW_CREATOR_REPEATERS_UI && (
+                        <>
+                          <div
+                            style={{
+                              height: '1px',
+                              background: 'rgba(255, 255, 255, 0.12)',
+                              margin: '4px'
+                            }}
+                          />
+                          <button
+                            type="button"
+                            className="ms-hero-switcher-item"
+                            onClick={() => {
+                              setShowToolsMenu(false);
+                              navigate('/repetidoras');
+                            }}
+                          >
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                              <Repeat size={13} color="#64d2ff" />
+                              <span>Repetidoras</span>
+                            </span>
+                          </button>
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -4627,15 +4632,17 @@ export default function MiSenal1() {
                 >
                   Programación ({effectiveSchedule.length})
                 </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={mobileTab === 'network'}
-                  className={`ms-mobile-tab ${mobileTab === 'network' ? 'active' : ''}`}
-                  onClick={() => setMobileTab('network')}
-                >
-                  Repetidoras ({associatedCount})
-                </button>
+                {SHOW_CREATOR_REPEATERS_UI && (
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={mobileTab === 'network'}
+                    className={`ms-mobile-tab ${mobileTab === 'network' ? 'active' : ''}`}
+                    onClick={() => setMobileTab('network')}
+                  >
+                    Repetidoras ({associatedCount})
+                  </button>
+                )}
               </div>
             </>
           )}
@@ -6011,7 +6018,7 @@ export default function MiSenal1() {
             </div>
 
             {/* Espacio único ATLAS Red Viva: máximo 1 repetidora invitada (7 días) */}
-            {redVivaTrial && redVivaTrial.status === 'ACTIVE_7D' && (() => {
+            {SHOW_CREATOR_REPEATERS_UI && redVivaTrial && redVivaTrial.status === 'ACTIVE_7D' && (() => {
               const info = getTrialProgressInfo(redVivaTrial);
               return (
                 <div className="ms-redviva-guest-card">
@@ -6094,9 +6101,9 @@ export default function MiSenal1() {
         featuredVideoTitle={currentBlock?.contentItem?.title}
       />
 
-      {/* --- SECCIÓN INFERIOR: REPETIDORAS + SEÑALES CURADAS --- */}
+      {/* --- SECCIÓN INFERIOR: TAMBIÉN TE PUEDE GUSTAR + SEÑALES CURADAS --- */}
       <footer className="ms-bottom-section">
-        <div className={mobileTab === 'network' ? 'mobile-show' : 'mobile-hide'}>
+        <div className={!SHOW_CREATOR_REPEATERS_UI || mobileTab === 'network' ? 'mobile-show' : 'mobile-hide'}>
           {(() => {
             const suggestedRepeaters = suggestRelatedSignals100(
               activeSignal?.name || '',
@@ -6106,21 +6113,32 @@ export default function MiSenal1() {
             );
             if (suggestedRepeaters.length === 0) return null;
             return (
-              <section className="ms-atlas-rep-strip" aria-label="Repetidoras sugeridas por ATLAS">
+              <section
+                className="ms-atlas-rep-strip"
+                aria-label={SHOW_CREATOR_REPEATERS_UI ? 'Repetidoras sugeridas por ATLAS' : 'También te puede gustar'}
+              >
                 <div className="ms-atlas-rep-head">
                   <div className="ms-atlas-rep-title-wrap">
                     <Radio size={15} color="#64d2ff" />
                     <div>
-                      <strong>Repetidoras sugeridas por ATLAS</strong>
-                      <span>Señales afines para descubrir y conectar audiencias</span>
+                      <strong>
+                        {SHOW_CREATOR_REPEATERS_UI
+                          ? 'Repetidoras sugeridas por ATLAS'
+                          : 'También te puede gustar'}
+                      </strong>
+                      <span>
+                        {SHOW_CREATOR_REPEATERS_UI
+                          ? 'Señales afines para descubrir y conectar audiencias'
+                          : 'Señales recomendadas por ATLAS según lo que estás viendo'}
+                      </span>
                     </div>
                   </div>
                   <button
                     type="button"
                     className="ms-atlas-rep-all"
-                    onClick={() => navigate('/repetidoras')}
+                    onClick={() => navigate(SHOW_CREATOR_REPEATERS_UI ? '/repetidoras' : '/senales')}
                   >
-                    <span>Red de repetidoras</span>
+                    <span>{SHOW_CREATOR_REPEATERS_UI ? 'Red de repetidoras' : 'Explorar señales'}</span>
                     <ChevronRight size={13} />
                   </button>
                 </div>
@@ -6133,7 +6151,7 @@ export default function MiSenal1() {
                       onClick={() => {
                         usePlayerStore.getState().setIsMuted(false, true);
                         navigate(
-                          `/misenal1?signal=${encodeURIComponent(rep.id)}&src=repetidora&from_signal=${encodeURIComponent(
+                          `/misenal1?signal=${encodeURIComponent(rep.id)}&src=descubrir&from_signal=${encodeURIComponent(
                             activeSignalKey
                           )}`
                         );
@@ -6147,7 +6165,7 @@ export default function MiSenal1() {
                           referrerPolicy="no-referrer"
                         />
                         <span className="ms-atlas-rep-badge" style={{ borderColor: rep.accent }}>
-                          Repetidora afín
+                          {SHOW_CREATOR_REPEATERS_UI ? 'Repetidora afín' : 'Sintonizar'}
                         </span>
                       </div>
                       <div className="ms-atlas-rep-meta">
@@ -6162,12 +6180,14 @@ export default function MiSenal1() {
               </section>
             );
           })()}
-          <SignalAssociatedRepeatersRail
-            signalId={activeSignal?.id}
-            memberships={signalMemberships}
-            onRefreshRequested={refreshMemberships}
-            variant="glass"
-          />
+          {SHOW_CREATOR_REPEATERS_UI && (
+            <SignalAssociatedRepeatersRail
+              signalId={activeSignal?.id}
+              memberships={signalMemberships}
+              onRefreshRequested={refreshMemberships}
+              variant="glass"
+            />
+          )}
         </div>
         <div style={{ marginTop: 18 }}>
           <CuratedSignalsDiscoverSection />

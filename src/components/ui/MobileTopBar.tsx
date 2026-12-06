@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { SHOW_CREATOR_REPEATERS_UI } from '../../lib/tv/launchFeatureFlags';
 import {
   Bookmark,
   BookOpen,
@@ -44,7 +45,7 @@ const DRAWER_LINKS = [
   { label: 'Lecturas', path: '/lecturas', icon: BookOpen },
   { label: 'Mis Listas', path: '/my-lists', icon: Bookmark },
   { label: 'Mi Algoritmo', path: '/my-algorithm', icon: Sparkles },
-  { label: 'Repetidoras', path: '/repetidoras', icon: Share2 },
+  ...(SHOW_CREATOR_REPEATERS_UI ? [{ label: 'Repetidoras', path: '/repetidoras', icon: Share2 }] : []),
   { label: 'YOU Remote', path: '/remote', icon: Smartphone },
   { label: 'Mi Perfil', path: '/perfil', icon: User }
 ];

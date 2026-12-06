@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BookmarkPlus, Check, Headphones, Loader2, Sparkles, Waves, X } from 'lucide-react';
+import { BookmarkPlus, Check, Headphones, Link2, Loader2, Plus, Sparkles, Waves, X } from 'lucide-react';
 import {
   computeAlignedStartedAtIso,
   liveStationRest,
@@ -27,6 +27,7 @@ interface LiveSyncStationBarProps {
   getCurrentTime: () => number;
   buildBaseShareUrl: () => string;
   onSaveToMySignals?: () => void;
+  onAddVideoUrl?: (rawUrl: string) => Promise<boolean>;
   onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
   onListeningChange?: (listening: boolean, mode?: 'live-host' | 'virtual-247') => void;
   onToast?: (msg: string) => void;
@@ -52,6 +53,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   scheduleItems,
   buildBaseShareUrl,
   onSaveToMySignals,
+  onAddVideoUrl,
   onToast
 }) => {
   const navigate = useNavigate();
@@ -59,6 +61,25 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   const [waveModalOpen, setWaveModalOpen] = useState(false);
   const [visitorStripDismissed, setVisitorStripDismissed] = useState(false);
   const [addedToMine, setAddedToMine] = useState(false);
+  const [addVideoOpen, setAddVideoOpen] = useState(false);
+  const [addVideoInput, setAddVideoInput] = useState('');
+  const [addingVideo, setAddingVideo] = useState(false);
+
+  const handleSubmitQuickVideo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const raw = addVideoInput.trim();
+    if (!raw || !onAddVideoUrl || addingVideo) return;
+    setAddingVideo(true);
+    try {
+      const ok = await onAddVideoUrl(raw);
+      if (ok) {
+        setAddVideoInput('');
+        setAddVideoOpen(false);
+      }
+    } finally {
+      setAddingVideo(false);
+    }
+  };
 
   // Si llega por un link viejo con ?sync=live-xxxxxx, redirigir a la sala limpia /vivo/live-xxxxxx
   useEffect(() => {
@@ -266,6 +287,147 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
               <X size={13} />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Botón / barra central grande estilo Liquid Glass (Glaseado) para sumar video propio */}
+      {onAddVideoUrl && (
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'center',
+            marginBottom: '10px'
+          }}
+        >
+          {!addVideoOpen ? (
+            <button
+              type="button"
+              onClick={() => setAddVideoOpen(true)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '10px',
+                width: '100%',
+                maxWidth: '540px',
+                padding: '12px 22px',
+                borderRadius: '999px',
+                border: '1px solid rgba(255, 255, 255, 0.34)',
+                background:
+                  'linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0.08) 100%)',
+                boxShadow:
+                  '0 10px 30px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.45)',
+                backdropFilter: 'blur(22px) saturate(160%)',
+                WebkitBackdropFilter: 'blur(22px) saturate(160%)',
+                color: '#ffffff',
+                fontSize: '14px',
+                fontWeight: 650,
+                letterSpacing: '0.01em',
+                cursor: 'pointer',
+                transition: 'transform 0.15s ease, border-color 0.15s ease'
+              }}
+            >
+              <span
+                style={{
+                  width: 24,
+                  height: 24,
+                  borderRadius: '999px',
+                  background: 'rgba(56, 189, 248, 0.3)',
+                  border: '1px solid rgba(125, 211, 252, 0.65)',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  flexShrink: 0
+                }}
+              >
+                <Plus size={15} color="#e0f2fe" />
+              </span>
+              <span>Sumar mi video de YouTube o Instagram</span>
+            </button>
+          ) : (
+            <form
+              onSubmit={handleSubmitQuickVideo}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '8px',
+                width: '100%',
+                maxWidth: '620px',
+                padding: '7px 10px 7px 14px',
+                borderRadius: '999px',
+                border: '1px solid rgba(255, 255, 255, 0.4)',
+                background:
+                  'linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(15, 23, 42, 0.72) 100%)',
+                boxShadow:
+                  '0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.42)',
+                backdropFilter: 'blur(24px) saturate(165%)',
+                WebkitBackdropFilter: 'blur(24px) saturate(165%)'
+              }}
+            >
+              <Link2 size={16} color="#bae6fd" style={{ flexShrink: 0 }} />
+              <input
+                type="url"
+                autoFocus
+                value={addVideoInput}
+                onChange={(e) => setAddVideoInput(e.target.value)}
+                placeholder="Pegá el link de tu video de YouTube, Short o Instagram..."
+                aria-label="Link de tu video de YouTube o Instagram"
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  border: 0,
+                  background: 'transparent',
+                  color: '#ffffff',
+                  fontSize: '13.5px',
+                  outline: 'none'
+                }}
+              />
+              <button
+                type="submit"
+                disabled={addingVideo || !addVideoInput.trim()}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '5px',
+                  padding: '8px 16px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(125, 211, 252, 0.7)',
+                  background: 'rgba(14, 165, 233, 0.45)',
+                  color: '#ffffff',
+                  fontSize: '12.5px',
+                  fontWeight: 700,
+                  cursor: addingVideo ? 'wait' : 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                {addingVideo ? <Loader2 size={13} /> : <Plus size={13} />}
+                <span>{addingVideo ? 'Sumando…' : 'Sumar'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddVideoOpen(false);
+                  setAddVideoInput('');
+                }}
+                aria-label="Cancelar"
+                style={{
+                  width: 28,
+                  height: 28,
+                  borderRadius: '999px',
+                  border: 0,
+                  background: 'rgba(255,255,255,0.1)',
+                  color: '#e2e8f0',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  cursor: 'pointer',
+                  flexShrink: 0
+                }}
+              >
+                <X size={14} />
+              </button>
+            </form>
+          )}
         </div>
       )}
 

@@ -3493,6 +3493,47 @@ export default function MiSenal1() {
               }
               setCuratedToast(`✓ «${activeSignal.name}» agregada a tus señales (ya podés editarla en tu Perfil).`);
             }}
+            onAddVideoUrl={async (rawUrl) => {
+              const trimmed = rawUrl.trim();
+              if (!trimmed) return false;
+              try {
+                if (/instagram\.com\/(reel|p|tv)\//i.test(trimmed)) {
+                  const igBlock: ScheduleBlock = {
+                    id: `ig-${Date.now()}`,
+                    position: activeSignal?.schedule?.length || 0,
+                    startOffsetSec: 0,
+                    durationSec: 180,
+                    topic: 'Instagram',
+                    contentItem: {
+                      id: `ig-${Date.now()}`,
+                      provider: 'external' as any,
+                      providerId: trimmed,
+                      title: 'Video de Instagram',
+                      channelTitle: 'Instagram',
+                      videoUrl: trimmed,
+                      thumbnailUrl: '',
+                      durationSec: 180
+                    } as any
+                  };
+                  handleAddBlockToSignal(igBlock);
+                  setCuratedToast('✓ Link de Instagram sumado a la señal (tocá «Lanzar tu Onda» para compartirlo).');
+                  return true;
+                }
+                const { block, kind } = await resolveUrlToScheduleBlock(
+                  trimmed,
+                  activeSignal?.schedule?.length || 0
+                );
+                handleAddBlockToSignal(block);
+                window.setTimeout(() => jumpTo(block.id), 120);
+                setCuratedToast(
+                  `✓ ${kind === 'channel' ? 'Canal' : 'Video'} sumado y sonando: ${block.contentItem.title}`
+                );
+                return true;
+              } catch {
+                setCuratedToast('Pegá un link válido de YouTube, Short, Vimeo o Instagram.');
+                return false;
+              }
+            }}
             currentVideoId={String(currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '')}
             currentBlockIndex={currentBlockIndex}
             currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}

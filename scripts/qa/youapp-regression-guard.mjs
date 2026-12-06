@@ -1,0 +1,152 @@
+#!/usr/bin/env node
+/**
+ * YOUAPP REGRESSION GUARD V1 — Guardián automático de contratos certificados (US$ 0)
+ *
+ * Verifica en < 1 segundo que ningún cambio futuro rompa los arreglos ya validados
+ * en producción (Ondas compartidas, Audio 24/7, Sala /vivo, Autocuración Error 150,
+ * Perfil limpio y YouTubePlayerAdapter).
+ *
+ * Uso:
+ *   node scripts/qa/youapp-regression-guard.mjs          (contratos rápidos)
+ *   node scripts/qa/youapp-regression-guard.mjs --full   (contratos + tsc --noEmit)
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const root = process.cwd();
+const fullMode = process.argv.includes('--full');
+
+function readRel(relPath) {
+  const abs = path.join(root, relPath);
+  if (!fs.existsSync(abs)) {
+    throw new Error(`Archivo faltante: ${relPath}`);
+  }
+  return fs.readFileSync(abs, 'utf8');
+}
+
+const checks = [
+  {
+    name: 'GlobalShareSheet conserva signal, sharedSignal, ids, sync y onda',
+    run: () => {
+      const txt = readRel('src/components/ui/GlobalShareSheet.tsx');
+      const m = txt.match(/const\s+keepParams\s*=\s*\[([\s\S]*?)\];/);
+      if (!m) return 'No se encontró keepParams en GlobalShareSheet.tsx';
+      for (const k of ['signal', 'sharedSignal', 'ids', 'sync', 'onda']) {
+        if (!m[1].includes(`'${k}'`)) return `Falta '${k}' en keepParams`;
+      }
+      return null;
+    }
+  },
+  {
+    name: 'buildShareableSignalUrl pone activeVideoId primero, extrae IDs y marca __isSharedLink',
+    run: () => {
+      const txt = readRel('src/lib/tv/atlasSignalBuilder.ts');
+      if (!txt.includes('extractCleanYouTubeIdFromBlock')) return 'Falta extractCleanYouTubeIdFromBlock';
+      if (!txt.includes('activeVideoId?: string')) return 'buildShareableSignalUrl perdió soporte de activeVideoId';
+      if (!txt.includes('__isSharedLink: true')) return 'hydrateSharedSignalFromParams perdió __isSharedLink: true';
+      return null;
+    }
+  },
+  {
+    name: 'signalStore protege __isSharedLink en mergeCloudSignals, preservePlayback:false y recentUnsavedSignals',
+    run: () => {
+      const txt = readRel('src/lib/tv/signalStore.ts');
+      if (!txt.includes('__isSharedLink')) return 'mergeCloudSignals perdió protección __isSharedLink';
+      if (!txt.includes('preserveActive')) return 'mergeCloudSignals perdió opción preserveActive';
+      if (!txt.includes('options?.preservePlayback === false')) return 'setSignal perdió respeto estricto a preservePlayback: false';
+      if (!txt.includes('recentUnsavedSignals')) return 'signalStore perdió lista recentUnsavedSignals';
+      return null;
+    }
+  },
+  {
+    name: 'MiSenal1 expande Ondas compartidas, muestra botón Activar sonido y registra métricas de Onda',
+    run: () => {
+      const txt = readRel('src/pages/MiSenal1.tsx');
+      if (!txt.includes('visibleGroups.length === 1 || isSharedSignalView')) {
+        return 'MiSenal1 volvió a colapsar a 2 videos las señales compartidas';
+      }
+      if (!txt.includes('Tocar para activar sonido')) return 'Falta el botón de 1 toque para activar sonido en links compartidos';
+      if (!txt.includes("recordWaveMetric(incomingWaveParam, 'visit')")) return 'Falta tracking real de visitas de Onda';
+      if (!txt.includes("recordWaveMetric(incomingWaveParam, 'follow')")) return 'Falta tracking real de seguidores de Onda';
+      return null;
+    }
+  },
+  {
+    name: 'YouTubePlayerAdapter pasa origin y respeta item.muted',
+    run: () => {
+      const txt = readRel('src/lib/player/adapters/youtubePlayerAdapter.ts');
+      if (!txt.includes('mute: item.muted ? 1 : 0')) return 'YouTubePlayerAdapter volvió a hardcodear mute: 0';
+      if (!txt.includes('origin: window.location.origin')) return 'YouTubePlayerAdapter perdió origin: window.location.origin';
+      return null;
+    }
+  },
+  {
+    name: 'Autocuración Error 150 usa RPC público flag_youapp_video_unplayable (sin 403)',
+    run: () => {
+      const txt = readRel('src/lib/player/videoResilience.ts');
+      if (!txt.includes('rpc/flag_youapp_video_unplayable')) {
+        return 'videoResilience.ts no está llamando al RPC flag_youapp_video_unplayable';
+      }
+      return null;
+    }
+  },
+  {
+    name: 'Audio 24/7 tiene Media Session API (pantalla apagada) y mood Running / Energía',
+    run: () => {
+      const txt = readRel('src/lib/audio/atlasSpotifyAudioEngine.ts');
+      if (!txt.includes('navigator.mediaSession')) return 'Se perdió Media Session API para pantalla apagada';
+      if (!txt.includes("id: 'running-energy'")) return 'Se perdió el mood Running / Energía';
+      return null;
+    }
+  },
+  {
+    name: 'Sala /vivo/:roomId aislada, REST público anti-JWT vencido y flag de lanzamiento limpio',
+    run: () => {
+      const appTxt = readRel('src/App.tsx');
+      const syncTxt = readRel('src/lib/tv/atlasLiveSyncEngine.ts');
+      const flagTxt = readRel('src/lib/tv/launchFeatureFlags.ts');
+      if (!appTxt.includes('path="/vivo/:roomId"')) return 'Falta ruta pública /vivo/:roomId en App.tsx';
+      if (!appTxt.includes('<SpotifyAudioBar />')) return 'Falta <SpotifyAudioBar /> montado en App.tsx';
+      if (!syncTxt.includes('export async function liveStationRest')) return 'Falta liveStationRest anti-JWT vencido';
+      if (!flagTxt.includes('SHOW_CREATOR_REPEATERS_UI')) return 'Falta interruptor SHOW_CREATOR_REPEATERS_UI';
+      return null;
+    }
+  }
+];
+
+let failed = 0;
+console.log('🛡️  YOUAPP Regression Guard V1\n');
+for (const c of checks) {
+  try {
+    const err = c.run();
+    if (err) {
+      failed += 1;
+      console.error(`  ❌ FAIL: ${c.name}\n     → ${err}`);
+    } else {
+      console.log(`  ✅ PASS: ${c.name}`);
+    }
+  } catch (e) {
+    failed += 1;
+    console.error(`  ❌ FAIL: ${c.name}\n     → ${e?.message || e}`);
+  }
+}
+
+if (fullMode && failed === 0) {
+  console.log('\n🔎 Ejecutando tsc --noEmit...');
+  const tscCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
+  const r = spawnSync(tscCmd, ['tsc', '--noEmit'], { stdio: 'inherit', cwd: root });
+  if (r.status !== 0) {
+    failed += 1;
+    console.error('  ❌ FAIL: tsc --noEmit falló');
+  } else {
+    console.log('  ✅ PASS: tsc --noEmit');
+  }
+}
+
+console.log('');
+if (failed > 0) {
+  console.error(`🚫 GUARDIÁN BLOQUEADO: ${failed} contrato(s) rotos. Corregir antes de subir.`);
+  process.exit(1);
+}
+console.log(`✨ TODOS LOS CONTRATOS PROTEGIDOS (${checks.length}/${checks.length} PASS).`);

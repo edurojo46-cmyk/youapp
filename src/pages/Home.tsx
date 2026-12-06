@@ -1561,19 +1561,10 @@ export default function Home() {
                   : '¿Qué querés ver o escuchar?'}
             </h1>
 
-            {atlasTranscript || atlasReplyText ? (
+            {(atlasTranscript || atlasReplyText) && (
               <p className="home-hero-voice-hint">
                 {atlasTranscript ? `«${atlasTranscript}»` : atlasReplyText}
               </p>
-            ) : (
-              <button
-                type="button"
-                className="home-hero-voice-suggestion"
-                onClick={() => void handleAtlasVoiceOrder(voiceSuggestions[suggestionIdx].command)}
-                title="Tocá esta sugerencia o pedila con tu voz"
-              >
-                Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
-              </button>
             )}
 
             {atlasRouteCard && (
@@ -1830,6 +1821,17 @@ export default function Home() {
                 </button>
               )}
             </form>
+
+            {!(atlasTranscript || atlasReplyText) && (
+              <button
+                type="button"
+                className="home-hero-voice-suggestion"
+                onClick={() => void handleAtlasVoiceOrder(voiceSuggestions[suggestionIdx].command)}
+                title="Tocá esta sugerencia o pedila con tu voz"
+              >
+                Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
+              </button>
+            )}
 
             {/* SOLO 2 ATAJOS SOBRIOS EN VIDRIO ESMERILADO (CERO RUIDO VISUAL) */}
             <div className="home-briefing-row home-quick-chips home-apple-pills">

@@ -2936,6 +2936,23 @@ export function convertAtlasDraftToCustomSignal(
  * para que cualquier amigo que reciba la señal por WhatsApp pueda abrir
  * los 10 videos al instante sin necesitar login ni el localStorage del creador.
  */
+function extractCleanYouTubeIdFromBlock(b: ScheduleBlock | null | undefined): string {
+  const ci: any = b?.contentItem || {};
+  const directCandidates = [ci.providerId, ci.providerContentId, ci.videoId, ci.id];
+  for (const raw of directCandidates) {
+    const s = String(raw || '').trim().replace(/^yt[-_:]/i, '');
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+  }
+  const urlCandidates = [ci.videoUrl, ci.playbackUrl, ci.url, ci.thumbnailUrl, ci.thumbnail];
+  for (const rawUrl of urlCandidates) {
+    const u = String(rawUrl || '').trim();
+    if (!u) continue;
+    const m = u.match(/(?:[?&]v=|youtu\.be\/|embed\/|shorts\/|\/vi\/)([A-Za-z0-9_-]{11})/);
+    if (m?.[1]) return m[1];
+  }
+  return '';
+}
+
 export function buildShareableSignalUrl(
   signal: {
     id: string;
@@ -2955,18 +2972,18 @@ export function buildShareableSignalUrl(
       ? window.location.origin
       : 'https://youapptv.com';
   const rawIds = (signal.schedule || [])
-    .map((b) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
+    .map((b) => extractCleanYouTubeIdFromBlock(b))
     .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id));
-  const activeVid = String(opts?.activeVideoId || '').trim();
+  const activeVid = String(opts?.activeVideoId || '').trim().replace(/^yt[-_:]/i, '');
   const orderedIds: string[] = [];
   if (/^[A-Za-z0-9_-]{11}$/.test(activeVid)) {
     orderedIds.push(activeVid);
   }
   for (const id of rawIds) {
     if (!orderedIds.includes(id)) orderedIds.push(id);
-    if (orderedIds.length >= 12) break;
+    if (orderedIds.length >= 20) break;
   }
-  const ids = orderedIds.slice(0, 12);
+  const ids = orderedIds.slice(0, 20);
   const params = new URLSearchParams();
   params.set('signal', signal.id);
   params.set('sharedSignal', '1');
@@ -2995,7 +3012,7 @@ export function hydrateSharedSignalFromParams(
     .split(',')
     .map((x) => x.trim())
     .filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x))
-    .slice(0, 15);
+    .slice(0, 20);
   if (ids.length === 0) return null;
 
   const sigId = searchParams.get('signal')?.trim() || `shared-sig-${ids[0]}`;

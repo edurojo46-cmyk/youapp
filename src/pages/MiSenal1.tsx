@@ -5433,7 +5433,10 @@ export default function MiSenal1() {
 
                 return visibleGroups.map((group) => {
                 const groupOrderIdx = channelGroups.findIndex((g) => g.key === group.key);
-                const isExpanded = Boolean(expandedChannels[group.key]);
+                const isExpanded =
+                  visibleGroups.length === 1 || isSharedSignalView
+                    ? expandedChannels[group.key] !== false
+                    : Boolean(expandedChannels[group.key]);
                 const snap = channelSnapshots[group.key];
                 const liveBlockInSchedule = group.blocks.find((b) => Boolean(b.contentItem.isLive)) || null;
                 const liveExtraVideo =

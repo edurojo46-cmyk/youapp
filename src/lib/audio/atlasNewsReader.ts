@@ -29,7 +29,7 @@ const OUTLETS: NewsOutletDef[] = [
   {
     id: 'infobae',
     name: 'Infobae',
-    match: /\binfobae\b/i,
+    match: /\b(infobae|info\s*bae|infovae|info\s*vae)\b/i,
     feeds: [
       'https://www.infobae.com/arc/outboundfeeds/rss/category/politica/',
       'https://www.infobae.com/arc/outboundfeeds/rss/'
@@ -112,7 +112,9 @@ export function parseVoiceNewsReadRequest(rawQuery: string): NewsOutletDef | nul
 
   const matchedOutlet = OUTLETS.find((o) => o.match.test(low)) || null;
   const hasReadVerb =
-    /\b(decime|leeme|lee|leer|contame|que dice|que paso en|titulares|portada|tapa)\b/.test(low);
+    /\b(decime|dime|leeme|leme|lee\s+me|le\s+me|lee|leer|contame|que dice|que paso en|titulares|portada|tapa)\b/.test(
+      low
+    );
   const hasNewsWord = /\b(noticias?|novedades|titulares|diario|portada|ultimo|ultimas)\b/.test(low);
 
   // Caso 1: nombró un diario específico (ej. "decime las últimas noticias de infobae", "infobae hoy", "leeme clarín")

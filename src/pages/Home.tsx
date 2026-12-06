@@ -362,6 +362,36 @@ export default function Home() {
         return;
       }
 
+      // LECTURA DE NOTICIAS DE DIARIOS EN VIVO (PRIORIDAD ANTES DE CAPA 1 para que "leeme las ultimas noticias de Infobae" no dispare el noticiero de video)
+      if (atlasNewsCard && atlasNewsCard.items.length > 0) {
+        const artIdx = parseVoiceReadArticleNumber(cleanRaw);
+        if (artIdx !== null && atlasNewsCard.items[artIdx]) {
+          setAtlasTranscript('');
+          void handleReadFullNewsArticle(artIdx, atlasNewsCard);
+          return;
+        }
+      }
+      const newsOutletReq = parseVoiceNewsReadRequest(cleanRaw);
+      if (newsOutletReq) {
+        stopFullArticleReading();
+        setAtlasActiveArticle(null);
+        setAtlasTranscript('');
+        setAtlasReplyText(`📰 Buscando las últimas noticias de ${newsOutletReq.name}…`);
+        const newsRes = await fetchOutletHeadlinesForVoice(newsOutletReq);
+        setAtlasNewsCard(newsRes);
+        setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName} · Decí «leeme la 1» o tocá 🔊`);
+        pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
+        await speakPiperHostLine(newsRes.spokenReply, true);
+        if (chatModeRef.current) {
+          window.setTimeout(() => {
+            if (chatModeRef.current || !atlasListening) {
+              toggleAtlasVoiceListener();
+            }
+          }, 260);
+        }
+        return;
+      }
+
       // CAPA 1 — Motor Semántico Propio de ATLAS (0 ms, 100 % local)
       const localIntent = resolveAtlasLocalIntent(cleanRaw, 'home');
       if (localIntent?.type === 'correction') {
@@ -569,35 +599,6 @@ export default function Home() {
         setAtlasReplyText(`🌦️ ${weatherReply}`);
         pushAtlasVoiceTurn('atlas', weatherReply);
         await speakPiperHostLine(weatherReply, true);
-        if (chatModeRef.current) {
-          window.setTimeout(() => {
-            if (chatModeRef.current || !atlasListening) {
-              toggleAtlasVoiceListener();
-            }
-          }, 260);
-        }
-        return;
-      }
-      // Si hay una tarjeta de titulares abierta y pide "leeme la primera / nota 2 / nota entera"
-      if (atlasNewsCard && atlasNewsCard.items.length > 0) {
-        const artIdx = parseVoiceReadArticleNumber(cleanRaw);
-        if (artIdx !== null && atlasNewsCard.items[artIdx]) {
-          setAtlasTranscript('');
-          void handleReadFullNewsArticle(artIdx, atlasNewsCard);
-          return;
-        }
-      }
-      const newsOutletReq = parseVoiceNewsReadRequest(cleanRaw);
-      if (newsOutletReq) {
-        stopFullArticleReading();
-        setAtlasActiveArticle(null);
-        setAtlasTranscript('');
-        setAtlasReplyText(`📰 Buscando las últimas noticias de ${newsOutletReq.name}…`);
-        const newsRes = await fetchOutletHeadlinesForVoice(newsOutletReq);
-        setAtlasNewsCard(newsRes);
-        setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName} · Decí «leeme la 1» o tocá 🔊`);
-        pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
-        await speakPiperHostLine(newsRes.spokenReply, true);
         if (chatModeRef.current) {
           window.setTimeout(() => {
             if (chatModeRef.current || !atlasListening) {

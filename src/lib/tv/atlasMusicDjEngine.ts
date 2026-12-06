@@ -825,6 +825,18 @@ function pickOneFreshFrom(pool: DjArtistSeed[], recent: Set<string>): DjArtistSe
 }
 
 const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] }> = [
+  { match: /\btop100-argentina\b/i, label: '🇦🇷 Argentina · Top 100 Populares', tags: ['top100-argentina'] },
+  { match: /\btop100-brasil\b/i, label: '🇧🇷 Brasil · Top 100 Populares', tags: ['top100-brasil'] },
+  { match: /\btop100-japon\b/i, label: '🇯🇵 Japón · Top 100 Populares', tags: ['top100-japon'] },
+  { match: /\btop100-espana\b/i, label: '🇪🇸 España · Top 100 Populares', tags: ['top100-espana'] },
+  { match: /\btop100-francia\b/i, label: '🇫🇷 Francia · Top 100 Populares', tags: ['top100-francia'] },
+  { match: /\btop100-italia\b/i, label: '🇮🇹 Italia · Top 100 Populares', tags: ['top100-italia'] },
+  { match: /\btop100-africa\b/i, label: '🌍 África · Top 100 Populares', tags: ['top100-africa'] },
+  { match: /\btop100-cuba\b/i, label: '🇨🇺 Cuba & Caribe · Top 100 Populares', tags: ['top100-cuba'] },
+  { match: /\btop100-portugal\b/i, label: '🇵🇹 Portugal · Top 100 Populares', tags: ['top100-portugal'] },
+  { match: /\btop100-jamaica\b/i, label: '🇯🇲 Jamaica · Top 100 Populares', tags: ['top100-jamaica'] },
+  { match: /\btop100-tailandia\b/i, label: '🇹🇭 Tailandia · Top 100 Populares', tags: ['top100-tailandia'] },
+  { match: /\btop100-india\b/i, label: '🇮🇳 India · Top 100 Populares', tags: ['top100-india'] },
   { match: /\b(oro|musica oro|lo mejor de lo mejor|obras maestras|seleccion oro)\b/i, label: '🏆 Música Oro · Lo Mejor de lo Mejor', tags: ['musica-oro'] },
   { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },
   { match: /\b(brasil|brasileno|brasilena|bossa|mpb|samba)\b/i, label: 'Brasil · MPB, Bossa & Boogie', tags: ['brasil-culto', 'far-out', 'mr-bongo'] },

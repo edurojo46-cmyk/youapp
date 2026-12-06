@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -24,6 +24,10 @@ import {
 import { useSignalStore } from '../lib/tv/signalStore';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { loadPiperProfileConfig } from '../lib/audio/piperProfileConfig';
+import {
+  fetchActiveGeoLiveStations,
+  type GeoLiveStationRow
+} from '../lib/tv/atlasLiveSyncEngine';
 
 export default function OndaViva() {
   const navigate = useNavigate();
@@ -35,6 +39,21 @@ export default function OndaViva() {
   const [showCreate, setShowCreate] = useState(false);
   const [activeContribOndaId, setActiveContribOndaId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [liveGeoStations, setLiveGeoStations] = useState<GeoLiveStationRow[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      const rows = await fetchActiveGeoLiveStations();
+      if (active) setLiveGeoStations(rows);
+    };
+    void load();
+    const t = window.setInterval(() => void load(), 15000);
+    return () => {
+      active = false;
+      window.clearInterval(t);
+    };
+  }, []);
 
   // Campos de creación de nueva Onda
   const defaultName = useMemo(() => loadPiperProfileConfig().userName || '', []);
@@ -177,6 +196,109 @@ export default function OndaViva() {
           <p>
             Una playlist almacena videos. Una señal transmite. Una <strong>Onda Viva</strong> se propaga entre repetidoras y cada comunidad suma su propio aporte manteniendo al creador original.
           </p>
+        </section>
+
+        {/* ── RADAR GEO: EMISORAS EN SINCRONÍA EN VIVO AHORA ── */}
+        <section
+          aria-label="Emisoras en sincronía en vivo"
+          style={{
+            marginBottom: '20px',
+            padding: '16px',
+            borderRadius: '18px',
+            background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.14), rgba(15, 23, 42, 0.72))',
+            border: '1px solid rgba(248, 113, 113, 0.34)',
+            backdropFilter: 'blur(14px)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <span
+                style={{
+                  width: 9,
+                  height: 9,
+                  borderRadius: '999px',
+                  background: '#ef4444',
+                  boxShadow: '0 0 10px #ef4444'
+                }}
+              />
+              <strong style={{ fontSize: '14px', color: '#f8fafc' }}>
+                Radar GEO · Emisoras en Sincronía ahora ({liveGeoStations.length})
+              </strong>
+            </div>
+            <span style={{ fontSize: '12px', color: '#cbd5e1' }}>
+              Prendé «Emitir en Sincronía» desde cualquier señal para aparecer acá
+            </span>
+          </div>
+
+          {liveGeoStations.length === 0 ? (
+            <p style={{ margin: 0, fontSize: '12.5px', color: '#94a3b8' }}>
+              Todavía no hay emisoras públicas transmitiendo en este minuto. Abrí cualquier señal (como Música Oro) y tocá <strong>«Emitir en Sincronía»</strong> para salir al aire en el Radar GEO.
+            </p>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: '12px' }}>
+              {liveGeoStations.map((st) => (
+                <div
+                  key={st.room_id}
+                  style={{
+                    borderRadius: '14px',
+                    padding: '12px',
+                    background: 'rgba(15, 23, 42, 0.78)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', color: '#7dd3fc', fontWeight: 600 }}>
+                      <MapPin size={12} /> {st.city_label || 'Argentina'}
+                    </span>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11.5px', color: '#fecaca', fontWeight: 600 }}>
+                      <Users size={12} /> {st.listeners_count} en vivo
+                    </span>
+                  </div>
+                  <strong style={{ fontSize: '13.5px', color: '#fff', lineHeight: 1.3 }}>
+                    {st.station_name}
+                  </strong>
+                  <span style={{ fontSize: '12px', color: '#cbd5e1', lineHeight: 1.35 }}>
+                    {st.host_name} · Sonando: {st.current_title || 'En vivo'}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (st.share_url) {
+                        try {
+                          const u = new URL(st.share_url);
+                          navigate(`${u.pathname}${u.search}`);
+                          return;
+                        } catch {
+                          // fallback
+                        }
+                      }
+                      navigate(`/misenal1?sync=${encodeURIComponent(st.room_id)}&autoplay=1`);
+                    }}
+                    style={{
+                      marginTop: 'auto',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '6px',
+                      padding: '7px 12px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(248, 113, 113, 0.5)',
+                      background: 'rgba(220, 38, 38, 0.24)',
+                      color: '#fff',
+                      fontSize: '12px',
+                      fontWeight: 650,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Play size={12} /> Sintonizar en vivo
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {showCreate && (

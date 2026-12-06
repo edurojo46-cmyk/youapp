@@ -1,0 +1,414 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Globe, Radio, RefreshCw, Share2, Square, Users } from 'lucide-react';
+import {
+  joinListenerLiveStation,
+  startHostLiveStation,
+  type HostStationHandle,
+  type ListenerStationHandle,
+  type LiveSyncPayload
+} from '../../lib/tv/atlasLiveSyncEngine';
+import { shareContentUniversal } from '../ui/GlobalShareSheet';
+import { loadPiperProfileConfig } from '../../lib/audio/piperProfileConfig';
+
+interface LiveSyncStationBarProps {
+  stationName: string;
+  incomingSyncRoomId?: string | null;
+  currentVideoId: string;
+  currentBlockIndex: number;
+  currentTitle: string;
+  isPlaying: boolean;
+  getCurrentTime: () => number;
+  buildBaseShareUrl: () => string;
+  onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
+  onToast?: (msg: string) => void;
+}
+
+export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
+  stationName,
+  incomingSyncRoomId,
+  currentVideoId,
+  currentBlockIndex,
+  currentTitle,
+  isPlaying,
+  getCurrentTime,
+  buildBaseShareUrl,
+  onRemoteSync,
+  onToast
+}) => {
+  const hostRef = useRef<HostStationHandle | null>(null);
+  const listenerRef = useRef<ListenerStationHandle | null>(null);
+
+  const [isHosting, setIsHosting] = useState(false);
+  const [hostRoomId, setHostRoomId] = useState<string | null>(null);
+  const [isPublicGeo, setIsPublicGeo] = useState(true);
+  const [cityLabel, setCityLabel] = useState('Buenos Aires');
+  const [listenersCount, setListenersCount] = useState(1);
+
+  const [isListeningRoom, setIsListeningRoom] = useState<string | null>(
+    () => (incomingSyncRoomId ? incomingSyncRoomId.trim() : null)
+  );
+  const [remoteHostName, setRemoteHostName] = useState<string>('Director YOUAPP');
+
+  const latestPropsRef = useRef({
+    currentVideoId,
+    currentBlockIndex,
+    currentTitle,
+    isPlaying,
+    getCurrentTime
+  });
+  latestPropsRef.current = {
+    currentVideoId,
+    currentBlockIndex,
+    currentTitle,
+    isPlaying,
+    getCurrentTime
+  };
+
+  // Modo Oyente Sincronizado (?sync=live-xxxxxx)
+  useEffect(() => {
+    if (!isListeningRoom || isHosting) return;
+    const handle = joinListenerLiveStation(isListeningRoom, {
+      onListenersChange: (cnt) => setListenersCount(cnt),
+      onSyncState: (st) => {
+        if (st.hostName) setRemoteHostName(st.hostName);
+        onRemoteSync(st);
+      }
+    });
+    listenerRef.current = handle;
+    return () => {
+      void handle.leave();
+      listenerRef.current = null;
+    };
+  }, [isListeningRoom, isHosting]);
+
+  // Al cambiar de tema o play/pause siendo Director, emitir inmediato a todos los oyentes
+  useEffect(() => {
+    if (!isHosting || !hostRef.current || !currentVideoId) return;
+    hostRef.current.broadcast({
+      videoId: currentVideoId,
+      blockIndex: currentBlockIndex,
+      title: currentTitle,
+      currentTime: getCurrentTime(),
+      isPlaying
+    });
+  }, [isHosting, currentVideoId, currentBlockIndex, currentTitle, isPlaying]);
+
+  // Limpiar al desmontar
+  useEffect(() => {
+    return () => {
+      if (hostRef.current) void hostRef.current.stop();
+      if (listenerRef.current) void listenerRef.current.leave();
+    };
+  }, []);
+
+  const buildSyncedShareUrl = (roomId: string) => {
+    const base = buildBaseShareUrl();
+    const sep = base.includes('?') ? '&' : '?';
+    return `${base}${sep}sync=${encodeURIComponent(roomId)}`;
+  };
+
+  const handleStartHosting = () => {
+    const hostName = loadPiperProfileConfig().userName || 'Director YOUAPP';
+    const handle = startHostLiveStation({
+      stationName: stationName || 'Mi Emisora YOUAPP',
+      hostName,
+      isPublicGeo,
+      cityLabel,
+      shareUrl: '',
+      onListenersChange: (cnt) => setListenersCount(cnt),
+      getLatestState: () => {
+        const p = latestPropsRef.current;
+        if (!p.currentVideoId) return null;
+        return {
+          videoId: p.currentVideoId,
+          blockIndex: p.currentBlockIndex,
+          title: p.currentTitle,
+          currentTime: p.getCurrentTime(),
+          isPlaying: p.isPlaying
+        };
+      }
+    });
+    hostRef.current = handle;
+    setHostRoomId(handle.roomId);
+    setIsHosting(true);
+    setIsListeningRoom(null);
+
+    const shareUrl = buildSyncedShareUrl(handle.roomId);
+    handle.setPublicGeo(isPublicGeo, { cityLabel, shareUrl });
+
+    // Si hay permiso de GPS, actualizar coordenadas aproximadas (~2 km) para el Mapa GEO
+    if (typeof navigator !== 'undefined' && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          handle.setPublicGeo(isPublicGeo, {
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            cityLabel,
+            shareUrl
+          });
+        },
+        () => {},
+        { enableHighAccuracy: false, timeout: 4500, maximumAge: 300000 }
+      );
+    }
+
+    onToast?.('🔴 Emisora en vivo activa: compartí el link para que te sintonizen al mismo segundo.');
+  };
+
+  const handleStopHosting = async () => {
+    if (hostRef.current) {
+      await hostRef.current.stop();
+      hostRef.current = null;
+    }
+    setIsHosting(false);
+    setHostRoomId(null);
+    setListenersCount(1);
+    onToast?.('Emisión en sincronía finalizada.');
+  };
+
+  const handleToggleGeo = () => {
+    const next = !isPublicGeo;
+    setIsPublicGeo(next);
+    if (hostRef.current && hostRoomId) {
+      hostRef.current.setPublicGeo(next, {
+        cityLabel,
+        shareUrl: buildSyncedShareUrl(hostRoomId)
+      });
+    }
+    onToast?.(next ? '🌍 Tu emisora ahora aparece en el Mapa GEO de Onda Viva.' : '🔒 Emisora en modo privado (solo con tu link).');
+  };
+
+  const handleShareSyncLink = () => {
+    if (!hostRoomId) return;
+    const url = buildSyncedShareUrl(hostRoomId);
+    void shareContentUniversal({
+      title: `🔴 En vivo ahora · ${stationName}`,
+      text: `Sintonizá mi emisora en sincronía real en YOUAPP TV (${stationName})`,
+      url
+    });
+  };
+
+  // MODO OYENTE
+  if (isListeningRoom && !isHosting) {
+    return (
+      <div
+        role="region"
+        aria-label="Sintonizando emisora en vivo"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+          padding: '9px 14px',
+          marginBottom: '10px',
+          borderRadius: '14px',
+          background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.22), rgba(15, 23, 42, 0.78))',
+          border: '1px solid rgba(248, 113, 113, 0.45)',
+          backdropFilter: 'blur(14px)'
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: '#fef2f2' }}>
+          <span
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: '999px',
+              background: '#ef4444',
+              boxShadow: '0 0 10px #ef4444'
+            }}
+          />
+          <strong>EN VIVO CON {remoteHostName.toUpperCase()}</strong>
+          <span style={{ opacity: 0.8 }}>·</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#fecaca' }}>
+            <Users size={13} /> {listenersCount} en sincronía
+          </span>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={() => listenerRef.current?.requestSyncNow()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '5px',
+              padding: '5px 10px',
+              borderRadius: '999px',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'rgba(255,255,255,0.1)',
+              color: '#fff',
+              fontSize: '11.5px',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+          >
+            <RefreshCw size={12} /> Sincronizar
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void listenerRef.current?.leave();
+              setIsListeningRoom(null);
+            }}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '999px',
+              border: '1px solid rgba(255,255,255,0.18)',
+              background: 'transparent',
+              color: '#cbd5e1',
+              fontSize: '11.5px',
+              cursor: 'pointer'
+            }}
+          >
+            Salir del vivo
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // MODO DIRECTOR (inactivo -> botón compacto / activo -> barra en vivo)
+  if (!isHosting) {
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '8px' }}>
+        <button
+          type="button"
+          onClick={handleStartHosting}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '7px',
+            padding: '7px 14px',
+            borderRadius: '999px',
+            border: '1px solid rgba(248, 113, 113, 0.45)',
+            background: 'rgba(15, 23, 42, 0.62)',
+            backdropFilter: 'blur(14px)',
+            color: '#fecaca',
+            fontSize: '12px',
+            fontWeight: 650,
+            cursor: 'pointer'
+          }}
+          title="Emití esta señal en sincronía real para tus amigos o en el Mapa GEO"
+        >
+          <Radio size={13} color="#f87171" />
+          <span>Emitir en Sincronía</span>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      role="region"
+      aria-label="Emisora en sincronía activa"
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap',
+        gap: '10px',
+        padding: '10px 14px',
+        marginBottom: '10px',
+        borderRadius: '14px',
+        background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.26), rgba(15, 23, 42, 0.86))',
+        border: '1px solid rgba(248, 113, 113, 0.55)',
+        backdropFilter: 'blur(16px)'
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: '9px', fontSize: '12.5px', color: '#fff' }}>
+        <span
+          style={{
+            width: 9,
+            height: 9,
+            borderRadius: '999px',
+            background: '#ef4444',
+            boxShadow: '0 0 12px #ef4444'
+          }}
+        />
+        <strong>AL AIRE EN SINCRONÍA</strong>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#fecaca' }}>
+          <Users size={13} /> {listenersCount} {listenersCount === 1 ? 'oyente' : 'oyentes'}
+        </span>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '7px' }}>
+        <input
+          type="text"
+          value={cityLabel}
+          onChange={(e) => setCityLabel(e.target.value)}
+          placeholder="Barrio / Ciudad"
+          aria-label="Barrio o ciudad para el Mapa GEO"
+          style={{
+            width: '125px',
+            padding: '4px 9px',
+            borderRadius: '999px',
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(15,23,42,0.55)',
+            color: '#f8fafc',
+            fontSize: '11.5px',
+            outline: 'none'
+          }}
+        />
+        <button
+          type="button"
+          onClick={handleToggleGeo}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '5px 10px',
+            borderRadius: '999px',
+            border: isPublicGeo
+              ? '1px solid rgba(52, 211, 153, 0.55)'
+              : '1px solid rgba(148, 163, 184, 0.35)',
+            background: isPublicGeo ? 'rgba(16, 185, 129, 0.2)' : 'rgba(30, 41, 59, 0.6)',
+            color: isPublicGeo ? '#d1fae5' : '#cbd5e1',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          <Globe size={12} /> {isPublicGeo ? 'En Mapa GEO' : 'Privado'}
+        </button>
+        <button
+          type="button"
+          onClick={handleShareSyncLink}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '5px 11px',
+            borderRadius: '999px',
+            border: '1px solid rgba(56, 189, 248, 0.55)',
+            background: 'rgba(56, 189, 248, 0.22)',
+            color: '#e0f2fe',
+            fontSize: '11.5px',
+            fontWeight: 650,
+            cursor: 'pointer'
+          }}
+        >
+          <Share2 size={12} /> Invitar
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleStopHosting()}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '5px 10px',
+            borderRadius: '999px',
+            border: '1px solid rgba(248, 113, 113, 0.45)',
+            background: 'rgba(127, 29, 29, 0.55)',
+            color: '#fecaca',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          <Square size={11} /> Finalizar
+        </button>
+      </div>
+    </div>
+  );
+};

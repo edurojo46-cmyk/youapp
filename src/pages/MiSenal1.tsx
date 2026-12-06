@@ -1309,15 +1309,17 @@ export default function MiSenal1() {
   }, [mergeCloudSignals]);
 
   // #4: Si llega por enlace compartido de señal completa (?signal=...&sharedSignal=1), intenta cargarla desde la nube
+  // (Solo si NO trae ?ids=... ni ?sync=..., porque esos traen la lista exacta del emisor y no deben pisarse)
   useEffect(() => {
     if (!isSharedSignalView || !requestedSignalParam) return;
+    if (searchParams.get('ids') || searchParams.get('sync')) return;
     if (findCuratedSignalById(requestedSignalParam)) return;
     loadPublicSignalById(requestedSignalParam)
       .then((pubSig) => {
         if (pubSig) setSignal(pubSig, { saveToOwn: false });
       })
       .catch(() => {});
-  }, [isSharedSignalView, requestedSignalParam, setSignal]);
+  }, [isSharedSignalView, requestedSignalParam, searchParams, setSignal]);
 
   const removeSavedSignal = useSignalStore((s) => s.removeSavedSignal);
   const saveSignalToOwn = useSignalStore((s) => s.saveSignalToOwn);
@@ -1662,12 +1664,32 @@ export default function MiSenal1() {
     [getSavedSignal, setSearchParams, setSignal]
   );
 
-  // Sincronización inicial y soporte de enlaces compartidos (?signal=...&channels=...&quick15=1)
+  const hydratedSharedUrlKeyRef = useRef<string>('');
+  const sharedIdsParam = searchParams.get('ids') || '';
+  const incomingSyncParam = searchParams.get('sync') || '';
+
+  // Sincronización inicial y soporte de enlaces compartidos (?signal=...&channels=...&quick15=1&ids=...&sync=...)
   useEffect(() => {
     setQuick15Only(requestedQuick15Param);
     const chosenIds = requestedChannelsParam
       ? requestedChannelsParam.split(',').map((x) => x.trim()).filter(Boolean)
       : undefined;
+
+    // PRIORIDAD MÁXIMA: Enlace compartido o sincronía en vivo con lista explícita (?sharedSignal=1 / ?sync=... + ?ids=...)
+    // Nunca dejar que una señal vieja guardada localmente en la PC pise la señal compartida desde el celular.
+    if ((isSharedSignalView || Boolean(incomingSyncParam)) && sharedIdsParam) {
+      const sharedUrlKey = `${requestedSignalParam}|${sharedIdsParam}|${incomingSyncParam}`;
+      if (hydratedSharedUrlKeyRef.current !== sharedUrlKey) {
+        const sharedFromUrl = hydrateSharedSignalFromParams(searchParams);
+        if (sharedFromUrl) {
+          hydratedSharedUrlKeyRef.current = sharedUrlKey;
+          setSignal(sharedFromUrl as any, { saveToOwn: false });
+          return;
+        }
+      } else {
+        return;
+      }
+    }
 
     if (requestedSignalParam) {
       const direct100 = findSignal100ById(requestedSignalParam);
@@ -1758,10 +1780,14 @@ export default function MiSenal1() {
   }, [
     activeSignal,
     getSavedSignal,
+    incomingSyncParam,
+    isSharedSignalView,
     requestedSignalParam,
     requestedChannelsParam,
     requestedQuick15Param,
-    setSignal
+    searchParams,
+    setSignal,
+    sharedIdsParam
   ]);
 
   // #3 SEÑAL VIVA: auto-actualiza en segundo plano cada 2 hs las señales marcadas con autoRefreshLive
@@ -3376,28 +3402,95 @@ export default function MiSenal1() {
                 : window.location.href
             }
             onRemoteSync={(st) => {
-              if (!activeSignal) return;
-              const byVidIdx = st.videoId
+              const remoteVid = String(st.videoId || '').trim();
+              if (!activeSignal) {
+                if (/^[A-Za-z0-9_-]{11}$/.test(remoteVid)) {
+                  const nowIso = new Date().toISOString();
+                  const liveSig: any = {
+                    id: `live-sync-${incomingSyncParam || remoteVid}`,
+                    name: st.stationName || 'Emisora en Vivo YOUAPP',
+                    prompt: 'Emisora en sincronía real',
+                    createdAt: nowIso,
+                    updatedAt: nowIso,
+                    schedule: [
+                      {
+                        id: `live-blk-${remoteVid}`,
+                        startOffset: 0,
+                        duration: 480,
+                        topic: st.stationName || 'En vivo',
+                        contentItem: {
+                          id: remoteVid,
+                          provider: 'youtube',
+                          providerId: remoteVid,
+                          title: st.title || 'Transmitiendo en vivo',
+                          channelTitle: st.hostName || 'Director YOUAPP',
+                          thumbnailUrl: `https://i.ytimg.com/vi/${remoteVid}/hqdefault.jpg`,
+                          duration: 480
+                        }
+                      }
+                    ]
+                  };
+                  setSignal(liveSig, { saveToOwn: false });
+                  window.setTimeout(() => {
+                    void playerRef.current?.seek(st.compensatedTime);
+                  }, 1100);
+                }
+                return;
+              }
+
+              const byVidIdx = remoteVid
                 ? activeSignal.schedule.findIndex(
-                    (b) => String(b.contentItem?.providerId || '') === st.videoId
+                    (b) => String(b.contentItem?.providerId || b.contentItem?.id || '') === remoteVid
                   )
                 : -1;
-              const targetIdx =
-                byVidIdx >= 0
-                  ? byVidIdx
-                  : st.blockIndex >= 0 && st.blockIndex < activeSignal.schedule.length
-                    ? st.blockIndex
-                    : -1;
-              if (targetIdx >= 0 && targetIdx !== currentBlockIndex) {
-                jumpTo(targetIdx);
-                window.setTimeout(() => {
-                  void playerRef.current?.seek(st.compensatedTime);
-                }, 900);
-              } else {
-                const localSec = Number(usePlayerStore.getState().currentTime || 0);
-                if (Math.abs(localSec - st.compensatedTime) > 3.5) {
-                  void playerRef.current?.seek(st.compensatedTime);
+
+              if (byVidIdx >= 0) {
+                if (byVidIdx !== currentBlockIndex) {
+                  jumpTo(byVidIdx);
+                  window.setTimeout(() => {
+                    void playerRef.current?.seek(st.compensatedTime);
+                  }, 900);
+                } else {
+                  const localSec = Number(usePlayerStore.getState().currentTime || 0);
+                  if (Math.abs(localSec - st.compensatedTime) > 3.5) {
+                    void playerRef.current?.seek(st.compensatedTime);
+                  }
                 }
+                return;
+              }
+
+              // Si el Director está pasando un video que NO estaba en esta señal local,
+              // inyectarlo al frente y saltar directo a él (nunca caer en otro video por blockIndex)
+              if (/^[A-Za-z0-9_-]{11}$/.test(remoteVid)) {
+                const injectedBlock: ScheduleBlock = {
+                  id: `live-sync-${remoteVid}-${Date.now()}`,
+                  startOffset: 0,
+                  duration: 480,
+                  topic: st.stationName || activeSignal.name || 'En vivo',
+                  contentItem: {
+                    id: remoteVid,
+                    provider: 'youtube',
+                    providerId: remoteVid,
+                    title: st.title || 'Transmitiendo en vivo',
+                    channelTitle: st.hostName || 'Director YOUAPP',
+                    thumbnailUrl: `https://i.ytimg.com/vi/${remoteVid}/hqdefault.jpg`,
+                    duration: 480
+                  } as any
+                };
+                setSignal(
+                  {
+                    ...activeSignal,
+                    name: st.stationName || activeSignal.name,
+                    schedule: [injectedBlock, ...activeSignal.schedule]
+                  } as any,
+                  { saveToOwn: false }
+                );
+                window.setTimeout(() => {
+                  jumpTo(0);
+                  window.setTimeout(() => {
+                    void playerRef.current?.seek(st.compensatedTime);
+                  }, 900);
+                }, 120);
               }
             }}
             onToast={(msg) => setCuratedToast(msg)}

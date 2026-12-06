@@ -54,15 +54,25 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     currentBlockIndex,
     currentTitle,
     isPlaying,
-    getCurrentTime
+    getCurrentTime,
+    onRemoteSync
   });
   latestPropsRef.current = {
     currentVideoId,
     currentBlockIndex,
     currentTitle,
     isPlaying,
-    getCurrentTime
+    getCurrentTime,
+    onRemoteSync
   };
+
+  // Si llega un nuevo ?sync= por navegación/link compartido, activar modo oyente
+  useEffect(() => {
+    const nextRoom = incomingSyncRoomId ? incomingSyncRoomId.trim() : null;
+    if (nextRoom && !isHosting) {
+      setIsListeningRoom(nextRoom);
+    }
+  }, [incomingSyncRoomId, isHosting]);
 
   // Modo Oyente Sincronizado (?sync=live-xxxxxx)
   useEffect(() => {
@@ -71,7 +81,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       onListenersChange: (cnt) => setListenersCount(cnt),
       onSyncState: (st) => {
         if (st.hostName) setRemoteHostName(st.hostName);
-        onRemoteSync(st);
+        latestPropsRef.current.onRemoteSync(st);
       }
     });
     listenerRef.current = handle;

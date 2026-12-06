@@ -2936,22 +2936,37 @@ export function convertAtlasDraftToCustomSignal(
  * para que cualquier amigo que reciba la señal por WhatsApp pueda abrir
  * los 10 videos al instante sin necesitar login ni el localStorage del creador.
  */
-export function buildShareableSignalUrl(signal: {
-  id: string;
-  name: string;
-  schedule?: ScheduleBlock[];
-  bgMood?: string;
-  bgVolume?: number;
-  bgVideoId?: string;
-}): string {
+export function buildShareableSignalUrl(
+  signal: {
+    id: string;
+    name: string;
+    schedule?: ScheduleBlock[];
+    bgMood?: string;
+    bgVolume?: number;
+    bgVideoId?: string;
+  },
+  opts?: {
+    activeBlockId?: string;
+    activeVideoId?: string;
+  }
+): string {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'https://youapptv.com';
-  const ids = (signal.schedule || [])
+  const rawIds = (signal.schedule || [])
     .map((b) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
-    .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id))
-    .slice(0, 12);
+    .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id));
+  const activeVid = String(opts?.activeVideoId || '').trim();
+  const orderedIds: string[] = [];
+  if (/^[A-Za-z0-9_-]{11}$/.test(activeVid)) {
+    orderedIds.push(activeVid);
+  }
+  for (const id of rawIds) {
+    if (!orderedIds.includes(id)) orderedIds.push(id);
+    if (orderedIds.length >= 12) break;
+  }
+  const ids = orderedIds.slice(0, 12);
   const params = new URLSearchParams();
   params.set('signal', signal.id);
   params.set('sharedSignal', '1');

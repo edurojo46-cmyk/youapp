@@ -7,7 +7,49 @@
  *   el Reloj de Emisión Virtual (`started_at` + `schedule_json`) mantiene a todos los oyentes
  *   y al Mapa GEO sincronizados en el mismo video y segundo exacto durante 24 hs sin costo.
  */
-import { supabase } from '../supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
+
+/**
+ * Llamada REST directa a `atlas_live_stations` usando `supabaseAnonKey`.
+ * Evita que un JWT de sesión vencido en el celular bloquee con 401 la creación
+ * o actualización de salas públicas en vivo (/vivo/:roomId).
+ */
+export async function liveStationRest(
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  query: string,
+  body?: unknown,
+  extraHeaders?: Record<string, string>
+): Promise<{ ok: boolean; status: number; data: any; errorText?: string }> {
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/atlas_live_stations${query}`, {
+      method,
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        'Content-Type': 'application/json',
+        ...(extraHeaders || {})
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {})
+    });
+    const text = await res.text();
+    let parsed: any = null;
+    if (text) {
+      try {
+        parsed = JSON.parse(text);
+      } catch {
+        parsed = text;
+      }
+    }
+    return {
+      ok: res.ok,
+      status: res.status,
+      data: parsed,
+      errorText: res.ok ? undefined : typeof parsed === 'string' ? parsed : parsed?.message || `HTTP ${res.status}`
+    };
+  } catch (err: any) {
+    return { ok: false, status: 0, data: null, errorText: err?.message || 'Error de red' };
+  }
+}
 
 export interface ContinuousScheduleItem {
   videoId: string;
@@ -186,17 +228,12 @@ export function computeAlignedStartedAtIso(
 export async function fetchLiveStationByRoomId(roomId: string): Promise<GeoLiveStationRow | null> {
   const cleanId = String(roomId || '').trim();
   if (!cleanId) return null;
-  try {
-    const { data, error } = await supabase
-      .from('atlas_live_stations')
-      .select('*')
-      .eq('room_id', cleanId)
-      .maybeSingle();
-    if (error || !data) return null;
-    return data as GeoLiveStationRow;
-  } catch {
-    return null;
-  }
+  const r = await liveStationRest(
+    'GET',
+    `?room_id=eq.${encodeURIComponent(cleanId)}&select=*&limit=1`
+  );
+  if (!r.ok || !Array.isArray(r.data) || r.data.length === 0) return null;
+  return r.data[0] as GeoLiveStationRow;
 }
 
 export function startHostLiveStation(opts: {
@@ -557,14 +594,15 @@ export async function fetchActiveGeoLiveStations(): Promise<GeoLiveStationRow[]>
     const nowMs = Date.now();
     const cutoffIso = new Date(nowMs - 2 * 60 * 1000).toISOString();
     const nowIso = new Date(nowMs).toISOString();
-    const { data, error } = await supabase
-      .from('atlas_live_stations')
-      .select('*')
-      .eq('is_public', true)
-      .or(`last_heartbeat_at.gte.${cutoffIso},and(is_continuous.eq.true,expires_at.gt.${nowIso})`)
-      .order('listeners_count', { ascending: false })
-      .limit(40);
-    if (error || !Array.isArray(data)) return [];
+    const orFilter = encodeURIComponent(
+      `(last_heartbeat_at.gte.${cutoffIso},and(is_continuous.eq.true,expires_at.gt.${nowIso}))`
+    );
+    const res = await liveStationRest(
+      'GET',
+      `?select=*&is_public=eq.true&or=${orFilter}&order=listeners_count.desc&limit=40`
+    );
+    const data = res.ok && Array.isArray(res.data) ? res.data : [];
+    if (data.length === 0) return [];
 
     return (data as GeoLiveStationRow[]).map((row) => {
       const lastHbMs = Date.parse(row.last_heartbeat_at || '') || 0;

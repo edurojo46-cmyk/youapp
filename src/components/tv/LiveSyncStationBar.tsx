@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Headphones, Loader2, Radio } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
 import {
   computeAlignedStartedAtIso,
+  liveStationRest,
   roundApproxGeo,
   type ContinuousScheduleItem,
   type LiveSyncPayload
@@ -101,7 +101,9 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       const shareUrl = `https://youapptv.com/vivo/${roomId}`;
       const approx = roundApproxGeo(null, null);
 
-      const { error } = await supabase.from('atlas_live_stations').upsert(
+      const res = await liveStationRest(
+        'POST',
+        '?on_conflict=room_id',
         {
           room_id: roomId,
           station_name: (stationName || 'Mi Emisora YOUAPP').slice(0, 80),
@@ -121,11 +123,11 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
           expires_at: expiresAtIso,
           last_heartbeat_at: new Date(nowMs).toISOString()
         },
-        { onConflict: 'room_id' }
+        { Prefer: 'resolution=merge-duplicates' }
       );
 
-      if (error) {
-        onToast?.('No se pudo crear la sala en vivo. Intentá de nuevo.');
+      if (!res.ok) {
+        onToast?.(`No se pudo crear la sala (${res.errorText || res.status}).`);
         setCreating(false);
         return;
       }

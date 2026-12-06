@@ -16,6 +16,7 @@ import {
   computeAlignedStartedAtIso,
   computeVirtualLivePosition,
   fetchLiveStationByRoomId,
+  liveStationRest,
   type ContinuousScheduleItem,
   type GeoLiveStationRow
 } from '../lib/tv/atlasLiveSyncEngine';
@@ -241,17 +242,14 @@ export default function VivoRoomPage() {
       });
     }
 
-    await supabase
-      .from('atlas_live_stations')
-      .update({
-        current_video_id: item.videoId,
-        current_title: item.title.slice(0, 120),
-        thumbnail_url: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
-        started_at: nextStartedAt,
-        last_heartbeat_at: new Date(nowMs).toISOString(),
-        expires_at: new Date(nowMs + 24 * 60 * 60 * 1000).toISOString()
-      })
-      .eq('room_id', station.room_id);
+    await liveStationRest('PATCH', `?room_id=eq.${encodeURIComponent(station.room_id)}`, {
+      current_video_id: item.videoId,
+      current_title: item.title.slice(0, 120),
+      thumbnail_url: `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`,
+      started_at: nextStartedAt,
+      last_heartbeat_at: new Date(nowMs).toISOString(),
+      expires_at: new Date(nowMs + 24 * 60 * 60 * 1000).toISOString()
+    });
   };
 
   // Acción del Oyente: resincronizar manualmente al reloj exacto
@@ -279,10 +277,9 @@ export default function VivoRoomPage() {
     if (!station) return;
     const next = !isPublicGeo;
     setIsPublicGeo(next);
-    await supabase
-      .from('atlas_live_stations')
-      .update({ is_public: next })
-      .eq('room_id', station.room_id);
+    await liveStationRest('PATCH', `?room_id=eq.${encodeURIComponent(station.room_id)}`, {
+      is_public: next
+    });
     showToast(next ? '🌍 Emisora visible en el Mapa GEO.' : '🔒 Emisora privada (solo con tu link).');
   };
 
@@ -301,7 +298,7 @@ export default function VivoRoomPage() {
     if (channelRef.current) {
       void channelRef.current.send({ type: 'broadcast', event: 'ended', payload: {} });
     }
-    await supabase.from('atlas_live_stations').delete().eq('room_id', station.room_id);
+    await liveStationRest('DELETE', `?room_id=eq.${encodeURIComponent(station.room_id)}`);
     try {
       sessionStorage.removeItem(`${HOST_FLAG_PREFIX}${roomId}`);
       localStorage.removeItem(`${HOST_FLAG_PREFIX}${roomId}`);

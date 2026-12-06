@@ -936,7 +936,7 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 700 : 300) : query);
+    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 1000 : 300) : query);
     if (error || !Array.isArray(data) || data.length < 4) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
@@ -1487,7 +1487,7 @@ export async function findAtlasReplacementVideo(params: {
         const offset = Math.floor(Math.random() * 5000);
         query = query.range(offset, offset + 120);
       } else {
-        query = query.limit(700);
+        query = query.limit(1000);
       }
 
       const { data } = await query;

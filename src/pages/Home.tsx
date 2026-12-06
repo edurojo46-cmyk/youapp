@@ -1542,20 +1542,13 @@ export default function Home() {
                 fill="none"
                 aria-hidden="true"
               >
-                {/* Ondas irradiando desde el redondel-micrófono (centro en 48, 36) */}
-                <path d="M23 22 C14 30 14 42 23 50" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.95" />
-                <path d="M13 14 C1 26 1 46 13 58" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.48" />
-                <path d="M73 22 C82 30 82 42 73 50" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.95" />
-                <path d="M83 14 C95 26 95 46 83 58" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.48" />
-                {/* Estructura de torre de señal naciendo directamente del redondel del micrófono */}
-                <path d="M41 54 L29 84" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
-                <path d="M55 54 L67 84" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
-                <path d="M36.5 66 H59.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.82" />
-                <path d="M32.5 76 H63.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.82" />
-                <path d="M37 66 L62.5 76 M59 66 L33.5 76" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+                <path d="M25 30 C15 40 15 56 25 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
+                <path d="M15 21 C2 35 2 61 15 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
+                <path d="M71 30 C81 40 81 56 71 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
+                <path d="M81 21 C94 35 94 61 81 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
               </svg>
               <span className="home-atlas-mic-core is-hero-star">
-                <Mic size={22} strokeWidth={2.3} />
+                <Mic size={28} strokeWidth={2.2} />
               </span>
             </button>
 
@@ -3010,37 +3003,17 @@ export default function Home() {
           pointer-events: none;
         }
         .home-atlas-signal-mic.is-hero-star {
-          width: 108px;
-          height: 108px;
-          margin-bottom: 4px;
-          border: none;
-          border-radius: 24px;
-          background: radial-gradient(circle at 50% 38%, rgba(56, 189, 248, 0.22) 0%, rgba(14, 165, 233, 0.04) 55%, transparent 75%);
-          box-shadow: none;
-        }
-        .home-atlas-signal-mic.is-hero-star:hover {
-          transform: scale(1.06);
-          border: none;
-          box-shadow: none;
-        }
-        .home-atlas-signal-mic.is-hero-star.is-listening {
-          border: none;
-          background: radial-gradient(circle at 50% 38%, rgba(255, 59, 48, 0.28) 0%, rgba(220, 38, 38, 0.06) 58%, transparent 78%);
-          box-shadow: none;
+          width: 96px;
+          height: 96px;
+          margin-bottom: 6px;
+          border: 1.5px solid rgba(125, 211, 252, 0.58);
+          box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
         }
         .home-atlas-mic-core.is-hero-star {
-          position: relative;
-          z-index: 2;
-          width: 44px;
-          height: 44px;
-          transform: translateY(-13px);
-          background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.45), rgba(15, 23, 42, 0.88) 85%);
-          border: 2px solid currentColor;
-          box-shadow: 0 0 24px rgba(56, 189, 248, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5);
-        }
-        .home-atlas-signal-mic.is-hero-star.is-listening .home-atlas-mic-core.is-hero-star {
-          background: radial-gradient(circle at 35% 30%, rgba(255, 59, 48, 0.65), rgba(15, 23, 42, 0.88) 85%);
-          box-shadow: 0 0 28px rgba(255, 59, 48, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+          width: 46px;
+          height: 46px;
+          background: rgba(255, 255, 255, 0.16);
+          border: 1px solid rgba(255, 255, 255, 0.36);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

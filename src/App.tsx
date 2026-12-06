@@ -136,7 +136,8 @@ const MiTvPublicOrProtectedRoute = () => {
     searchParams.get('shared') ||
       searchParams.get('add') ||
       searchParams.get('v') ||
-      searchParams.get('ids')
+      searchParams.get('ids') ||
+      searchParams.get('tab') === 'live'
   );
   if (isPublicOrShareAdd) {
     return <ProgramarTV />;

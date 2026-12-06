@@ -99,7 +99,9 @@ export default function ProgramarTV() {
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
-  const [isViewingOfficialLive, setIsViewingOfficialLive] = useState(false);
+  const [isViewingOfficialLive, setIsViewingOfficialLive] = useState<boolean>(
+    () => searchParams.get('tab') === 'live'
+  );
   const [liveCategoryFilter, setLiveCategoryFilter] = useState<'Todos' | MiTvLiveCategory>('Todos');
   const [smartLiveByCategory, setSmartLiveByCategory] = useState<
     Partial<Record<MiTvLiveCategory, MiTvItem[]>>

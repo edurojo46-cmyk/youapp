@@ -568,7 +568,7 @@ export default function Home() {
         setAtlasReplyText(`📺 ${msg}`);
         pushAtlasVoiceTurn('atlas', msg);
         void speakPiperHostLine(msg, true);
-        navigate('/mitv');
+        navigate('/mitv?tab=live');
         return;
       }
       if (/\b(ver senales|las 100 senales|todas las senales|directorio de senales)\b/.test(low)) {

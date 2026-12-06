@@ -4129,9 +4129,15 @@ export default function MiSenal1() {
                       type="button"
                       className="ms-top-icon-btn"
                       onClick={async () => {
-                        const shareUrl = ytId
-                          ? `https://youapptv.com/mitv?add=${encodeURIComponent(`https://www.youtube.com/watch?v=${ytId}`)}`
-                          : window.location.href;
+                        const shareUrl =
+                          activeSignal && ytId
+                            ? buildShareableSignalUrl(activeSignal, {
+                                activeBlockId: currentBlock?.id,
+                                activeVideoId: ytId
+                              })
+                            : ytId
+                              ? `https://youapptv.com/?v=${encodeURIComponent(ytId)}`
+                              : window.location.href;
                         await shareContentUniversal({
                           title: `${ci?.title || activeSignal?.name || 'Mi Señal'} · YOUAPP`,
                           text: 'Mi señal en YOUAPP',
@@ -4622,7 +4628,14 @@ export default function MiSenal1() {
                       name: activeSignal?.name || 'Mi Señal en YOUAPP',
                       schedule: effectiveSchedule
                     };
-                    const shareUrl = buildShareableSignalUrl(sigObj);
+                    const shareUrl = buildShareableSignalUrl(sigObj, {
+                      activeBlockId: currentBlock?.id,
+                      activeVideoId: String(
+                        currentBlock?.contentItem?.providerId ||
+                          currentBlock?.contentItem?.id ||
+                          ''
+                      )
+                    });
                     const coverThumb =
                       currentBlock?.contentItem?.thumbnailUrl ||
                       effectiveSchedule[0]?.contentItem?.thumbnailUrl ||

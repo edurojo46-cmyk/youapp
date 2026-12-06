@@ -239,8 +239,26 @@ export function startHostLiveStation(opts: {
     lastDbHeartbeatMs = now;
     const st = lastState || opts.getLatestState?.() || null;
 
-    if (st?.videoId && scheduleItems.length === 0 && /^[A-Za-z0-9_-]{11}$/.test(st.videoId)) {
-      scheduleItems = [{ videoId: st.videoId, title: st.title || opts.stationName, durationSec: 240 }];
+    if (st?.videoId && /^[A-Za-z0-9_-]{11}$/.test(st.videoId)) {
+      const safeSec = Math.max(0, Number(st.currentTime || 0));
+      const existingIdx = scheduleItems.findIndex((it) => it.videoId === st.videoId);
+      if (existingIdx === -1) {
+        scheduleItems = [
+          {
+            videoId: st.videoId,
+            title: String(st.title || opts.stationName).slice(0, 90),
+            durationSec: Math.max(240, Math.ceil(safeSec) + 180)
+          },
+          ...scheduleItems.slice(0, 29)
+        ];
+      } else if (scheduleItems[existingIdx].durationSec < Math.ceil(safeSec) + 60) {
+        // Evitar que un video largo sin duración real salte al siguiente por defecto de 240s
+        scheduleItems = scheduleItems.map((it, i) =>
+          i === existingIdx
+            ? { ...it, durationSec: Math.min(7200, Math.ceil(safeSec) + 180) }
+            : it
+        );
+      }
     }
     if (reanchorClock && st?.videoId) {
       anchoredStartedAtIso = computeAlignedStartedAtIso(

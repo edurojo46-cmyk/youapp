@@ -112,6 +112,17 @@ const checks = [
       if (!flagTxt.includes('SHOW_CREATOR_REPEATERS_UI')) return 'Falta interruptor SHOW_CREATOR_REPEATERS_UI';
       return null;
     }
+  },
+  {
+    name: 'ATLAS Editorial Ranker filtra Error 150, limita por canal y secuencia con Ritmo de Director',
+    run: () => {
+      const rankerTxt = readRel('src/lib/tv/atlasEditorialRanker.ts');
+      const builderTxt = readRel('src/lib/tv/atlasSignalBuilder.ts');
+      if (!rankerTxt.includes('fetchKnownUnplayableSet')) return 'Falta filtro de embeddable=false en atlasEditorialRanker.ts';
+      if (!rankerTxt.includes('CLICKBAIT_OR_NOISE_RE')) return 'Falta filtro anti-clickbait en atlasEditorialRanker.ts';
+      if (!builderTxt.includes('curateAndSequenceEditorialSignal')) return 'buildAtlasDraftSignal no está usando curateAndSequenceEditorialSignal';
+      return null;
+    }
   }
 ];
 

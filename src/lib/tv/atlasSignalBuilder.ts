@@ -10,6 +10,7 @@
 
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
+import { curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
 import { getActiveCountryProfile } from '../geo/userCountry';
 import {
   isChannelMutedByUser,
@@ -2540,12 +2541,21 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
 
+  // Aplicar Dirección Editorial ATLAS (cero Error 150 conocidos + anti-clickbait + máx 2/canal + Ritmo de Director)
+  const editoriallyCurated = await curateAndSequenceEditorialSignal(diverseFinal, {
+    targetCount,
+    topic: cleanTopic,
+    style: effectiveStyle,
+    maxPerChannel: 2
+  });
+  const directorFinal = editoriallyCurated.length > 0 ? editoriallyCurated : diverseFinal;
+
   // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
-  const picked = diverseFinal.slice(0, targetCount).map((v, idx) => ({
+  const picked = directorFinal.slice(0, targetCount).map((v, idx) => ({
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
-  const reservePool = diverseFinal.slice(targetCount, targetCount + 20);
+  const reservePool = directorFinal.slice(targetCount, targetCount + 20);
 
   const formattedTopic = titleCaseTopic(cleanTopic);
   const styleSubtitle =

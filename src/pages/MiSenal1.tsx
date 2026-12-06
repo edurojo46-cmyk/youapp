@@ -3824,8 +3824,10 @@ export default function MiSenal1() {
                       onEnded={handleVideoEndedWithContinuousMode}
                       onError={(err) => {
                         console.error(err);
-                        if (isListeningLiveSync) {
-                          // En modo Oyente no auto-saltar al siguiente video (evita bucle 1↔2 contra el Director)
+                        if (isListeningLiveSync && liveSyncListenerMode === 'live-host') {
+                          setCuratedToast(
+                            'YouTube restringió este video en este navegador. Al cambiar de tema el Director, se sincroniza solo.'
+                          );
                           return;
                         }
                         if (isUnplayableYouTubeError(err)) {

@@ -206,6 +206,7 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
       'sharedSignal',
       'ids',
       'sync',
+      'onda',
       'follow',
       'channels',
       'quick15',

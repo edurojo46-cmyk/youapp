@@ -54,6 +54,7 @@ import {
 import { findCuratedSignalById } from '../lib/tv/curatedSignalsCatalog';
 import { buildShareableSignalUrl } from '../lib/tv/atlasSignalBuilder';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
+import { fetchMySignalWaves, type SignalWaveSummary } from '../lib/tv/atlasSignalWaves';
 import { SOCIAL_GRAPH_CHANGED_EVENT, loadSocialGraph } from '../lib/tv/youappSocialStore';
 import {
   loadYouMusicWorkspace,
@@ -232,6 +233,17 @@ export default function ChannelProfile() {
   const saveSignalToOwn = useSignalStore((s) => s.saveSignalToOwn);
   const removeRecentSignal = useSignalStore((s) => s.removeRecentSignal);
   const setActiveSignalInStore = useSignalStore((s) => s.setSignal);
+  const [myWaveSummary, setMyWaveSummary] = useState<SignalWaveSummary | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchMySignalWaves(user?.id).then((res) => {
+      if (alive) setMyWaveSummary(res);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [user?.id]);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
     const params = new URLSearchParams(location.search);
@@ -2099,6 +2111,133 @@ export default function ChannelProfile() {
                 </div>
               )}
             </div>
+
+            {isOwner && (
+              <div
+                style={{
+                  marginTop: '18px',
+                  padding: '15px 16px',
+                  borderRadius: '16px',
+                  background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.14), rgba(15, 23, 42, 0.72))',
+                  border: '1px solid rgba(56, 189, 248, 0.3)'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    flexWrap: 'wrap',
+                    marginBottom: '12px'
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: '14px', color: '#f8fafc' }}>
+                      🌊 Mi Onda · Propagación real
+                    </strong>
+                    <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                      Creá tu Señal · Lanzá tu Onda · Compartí tu mundo
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/misenal1')}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: '999px',
+                      border: '1px solid rgba(56, 189, 248, 0.5)',
+                      background: 'rgba(14, 165, 233, 0.22)',
+                      color: '#e0f2fe',
+                      fontSize: '11.5px',
+                      fontWeight: 650,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Lanzar nueva Onda
+                  </button>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    gap: '10px'
+                  }}
+                >
+                  <div
+                    style={{
+                      padding: '10px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#38bdf8' }}>
+                      {myWaveSummary?.totalVisits ?? 0}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>Visitas</div>
+                  </div>
+                  <div
+                    style={{
+                      padding: '10px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#34d399' }}>
+                      {myWaveSummary?.totalShares ?? 0}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>Compartidos</div>
+                  </div>
+                  <div
+                    style={{
+                      padding: '10px',
+                      borderRadius: '12px',
+                      background: 'rgba(255,255,255,0.04)',
+                      border: '1px solid rgba(255,255,255,0.08)',
+                      textAlign: 'center'
+                    }}
+                  >
+                    <div style={{ fontSize: '20px', fontWeight: 700, color: '#f472b6' }}>
+                      {myWaveSummary?.totalFollowers ?? 0}
+                    </div>
+                    <div style={{ fontSize: '11px', color: '#94a3b8' }}>Seguidores</div>
+                  </div>
+                </div>
+
+                {myWaveSummary && myWaveSummary.waves.length > 0 && (
+                  <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {myWaveSummary.waves.slice(0, 4).map((w) => (
+                      <div
+                        key={w.wave_id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '8px',
+                          padding: '7px 10px',
+                          borderRadius: '10px',
+                          background: 'rgba(255,255,255,0.03)',
+                          fontSize: '12px'
+                        }}
+                      >
+                        <span style={{ color: '#e2e8f0', fontWeight: 600 }}>
+                          {w.mode === 'live' ? '🔴 ' : '🌊 '}
+                          {w.signal_name}
+                        </span>
+                        <span style={{ color: '#94a3b8', fontSize: '11.5px', whiteSpace: 'nowrap' }}>
+                          {w.visits_count} visitas · {w.shares_count} comp. · {w.followers_count} seg.
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
 
             {isOwner && recentUnsavedSignals.length > 0 && (
               <div

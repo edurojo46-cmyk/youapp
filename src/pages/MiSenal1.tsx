@@ -86,6 +86,7 @@ import { openRemixEditor } from '../components/player/RemixEditorDrawer';
 import { startInstantYouTrailer } from '../components/player/YouTrailerOverlay';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
+import { recordWaveMetric } from '../lib/tv/atlasSignalWaves';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscoveryBanner';
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
@@ -1675,8 +1676,16 @@ export default function MiSenal1() {
   const lastRemoteSyncJumpRef = useRef<{ videoId: string; at: number }>({ videoId: '', at: 0 });
   const sharedIdsParam = searchParams.get('ids') || '';
   const incomingSyncParam = searchParams.get('sync') || '';
+  const incomingWaveParam = searchParams.get('onda') || '';
   const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
   const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
+
+  // Registrar visita real atribuible a una Onda (?onda=w-xxxxxx) una vez por sesión
+  useEffect(() => {
+    if (incomingWaveParam) {
+      void recordWaveMetric(incomingWaveParam, 'visit');
+    }
+  }, [incomingWaveParam]);
 
   // Al navegar fuera de /misenal1 mientras reproduce un video, continuar en GlobalMiniPlayer desde el segundo exacto
   useEffect(() => {
@@ -3469,8 +3478,10 @@ export default function MiSenal1() {
         {/* COLUMNA IZQUIERDA: REPRODUCTOR IDÉNTICO A MITV */}
         <div className="ms-player-section">
           <LiveSyncStationBar
+            signalId={activeSignal?.id || activeSignalKey}
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
             incomingSyncRoomId={searchParams.get('sync')}
+            incomingWaveId={incomingWaveParam || null}
             currentVideoId={String(currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '')}
             currentBlockIndex={currentBlockIndex}
             currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}
@@ -4167,6 +4178,9 @@ export default function MiSenal1() {
                               }).graph
                             );
                             if (willJoin) {
+                              if (incomingWaveParam) {
+                                void recordWaveMetric(incomingWaveParam, 'follow');
+                              }
                               const fromMeta = incomingFromSignalId ? findSignal100ById(incomingFromSignalId) : null;
                               recordBridgeFollow(
                                 sigKey,

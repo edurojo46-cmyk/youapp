@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Headphones, Loader2, Radio } from 'lucide-react';
+import { Headphones, Loader2, Waves } from 'lucide-react';
 import {
   computeAlignedStartedAtIso,
   liveStationRest,
@@ -11,10 +11,13 @@ import {
 import { loadPiperProfileConfig } from '../../lib/audio/piperProfileConfig';
 import { openSpotifyAudioDrawer } from '../player/SpotifyAudioBar';
 import { markVivoRoomAsHost } from '../../pages/VivoRoomPage';
+import { LaunchWaveModal } from './LaunchWaveModal';
 
 interface LiveSyncStationBarProps {
+  signalId?: string;
   stationName: string;
   incomingSyncRoomId?: string | null;
+  incomingWaveId?: string | null;
   currentVideoId: string;
   currentBlockIndex: number;
   currentTitle: string;
@@ -37,15 +40,19 @@ function generateCleanRoomId(): string {
 }
 
 export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
+  signalId,
   stationName,
   incomingSyncRoomId,
+  incomingWaveId,
   currentVideoId,
   currentTitle,
   scheduleItems,
+  buildBaseShareUrl,
   onToast
 }) => {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
+  const [waveModalOpen, setWaveModalOpen] = useState(false);
 
   // Si llega por un link viejo con ?sync=live-xxxxxx, redirigir a la sala limpia /vivo/live-xxxxxx
   useEffect(() => {
@@ -63,7 +70,6 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       const hostName = loadPiperProfileConfig().userName || 'Director YOUAPP';
       const nowMs = Date.now();
 
-      // Construir grilla limpia poniendo SIEMPRE el video actual en posición 0
       const cleanVid = String(currentVideoId || '').trim();
       const seen = new Set<string>();
       const ordered: ContinuousScheduleItem[] = [];
@@ -90,7 +96,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       }
 
       if (ordered.length === 0) {
-        onToast?.('Cargá al menos un video en tu señal antes de abrir una sala en vivo.');
+        onToast?.('Cargá al menos un video en tu señal antes de abrir una Onda en vivo.');
         setCreating(false);
         return;
       }
@@ -141,63 +147,77 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   };
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        justifyContent: 'flex-end',
-        alignItems: 'center',
-        gap: '8px',
-        flexWrap: 'wrap',
-        marginBottom: '8px'
-      }}
-    >
-      <button
-        type="button"
-        onClick={openSpotifyAudioDrawer}
+    <>
+      <div
         style={{
-          display: 'inline-flex',
+          display: 'flex',
+          justifyContent: 'flex-end',
           alignItems: 'center',
-          gap: '6px',
-          padding: '7px 13px',
-          borderRadius: '999px',
-          border: '1px solid rgba(52, 211, 153, 0.4)',
-          background: 'rgba(15, 23, 42, 0.62)',
-          backdropFilter: 'blur(14px)',
-          color: '#a7f3d0',
-          fontSize: '12px',
-          fontWeight: 600,
-          cursor: 'pointer'
+          gap: '8px',
+          flexWrap: 'wrap',
+          marginBottom: '8px'
         }}
-        title="Audio en segundo plano 24/7 (sigue sonando con la pantalla apagada)"
       >
-        <Headphones size={13} color="#34d399" />
-        <span>Audio 24/7</span>
-      </button>
+        <button
+          type="button"
+          onClick={openSpotifyAudioDrawer}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '6px',
+            padding: '7px 13px',
+            borderRadius: '999px',
+            border: '1px solid rgba(52, 211, 153, 0.4)',
+            background: 'rgba(15, 23, 42, 0.62)',
+            backdropFilter: 'blur(14px)',
+            color: '#a7f3d0',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+          title="Audio en segundo plano 24/7 (sigue sonando con la pantalla apagada)"
+        >
+          <Headphones size={13} color="#34d399" />
+          <span>Audio 24/7</span>
+        </button>
 
-      <button
-        type="button"
-        disabled={creating}
-        onClick={() => void handleLaunchCleanVivoRoom()}
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '7px',
-          padding: '7px 14px',
-          borderRadius: '999px',
-          border: '1px solid rgba(248, 113, 113, 0.5)',
-          background: 'rgba(15, 23, 42, 0.68)',
-          backdropFilter: 'blur(14px)',
-          color: '#fecaca',
-          fontSize: '12px',
-          fontWeight: 650,
-          cursor: creating ? 'wait' : 'pointer',
-          opacity: creating ? 0.75 : 1
-        }}
-        title="Abre tu sala limpia en vivo (/vivo/...) con link corto y modo 24/7"
-      >
-        {creating ? <Loader2 size={13} color="#f87171" /> : <Radio size={13} color="#f87171" />}
-        <span>{creating ? 'Creando sala…' : 'Emitir en Vivo'}</span>
-      </button>
-    </div>
+        <button
+          type="button"
+          disabled={creating}
+          onClick={() => setWaveModalOpen(true)}
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '7px',
+            padding: '7px 15px',
+            borderRadius: '999px',
+            border: '1px solid rgba(56, 189, 248, 0.55)',
+            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(15, 23, 42, 0.78))',
+            backdropFilter: 'blur(14px)',
+            color: '#e0f2fe',
+            fontSize: '12px',
+            fontWeight: 700,
+            cursor: creating ? 'wait' : 'pointer',
+            opacity: creating ? 0.75 : 1
+          }}
+          title="Lanzá tu Onda por WhatsApp, Instagram o en vivo para difundir esta señal"
+        >
+          {creating ? <Loader2 size={13} color="#38bdf8" /> : <Waves size={13} color="#38bdf8" />}
+          <span>{creating ? 'Abriendo Onda…' : 'Lanzar tu Onda'}</span>
+        </button>
+      </div>
+
+      <LaunchWaveModal
+        isOpen={waveModalOpen}
+        onClose={() => setWaveModalOpen(false)}
+        signalId={signalId || 'mi-senal'}
+        signalName={stationName || 'Mi Señal YOUAPP'}
+        activeVideoId={currentVideoId}
+        incomingWaveId={incomingWaveId}
+        buildShareUrl={buildBaseShareUrl}
+        onLaunchLiveRoom={handleLaunchCleanVivoRoom}
+        onToast={onToast}
+      />
+    </>
   );
 };

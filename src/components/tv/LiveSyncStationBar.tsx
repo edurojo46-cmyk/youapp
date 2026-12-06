@@ -22,6 +22,7 @@ interface LiveSyncStationBarProps {
   getCurrentTime: () => number;
   buildBaseShareUrl: () => string;
   onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
+  onListeningChange?: (listening: boolean) => void;
   onToast?: (msg: string) => void;
 }
 
@@ -36,6 +37,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   getCurrentTime,
   buildBaseShareUrl,
   onRemoteSync,
+  onListeningChange,
   onToast
 }) => {
   const hostRef = useRef<HostStationHandle | null>(null);
@@ -81,7 +83,9 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
 
   // Modo Oyente Sincronizado (?sync=live-xxxxxx)
   useEffect(() => {
-    if (!isListeningRoom || isHosting) return;
+    const activeListener = Boolean(isListeningRoom && !isHosting);
+    onListeningChange?.(activeListener);
+    if (!activeListener || !isListeningRoom) return;
     const handle = joinListenerLiveStation(isListeningRoom, {
       onListenersChange: (cnt) => setListenersCount(cnt),
       onSyncModeChange: (mode) => setListenerSyncMode(mode),

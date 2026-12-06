@@ -1668,6 +1668,7 @@ export default function MiSenal1() {
   const lastRemoteSyncJumpRef = useRef<{ videoId: string; at: number }>({ videoId: '', at: 0 });
   const sharedIdsParam = searchParams.get('ids') || '';
   const incomingSyncParam = searchParams.get('sync') || '';
+  const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
 
   // Sincronización inicial y soporte de enlaces compartidos (?signal=...&channels=...&quick15=1&ids=...&sync=...)
   useEffect(() => {
@@ -2360,6 +2361,11 @@ export default function MiSenal1() {
   }, [repeaterHandoff, executeRepeaterHandoff]);
 
   const handleVideoEndedWithContinuousMode = useCallback(() => {
+    // En modo Oyente Sincronizado, el Director (o el reloj 24/7) manda cuándo cambiar de video:
+    // nunca avanzar localmente con next() porque choca con el latido cada 3s y genera bucle 1↔2.
+    if (isListeningLiveSync) {
+      return;
+    }
     const totalBlocks = activeSignal?.schedule?.length || 0;
     const isLastBlock = totalBlocks > 0 && currentBlockIndex >= totalBlocks - 1;
     if (isLastBlock && !continuousChannelMode) {
@@ -2402,6 +2408,7 @@ export default function MiSenal1() {
     currentBlock,
     currentBlockIndex,
     executeRepeaterHandoff,
+    isListeningLiveSync,
     jumpTo,
     next
   ]);
@@ -3556,6 +3563,7 @@ export default function MiSenal1() {
                 }
               }
             }}
+            onListeningChange={(listening) => setIsListeningLiveSync(listening)}
             onToast={(msg) => setCuratedToast(msg)}
           />
           {/* Tarjeta unificada del reproductor (Video + Franja MiTV + SmartBar 3 puntos) */}
@@ -3806,6 +3814,10 @@ export default function MiSenal1() {
                       onEnded={handleVideoEndedWithContinuousMode}
                       onError={(err) => {
                         console.error(err);
+                        if (isListeningLiveSync) {
+                          // En modo Oyente no auto-saltar al siguiente video (evita bucle 1↔2 contra el Director)
+                          return;
+                        }
                         if (isUnplayableYouTubeError(err)) {
                           const ytId = currentBlock.contentItem.providerId || currentBlock.contentItem.id;
                           void reportUnplayableYouTubeVideo(ytId, err, 'MiSenal1');

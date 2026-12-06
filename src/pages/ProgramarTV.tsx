@@ -109,6 +109,7 @@ export default function ProgramarTV() {
   const [loadingLiveCategory, setLoadingLiveCategory] = useState(false);
   const [resolvedLiveIds, setResolvedLiveIds] = useState<Record<string, string | null>>({});
   const [resolvingLiveChannelId, setResolvingLiveChannelId] = useState<string | null>(null);
+  const [embedBlockedVideoId, setEmbedBlockedVideoId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'pending'>('all');
   const [isViewingCine, setIsViewingCine] = useState<boolean>(
     () => searchParams.get('tab') === 'cine'
@@ -1017,6 +1018,7 @@ export default function ProgramarTV() {
     }
 
     let cancelled = false;
+    setEmbedBlockedVideoId(null);
     let progressTimer: number | null = null;
 
     void ensureYouTubeApi().then(() => {
@@ -1172,6 +1174,10 @@ export default function ProgramarTV() {
             if (cancelled) return;
             if (isUnplayableYouTubeError(ev?.data)) {
               void reportUnplayableYouTubeVideo(activeYouTubeVideoId, ev.data, 'ProgramarTV');
+              if (currentItem.provider === 'youtube_live') {
+                setEmbedBlockedVideoId(activeYouTubeVideoId);
+                return;
+              }
               if (itemsCountRef.current > 1 && canAutoSkip('ProgramarTV')) {
                 setCurrentIndex((prev) => (prev + 1) % itemsCountRef.current);
               }
@@ -2050,7 +2056,43 @@ export default function ProgramarTV() {
                 prevLabel="⏮ Canal anterior"
               >
               {(currentItem.provider === 'youtube' || currentItem.provider === 'youtube_live') &&
-                (activeYouTubeVideoId ? (
+                (activeYouTubeVideoId && embedBlockedVideoId === activeYouTubeVideoId ? (
+                  <div className="mitv-live-offline">
+                    <Radio size={28} color="#fbbf24" />
+                    <strong>
+                      {currentItem.author} está en vivo, pero bloqueó el reproductor externo
+                    </strong>
+                    <span>
+                      Este canal restringió su transmisión en YouTube para que solo se vea en su
+                      página oficial. Tocá abajo para abrirlo al instante o pasá al siguiente canal.
+                    </span>
+                    <div className="mitv-live-offline-actions">
+                      <a
+                        href={
+                          currentItem.sourceUrl ||
+                          `https://www.youtube.com/watch?v=${encodeURIComponent(activeYouTubeVideoId)}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mitv-btn-primary"
+                      >
+                        <ExternalLink size={14} /> Abrir {currentItem.author} en YouTube
+                      </a>
+                      {items.length > 1 && (
+                        <button
+                          type="button"
+                          className="mitv-pill-btn"
+                          onClick={() => {
+                            setEmbedBlockedVideoId(null);
+                            setCurrentIndex((prev) => (prev + 1) % items.length);
+                          }}
+                        >
+                          Siguiente canal
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ) : activeYouTubeVideoId ? (
                   <div
                     ref={ytHostRef}
                     className="mitv-yt-host"

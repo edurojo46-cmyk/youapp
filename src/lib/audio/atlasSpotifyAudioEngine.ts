@@ -48,6 +48,7 @@ export const SPOTIFY_AUDIO_MOODS: SpotifyAudioMood[] = [
   { id: 'hits-80s', label: '80s & 90s', emoji: '🕺', tag: '80s', fallbackTag: '90s' },
   { id: 'classical', label: 'Música Clásica', emoji: '🎻', tag: 'classical' },
   { id: 'deep-house', label: 'Deep House', emoji: '🎧', tag: 'deep house', fallbackTag: 'electronic' },
+  { id: 'running-energy', label: 'Running / Energía', emoji: '🏃', tag: 'workout', fallbackTag: 'dance' },
   { id: 'indie', label: 'Indie & Acústico', emoji: '🌿', tag: 'indie', fallbackTag: 'acoustic' }
 ];
 

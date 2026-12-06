@@ -61,8 +61,11 @@ import {
   type AtlasRouteResult
 } from '../lib/audio/atlasRouteNavigator';
 import {
+  fetchFullArticleForVoice,
   fetchOutletHeadlinesForVoice,
   parseVoiceNewsReadRequest,
+  parseVoiceReadArticleNumber,
+  type FullArticleVoiceResult,
   type VoiceNewsReadResult
 } from '../lib/audio/atlasNewsReader';
 import {
@@ -189,7 +192,48 @@ export default function Home() {
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
   const [atlasNewsCard, setAtlasNewsCard] = useState<VoiceNewsReadResult | null>(null);
+  const [atlasActiveArticle, setAtlasActiveArticle] = useState<FullArticleVoiceResult | null>(null);
+  const [readingArticleIdx, setReadingArticleIdx] = useState<number | null>(null);
+  const articleReadNonceRef = useRef(0);
   const [routeMapTab, setRouteMapTab] = useState<'transit' | 'driving' | 'walking'>('transit');
+
+  const stopFullArticleReading = () => {
+    articleReadNonceRef.current += 1;
+    setReadingArticleIdx(null);
+    stopPiperHostLine();
+  };
+
+  const handleReadFullNewsArticle = async (idx: number, sourceCard?: VoiceNewsReadResult | null) => {
+    const card = sourceCard || atlasNewsCard;
+    const item = card?.items?.[idx];
+    if (!item) return;
+    const myNonce = articleReadNonceRef.current + 1;
+    articleReadNonceRef.current = myNonce;
+    stopPiperHostLine();
+    setReadingArticleIdx(idx);
+    setAtlasReplyText(`📖 Leyendo nota completa: ${item.title}`);
+
+    const full = await fetchFullArticleForVoice(item.link, item.title);
+    if (articleReadNonceRef.current !== myNonce) return;
+    if (!full.ok || full.paragraphs.length === 0) {
+      const failMsg = 'Este diario protegió el texto completo. Tocá el titular para abrir la nota directa.';
+      setAtlasReplyText(`📰 ${failMsg}`);
+      setReadingArticleIdx(null);
+      await speakPiperHostLine(failMsg, true);
+      return;
+    }
+
+    setAtlasActiveArticle(full);
+    // Leer título + cada párrafo en secuencia limpia (cancelable al instante con Detener)
+    const chunks = [full.title, ...full.paragraphs];
+    for (const chunk of chunks) {
+      if (articleReadNonceRef.current !== myNonce) return;
+      await speakPiperHostLine(chunk.slice(0, 480), true);
+    }
+    if (articleReadNonceRef.current === myNonce) {
+      setReadingArticleIdx(null);
+    }
+  };
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [exploreMenuOpen, setExploreMenuOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
@@ -534,13 +578,24 @@ export default function Home() {
         }
         return;
       }
+      // Si hay una tarjeta de titulares abierta y pide "leeme la primera / nota 2 / nota entera"
+      if (atlasNewsCard && atlasNewsCard.items.length > 0) {
+        const artIdx = parseVoiceReadArticleNumber(cleanRaw);
+        if (artIdx !== null && atlasNewsCard.items[artIdx]) {
+          setAtlasTranscript('');
+          void handleReadFullNewsArticle(artIdx, atlasNewsCard);
+          return;
+        }
+      }
       const newsOutletReq = parseVoiceNewsReadRequest(cleanRaw);
       if (newsOutletReq) {
+        stopFullArticleReading();
+        setAtlasActiveArticle(null);
         setAtlasTranscript('');
         setAtlasReplyText(`📰 Buscando las últimas noticias de ${newsOutletReq.name}…`);
         const newsRes = await fetchOutletHeadlinesForVoice(newsOutletReq);
         setAtlasNewsCard(newsRes);
-        setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName}`);
+        setAtlasReplyText(`📰 Últimas noticias de ${newsRes.outletName} · Decí «leeme la 1» o tocá 🔊`);
         pushAtlasVoiceTurn('atlas', newsRes.spokenReply);
         await speakPiperHostLine(newsRes.spokenReply, true);
         if (chatModeRef.current) {
@@ -1664,7 +1719,7 @@ export default function Home() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <button
                       type="button"
-                      onClick={() => stopPiperHostLine()}
+                      onClick={() => stopFullArticleReading()}
                       style={{
                         background: 'rgba(255,255,255,0.1)',
                         border: '1px solid rgba(255,255,255,0.18)',
@@ -1680,7 +1735,8 @@ export default function Home() {
                     <button
                       type="button"
                       onClick={() => {
-                        stopPiperHostLine();
+                        stopFullArticleReading();
+                        setAtlasActiveArticle(null);
                         setAtlasNewsCard(null);
                       }}
                       aria-label="Cerrar noticias"
@@ -1697,24 +1753,78 @@ export default function Home() {
                     </button>
                   </div>
                 </div>
-                <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '7px' }}>
-                  {atlasNewsCard.items.map((it, idx) => (
-                    <li key={idx} style={{ fontSize: '12.5px', lineHeight: 1.4, color: '#e2e8f0' }}>
-                      {it.link ? (
-                        <a
-                          href={it.link}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ color: '#e0f2fe', textDecoration: 'none' }}
-                        >
-                          {it.title}
-                        </a>
-                      ) : (
-                        it.title
-                      )}
-                    </li>
-                  ))}
+                <ol style={{ margin: 0, paddingLeft: '18px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  {atlasNewsCard.items.map((it, idx) => {
+                    const isReadingThis = readingArticleIdx === idx;
+                    return (
+                      <li key={idx} style={{ fontSize: '12.5px', lineHeight: 1.4, color: '#e2e8f0' }}>
+                        <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '8px' }}>
+                          {it.link ? (
+                            <a
+                              href={it.link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#e0f2fe', textDecoration: 'none', flex: 1 }}
+                            >
+                              {it.title}
+                            </a>
+                          ) : (
+                            <span style={{ flex: 1 }}>{it.title}</span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isReadingThis
+                                ? stopFullArticleReading()
+                                : void handleReadFullNewsArticle(idx)
+                            }
+                            style={{
+                              flexShrink: 0,
+                              padding: '3px 8px',
+                              borderRadius: '999px',
+                              border: isReadingThis
+                                ? '1px solid rgba(251, 191, 36, 0.7)'
+                                : '1px solid rgba(56, 189, 248, 0.42)',
+                              background: isReadingThis
+                                ? 'rgba(251, 191, 36, 0.18)'
+                                : 'rgba(56, 189, 248, 0.14)',
+                              color: isReadingThis ? '#fef3c7' : '#bae6fd',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {isReadingThis ? '⏹ Parar' : '🔊 Leer nota'}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
                 </ol>
+
+                {atlasActiveArticle && atlasActiveArticle.paragraphs.length > 0 && (
+                  <div
+                    style={{
+                      marginTop: '10px',
+                      paddingTop: '10px',
+                      borderTop: '1px solid rgba(148, 163, 184, 0.22)',
+                      maxHeight: '210px',
+                      overflowY: 'auto',
+                      fontSize: '12px',
+                      lineHeight: 1.5,
+                      color: '#cbd5e1'
+                    }}
+                  >
+                    <strong style={{ display: 'block', color: '#f8fafc', marginBottom: '6px' }}>
+                      📖 {atlasActiveArticle.title}
+                    </strong>
+                    {atlasActiveArticle.paragraphs.map((p, i) => (
+                      <p key={i} style={{ margin: '0 0 8px' }}>
+                        {p}
+                      </p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

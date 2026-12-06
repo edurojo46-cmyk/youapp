@@ -197,3 +197,68 @@ export async function fetchOutletHeadlinesForVoice(
     spokenReply
   };
 }
+
+export interface FullArticleVoiceResult {
+  ok: boolean;
+  title: string;
+  link: string;
+  paragraphs: string[];
+}
+
+/**
+ * Detecta si el usuario pide leer una nota específica de la tarjeta de noticias activa:
+ * "leeme la primera", "lee la nota 2", "leeme la 3", "leeme la nota entera", "escuchar la segunda".
+ * Devuelve índice base 0 (0..4) o null.
+ */
+export function parseVoiceReadArticleNumber(rawQuery: string): number | null {
+  const low = norm(rawQuery);
+  if (!low) return null;
+  const hasTrigger = /\b(leeme|lee|leer|escuchar|contame|nota|noticia|articulo|entera|completa)\b/.test(low);
+  if (!hasTrigger) return null;
+
+  if (/\b(primera|uno|1|nota 1|noticia 1)\b/.test(low)) return 0;
+  if (/\b(segunda|dos|2|nota 2|noticia 2)\b/.test(low)) return 1;
+  if (/\b(tercera|tres|3|nota 3|noticia 3)\b/.test(low)) return 2;
+  if (/\b(cuarta|cuatro|4|nota 4|noticia 4)\b/.test(low)) return 3;
+  if (/\b(quinta|cinco|5|nota 5|noticia 5)\b/.test(low)) return 4;
+  if (/\b(nota entera|nota completa|toda la nota|leeme esa|leeme la nota)\b/.test(low)) return 0;
+  return null;
+}
+
+/**
+ * Descarga los párrafos reales de una nota completa vía `lecturas-rss?mode=article` (US$ 0).
+ */
+export async function fetchFullArticleForVoice(
+  articleUrl: string,
+  fallbackTitle: string
+): Promise<FullArticleVoiceResult> {
+  const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base || !articleUrl) {
+    return { ok: false, title: fallbackTitle, link: articleUrl, paragraphs: [] };
+  }
+  try {
+    const res = await fetch(
+      `${base}/functions/v1/lecturas-rss?mode=article&url=${encodeURIComponent(articleUrl)}`,
+      {
+        headers: supabaseAnonKey ? { apikey: supabaseAnonKey } : undefined,
+        signal: AbortSignal.timeout(7000)
+      }
+    );
+    if (!res.ok) return { ok: false, title: fallbackTitle, link: articleUrl, paragraphs: [] };
+    const json = await res.json().catch(() => null);
+    const rawParagraphs: string[] = Array.isArray(json?.paragraphs) ? json.paragraphs : [];
+    const cleanParagraphs = rawParagraphs
+      .map((p) => String(p || '').replace(/\s+/g, ' ').trim())
+      .filter((p) => p.length >= 35 && !/^(seguí leyendo|te puede interesar|compartir|leer más)/i.test(p))
+      .slice(0, 12);
+
+    return {
+      ok: cleanParagraphs.length > 0,
+      title: String(json?.title || fallbackTitle).trim(),
+      link: articleUrl,
+      paragraphs: cleanParagraphs
+    };
+  } catch {
+    return { ok: false, title: fallbackTitle, link: articleUrl, paragraphs: [] };
+  }
+}

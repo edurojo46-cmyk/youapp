@@ -154,15 +154,15 @@ const checks = [
     }
   },
   {
-    name: 'Botón «Más como este» conectado a radio semántica vectorial ATLAS en MiSenal1',
+    name: 'Botón «Resonancia» conectado a ATLAS Resonancia trans-fronteras en MiSenal1',
     run: () => {
-      const djTxt = readRel('src/lib/tv/atlasMusicDjEngine.ts');
+      const resTxt = readRel('src/lib/tv/atlasResonanciaEngine.ts');
       const msTxt = readRel('src/pages/MiSenal1.tsx');
-      if (!djTxt.includes('export async function buildMoreLikeThisTrackSignal')) {
-        return 'Falta buildMoreLikeThisTrackSignal en atlasMusicDjEngine.ts';
+      if (!resTxt.includes('export async function buildAtlasResonanciaSignal')) {
+        return 'Falta buildAtlasResonanciaSignal en atlasResonanciaEngine.ts';
       }
-      if (!msTxt.includes('buildMoreLikeThisTrackSignal') || !msTxt.includes('Más como este')) {
-        return 'MiSenal1.tsx no tiene conectado el botón «Más como este»';
+      if (!msTxt.includes('buildAtlasResonanciaSignal') || !msTxt.includes('Resonancia')) {
+        return 'MiSenal1.tsx no tiene conectado el botón «Resonancia»';
       }
       return null;
     }
@@ -191,6 +191,18 @@ const checks = [
       if (!bridgeTxt.includes('findExpertBridgesForTrack')) return 'Falta findExpertBridgesForTrack en atlasExpertBridges.ts';
       if (!msTxt.includes('ms-atlas-liner-note') || !msTxt.includes('ms-atlas-expert-bridges')) {
         return 'MiSenal1.tsx debe mostrar micro-ficha editorial y Puentes DJ';
+      }
+      return null;
+    }
+  },
+  {
+    name: 'Máquina del Tiempo Musical (País × Década) disponible en Home',
+    run: () => {
+      const modalTxt = readRel('src/components/tv/MusicTimeMachineModal.tsx');
+      const homeTxt = readRel('src/pages/Home.tsx');
+      if (!modalTxt.includes('MusicTimeMachineModal')) return 'Falta MusicTimeMachineModal.tsx';
+      if (!homeTxt.includes('MusicTimeMachineModal') || !homeTxt.includes('País × Década')) {
+        return 'Home.tsx no monta el selector País × Década';
       }
       return null;
     }

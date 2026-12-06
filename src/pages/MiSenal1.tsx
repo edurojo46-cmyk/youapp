@@ -74,6 +74,7 @@ import {
   buildMoreLikeThisTrackSignal,
   findAtlasReplacementVideo
 } from '../lib/tv/atlasMusicDjEngine';
+import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
 import {
   resolveArtistLinerNote,
   type ArtistLinerNote
@@ -4526,31 +4527,38 @@ export default function MiSenal1() {
                         onClick={async () => {
                           if (findingSimilarTrack) return;
                           setFindingSimilarTrack(true);
-                          setCuratedToast('✨ ATLAS buscando temas con el mismo ADN sonoro…');
+                          setCuratedToast('🌊 ATLAS Resonancia buscando temas de todo el mundo que vibren parecido…');
                           try {
-                            const res = await buildMoreLikeThisTrackSignal({
-                              videoId: ytId,
-                              title: String(ci.title || ''),
-                              channelName: authorName,
-                              targetCount: 12
-                            });
+                            const res =
+                              (await buildAtlasResonanciaSignal({
+                                videoId: ytId,
+                                title: String(ci.title || ''),
+                                channelName: authorName,
+                                targetCount: 12
+                              })) ||
+                              (await buildMoreLikeThisTrackSignal({
+                                videoId: ytId,
+                                title: String(ci.title || ''),
+                                channelName: authorName,
+                                targetCount: 12
+                              }));
                             if (res && res.signal) {
                               useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
                               setCuratedToast(
-                                `✨ Radio afín lista (${res.videoCount} temas) · ${res.artists.slice(0, 3).join(', ')}`
+                                `🌊 Resonancia lista (${res.videoCount} joyas) · ${res.moodLabel}`
                               );
                               navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
                             } else {
                               setCuratedToast('No encontramos suficientes temas afines todavía.');
                             }
                           } catch {
-                            setCuratedToast('No se pudo armar la radio afín en este momento.');
+                            setCuratedToast('No se pudo armar la señal de Resonancia en este momento.');
                           } finally {
                             setFindingSimilarTrack(false);
                           }
                         }}
-                        title="Armar una radio de 12 temas con el mismo clima y ADN sonoro (pgvector ATLAS)"
-                        aria-label="Más como este tema"
+                        title="ATLAS Resonancia · Descubrí joyas de otros países y décadas que suenan parecido"
+                        aria-label="ATLAS Resonancia"
                         style={{
                           display: 'inline-flex',
                           alignItems: 'center',
@@ -4561,7 +4569,7 @@ export default function MiSenal1() {
                           border: '1px solid rgba(255, 255, 255, 0.18)',
                           background: findingSimilarTrack
                             ? 'rgba(0, 113, 227, 0.25)'
-                            : 'linear-gradient(135deg, rgba(16, 185, 129, 0.22), rgba(0, 113, 227, 0.22))',
+                            : 'linear-gradient(135deg, rgba(16, 185, 129, 0.24), rgba(0, 113, 227, 0.24))',
                           color: '#f5f5f7',
                           fontSize: 12,
                           fontWeight: 600,
@@ -4572,7 +4580,7 @@ export default function MiSenal1() {
                         }}
                       >
                         <Sparkles size={13} />
-                        <span>{findingSimilarTrack ? 'Buscando…' : 'Más como este'}</span>
+                        <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
                       </button>
                     )}
 

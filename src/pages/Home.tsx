@@ -88,6 +88,10 @@ import {
   buildExquisiteHiddenGemsSignal,
   pickDjMusicQueryForAge
 } from '../lib/tv/atlasMusicDjEngine';
+import {
+  MusicTimeMachineModal,
+  type TimeMachineSelection
+} from '../components/tv/MusicTimeMachineModal';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
@@ -159,6 +163,41 @@ export default function Home() {
   const buildingSurpriseRef = useRef(false);
   const [buildingDj, setBuildingDj] = useState(false);
   const [buildingGems, setBuildingGems] = useState(false);
+  const [timeMachineOpen, setTimeMachineOpen] = useState(false);
+  const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
+
+  const handleLaunchTimeMachine = async (sel: TimeMachineSelection) => {
+    if (buildingTimeMachine) return;
+    setBuildingTimeMachine(true);
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    void speakPiperHostLine(
+      `Viajando a ${sel.countryLabel} en los años ${sel.decade.replace('s', '')}.`,
+      true
+    );
+    try {
+      const draft = await buildAtlasDraftSignal({
+        topic: sel.query,
+        style: 'musica',
+        count: 12,
+        bypassCache: true
+      });
+      if (draft && draft.videos?.length) {
+        const sig = convertAtlasDraftToCustomSignal(draft, sel.signalTitle, {
+          subtitle: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade})`,
+          visibility: 'public'
+        });
+        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+        setTimeMachineOpen(false);
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingTimeMachine(false);
+    }
+  };
 
   const handleLaunchHiddenGems = async (themeFilter?: unknown) => {
     if (buildingGems || buildingDj || buildingSurpriseRef.current) return;
@@ -2199,9 +2238,18 @@ export default function Home() {
                 className="home-glass-chip is-apple"
                 disabled={buildingGems || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="210 obras maestras 10/10 curadas"
+                title="1.000+ obras maestras curadas · cero repeticiones en el día"
               >
                 <span>{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+              </button>
+              <button
+                type="button"
+                className="home-glass-chip is-apple"
+                disabled={buildingTimeMachine}
+                onClick={() => setTimeMachineOpen(true)}
+                title="Máquina del Tiempo Musical · Elegí país y década"
+              >
+                <span>🌍 País × Década</span>
               </button>
               <button
                 type="button"
@@ -2883,6 +2931,13 @@ export default function Home() {
           </div>
         )}
       </main>
+
+      <MusicTimeMachineModal
+        open={timeMachineOpen}
+        loading={buildingTimeMachine}
+        onClose={() => setTimeMachineOpen(false)}
+        onLaunch={(sel) => void handleLaunchTimeMachine(sel)}
+      />
 
       <style>{`
         .home-layout {

@@ -187,6 +187,7 @@ export default function Home() {
   const [showTextBuilder, setShowTextBuilder] = useState(false);
   const [exploreMenuOpen, setExploreMenuOpen] = useState(false);
   const [spotlightQuery, setSpotlightQuery] = useState('');
+  const [catalogExpanded, setCatalogExpanded] = useState(false);
   const [chatModeActive, setChatModeActive] = useState(false);
   const chatModeRef = useRef(false);
   const setChatMode = (on: boolean) => {
@@ -1866,6 +1867,27 @@ export default function Home() {
           )}
         </section>
 
+        {/* ── DESPLEGABLE LIMPIO ESTILO APPLE A PARTIR DE "SEÑALES A LAS QUE TE UNISTE" ── */}
+        <div className="home-catalog-toggle-wrap">
+          <button
+            type="button"
+            className={`home-catalog-toggle ${catalogExpanded ? 'is-open' : ''}`}
+            onClick={() => setCatalogExpanded((v) => !v)}
+            aria-expanded={catalogExpanded}
+          >
+            <span>{catalogExpanded ? 'Ocultar señales y catálogo' : 'Ver señales y catálogo'}</span>
+            <ChevronRight
+              size={14}
+              style={{
+                transform: catalogExpanded ? 'rotate(-90deg)' : 'rotate(90deg)',
+                transition: 'transform 0.2s ease'
+              }}
+            />
+          </button>
+        </div>
+
+        {catalogExpanded && (
+          <div className="home-catalog-drawer">
         {/* ── 1B. SEÑALES A LAS QUE TE UNISTE (solo si seguís al menos 1) ── */}
         {joinedSignals.length > 0 && (
           <section className="home-section" aria-label="Señales a las que te uniste">
@@ -2489,6 +2511,8 @@ export default function Home() {
             </div>
           </div>
         </section>
+          </div>
+        )}
       </main>
 
       <style>{`
@@ -3002,6 +3026,45 @@ export default function Home() {
           line-height: 1;
           filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.45));
           pointer-events: none;
+        }
+        .home-catalog-toggle-wrap {
+          display: flex;
+          justify-content: center;
+          margin-top: -6px;
+        }
+        .home-catalog-toggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 9px 18px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(15, 23, 42, 0.44);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          color: rgba(241, 245, 249, 0.88);
+          font-size: 12.5px;
+          font-weight: 560;
+          letter-spacing: -0.01em;
+          cursor: pointer;
+          transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.15s ease;
+        }
+        .home-catalog-toggle:hover,
+        .home-catalog-toggle.is-open {
+          background: rgba(255, 255, 255, 0.14);
+          border-color: rgba(255, 255, 255, 0.30);
+          color: #ffffff;
+          transform: translateY(-1px);
+        }
+        .home-catalog-drawer {
+          display: flex;
+          flex-direction: column;
+          gap: 30px;
+          animation: homeCatalogFadeIn 0.24s ease-out;
+        }
+        @keyframes homeCatalogFadeIn {
+          from { opacity: 0; transform: translateY(-6px); }
+          to { opacity: 1; transform: translateY(0); }
         }
         .home-atlas-signal-mic.is-hero-star {
           width: 96px;

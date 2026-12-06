@@ -6,6 +6,7 @@ import { persistSignal, persistScheduleMutation, logSignalEvent } from './signal
 export interface SignalState {
   activeSignal: CustomSignal | null;
   savedSignalsById: Record<string, CustomSignal>;
+  recentUnsavedSignals: CustomSignal[];
   currentBlockId: string | null;
   currentBlockIndex: number;
   persistStatus: 'local' | 'saving' | 'saved' | 'failed';
@@ -17,6 +18,7 @@ export interface SignalState {
   ) => void;
   saveSignalToOwn: (signal: CustomSignal) => void;
   removeSavedSignal: (signalId: string) => void;
+  removeRecentSignal: (signalId: string) => void;
   mergeCloudSignals: (signals: CustomSignal[], options?: { preserveActive?: boolean }) => void;
   renameSignal: (newName: string) => void;
   getSavedSignal: (signalId: string) => CustomSignal | null;
@@ -63,6 +65,7 @@ export const useSignalStore = create<SignalState>()(
     (set, get) => ({
       activeSignal: null,
       savedSignalsById: {},
+      recentUnsavedSignals: [],
       currentBlockId: null,
       currentBlockIndex: 0,
       persistStatus: 'local',
@@ -113,14 +116,29 @@ export const useSignalStore = create<SignalState>()(
             }
           }
 
+          const nextSaved = shouldSave
+            ? {
+                ...(state.savedSignalsById || {}),
+                [signal.id]: signal
+              }
+            : state.savedSignalsById || {};
+
+          const isAlreadySaved = Boolean(nextSaved[signal.id]);
+          const isEphemeralSharedLink = Boolean((signal as any)?.__isSharedLink);
+          const prevRecents = Array.isArray(state.recentUnsavedSignals)
+            ? state.recentUnsavedSignals
+            : [];
+          const nextRecents =
+            !shouldSave && !isAlreadySaved && !isEphemeralSharedLink && signal.schedule?.length > 0
+              ? [signal, ...prevRecents.filter((r) => r.id !== signal.id)].slice(0, 8)
+              : isAlreadySaved
+                ? prevRecents.filter((r) => r.id !== signal.id)
+                : prevRecents;
+
           return {
             activeSignal: signal,
-            savedSignalsById: shouldSave
-              ? {
-                  ...(state.savedSignalsById || {}),
-                  [signal.id]: signal
-                }
-              : state.savedSignalsById || {},
+            savedSignalsById: nextSaved,
+            recentUnsavedSignals: nextRecents,
             currentBlockId: nextBlockId,
             currentBlockIndex: nextBlockIndex
           };
@@ -133,7 +151,8 @@ export const useSignalStore = create<SignalState>()(
           savedSignalsById: {
             ...(state.savedSignalsById || {}),
             [signal.id]: signal
-          }
+          },
+          recentUnsavedSignals: (state.recentUnsavedSignals || []).filter((r) => r.id !== signal.id)
         }));
       },
 
@@ -144,6 +163,13 @@ export const useSignalStore = create<SignalState>()(
           delete nextSaved[signalId];
           return { savedSignalsById: nextSaved };
         });
+      },
+
+      removeRecentSignal: (signalId) => {
+        if (!signalId) return;
+        set((state) => ({
+          recentUnsavedSignals: (state.recentUnsavedSignals || []).filter((r) => r.id !== signalId)
+        }));
       },
 
       mergeCloudSignals: (signals: CustomSignal[], options?: { preserveActive?: boolean }) => {

@@ -227,6 +227,10 @@ export default function ChannelProfile() {
 
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
+  const recentUnsavedSignals = useSignalStore((s) => s.recentUnsavedSignals || []);
+  const saveSignalToOwn = useSignalStore((s) => s.saveSignalToOwn);
+  const removeRecentSignal = useSignalStore((s) => s.removeRecentSignal);
+  const setActiveSignalInStore = useSignalStore((s) => s.setSignal);
 
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
     const params = new URLSearchParams(location.search);
@@ -2092,6 +2096,158 @@ export default function ChannelProfile() {
                 </div>
               )}
             </div>
+
+            {isOwner && recentUnsavedSignals.length > 0 && (
+              <div
+                style={{
+                  marginTop: '18px',
+                  padding: '14px 16px',
+                  borderRadius: '16px',
+                  background: 'rgba(15, 23, 42, 0.52)',
+                  border: '1px solid rgba(148, 163, 184, 0.2)'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '10px',
+                    marginBottom: '10px',
+                    flexWrap: 'wrap'
+                  }}
+                >
+                  <div>
+                    <strong style={{ fontSize: '13.5px', color: '#f8fafc' }}>
+                      Recientes sin guardar ({recentUnsavedSignals.length})
+                    </strong>
+                    <div style={{ fontSize: '11.5px', color: '#94a3b8' }}>
+                      Solo vos las ves. Si alguna te gustó, tocá «Guardar» para sumarla a tu Perfil.
+                    </div>
+                  </div>
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                    gap: '10px'
+                  }}
+                >
+                  {recentUnsavedSignals.map((sig) => {
+                    const firstVid = String(
+                      sig.schedule?.[0]?.contentItem?.providerId ||
+                        sig.schedule?.[0]?.contentItem?.id ||
+                        ''
+                    );
+                    const thumb =
+                      sig.schedule?.[0]?.contentItem?.thumbnailUrl ||
+                      (/^[A-Za-z0-9_-]{11}$/.test(firstVid)
+                        ? `https://i.ytimg.com/vi/${firstVid}/mqdefault.jpg`
+                        : '');
+                    return (
+                      <div
+                        key={sig.id}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '10px',
+                          padding: '8px',
+                          borderRadius: '12px',
+                          background: 'rgba(255,255,255,0.04)',
+                          border: '1px solid rgba(255,255,255,0.08)'
+                        }}
+                      >
+                        {thumb && (
+                          <img
+                            src={thumb}
+                            alt=""
+                            style={{
+                              width: 58,
+                              height: 38,
+                              borderRadius: 7,
+                              objectFit: 'cover',
+                              flexShrink: 0
+                            }}
+                          />
+                        )}
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontSize: '12.5px',
+                              fontWeight: 600,
+                              color: '#f8fafc',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis'
+                            }}
+                          >
+                            {sig.name}
+                          </div>
+                          <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 2 }}>
+                            {sig.schedule?.length || 0} videos
+                          </div>
+                          <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveSignalInStore(sig, { saveToOwn: false });
+                                navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+                              }}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                border: '1px solid rgba(255,255,255,0.18)',
+                                background: 'rgba(255,255,255,0.08)',
+                                color: '#f8fafc',
+                                fontSize: '11px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              Abrir
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                saveSignalToOwn(sig);
+                                setProfileDeleteTick((t) => t + 1);
+                              }}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '999px',
+                                border: '1px solid rgba(56, 189, 248, 0.5)',
+                                background: 'rgba(14, 165, 233, 0.2)',
+                                color: '#e0f2fe',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ★ Guardar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeRecentSignal(sig.id)}
+                              title="Descartar reciente"
+                              style={{
+                                padding: '3px 7px',
+                                borderRadius: '999px',
+                                border: '1px solid rgba(255,255,255,0.12)',
+                                background: 'transparent',
+                                color: '#94a3b8',
+                                fontSize: '11px',
+                                cursor: 'pointer'
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
         )}
 

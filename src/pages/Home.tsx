@@ -175,7 +175,7 @@ export default function Home() {
     try {
       const res = await buildExquisiteHiddenGemsSignal(12, safeTheme);
       if (res) {
-        useSignalStore.getState().setSignal(res.signal);
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
         const top3 = res.artists.slice(0, 3).join(', ');
         void speakPiperHostLine(
           res.curatorIntro || `Listo, tu set de joyas ocultas con ${top3} ya está sonando.`,
@@ -467,7 +467,7 @@ export default function Home() {
               subtitle: 'Lo último de hoy en Argentina (< 24 h)',
               visibility: 'public'
             });
-            useSignalStore.getState().setSignal(sig);
+            useSignalStore.getState().setSignal(sig, { saveToOwn: false });
             navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
           }
           return;
@@ -970,7 +970,7 @@ export default function Home() {
             visibility: 'public'
           });
           recordAtlasTaste(finalTopic, 'musica');
-          useSignalStore.getState().setSignal(sig);
+          useSignalStore.getState().setSignal(sig, { saveToOwn: false });
           const doneMsg = `Listo, armé tu señal semántica de ${finalTopic}.`;
           setAtlasReplyText(doneMsg);
           void speakPiperHostLine(doneMsg, true);
@@ -1044,7 +1044,7 @@ export default function Home() {
           subtitle: `Pedida por voz · ${draft.videos.length} videos curados`,
           visibility: 'public'
         });
-        useSignalStore.getState().setSignal(sig);
+        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
         const replyDone = `Listo, tu señal de ${finalTopic} ya está al aire.`;
         setAtlasReplyText(replyDone);
         void speakPiperHostLine(replyDone, true);
@@ -1221,7 +1221,7 @@ export default function Home() {
     try {
       const res = await buildAgeDjMusicSignal({ ageRange, gender, targetCount: 12 });
       if (res) {
-        useSignalStore.getState().setSignal(res.signal);
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
         const top3 = res.artists.slice(0, 3).join(', ');
         void speakPiperHostLine(
           `Arranca tu set DJ de ${res.eraLabel}, con ${top3}. ¡Que suene fuerte!`,
@@ -1365,7 +1365,7 @@ export default function Home() {
             visibility: 'public'
           }
         );
-        useSignalStore.getState().setSignal(sig);
+        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
         stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');

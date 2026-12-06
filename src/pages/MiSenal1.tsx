@@ -3414,6 +3414,11 @@ export default function MiSenal1() {
             currentBlockIndex={currentBlockIndex}
             currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}
             isPlaying={isPlaying}
+            scheduleItems={(activeSignal?.schedule || []).map((b) => ({
+              videoId: String(b.contentItem?.providerId || b.contentItem?.id || '').trim(),
+              title: String(b.contentItem?.title || b.topic || activeSignal?.name || 'En vivo'),
+              durationSec: Number(b.durationSec || (b as any).duration || 240)
+            }))}
             getCurrentTime={() => Number(usePlayerStore.getState().currentTime || 0)}
             buildBaseShareUrl={() =>
               activeSignal

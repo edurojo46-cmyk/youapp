@@ -3,6 +3,7 @@ import { Globe, Radio, RefreshCw, Share2, Square, Users } from 'lucide-react';
 import {
   joinListenerLiveStation,
   startHostLiveStation,
+  type ContinuousScheduleItem,
   type HostStationHandle,
   type ListenerStationHandle,
   type LiveSyncPayload
@@ -17,6 +18,7 @@ interface LiveSyncStationBarProps {
   currentBlockIndex: number;
   currentTitle: string;
   isPlaying: boolean;
+  scheduleItems?: ContinuousScheduleItem[];
   getCurrentTime: () => number;
   buildBaseShareUrl: () => string;
   onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
@@ -30,6 +32,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   currentBlockIndex,
   currentTitle,
   isPlaying,
+  scheduleItems,
   getCurrentTime,
   buildBaseShareUrl,
   onRemoteSync,
@@ -41,6 +44,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   const [isHosting, setIsHosting] = useState(false);
   const [hostRoomId, setHostRoomId] = useState<string | null>(null);
   const [isPublicGeo, setIsPublicGeo] = useState(true);
+  const [isContinuous247, setIsContinuous247] = useState(true);
   const [cityLabel, setCityLabel] = useState('Buenos Aires');
   const [listenersCount, setListenersCount] = useState(1);
 
@@ -48,6 +52,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     () => (incomingSyncRoomId ? incomingSyncRoomId.trim() : null)
   );
   const [remoteHostName, setRemoteHostName] = useState<string>('Director YOUAPP');
+  const [listenerSyncMode, setListenerSyncMode] = useState<'live-host' | 'virtual-247'>('live-host');
 
   const latestPropsRef = useRef({
     currentVideoId,
@@ -79,6 +84,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     if (!isListeningRoom || isHosting) return;
     const handle = joinListenerLiveStation(isListeningRoom, {
       onListenersChange: (cnt) => setListenersCount(cnt),
+      onSyncModeChange: (mode) => setListenerSyncMode(mode),
       onSyncState: (st) => {
         if (st.hostName) setRemoteHostName(st.hostName);
         latestPropsRef.current.onRemoteSync(st);
@@ -122,10 +128,10 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     });
   }, [isHosting, currentVideoId, currentBlockIndex, currentTitle, isPlaying]);
 
-  // Limpiar al desmontar
+  // Limpiar al desmontar (si 24/7 está activo, NO borra la emisora al cerrar el celu)
   useEffect(() => {
     return () => {
-      if (hostRef.current) void hostRef.current.stop();
+      if (hostRef.current) void hostRef.current.stop(false);
       if (listenerRef.current) void listenerRef.current.leave();
     };
   }, []);
@@ -142,6 +148,8 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       stationName: stationName || 'Mi Emisora YOUAPP',
       hostName,
       isPublicGeo,
+      isContinuous: isContinuous247,
+      scheduleItems,
       cityLabel,
       shareUrl: '',
       onListenersChange: (cnt) => setListenersCount(cnt),
@@ -181,18 +189,31 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       );
     }
 
-    onToast?.('🔴 Emisora en vivo activa: compartí el link para que te sintonizen al mismo segundo.');
+    onToast?.('🔴 Emisora 24/7 activa: sigue sincronizada incluso si cerrás o bloqueás el celular.');
   };
 
   const handleStopHosting = async () => {
     if (hostRef.current) {
-      await hostRef.current.stop();
+      await hostRef.current.stop(true);
       hostRef.current = null;
     }
     setIsHosting(false);
     setHostRoomId(null);
     setListenersCount(1);
     onToast?.('Emisión en sincronía finalizada.');
+  };
+
+  const handleToggleContinuous247 = () => {
+    const next = !isContinuous247;
+    setIsContinuous247(next);
+    if (hostRef.current) {
+      hostRef.current.setContinuous(next);
+    }
+    onToast?.(
+      next
+        ? '⏰ Modo 24/7 activo: tu señal sigue sincronizada aunque cierres el celular.'
+        : '📱 Modo solo en vivo: la emisora se detiene al cerrar el celular.'
+    );
   };
 
   const handleToggleGeo = () => {
@@ -247,7 +268,11 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
               boxShadow: '0 0 10px #ef4444'
             }}
           />
-          <strong>EN VIVO CON {remoteHostName.toUpperCase()}</strong>
+          <strong>
+            {listenerSyncMode === 'virtual-247'
+              ? `24/7 EN VIVO · ${remoteHostName.toUpperCase()}`
+              : `EN VIVO CON ${remoteHostName.toUpperCase()}`}
+          </strong>
           <span style={{ opacity: 0.8 }}>·</span>
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#fecaca' }}>
             <Users size={13} /> {listenersCount} en sincronía
@@ -398,6 +423,28 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
           }}
         >
           <Globe size={12} /> {isPublicGeo ? 'En Mapa GEO' : 'Privado'}
+        </button>
+        <button
+          type="button"
+          onClick={handleToggleContinuous247}
+          title="Si está activo, tu emisora sigue en sincronía aunque cierres o bloquees el celular"
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '5px',
+            padding: '5px 10px',
+            borderRadius: '999px',
+            border: isContinuous247
+              ? '1px solid rgba(96, 165, 250, 0.6)'
+              : '1px solid rgba(148, 163, 184, 0.35)',
+            background: isContinuous247 ? 'rgba(59, 130, 246, 0.24)' : 'rgba(30, 41, 59, 0.6)',
+            color: isContinuous247 ? '#dbeafe' : '#cbd5e1',
+            fontSize: '11.5px',
+            fontWeight: 600,
+            cursor: 'pointer'
+          }}
+        >
+          {isContinuous247 ? '24/7 Activa' : 'Solo celu abierto'}
         </button>
         <button
           type="button"

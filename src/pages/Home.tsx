@@ -2507,16 +2507,16 @@ export default function Home() {
         }
         .home-ambient-bg {
           position: fixed;
-          inset: 0;
+          inset: -16px;
           z-index: 0;
-          background-color: #070a12;
-          background-image:
-            radial-gradient(68% 48% at 50% 18%, rgba(28, 118, 255, 0.24) 0%, rgba(18, 62, 148, 0.08) 48%, rgba(7, 10, 18, 0) 76%),
-            radial-gradient(46% 38% at 84% 12%, rgba(99, 102, 241, 0.14) 0%, rgba(7, 10, 18, 0) 70%),
-            radial-gradient(42% 36% at 14% 24%, rgba(245, 158, 11, 0.09) 0%, rgba(7, 10, 18, 0) 68%),
-            linear-gradient(180deg, #0b101d 0%, #070a12 52%, #05070d 100%);
+          background-color: #09111f;
+          background-image: url('/home-yosemite-bg.png');
+          background-size: cover;
+          background-position: center center;
+          background-repeat: no-repeat;
+          filter: blur(7px) brightness(0.76) saturate(1.12);
+          transform: scale(1.04);
           opacity: 1;
-          contain: strict;
           pointer-events: none;
           overflow: hidden;
         }
@@ -2524,10 +2524,11 @@ export default function Home() {
           position: fixed;
           inset: 0;
           z-index: 1;
-          background: radial-gradient(
-            90% 60% at 50% 0%,
-            rgba(255, 255, 255, 0.03) 0%,
-            rgba(5, 7, 13, 0.22) 100%
+          background: linear-gradient(
+            180deg,
+            rgba(7, 12, 24, 0.34) 0%,
+            rgba(7, 12, 24, 0.28) 42%,
+            rgba(5, 8, 16, 0.68) 100%
           );
           pointer-events: none;
         }

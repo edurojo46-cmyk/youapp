@@ -3481,8 +3481,18 @@ export default function MiSenal1() {
           <LiveSyncStationBar
             signalId={activeSignal?.id || activeSignalKey}
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
+            isSharedView={isSharedSignalView}
             incomingSyncRoomId={searchParams.get('sync')}
             incomingWaveId={incomingWaveParam || null}
+            onSaveToMySignals={() => {
+              if (!activeSignal) return;
+              const { __isSharedLink: _discard, ...cleanSig } = activeSignal as any;
+              saveSignalToOwn(cleanSig);
+              if (incomingWaveParam) {
+                void recordWaveMetric(incomingWaveParam, 'follow');
+              }
+              setCuratedToast(`✓ «${activeSignal.name}» agregada a tus señales (ya podés editarla en tu Perfil).`);
+            }}
             currentVideoId={String(currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '')}
             currentBlockIndex={currentBlockIndex}
             currentTitle={String(currentBlock?.contentItem?.title || activeSignal?.name || '')}

@@ -2509,12 +2509,13 @@ export default function Home() {
           position: fixed;
           inset: 0;
           z-index: 0;
-          background-color: #070a12;
+          background-color: #0b1220;
           background-image:
-            radial-gradient(68% 48% at 50% 18%, rgba(28, 118, 255, 0.24) 0%, rgba(18, 62, 148, 0.08) 48%, rgba(7, 10, 18, 0) 76%),
-            radial-gradient(46% 38% at 84% 12%, rgba(99, 102, 241, 0.14) 0%, rgba(7, 10, 18, 0) 70%),
-            radial-gradient(42% 36% at 14% 24%, rgba(245, 158, 11, 0.09) 0%, rgba(7, 10, 18, 0) 68%),
-            linear-gradient(180deg, #0b101d 0%, #070a12 52%, #05070d 100%);
+            radial-gradient(62% 46% at 50% 10%, rgba(186, 210, 245, 0.34) 0%, rgba(100, 128, 175, 0.16) 44%, rgba(11, 18, 32, 0) 78%),
+            radial-gradient(50% 42% at 22% 48%, rgba(148, 176, 218, 0.24) 0%, rgba(15, 23, 42, 0) 70%),
+            radial-gradient(54% 44% at 78% 62%, rgba(203, 218, 240, 0.22) 0%, rgba(15, 23, 42, 0) 72%),
+            radial-gradient(90% 34% at 50% 96%, rgba(226, 232, 240, 0.26) 0%, rgba(71, 85, 105, 0.12) 48%, rgba(11, 18, 32, 0) 82%),
+            linear-gradient(180deg, #1b273d 0%, #162033 38%, #0f1726 72%, #1d293d 100%);
           opacity: 1;
           contain: strict;
           pointer-events: none;
@@ -2524,11 +2525,14 @@ export default function Home() {
           position: fixed;
           inset: 0;
           z-index: 1;
-          background: radial-gradient(
-            90% 60% at 50% 0%,
-            rgba(255, 255, 255, 0.03) 0%,
-            rgba(5, 7, 13, 0.22) 100%
-          );
+          background:
+            radial-gradient(1.5px 1.5px at 18% 14%, rgba(255, 255, 255, 0.65), transparent),
+            radial-gradient(1.2px 1.2px at 42% 9%, rgba(255, 255, 255, 0.55), transparent),
+            radial-gradient(1.5px 1.5px at 67% 16%, rgba(255, 255, 255, 0.6), transparent),
+            radial-gradient(1.2px 1.2px at 84% 11%, rgba(255, 255, 255, 0.5), transparent),
+            radial-gradient(1px 1px at 29% 22%, rgba(255, 255, 255, 0.45), transparent),
+            radial-gradient(1px 1px at 76% 24%, rgba(255, 255, 255, 0.42), transparent),
+            radial-gradient(95% 65% at 50% 0%, rgba(255, 255, 255, 0.06) 0%, rgba(7, 11, 20, 0.18) 100%);
           pointer-events: none;
         }
         .home-layout > *:not(.home-ambient-bg):not(.home-ambient-veil) {
@@ -2836,8 +2840,25 @@ export default function Home() {
           max-width: 640px;
         }
         .home-hero-voice-first {
-          padding: 36px 0 18px;
+          width: 100%;
+          max-width: 560px;
+          margin: 6px auto 0;
+          padding: 36px 26px 28px;
           gap: 18px;
+          border-radius: 34px;
+          background: linear-gradient(
+            180deg,
+            rgba(255, 255, 255, 0.15) 0%,
+            rgba(203, 213, 225, 0.08) 52%,
+            rgba(15, 23, 42, 0.22) 100%
+          );
+          backdrop-filter: blur(34px) saturate(145%) brightness(1.06);
+          -webkit-backdrop-filter: blur(34px) saturate(145%) brightness(1.06);
+          border: 1px solid rgba(255, 255, 255, 0.30);
+          box-shadow:
+            0 28px 70px rgba(0, 0, 0, 0.38),
+            inset 0 1.5px 0 rgba(255, 255, 255, 0.44),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.12);
         }
         .home-explore-trigger {
           display: inline-flex;
@@ -2923,23 +2944,23 @@ export default function Home() {
           gap: 10px;
           width: 100%;
           max-width: 460px;
-          margin-top: 8px;
-          padding: 9px 12px 9px 15px;
-          border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          background: rgba(15, 23, 42, 0.56);
-          backdrop-filter: blur(22px) saturate(150%);
-          -webkit-backdrop-filter: blur(22px) saturate(150%);
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+          margin-top: 10px;
+          padding: 10px 12px 10px 16px;
+          border-radius: 22px;
+          border: 1px solid rgba(255, 255, 255, 0.72);
+          background: rgba(255, 255, 255, 0.90);
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          box-shadow: 0 14px 32px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.95);
           transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
         }
         .home-spotlight-bar:focus-within {
-          border-color: rgba(125, 211, 252, 0.55);
-          background: rgba(15, 23, 42, 0.76);
-          box-shadow: 0 12px 34px rgba(14, 165, 233, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+          border-color: #ffffff;
+          background: rgba(255, 255, 255, 0.97);
+          box-shadow: 0 16px 38px rgba(0, 0, 0, 0.28);
         }
         .home-spotlight-icon {
-          color: rgba(148, 163, 184, 0.82);
+          color: rgba(51, 65, 85, 0.65);
           flex-shrink: 0;
         }
         .home-spotlight-input {
@@ -2948,20 +2969,20 @@ export default function Home() {
           border: none;
           outline: none;
           background: transparent;
-          color: #f8fafc;
-          font-size: 13.5px;
-          font-weight: 480;
+          color: #0f172a;
+          font-size: 14px;
+          font-weight: 500;
           letter-spacing: -0.01em;
         }
         .home-spotlight-input::placeholder {
-          color: rgba(148, 163, 184, 0.76);
+          color: rgba(71, 85, 105, 0.7);
         }
         .home-spotlight-go {
-          padding: 4px 12px;
+          padding: 5px 13px;
           border-radius: 999px;
           border: none;
-          background: rgba(255, 255, 255, 0.92);
-          color: #0f172a;
+          background: #0f172a;
+          color: #ffffff;
           font-size: 12px;
           font-weight: 700;
           cursor: pointer;
@@ -3003,17 +3024,21 @@ export default function Home() {
           pointer-events: none;
         }
         .home-atlas-signal-mic.is-hero-star {
-          width: 96px;
-          height: 96px;
+          width: 92px;
+          height: 92px;
           margin-bottom: 6px;
-          border: 1.5px solid rgba(125, 211, 252, 0.58);
-          box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+          background: radial-gradient(circle, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 62%, rgba(255, 255, 255, 0.02) 100%);
+          color: rgba(255, 255, 255, 0.9);
+          border: 1px solid rgba(255, 255, 255, 0.42);
+          box-shadow: 0 0 36px rgba(255, 255, 255, 0.22), 0 12px 28px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.55);
         }
         .home-atlas-mic-core.is-hero-star {
-          width: 46px;
-          height: 46px;
-          background: rgba(255, 255, 255, 0.16);
-          border: 1px solid rgba(255, 255, 255, 0.36);
+          width: 48px;
+          height: 48px;
+          background: #ffffff;
+          color: #0f172a;
+          border: 1px solid rgba(255, 255, 255, 0.95);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

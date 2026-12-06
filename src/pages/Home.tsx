@@ -3010,23 +3010,37 @@ export default function Home() {
           pointer-events: none;
         }
         .home-atlas-signal-mic.is-hero-star {
-          width: 96px;
-          height: 96px;
-          margin-bottom: 6px;
-          border: 1.5px solid rgba(125, 211, 252, 0.58);
-          box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+          width: 108px;
+          height: 108px;
+          margin-bottom: 4px;
+          border: none;
+          border-radius: 24px;
+          background: radial-gradient(circle at 50% 38%, rgba(56, 189, 248, 0.22) 0%, rgba(14, 165, 233, 0.04) 55%, transparent 75%);
+          box-shadow: none;
+        }
+        .home-atlas-signal-mic.is-hero-star:hover {
+          transform: scale(1.06);
+          border: none;
+          box-shadow: none;
+        }
+        .home-atlas-signal-mic.is-hero-star.is-listening {
+          border: none;
+          background: radial-gradient(circle at 50% 38%, rgba(255, 59, 48, 0.28) 0%, rgba(220, 38, 38, 0.06) 58%, transparent 78%);
+          box-shadow: none;
         }
         .home-atlas-mic-core.is-hero-star {
           position: relative;
           z-index: 2;
-          width: 40px;
-          height: 40px;
-          transform: translateY(-12px);
-          background: rgba(15, 23, 42, 0.72);
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
+          width: 44px;
+          height: 44px;
+          transform: translateY(-13px);
+          background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.45), rgba(15, 23, 42, 0.88) 85%);
           border: 2px solid currentColor;
-          box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+          box-shadow: 0 0 24px rgba(56, 189, 248, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+        }
+        .home-atlas-signal-mic.is-hero-star.is-listening .home-atlas-mic-core.is-hero-star {
+          background: radial-gradient(circle at 35% 30%, rgba(255, 59, 48, 0.65), rgba(15, 23, 42, 0.88) 85%);
+          box-shadow: 0 0 28px rgba(255, 59, 48, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.5);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

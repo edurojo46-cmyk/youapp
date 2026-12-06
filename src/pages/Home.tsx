@@ -2507,15 +2507,15 @@ export default function Home() {
         }
         .home-ambient-bg {
           position: fixed;
-          inset: -18px;
+          inset: -16px;
           z-index: 0;
-          background-color: #111111;
-          background-image: url('/home-pattern-bg.jpg');
+          background-color: #0e1320;
+          background-image: url('/home-balloons-bg.jpg');
           background-size: cover;
-          background-position: center center;
+          background-position: center 35%;
           background-repeat: no-repeat;
-          filter: blur(10px) brightness(0.46) saturate(1.08);
-          transform: scale(1.05);
+          filter: blur(6px) brightness(0.66) saturate(1.1);
+          transform: scale(1.04);
           opacity: 1;
           pointer-events: none;
           overflow: hidden;
@@ -2526,9 +2526,9 @@ export default function Home() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(10, 12, 16, 0.42) 0%,
-            rgba(10, 12, 16, 0.36) 45%,
-            rgba(8, 10, 14, 0.72) 100%
+            rgba(10, 12, 22, 0.36) 0%,
+            rgba(10, 12, 22, 0.30) 45%,
+            rgba(6, 9, 18, 0.72) 100%
           );
           pointer-events: none;
         }

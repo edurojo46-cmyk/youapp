@@ -1536,25 +1536,26 @@ export default function Home() {
               aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
               title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
             >
-              <RadioTower
-                size={40}
-                strokeWidth={1.9}
-                className="home-atlas-tower-backdrop"
-                aria-hidden="true"
-              />
               <svg
                 className="home-atlas-signal-arcs"
                 viewBox="0 0 96 96"
                 fill="none"
                 aria-hidden="true"
               >
-                <path d="M25 30 C15 40 15 56 25 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
-                <path d="M15 21 C2 35 2 61 15 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
-                <path d="M71 30 C81 40 81 56 71 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
-                <path d="M81 21 C94 35 94 61 81 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
+                {/* Ondas irradiando desde el redondel-micrófono (centro en 48, 36) */}
+                <path d="M23 22 C14 30 14 42 23 50" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.95" />
+                <path d="M13 14 C1 26 1 46 13 58" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.48" />
+                <path d="M73 22 C82 30 82 42 73 50" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" opacity="0.95" />
+                <path d="M83 14 C95 26 95 46 83 58" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.48" />
+                {/* Estructura de torre de señal naciendo directamente del redondel del micrófono */}
+                <path d="M41 54 L29 84" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
+                <path d="M55 54 L67 84" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.92" />
+                <path d="M36.5 66 H59.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.82" />
+                <path d="M32.5 76 H63.5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" opacity="0.82" />
+                <path d="M37 66 L62.5 76 M59 66 L33.5 76" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
               </svg>
               <span className="home-atlas-mic-core is-hero-star">
-                <Mic size={28} strokeWidth={2.2} />
+                <Mic size={22} strokeWidth={2.3} />
               </span>
             </button>
 
@@ -3015,31 +3016,17 @@ export default function Home() {
           border: 1.5px solid rgba(125, 211, 252, 0.58);
           box-shadow: 0 0 38px rgba(56, 189, 248, 0.38), 0 12px 32px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
         }
-        .home-atlas-tower-backdrop {
-          position: absolute;
-          left: 50%;
-          bottom: 5px;
-          transform: translateX(-50%);
-          color: rgba(125, 211, 252, 0.82);
-          filter: drop-shadow(0 0 10px rgba(56, 189, 248, 0.55));
-          pointer-events: none;
-          z-index: 1;
-          transition: color 0.2s ease, transform 0.2s ease;
-        }
-        .home-atlas-signal-mic.is-listening .home-atlas-tower-backdrop {
-          color: rgba(255, 105, 97, 0.9);
-          transform: translateX(-50%) scale(1.06);
-        }
         .home-atlas-mic-core.is-hero-star {
           position: relative;
           z-index: 2;
-          width: 42px;
-          height: 42px;
-          transform: translateY(-14px);
-          background: rgba(15, 23, 42, 0.62);
+          width: 40px;
+          height: 40px;
+          transform: translateY(-12px);
+          background: rgba(15, 23, 42, 0.72);
           backdrop-filter: blur(6px);
           -webkit-backdrop-filter: blur(6px);
-          border: 1px solid rgba(255, 255, 255, 0.42);
+          border: 2px solid currentColor;
+          box-shadow: 0 0 18px rgba(56, 189, 248, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.45);
         }
         .home-hero-voice-title {
           font-size: clamp(22px, 3.2vw, 31px) !important;

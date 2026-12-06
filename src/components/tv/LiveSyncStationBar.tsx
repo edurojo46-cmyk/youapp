@@ -389,6 +389,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
             </button>
           ) : (
             <form
+              noValidate
               onSubmit={handleSubmitQuickVideo}
               style={{
                 display: 'flex',

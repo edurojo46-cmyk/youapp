@@ -74,6 +74,7 @@ import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
 } from '../lib/tv/atlasSignalBuilder';
+import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import {
   buildDemographicSurpriseTopics,
   inferUserDemographics,
@@ -3550,16 +3551,56 @@ export default function MiSenal1() {
 
                 const queryTopic = cleanTopic || trimmed;
                 setCuratedToast(`🔎 ATLAS buscando «${queryTopic}» en YouTube…`);
+
+                // 1) Búsqueda directa y exacta por título en YouTube (ideal para títulos puntuales como "rial destroza a anelo")
+                const existingVids = new Set(
+                  (activeSignal?.schedule || []).map((b) =>
+                    String(b.contentItem?.providerId || b.contentItem?.id || '').trim()
+                  )
+                );
+                const ytHits = await searchYouTubeVideos(queryTopic, 8);
+                const cleanYtHits = (ytHits || []).filter(
+                  (v) => v?.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId)
+                );
+                const exactHit =
+                  cleanYtHits.find((v) => !existingVids.has(v.videoId)) || cleanYtHits[0] || null;
+
+                if (exactHit) {
+                  const directBlock: ScheduleBlock = {
+                    id: `yt-search-${exactHit.videoId}-${Date.now()}`,
+                    position: activeSignal?.schedule?.length || 0,
+                    startOffsetSec: 0,
+                    durationSec: 360,
+                    topic: queryTopic,
+                    contentItem: {
+                      id: exactHit.videoId,
+                      provider: 'youtube',
+                      providerId: exactHit.videoId,
+                      title: exactHit.title || queryTopic,
+                      channelTitle: exactHit.channelTitle || 'YouTube',
+                      channelName: exactHit.channelTitle || 'YouTube',
+                      channelId: exactHit.channelId || '',
+                      thumbnailUrl:
+                        exactHit.thumbnail || `https://i.ytimg.com/vi/${exactHit.videoId}/hqdefault.jpg`,
+                      thumbnail:
+                        exactHit.thumbnail || `https://i.ytimg.com/vi/${exactHit.videoId}/hqdefault.jpg`,
+                      videoUrl: exactHit.videoUrl || `https://www.youtube.com/watch?v=${exactHit.videoId}`,
+                      durationSec: 360,
+                      isLive: Boolean(exactHit.isLive)
+                    } as any
+                  };
+                  handleAddBlockToSignal(directBlock);
+                  window.setTimeout(() => jumpTo(directBlock.id), 120);
+                  setCuratedToast(`✓ ATLAS encontró y sumó: ${directBlock.contentItem.title}`);
+                  return true;
+                }
+
+                // 2) Fallback: motor temático ATLAS si no hubo match directo
                 const draft = await buildAtlasDraftSignal({
                   topic: queryTopic,
                   targetCount: 3
                 });
                 if (draft && draft.videos.length > 0) {
-                  const existingVids = new Set(
-                    (activeSignal?.schedule || []).map((b) =>
-                      String(b.contentItem?.providerId || b.contentItem?.id || '').trim()
-                    )
-                  );
                   const chosen =
                     draft.videos.find((v) => !existingVids.has(v.videoId)) || draft.videos[0];
                   const converted = convertAtlasDraftToCustomSignal(

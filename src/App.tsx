@@ -25,6 +25,7 @@ import OndaViva from './pages/OndaViva';
 import SignalsDirectoryPage from './pages/SignalsDirectoryPage';
 import ProgramarTV from './pages/ProgramarTV';
 import MiSenal1 from './pages/MiSenal1';
+import VivoRoomPage from './pages/VivoRoomPage';
 import YouAppChannelPage from './pages/YouAppChannelPage';
 import SignalAudioNewsPage from './pages/SignalAudioNewsPage';
 import ArgentinaNewsPage from './pages/ArgentinaNewsPage';
@@ -253,6 +254,7 @@ function App() {
         <Route path="/cine" element={<CinePage />} />
         <Route path="/programartv" element={<Navigate to="/mitv" replace />} />
         <Route path="/misenal1" element={<MiSenalPublicOrProtectedRoute />} />
+        <Route path="/vivo/:roomId" element={<VivoRoomPage />} />
         <Route path="/senales" element={<SignalsDirectoryPage />} />
         <Route path="/misenal-medios" element={<ProtectedRoute><SignalAudioNewsPage /></ProtectedRoute>} />
         <Route path="/diarios" element={<ProtectedRoute><ArgentinaNewsPage /></ProtectedRoute>} />

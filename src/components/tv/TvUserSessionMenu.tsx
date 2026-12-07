@@ -1172,6 +1172,41 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                   </button>
                 </div>
               )}
+
+              {/* 5. TÉRMINOS Y PRIVACIDAD (discreto al pie del menú, estándar YouTube/Spotify) */}
+              <div
+                style={{
+                  borderTop: isGlass ? '1px solid rgba(255, 255, 255, 0.08)' : '1px solid #f1f5f9',
+                  paddingTop: 7,
+                  paddingBottom: 2,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 8,
+                  fontSize: 11,
+                  color: isGlass ? 'rgba(245, 245, 247, 0.62)' : '#64748b'
+                }}
+              >
+                <a
+                  href="/terms.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
+                  style={{ color: 'inherit', textDecoration: 'none', fontWeight: 600 }}
+                >
+                  Términos
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setOpen(false)}
+                  style={{ color: 'inherit', textDecoration: 'none', fontWeight: 600 }}
+                >
+                  Privacidad
+                </a>
+              </div>
             </>
           )}
         </div>

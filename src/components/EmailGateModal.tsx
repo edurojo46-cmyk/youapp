@@ -88,7 +88,25 @@ export default function EmailGateModal({ channelId, channelName, onUnlocked }: E
         </form>
 
         <span className="privacy-note">
-          🔒 No enviamos spam. Tus datos van directo al creador del canal.
+          🔒 No enviamos spam. Al continuar aceptás los{' '}
+          <a
+            href="/terms.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: '#93c5fd', textDecoration: 'underline' }}
+          >
+            Términos
+          </a>{' '}
+          y la{' '}
+          <a
+            href="/privacy.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ color: '#93c5fd', textDecoration: 'underline' }}
+          >
+            Privacidad
+          </a>
+          .
         </span>
       </div>
 

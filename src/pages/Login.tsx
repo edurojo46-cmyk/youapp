@@ -248,6 +248,38 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
               </span>
               {!loading && (mode === 'forgot' ? <KeyRound size={18} className="btn-icon" /> : <ArrowRight size={20} className="btn-icon" />)}
             </button>
+
+            {mode !== 'forgot' && (
+              <p
+                style={{
+                  margin: '4px 0 0',
+                  fontSize: '11.5px',
+                  lineHeight: 1.45,
+                  textAlign: 'center',
+                  color: 'rgba(226, 232, 240, 0.72)'
+                }}
+              >
+                Al {mode === 'register' ? 'registrarte' : 'continuar'}, aceptás los{' '}
+                <a
+                  href="/terms.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#60a5fa', textDecoration: 'underline' }}
+                >
+                  Términos de Servicio
+                </a>{' '}
+                y la{' '}
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#60a5fa', textDecoration: 'underline' }}
+                >
+                  Política de Privacidad
+                </a>
+                .
+              </p>
+            )}
           </form>
 
           <div className="auth-footer">

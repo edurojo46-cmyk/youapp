@@ -2495,7 +2495,69 @@ export default function MiSenal1() {
     }
   };
 
+  // DJ Fade-in (1,2 s al arrancar) y Fade-out (últimos 2,5 s) en señales musicales para transiciones de radio real
+  useEffect(() => {
+    if (!isMusicInfiniteEligible || !currentBlock?.id) return;
+    const storeState = usePlayerStore.getState();
+    if (storeState.isMuted) return;
+
+    const targetVol = Math.max(20, Math.min(100, Math.round((storeState.volume || 1) * 100)));
+    let step = 0;
+    const steps = 6;
+    const fadeInTimer = window.setInterval(() => {
+      step += 1;
+      const pApi: any = playerRef.current || usePlayerStore.getState().playerApi;
+      if (!pApi || usePlayerStore.getState().isMuted) {
+        window.clearInterval(fadeInTimer);
+        return;
+      }
+      const nextVol = Math.round(22 + ((targetVol - 22) * step) / steps);
+      try {
+        pApi.setVolume?.(nextVol / 100);
+      } catch {
+        // ignore
+      }
+      if (step >= steps) window.clearInterval(fadeInTimer);
+    }, 200);
+
+    const fadeOutWatcher = window.setInterval(() => {
+      const st = usePlayerStore.getState();
+      if (st.isMuted || st.playbackState !== 'playing') return;
+      const dur = Number(st.duration || 0);
+      const ct = Number(st.currentTime || 0);
+      if (dur <= 30) return;
+      const rem = dur - ct;
+      if (rem > 0.15 && rem <= 2.5) {
+        const pApi: any = playerRef.current || st.playerApi;
+        const factor = Math.max(0.18, rem / 2.5);
+        try {
+          pApi?.setVolume?.((targetVol * factor) / 100);
+        } catch {
+          // ignore
+        }
+      }
+    }, 350);
+
+    return () => {
+      window.clearInterval(fadeInTimer);
+      window.clearInterval(fadeOutWatcher);
+    };
+  }, [isMusicInfiniteEligible, currentBlock?.id]);
+
   const handleNext = () => {
+    // Oído editorial: si el usuario salta manualmente antes de los 15 s, ATLAS aprende que ese clima ahora no va
+    if (isMusicInfiniteEligible && currentBlock) {
+      const ct = Number(usePlayerStore.getState().currentTime || 0);
+      if (ct > 1 && ct < 15) {
+        recordAtlasEarFeedback(
+          {
+            title: currentBlock.contentItem?.title,
+            channelName: currentBlock.contentItem?.channelTitle || (currentBlock.contentItem as any)?.channelName
+          },
+          'fast_skip'
+        );
+      }
+    }
     setViewMode('single');
     next();
   };
@@ -2912,6 +2974,16 @@ export default function MiSenal1() {
   }, [repeaterHandoff, executeRepeaterHandoff]);
 
   const handleVideoEndedWithContinuousMode = useCallback(() => {
+    // Oído editorial: canción escuchada completa refuerza ese clima/pilar en ATLAS
+    if (isMusicInfiniteEligible && currentBlock) {
+      recordAtlasEarFeedback(
+        {
+          title: currentBlock.contentItem?.title,
+          channelName: currentBlock.contentItem?.channelTitle || (currentBlock.contentItem as any)?.channelName
+        },
+        'complete'
+      );
+    }
     // Si el Director está en vivo conectado ('live-host'), esperamos su cambio para no chocar (bucle 1↔2).
     // Si el Director cerró el celular ('virtual-247'), la PC sigue pasando sola al siguiente video sin cortarse jamás.
     if (isListeningLiveSync && liveSyncListenerMode === 'live-host') {

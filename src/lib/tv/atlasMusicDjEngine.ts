@@ -232,7 +232,7 @@ function textureJumpPenalty(a: SonicTexture, b: SonicTexture): number {
  * - Alternancia vocal / instrumental y diversidad de pilares (evita 2 instrumentales o 2 del mismo pilar pegados).
  */
 function sequenceTracksFipKexp<
-  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null }
+  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null }
 >(tracks: T[], isNight: boolean): T[] {
   if (tracks.length <= 3) return tracks;
 
@@ -267,8 +267,26 @@ function sequenceTracksFipKexp<
     let bestPenalty = Infinity;
 
     for (let i = 0; i < remaining.length; i += 1) {
-      const cand = remaining[i].profile;
+      const item = remaining[i];
+      const cand = item.profile;
       let penalty = Math.abs(cand.energy - targetE) * 1.6;
+
+      // Regla DJ #1 — Apertura con Gancho Infalible:
+      // El tema #1 debe enganchar en los primeros 10 segundos (clásico muy querido / Música Oro / top100);
+      // las joyas más ocultas entran a partir del #2 y #3.
+      if (slot === 0) {
+        const tags = Array.isArray(item.track.tags) ? item.track.tags : [];
+        const views = Number(item.track.views || 0);
+        const isHighAppeal =
+          views >= 250_000 ||
+          tags.includes('musica-oro') ||
+          tags.some((t) => t.startsWith('top100-'));
+        if (isHighAppeal && (cand.energy === 2 || cand.energy === 3)) {
+          penalty -= 2.4;
+        } else if (!isHighAppeal) {
+          penalty += 1.2;
+        }
+      }
 
       // Regla FIP: evitar 2 del mismo pilar seguidos
       if (prev && cand.pillar === prev.pillar) penalty += 2.2;

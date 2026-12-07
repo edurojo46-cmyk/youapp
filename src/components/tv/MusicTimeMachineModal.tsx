@@ -67,8 +67,9 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
         position: 'fixed',
         inset: 0,
         zIndex: 9990,
-        background: 'rgba(10, 12, 18, 0.72)',
-        backdropFilter: 'blur(12px)',
+        background: 'rgba(6, 10, 18, 0.56)',
+        backdropFilter: 'blur(18px) saturate(160%)',
+        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -79,24 +80,42 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 500,
-          borderRadius: 24,
-          background: 'linear-gradient(160deg, rgba(24, 26, 34, 0.96), rgba(14, 16, 22, 0.98))',
-          border: '1px solid rgba(255, 255, 255, 0.14)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.55)',
-          color: '#f5f5f7',
+          maxWidth: 520,
+          borderRadius: 28,
+          background:
+            'linear-gradient(155deg, rgba(255, 255, 255, 0.16) 0%, rgba(15, 23, 42, 0.52) 55%, rgba(255, 255, 255, 0.08) 100%)',
+          backdropFilter: 'blur(28px) saturate(185%)',
+          WebkitBackdropFilter: 'blur(28px) saturate(185%)',
+          border: '1px solid rgba(255, 255, 255, 0.26)',
+          boxShadow:
+            'inset 0 1px 1.5px rgba(255, 255, 255, 0.45), inset 0 -1px 1px rgba(255, 255, 255, 0.08), 0 28px 70px rgba(0, 0, 0, 0.5)',
+          color: '#f8fafc',
           padding: 22
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-            <Globe2 size={20} color="#34d399" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span
+              style={{
+                width: 34,
+                height: 34,
+                borderRadius: 12,
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                background: 'linear-gradient(155deg, rgba(56, 189, 248, 0.24), rgba(255, 255, 255, 0.06))',
+                boxShadow: 'inset 0 1px 1px rgba(255, 255, 255, 0.4)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Globe2 size={18} color="#38bdf8" />
+            </span>
             <div>
               <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, letterSpacing: '-0.02em' }}>
                 Máquina del Tiempo Musical
               </h3>
-              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'rgba(245, 245, 247, 0.65)' }}>
-                Elegí un país y una década — ATLAS arma tu señal al instante
+              <p style={{ margin: '2px 0 0', fontSize: 12, color: 'rgba(241, 245, 249, 0.72)' }}>
+                Elegí país y década — ATLAS arma tu señal al instante
               </p>
             </div>
           </div>
@@ -105,16 +124,18 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
             onClick={onClose}
             aria-label="Cerrar"
             style={{
-              width: 30,
-              height: 30,
+              width: 32,
+              height: 32,
               borderRadius: 999,
-              border: '1px solid rgba(255,255,255,0.14)',
-              background: 'rgba(255,255,255,0.08)',
-              color: '#f5f5f7',
+              border: '1px solid rgba(255,255,255,0.22)',
+              background: 'rgba(255,255,255,0.1)',
+              backdropFilter: 'blur(14px)',
+              color: '#f8fafc',
               display: 'inline-flex',
               alignItems: 'center',
               justifyContent: 'center',
-              cursor: 'pointer'
+              cursor: 'pointer',
+              boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.32)'
             }}
           >
             <X size={15} />
@@ -122,10 +143,10 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
         </div>
 
         <div style={{ marginBottom: 16 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(226,232,240,0.7)', marginBottom: 9 }}>
             1. País
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 7 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
             {COUNTRIES.map((c) => {
               const active = c.code === selectedCountry.code;
               return (
@@ -134,16 +155,23 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
                   type="button"
                   onClick={() => setSelectedCountry(c)}
                   style={{
-                    padding: '8px 10px',
-                    borderRadius: 12,
-                    border: active ? '1px solid #34d399' : '1px solid rgba(255,255,255,0.1)',
-                    background: active ? 'rgba(52, 211, 153, 0.18)' : 'rgba(255,255,255,0.05)',
-                    color: '#f5f5f7',
+                    padding: '10px 10px',
+                    borderRadius: 16,
+                    border: active ? '1px solid rgba(56, 189, 248, 0.65)' : '1px solid rgba(255,255,255,0.18)',
+                    background: active
+                      ? 'linear-gradient(155deg, rgba(56, 189, 248, 0.28), rgba(255, 255, 255, 0.1))'
+                      : 'linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    boxShadow: active
+                      ? 'inset 0 1px 1.5px rgba(255,255,255,0.48), 0 6px 18px rgba(56, 189, 248, 0.2)'
+                      : 'inset 0 1px 1px rgba(255,255,255,0.28)',
+                    color: '#f8fafc',
                     fontSize: 12.5,
-                    fontWeight: active ? 700 : 500,
+                    fontWeight: active ? 700 : 550,
                     display: 'flex',
                     alignItems: 'center',
-                    gap: 6,
+                    gap: 7,
                     cursor: 'pointer'
                   }}
                 >
@@ -156,10 +184,10 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
         </div>
 
         <div style={{ marginBottom: 20 }}>
-          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(255,255,255,0.55)', marginBottom: 8 }}>
+          <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(226,232,240,0.7)', marginBottom: 9 }}>
             2. Década
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 7 }}>
             {DECADES.map((d) => {
               const active = d === selectedDecade;
               return (
@@ -168,13 +196,20 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
                   type="button"
                   onClick={() => setSelectedDecade(d)}
                   style={{
-                    padding: '8px 4px',
-                    borderRadius: 10,
-                    border: active ? '1px solid #60a5fa' : '1px solid rgba(255,255,255,0.1)',
-                    background: active ? 'rgba(0, 113, 227, 0.28)' : 'rgba(255,255,255,0.05)',
-                    color: '#f5f5f7',
+                    padding: '10px 4px',
+                    borderRadius: 14,
+                    border: active ? '1px solid rgba(251, 191, 36, 0.65)' : '1px solid rgba(255,255,255,0.18)',
+                    background: active
+                      ? 'linear-gradient(155deg, rgba(251, 191, 36, 0.28), rgba(255, 255, 255, 0.1))'
+                      : 'linear-gradient(155deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.04))',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    boxShadow: active
+                      ? 'inset 0 1px 1.5px rgba(254, 243, 199, 0.5), 0 6px 18px rgba(251, 191, 36, 0.18)'
+                      : 'inset 0 1px 1px rgba(255,255,255,0.28)',
+                    color: active ? '#fef3c7' : '#f8fafc',
                     fontSize: 12,
-                    fontWeight: active ? 700 : 500,
+                    fontWeight: active ? 700 : 550,
                     cursor: 'pointer'
                   }}
                 >
@@ -191,11 +226,16 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
           onClick={handleGo}
           style={{
             width: '100%',
-            padding: '12px 16px',
-            borderRadius: 14,
-            border: 'none',
-            background: 'linear-gradient(135deg, #0071e3, #10b981)',
-            color: '#fff',
+            padding: '13px 16px',
+            borderRadius: 18,
+            border: '1px solid rgba(56, 189, 248, 0.6)',
+            background:
+              'linear-gradient(135deg, rgba(14, 165, 233, 0.45), rgba(16, 185, 129, 0.38))',
+            backdropFilter: 'blur(18px)',
+            WebkitBackdropFilter: 'blur(18px)',
+            boxShadow:
+              'inset 0 1px 1.5px rgba(255, 255, 255, 0.45), 0 12px 28px rgba(14, 165, 233, 0.25)',
+            color: '#ffffff',
             fontSize: 14,
             fontWeight: 700,
             display: 'inline-flex',

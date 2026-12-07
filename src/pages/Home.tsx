@@ -202,14 +202,18 @@ export default function Home() {
     );
     try {
       // 1) Si el país tiene bóveda curada propia (ej. top100-alemania, top100-japon, top100-argentina),
-      //    usarla primero para garantizar 100 % música auténtica de ESE país (cero artistas de otro país)
+      //    usarla primero SOLO si tiene al menos 6 temas auténticos de ESA década exacta.
       if (sel.vaultTag) {
-        const vaultRes = await buildExquisiteHiddenGemsSignal(12, sel.vaultTag);
+        const vaultRes = await buildExquisiteHiddenGemsSignal(12, sel.vaultTag, { decade: sel.decade });
         if (vaultRes && vaultRes.signal && vaultRes.videoCount >= 6) {
           const renamed = {
             ...vaultRes.signal,
             name: sel.signalTitle,
-            prompt: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade}) · 100 % ${sel.countryLabel}`
+            prompt: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade}) · 100 % ${sel.countryLabel}`,
+            schedule: (vaultRes.signal.schedule || []).map((blk, idx) => ({
+              ...blk,
+              topic: `${sel.signalTitle} · #${idx + 1}`
+            }))
           };
           useSignalStore.getState().setSignal(renamed, { saveToOwn: false });
           setTimeMachineOpen(false);

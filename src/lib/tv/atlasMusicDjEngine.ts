@@ -915,13 +915,60 @@ function resolveVaultTheme(rawTheme?: string): { label: string; tags: string[] }
   return null;
 }
 
+function sanitizeVaultChannelName(rawCreator: unknown, title: string): string {
+  const clean = String(rawCreator || '').trim();
+  const isPipelineJunk =
+    !clean ||
+    /\b(bluesky|jetstream|backfill|at protocol|drain|ingest|pipeline|crawler|bot)\b/i.test(clean);
+  if (!isPipelineJunk) return clean;
+  const split = String(title || '').split(/\s+[-–—|]\s+/);
+  if (split.length >= 2 && split[0].trim().length >= 2 && split[0].trim().length <= 42) {
+    return split[0].trim();
+  }
+  return 'Archivo Vinilo';
+}
+
+function matchesRequestedDecade(row: { title?: unknown; tags?: unknown }, decade?: string): boolean {
+  const cleanDecade = String(decade || '').trim().toLowerCase();
+  if (!cleanDecade) return true;
+  const decadeNum = Number(cleanDecade.replace(/[^0-9]/g, ''));
+  if (!Number.isFinite(decadeNum) || decadeNum < 1920 || decadeNum > 2020) return true;
+
+  const tags = Array.isArray(row.tags) ? row.tags.map((t) => String(t).toLowerCase()) : [];
+  const shortDecade = `${String(decadeNum).slice(2)}s`;
+  if (
+    tags.includes(`decade-${decadeNum}s`) ||
+    tags.includes(`${decadeNum}s`) ||
+    tags.includes(shortDecade)
+  ) {
+    return true;
+  }
+
+  const title = String(row.title || '');
+  // Descartar remixes/mashups/bootlegs modernos cuando se pide una década clásica
+  if (decadeNum <= 1990 && /\b(remix|mashup|bootleg|techno cover|edm|tiktok|sped up|slowed)\b/i.test(title)) {
+    return false;
+  }
+
+  // Buscar años explícitos (1950..2029) en el título
+  const years = Array.from(title.matchAll(/\b(19[4-9]\d|20[0-2]\d)\b/g)).map((m) => Number(m[1]));
+  if (years.length > 0) {
+    const hasMatchYear = years.some((y) => y >= decadeNum && y <= decadeNum + 9);
+    const hasModernConflict = decadeNum <= 1990 && years.some((y) => y >= 2015 && !/remaster/i.test(title));
+    return hasMatchYear && !hasModernConflict;
+  }
+
+  return false;
+}
+
 async function fetchHiddenGemsFromVault(params: {
   targetCount: number;
   themeFilter?: string;
+  decade?: string;
   isMorning: boolean;
   isNight: boolean;
 }): Promise<AgeDjSignalResult | null> {
-  const { targetCount, themeFilter, isMorning, isNight } = params;
+  const { targetCount, themeFilter, decade, isMorning, isNight } = params;
   const resolvedTheme = resolveVaultTheme(themeFilter);
 
   try {
@@ -943,8 +990,14 @@ async function fetchHiddenGemsFromVault(params: {
       query = query.range(randomOffset, randomOffset + 139);
     }
 
-    const { data, error } = await (resolvedTheme ? query.limit(isOroMode ? 1200 : 300) : query);
-    if (error || !Array.isArray(data) || data.length < 4) return null;
+    const { data: rawData, error } = await (resolvedTheme ? query.limit(isOroMode ? 1200 : 300) : query);
+    if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
+
+    // Si el usuario pidió una década exacta (Máquina del Tiempo País × Década),
+    // filtrar estrictamente por esa década para NO mezclar trap/EDM de 2022 en 1970s.
+    // Si la bóveda no tiene al menos 6 temas de esa década, devolver null para que actúe el motor en vivo.
+    const data = decade ? rawData.filter((row) => matchesRequestedDecade(row, decade)) : rawData;
+    if (decade && data.length < 6) return null;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
@@ -1048,11 +1101,12 @@ async function fetchHiddenGemsFromVault(params: {
 
     const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => {
       const vid = row.videoId;
+      const cleanTitle = String(row.title || 'Joya Oculta').trim();
       return {
         videoId: vid,
         provider: 'youtube',
-        title: String(row.title || 'Joya Oculta').trim(),
-        channelName: String(row.creator_name || 'Archivo Vinilo').trim(),
+        title: cleanTitle,
+        channelName: sanitizeVaultChannelName(row.creator_name, cleanTitle),
         thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
         durationSec: Number(row.duration_seconds || 260),
         role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo'
@@ -1126,7 +1180,8 @@ async function fetchHiddenGemsFromVault(params: {
  */
 export async function buildExquisiteHiddenGemsSignal(
   targetCount = 12,
-  themeFilter?: string
+  themeFilter?: string,
+  options?: { decade?: string }
 ): Promise<AgeDjSignalResult | null> {
   const h = new Date().getHours();
   const isMorning = h >= 6 && h < 13;
@@ -1136,10 +1191,12 @@ export async function buildExquisiteHiddenGemsSignal(
   const vaultResult = await fetchHiddenGemsFromVault({
     targetCount,
     themeFilter,
+    decade: options?.decade,
     isMorning,
     isNight
   });
   if (vaultResult) return vaultResult;
+  if (options?.decade) return null;
 
   // 2) Fallback en vivo vía YouTube si la bóveda no devolvió suficientes resultados
   const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));

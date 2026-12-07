@@ -2954,7 +2954,7 @@ export function convertAtlasDraftToCustomSignal(
       position: idx,
       startOffsetSec: offset,
       durationSec: dur,
-      topic: `${finalTitle} · ${EDITORIAL_ROLE_LABELS[v.role]}`,
+      topic: `${finalTitle} · ${EDITORIAL_ROLE_LABELS[v.role] || (idx === 0 ? 'Apertura' : idx === uniqueVideos.length - 1 ? 'Cierre' : 'Selección')}`,
       role: v.role,
       contentItem: {
         id: v.videoId,

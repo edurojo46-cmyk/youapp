@@ -10,6 +10,7 @@ import { supabaseAnonKey, supabaseUrl } from '../supabase';
 const UNPLAYABLE_YT_ERROR_CODES = new Set<number>([100, 101, 150]);
 const YT_VIDEO_ID_RE = /^[A-Za-z0-9_-]{11}$/;
 const SESSION_KEY = 'youapp_unplayable_yt_ids_v1';
+const LOCAL_KEY = 'youapp_unplayable_yt_ids_persist_v1';
 
 const reportedIds = new Set<string>();
 const consecutiveSkips = new Map<string, number>();
@@ -26,26 +27,38 @@ export function resetAutoSkip(playerKey: string): void {
 
 function loadSessionBlockedIds(): void {
   if (typeof window === 'undefined') return;
-  try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      for (const id of parsed) {
-        if (typeof id === 'string' && YT_VIDEO_ID_RE.test(id)) {
-          reportedIds.add(id);
+  const stores = [
+    () => window.localStorage.getItem(LOCAL_KEY),
+    () => window.sessionStorage.getItem(SESSION_KEY)
+  ];
+  for (const read of stores) {
+    try {
+      const raw = read();
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        for (const id of parsed) {
+          if (typeof id === 'string' && YT_VIDEO_ID_RE.test(id)) {
+            reportedIds.add(id);
+          }
         }
       }
+    } catch {
+      // ignore storage errors
     }
-  } catch {
-    // ignore storage errors
   }
 }
 
 function persistSessionBlockedIds(): void {
   if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify(Array.from(reportedIds).slice(-500));
   try {
-    window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(Array.from(reportedIds).slice(-200)));
+    window.sessionStorage.setItem(SESSION_KEY, serialized);
+  } catch {
+    // ignore storage errors
+  }
+  try {
+    window.localStorage.setItem(LOCAL_KEY, serialized);
   } catch {
     // ignore storage errors
   }

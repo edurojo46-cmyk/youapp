@@ -16,6 +16,7 @@ import {
 import type { CustomSignal } from './signalTypes';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 import { supabase } from '../supabase';
+import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import {
   getTodayServedMusicState,
   isTrackServedToday,
@@ -1057,9 +1058,12 @@ async function fetchHiddenGemsFromVault(params: {
 
     const freshFirst = [...freshTodayAnd48h, ...freshTodayOnly, ...servedTodayFallback];
 
-    // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews) + cero temas repetidos
+    // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews),
+    // cero videos ya marcados con Error 100/101/150 y cero temas repetidos
     const musicOnlyRows = freshFirst.filter(
-      (row) => !isNonMusicTalkOrInterview(String(row.title || ''), String(row.creator_name || ''))
+      (row) =>
+        !isVideoMarkedUnplayable(String(row.video_id || '')) &&
+        !isNonMusicTalkOrInterview(String(row.title || ''), String(row.creator_name || ''))
     );
     const dedupedByTrack = dedupeSignalVideosByTrack(
       musicOnlyRows.map((row) => ({

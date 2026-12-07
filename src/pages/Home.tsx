@@ -2361,42 +2361,101 @@ export default function Home() {
               </div>
             )}
 
-            {/* SOLO 2 ATAJOS SOBRIOS EN VIDRIO ESMERILADO (CERO RUIDO VISUAL) */}
+            {/* 5 ATAJOS SOBRIOS EN VIDRIO ESMERILADO CON PUNTOS DE COLOR Y MÚSICA ORO EN EL CENTRO */}
             <div className="home-briefing-row home-quick-chips home-apple-pills">
-              <button
-                type="button"
-                className="home-glass-chip is-apple"
-                disabled={buildingGems || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="1.000+ obras maestras curadas · cero repeticiones en el día"
-              >
-                <span>{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
-              </button>
               <button
                 type="button"
                 className="home-glass-chip is-apple"
                 disabled={buildingTimeMachine}
                 onClick={() => setTimeMachineOpen(true)}
                 title="Máquina del Tiempo Musical · Elegí país y década"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span>🌍 País × Década</span>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: '#38bdf8',
+                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.75)',
+                    flexShrink: 0
+                  }}
+                />
+                <span>País × Década</span>
               </button>
+
               <button
                 type="button"
                 className="home-glass-chip is-apple"
                 disabled={buildingCineOro || buildingGems || buildingDj}
                 onClick={() => void handleLaunchCineOro()}
-                title="ATLAS Cinéfilo · Películas y documentales completos verificados (sin tráilers)"
+                title="ATLAS Cinéfilo · 250+ películas y documentales completos verificados (sin tráilers)"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span>{buildingCineOro ? 'Abriendo…' : '🎬 Cine Oro'}</span>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: '#a78bfa',
+                    boxShadow: '0 0 8px rgba(167, 139, 250, 0.75)',
+                    flexShrink: 0
+                  }}
+                />
+                <span>{buildingCineOro ? 'Abriendo…' : 'Cine Oro'}</span>
               </button>
+
+              <button
+                type="button"
+                className="home-glass-chip is-apple"
+                disabled={buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchHiddenGems('musica oro')}
+                title="1.000+ obras maestras curadas · cero repeticiones en el día"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  borderColor: 'rgba(251, 191, 36, 0.38)',
+                  background: 'rgba(251, 191, 36, 0.1)',
+                  color: '#fef3c7',
+                  fontWeight: 650
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: 999,
+                    background: '#fbbf24',
+                    boxShadow: '0 0 10px rgba(251, 191, 36, 0.9)',
+                    flexShrink: 0
+                  }}
+                />
+                <span>{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+              </button>
+
               <button
                 type="button"
                 className="home-glass-chip is-apple"
                 disabled={buildingSurprise || buildingDj}
                 onClick={() => void handleAcceptSurpriseSignal()}
                 title="ATLAS arma al instante una señal curada para vos"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: '#fb7185',
+                    boxShadow: '0 0 8px rgba(251, 113, 133, 0.75)',
+                    flexShrink: 0
+                  }}
+                />
                 <span>
                   {buildingSurprise
                     ? 'Armando…'
@@ -2405,13 +2464,26 @@ export default function Home() {
                       : 'Sorprendeme'}
                 </span>
               </button>
+
               <button
                 type="button"
                 className="home-glass-chip is-apple"
                 onClick={openSpotifyAudioDrawer}
                 title="Música en audio directo que sigue sonando con la pantalla apagada"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span>🎧 Audio 24/7</span>
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 7,
+                    height: 7,
+                    borderRadius: 999,
+                    background: '#34d399',
+                    boxShadow: '0 0 8px rgba(52, 211, 153, 0.75)',
+                    flexShrink: 0
+                  }}
+                />
+                <span>Audio 24/7</span>
               </button>
             </div>
           </div>

@@ -83,7 +83,10 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
 import { PiperEditorModal } from '../components/profile/PiperEditorModal';
-import { SignalClipboardBanner } from '../components/tv/SignalCopyPasteOverlay';
+import {
+  SignalClipboardBanner,
+  SignalCopyPasteButtons
+} from '../components/tv/SignalCopyPasteOverlay';
 import { SignalCardMenu } from '../components/tv/SignalCardMenu';
 import {
   SignalMosaicCover,
@@ -1817,6 +1820,15 @@ export default function ChannelProfile() {
                                     </div>
                                   )}
                                   <div className="fbp-sig-scrim" />
+                                  {(sig.category === 'tv' || sig.category === 'musica') &&
+                                    !sig.id.startsWith('mitv-') &&
+                                    !sig.id.startsWith('ym-') && (
+                                      <SignalCopyPasteButtons
+                                        signalId={sig.id}
+                                        signalName={sig.name}
+                                        canPaste={isOwner}
+                                      />
+                                    )}
                                   <SignalCardMenu
                                     signalId={sig.id}
                                     signalName={sig.name}

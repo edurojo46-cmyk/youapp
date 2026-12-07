@@ -116,6 +116,14 @@ import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscov
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
 import { SignalPollsDrawer } from '../components/tv/SignalPollsDrawer';
 import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
+import {
+  SignalClipboardBanner,
+  useSignalClipboard
+} from '../components/tv/SignalCopyPasteOverlay';
+import {
+  copySignalToClipboard,
+  pasteClipboardIntoSignal
+} from '../lib/tv/signalClipboardStore';
 import { SignalEventCoverageDrawer } from '../components/tv/SignalEventCoverageDrawer';
 import { DigitalAntennaModal } from '../components/tv/DigitalAntennaModal';
 import { SignalInviteFollowersModal } from '../components/tv/SignalInviteFollowersModal';
@@ -1437,6 +1445,7 @@ export default function MiSenal1() {
   };
   const [isFallbackMoments, setIsFallbackMoments] = useState(false);
   const youappPlayerUser = useYouAppPlayerUser();
+  const signalClipboard = useSignalClipboard();
   const [isGeneratingSurprise, setIsGeneratingSurprise] = useState(false);
   const [msTimeMachineOpen, setMsTimeMachineOpen] = useState(false);
   const [msBuildingQuickDot, setMsBuildingQuickDot] = useState<
@@ -5304,6 +5313,102 @@ export default function MiSenal1() {
                     </button>
                   )}
 
+                  {activeSignal && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await copySignalToClipboard(
+                          activeSignal.id,
+                          activeSignal.name,
+                          activeSignal as any
+                        );
+                        if (res.ok) {
+                          setCuratedToast(
+                            `📋 Señal copiada: «${res.clip.sourceName}» (${res.clip.blocks.length} videos). Abrí otra señal o tu Perfil para pegar.`
+                          );
+                        } else {
+                          setCuratedToast(res.error);
+                        }
+                      }}
+                      title="Copiar todos los videos de esta señal para pegarlos en otra"
+                      aria-label="Copiar señal"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 32,
+                        padding: '0 12px',
+                        borderRadius: 999,
+                        border:
+                          signalClipboard?.sourceId === activeSignal.id
+                            ? '1px solid rgba(56, 189, 248, 0.78)'
+                            : '1px solid rgba(255, 255, 255, 0.24)',
+                        background:
+                          signalClipboard?.sourceId === activeSignal.id
+                            ? 'rgba(14, 165, 233, 0.34)'
+                            : 'rgba(255, 255, 255, 0.08)',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#f1f5f9',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
+                      }}
+                    >
+                      <Copy size={13} strokeWidth={2.2} color="#7dd3fc" />
+                      <span>{signalClipboard?.sourceId === activeSignal.id ? 'Copiada ✓' : 'Copiar'}</span>
+                    </button>
+                  )}
+
+                  {activeSignal && signalClipboard && signalClipboard.sourceId !== activeSignal.id && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const res = await pasteClipboardIntoSignal(
+                          activeSignal.id,
+                          activeSignal.name,
+                          activeSignal as any
+                        );
+                        if (res.ok) {
+                          setCuratedToast(
+                            res.addedCount > 0
+                              ? `✓ ${res.addedCount} ${res.addedCount === 1 ? 'video pegado' : 'videos pegados'} en «${res.targetName}»`
+                              : `Esos videos ya estaban en «${res.targetName}»`
+                          );
+                        } else {
+                          setCuratedToast(res.error);
+                        }
+                      }}
+                      title={`Pegar «${signalClipboard.sourceName}» (${signalClipboard.blocks.length} videos) al final de esta señal`}
+                      aria-label="Pegar señal copiada aquí"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 32,
+                        padding: '0 13px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(52, 211, 153, 0.75)',
+                        background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.42), rgba(5, 150, 105, 0.36))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#ecfdf5',
+                        fontSize: 12,
+                        fontWeight: 750,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                      }}
+                    >
+                      <Plus size={13} strokeWidth={2.5} color="#6ee7b7" />
+                      <span>Pegar aquí</span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -5365,6 +5470,10 @@ export default function MiSenal1() {
           })()}
 
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
+          <SignalClipboardBanner
+            onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}&autoplay=1`)}
+            onNotice={(msg) => setCuratedToast(msg)}
+          />
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
           {/* CADENA DE SEÑALES (bucle viral discreto solo cuando el visitante llega por ?sharedSignal=1) */}

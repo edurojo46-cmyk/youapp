@@ -44,32 +44,51 @@ export function clearCopiedSignalClip(): void {
 
 async function resolveSignalSchedule(
   signalId: string,
-  fallbackName?: string
+  fallbackName?: string,
+  directSignal?: CustomSignal | null
 ): Promise<CustomSignal | null> {
+  if (directSignal && Array.isArray(directSignal.schedule) && directSignal.schedule.length > 0) {
+    return directSignal;
+  }
   const store = useSignalStore.getState();
-  const fromSaved = store.getSavedSignal(signalId);
+  const cleanId = String(signalId || '').trim();
+  const cleanNameLow = String(fallbackName || '').trim().toLowerCase();
+
+  const fromSaved = store.getSavedSignal(cleanId);
   if (fromSaved && Array.isArray(fromSaved.schedule) && fromSaved.schedule.length > 0) {
     return fromSaved;
   }
-  if (
-    store.activeSignal &&
-    store.activeSignal.id === signalId &&
-    Array.isArray(store.activeSignal.schedule) &&
-    store.activeSignal.schedule.length > 0
-  ) {
-    return store.activeSignal;
+
+  // Buscar por id, clientSignalId o nombre en savedSignalsById y recentUnsavedSignals
+  const localCandidates: CustomSignal[] = [
+    ...(store.activeSignal ? [store.activeSignal] : []),
+    ...Object.values(store.savedSignalsById || {}),
+    ...(store.recentUnsavedSignals || [])
+  ];
+  for (const cand of localCandidates) {
+    if (!cand || !Array.isArray(cand.schedule) || cand.schedule.length === 0) continue;
+    const cid = String(cand.id || '').trim();
+    const clientId = String((cand as any).clientSignalId || '').trim();
+    if (cleanId && (cid === cleanId || clientId === cleanId)) return cand;
   }
-  const s100 = findSignal100ById(signalId) || (fallbackName ? findSignal100ById(fallbackName) : null);
+  if (cleanNameLow) {
+    for (const cand of localCandidates) {
+      if (!cand || !Array.isArray(cand.schedule) || cand.schedule.length === 0) continue;
+      if (String(cand.name || '').trim().toLowerCase() === cleanNameLow) return cand;
+    }
+  }
+
+  const s100 = findSignal100ById(cleanId) || (fallbackName ? findSignal100ById(fallbackName) : null);
   if (s100) {
     return buildCustomSignalFrom100(s100);
   }
   const curated =
-    findCuratedSignalById(signalId) || (fallbackName ? findCuratedSignalById(fallbackName) : null);
+    findCuratedSignalById(cleanId) || (fallbackName ? findCuratedSignalById(fallbackName) : null);
   if (curated) {
     return buildCustomSignalFromCurated(curated);
   }
   try {
-    const pub = await loadPublicSignalById(signalId);
+    const pub = await loadPublicSignalById(cleanId);
     if (pub && Array.isArray(pub.schedule) && pub.schedule.length > 0) {
       return pub;
     }
@@ -81,9 +100,10 @@ async function resolveSignalSchedule(
 
 export async function copySignalToClipboard(
   signalId: string,
-  fallbackName?: string
+  fallbackName?: string,
+  directSignal?: CustomSignal | null
 ): Promise<{ ok: true; clip: CopiedSignalClip } | { ok: false; error: string }> {
-  const resolved = await resolveSignalSchedule(signalId, fallbackName);
+  const resolved = await resolveSignalSchedule(signalId, fallbackName, directSignal);
   if (!resolved || !resolved.schedule.length) {
     return { ok: false, error: 'No encontramos videos en esta señal para copiar.' };
   }
@@ -104,7 +124,8 @@ export async function copySignalToClipboard(
 
 export async function pasteClipboardIntoSignal(
   targetSignalId: string,
-  targetFallbackName?: string
+  targetFallbackName?: string,
+  directTargetSignal?: CustomSignal | null
 ): Promise<
   | { ok: true; addedCount: number; targetName: string; signal: CustomSignal }
   | { ok: false; error: string }
@@ -113,7 +134,7 @@ export async function pasteClipboardIntoSignal(
   if (!clip || clip.blocks.length === 0) {
     return { ok: false, error: 'Primero copiá una señal.' };
   }
-  const target = await resolveSignalSchedule(targetSignalId, targetFallbackName);
+  const target = await resolveSignalSchedule(targetSignalId, targetFallbackName, directTargetSignal);
   const nowIso = new Date().toISOString();
   const baseSchedule = target?.schedule || [];
   const existingKeys = new Set(

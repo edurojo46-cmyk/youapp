@@ -9,6 +9,8 @@
  * - Radio Browser API pública (miles de radios musicales HD verificadas con `lastcheckok=1`).
  */
 
+import { attachEqualizerToMediaElement } from './atlasAudioEqualizer';
+
 export interface DirectAudioStation {
   id: string;
   name: string;
@@ -18,6 +20,7 @@ export interface DirectAudioStation {
   favicon?: string;
   bitrate?: number;
   codec?: string;
+  isLocalOffline?: boolean;
 }
 
 export interface SpotifyAudioMood {
@@ -82,6 +85,8 @@ const FALLBACK_STATIONS_BY_MOOD: Record<string, DirectAudioStation[]> = {
 const AUDIO_STATE_EVENT = 'youapp:spotify-audio-change';
 
 let audioEl: HTMLAudioElement | null = null;
+let localEqAudioEl: HTMLAudioElement | null = null;
+let activeLocalObjectUrls: string[] = [];
 let retryCount = 0;
 
 let state: SpotifyAudioState = {
@@ -347,13 +352,84 @@ export async function playDirectAudioStation(
   notify();
 
   try {
-    el.pause();
-    el.src = station.streamUrl;
-    el.load();
-    await el.play();
+    const isLocal = Boolean(station.isLocalOffline || station.streamUrl.startsWith('blob:'));
+    if (isLocal) {
+      el.pause();
+      if (!localEqAudioEl) {
+        localEqAudioEl = new Audio();
+        localEqAudioEl.preload = 'auto';
+        localEqAudioEl.addEventListener('playing', () => {
+          state = { ...state, isPlaying: true, isLoading: false, error: null };
+          updateMediaSession(state.current, true);
+          notify();
+        });
+        localEqAudioEl.addEventListener('pause', () => {
+          state = { ...state, isPlaying: false, isLoading: false };
+          updateMediaSession(state.current, false);
+          notify();
+        });
+        localEqAudioEl.addEventListener('ended', () => {
+          if (state.queue.length > 1) {
+            void nextSpotifyAudioStation();
+          } else {
+            state = { ...state, isPlaying: false, isLoading: false };
+            notify();
+          }
+        });
+      }
+      localEqAudioEl.volume = Math.max(0, Math.min(1, state.volume / 100));
+      attachEqualizerToMediaElement(localEqAudioEl);
+      localEqAudioEl.pause();
+      localEqAudioEl.src = station.streamUrl;
+      localEqAudioEl.load();
+      await localEqAudioEl.play();
+    } else {
+      if (localEqAudioEl) localEqAudioEl.pause();
+      el.pause();
+      el.src = station.streamUrl;
+      el.load();
+      await el.play();
+    }
   } catch {
     // El evento 'error' maneja el failover automático si el stream falló
   }
+}
+
+export async function playOfflineLocalFiles(files: FileList | File[]): Promise<DirectAudioStation[]> {
+  const list = Array.from(files || []).filter(
+    (f) =>
+      f &&
+      (f.type.startsWith('audio/') ||
+        f.type.startsWith('video/') ||
+        /\.(mp3|m4a|wav|flac|ogg|aac|opus|mp4|webm|mkv)$/i.test(f.name))
+  );
+  if (list.length === 0) return [];
+
+  for (const oldUrl of activeLocalObjectUrls) {
+    try {
+      URL.revokeObjectURL(oldUrl);
+    } catch {
+      // ignore
+    }
+  }
+  activeLocalObjectUrls = [];
+
+  const stations: DirectAudioStation[] = list.map((file, idx) => {
+    const blobUrl = URL.createObjectURL(file);
+    activeLocalObjectUrls.push(blobUrl);
+    const cleanName = file.name.replace(/\.[^.]+$/, '').replace(/[_]+/g, ' ').trim() || `Archivo ${idx + 1}`;
+    return {
+      id: `offline-${Date.now()}-${idx}`,
+      name: cleanName,
+      genre: '100 % Offline · Local',
+      country: 'LOCAL',
+      streamUrl: blobUrl,
+      isLocalOffline: true
+    };
+  });
+
+  await playDirectAudioStation(stations[0], stations, 'offline-local');
+  return stations;
 }
 
 export async function playSpotifyAudioMood(moodId: string): Promise<DirectAudioStation[]> {
@@ -376,9 +452,11 @@ export async function playSpotifyAudioMood(moodId: string): Promise<DirectAudioS
 
 export async function resumeSpotifyAudio(): Promise<void> {
   if (!state.current) return;
-  const el = ensureAudioElement();
+  const isLocal = Boolean(state.current.isLocalOffline || state.current.streamUrl.startsWith('blob:'));
+  const el = isLocal && localEqAudioEl ? localEqAudioEl : ensureAudioElement();
   try {
     if (!el.src) el.src = state.current.streamUrl;
+    if (isLocal && localEqAudioEl) attachEqualizerToMediaElement(localEqAudioEl);
     await el.play();
   } catch {
     state = { ...state, isPlaying: false, isLoading: false };
@@ -387,8 +465,8 @@ export async function resumeSpotifyAudio(): Promise<void> {
 }
 
 export function pauseSpotifyAudio(): void {
-  if (!audioEl) return;
-  audioEl.pause();
+  if (audioEl) audioEl.pause();
+  if (localEqAudioEl) localEqAudioEl.pause();
 }
 
 export function toggleSpotifyAudioPlay(): void {
@@ -418,6 +496,9 @@ export function setSpotifyAudioVolume(volume: number): void {
   if (audioEl) {
     audioEl.volume = clamped / 100;
   }
+  if (localEqAudioEl) {
+    localEqAudioEl.volume = clamped / 100;
+  }
   notify();
 }
 
@@ -426,6 +507,11 @@ export function stopSpotifyAudio(): void {
     audioEl.pause();
     audioEl.removeAttribute('src');
     audioEl.load();
+  }
+  if (localEqAudioEl) {
+    localEqAudioEl.pause();
+    localEqAudioEl.removeAttribute('src');
+    localEqAudioEl.load();
   }
   state = {
     ...state,

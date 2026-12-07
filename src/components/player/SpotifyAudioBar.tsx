@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  FolderOpen,
   Headphones,
   Loader2,
   Pause,
@@ -8,6 +9,7 @@ import {
   Search,
   SkipBack,
   SkipForward,
+  Sliders,
   Volume2,
   X
 } from 'lucide-react';
@@ -15,6 +17,7 @@ import {
   getSpotifyAudioState,
   nextSpotifyAudioStation,
   playDirectAudioStation,
+  playOfflineLocalFiles,
   playSpotifyAudioMood,
   prevSpotifyAudioStation,
   searchDirectAudioStations,
@@ -26,6 +29,15 @@ import {
   type DirectAudioStation,
   type SpotifyAudioState
 } from '../../lib/audio/atlasSpotifyAudioEngine';
+import {
+  EQ_BAND_FREQS,
+  EQ_PRESETS,
+  getEqualizerState,
+  setEqualizerBand,
+  setEqualizerPreset,
+  subscribeEqualizer,
+  type EqualizerState
+} from '../../lib/audio/atlasAudioEqualizer';
 
 const OPEN_DRAWER_EVENT = 'youapp:open-spotify-audio-drawer';
 
@@ -41,13 +53,18 @@ export const SpotifyAudioBar: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<DirectAudioStation[]>([]);
   const [searching, setSearching] = useState(false);
+  const [eqOpen, setEqOpen] = useState(false);
+  const [eqState, setEqState] = useState<EqualizerState>(() => getEqualizerState());
+  const offlineFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const unsub = subscribeSpotifyAudio(setAudioState);
+    const unsubEq = subscribeEqualizer(setEqState);
     const onOpen = () => setDrawerOpen(true);
     window.addEventListener(OPEN_DRAWER_EVENT, onOpen);
     return () => {
       unsub();
+      unsubEq();
       window.removeEventListener(OPEN_DRAWER_EVENT, onOpen);
     };
   }, []);
@@ -121,6 +138,41 @@ export const SpotifyAudioBar: React.FC = () => {
             </form>
 
             <div className="ya-spot-moods">
+              <button
+                type="button"
+                className={`ya-spot-mood-chip ${audioState.activeMoodId === 'offline-local' ? 'is-active' : ''}`}
+                onClick={() => offlineFileInputRef.current?.click()}
+                title="Reproducir tus archivos MP3, WAV, M4A o MP4 guardados en tu celular o PC sin internet"
+                style={{ borderColor: 'rgba(56, 189, 248, 0.45)', background: 'rgba(14, 165, 233, 0.16)' }}
+              >
+                <FolderOpen size={13} color="#38bdf8" />
+                <span>Mis archivos (Offline)</span>
+              </button>
+              <button
+                type="button"
+                className={`ya-spot-mood-chip ${eqOpen ? 'is-active' : ''}`}
+                onClick={() => setEqOpen((v) => !v)}
+                title="Ecualizador de 5 bandas con Bass Boost, Rock, Jazz, Pop y Acústico"
+                style={{ borderColor: 'rgba(167, 139, 250, 0.45)', background: 'rgba(139, 92, 246, 0.16)' }}
+              >
+                <Sliders size={13} color="#c4b5fd" />
+                <span>Ecualizador{eqState.presetId !== 'flat' ? ` · ${eqState.presetId}` : ''}</span>
+              </button>
+              <input
+                ref={offlineFileInputRef}
+                type="file"
+                multiple
+                accept="audio/*,video/*,.mp3,.m4a,.wav,.flac,.ogg,.mp4,.webm"
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  const files = e.target.files;
+                  if (files && files.length > 0) {
+                    setSearchResults([]);
+                    void playOfflineLocalFiles(files);
+                  }
+                  e.target.value = '';
+                }}
+              />
               {SPOTIFY_AUDIO_MOODS.map((m) => {
                 const isActive = audioState.activeMoodId === m.id;
                 return (
@@ -139,6 +191,86 @@ export const SpotifyAudioBar: React.FC = () => {
                 );
               })}
             </div>
+
+            {eqOpen && (
+              <div
+                style={{
+                  margin: '8px 0 10px',
+                  padding: '10px 12px',
+                  borderRadius: 14,
+                  background: 'rgba(15, 23, 42, 0.65)',
+                  border: '1px solid rgba(167, 139, 250, 0.34)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10
+                }}
+              >
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {EQ_PRESETS.map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setEqualizerPreset(p.id)}
+                      style={{
+                        padding: '4px 10px',
+                        borderRadius: 999,
+                        border:
+                          eqState.presetId === p.id
+                            ? '1px solid rgba(196, 181, 253, 0.8)'
+                            : '1px solid rgba(255,255,255,0.16)',
+                        background:
+                          eqState.presetId === p.id
+                            ? 'rgba(139, 92, 246, 0.36)'
+                            : 'rgba(255,255,255,0.06)',
+                        color: '#f8fafc',
+                        fontSize: 11,
+                        fontWeight: 650,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, minmax(0, 1fr))',
+                    gap: 8,
+                    alignItems: 'center'
+                  }}
+                >
+                  {EQ_BAND_FREQS.map((band, idx) => (
+                    <label
+                      key={band.hz}
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 4,
+                        fontSize: 10.5,
+                        color: 'rgba(226, 232, 240, 0.86)'
+                      }}
+                    >
+                      <span style={{ fontVariantNumeric: 'tabular-nums', color: '#c4b5fd', fontWeight: 700 }}>
+                        {eqState.gains[idx] > 0 ? `+${eqState.gains[idx]}` : eqState.gains[idx]}dB
+                      </span>
+                      <input
+                        type="range"
+                        min={-12}
+                        max={12}
+                        step={1}
+                        value={eqState.gains[idx]}
+                        onChange={(e) => setEqualizerBand(idx, Number(e.target.value))}
+                        style={{ width: '100%', accentColor: '#a78bfa' }}
+                        aria-label={`Banda ${band.label}`}
+                      />
+                      <span>{band.label}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {audioState.error && (
               <div className="ya-spot-error" role="alert">

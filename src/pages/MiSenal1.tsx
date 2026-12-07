@@ -87,6 +87,11 @@ import {
 } from '../lib/tv/atlasArtistLinerNotes';
 import { findExpertBridgesForTrack } from '../lib/tv/atlasExpertBridges';
 import {
+  fetchSyncedLyricsForTrack,
+  findActiveLyricIndex,
+  type SyncedLyricsResult
+} from '../lib/tv/atlasSyncedLyrics';
+import {
   buildAtlasDraftSignal,
   convertAtlasDraftToCustomSignal
 } from '../lib/tv/atlasSignalBuilder';
@@ -1129,6 +1134,12 @@ export default function MiSenal1() {
   const [showShareMenu, setShowShareMenu] = useState(false);
   const [showToolsMenu, setShowToolsMenu] = useState(false);
   const [isStageExpanded, setIsStageExpanded] = useState(false);
+  const [isFloatingMini, setIsFloatingMini] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [lyricsData, setLyricsData] = useState<SyncedLyricsResult | null>(null);
+  const [lyricsTrackKey, setLyricsTrackKey] = useState('');
+  const liveCurrentTimeSec = usePlayerStore((s) => s.currentTime);
   useLandscapeAutoFullscreen(true, setIsStageExpanded);
   const [isCastOpen, setIsCastOpen] = useState(false);
   const [castTargetCodeInput, setCastTargetCodeInput] = useState('');
@@ -4171,7 +4182,7 @@ export default function MiSenal1() {
           )}
           <div
             ref={stageBoxRef}
-            className="you-tv-stage ms-stage-box"
+            className={`you-tv-stage ms-stage-box ${isFloatingMini && !isStageExpanded ? 'ms-stage-floating-mini' : ''}`}
             onMouseMove={revealStageControls}
             onTouchStart={revealStageControls}
             onClick={revealStageControls}
@@ -4789,6 +4800,93 @@ export default function MiSenal1() {
                     </button>
                   )}
 
+                  {nowTitle && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextOpen = !lyricsOpen;
+                        setLyricsOpen(nextOpen);
+                        const trackKey = `${ytNowId || nowTitle}::${nowAuthor}`;
+                        if (nextOpen && trackKey !== lyricsTrackKey) {
+                          setLyricsTrackKey(trackKey);
+                          setLyricsLoading(true);
+                          setLyricsData(null);
+                          void fetchSyncedLyricsForTrack(nowTitle, nowAuthor)
+                            .then((res) => setLyricsData(res))
+                            .finally(() => setLyricsLoading(false));
+                        }
+                      }}
+                      title="Ver letra sincronizada en pantalla (LRCLIB · gratis)"
+                      aria-label="Letra sincronizada"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 32,
+                        padding: '0 12px',
+                        borderRadius: 999,
+                        border: lyricsOpen
+                          ? '1px solid rgba(244, 114, 182, 0.7)'
+                          : '1px solid rgba(244, 114, 182, 0.42)',
+                        background: lyricsOpen
+                          ? 'linear-gradient(135deg, rgba(236, 72, 153, 0.36), rgba(168, 85, 247, 0.28))'
+                          : 'linear-gradient(135deg, rgba(236, 72, 153, 0.2), rgba(168, 85, 247, 0.14))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#fce7f3',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.26)'
+                      }}
+                    >
+                      <Mic size={13} strokeWidth={2.2} color="#f472b6" />
+                      <span>{lyricsOpen ? 'Ocultar letra' : 'Letra'}</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsStageExpanded(false);
+                      setIsFloatingMini((v) => !v);
+                    }}
+                    title={
+                      isFloatingMini
+                        ? 'Volver el video a su tamaño normal'
+                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla o la letra'
+                    }
+                    aria-label={isFloatingMini ? 'Desactivar ventana flotante' : 'Activar ventana flotante'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 32,
+                      padding: '0 12px',
+                      borderRadius: 999,
+                      border: isFloatingMini
+                        ? '1px solid rgba(56, 189, 248, 0.75)'
+                        : '1px solid rgba(255, 255, 255, 0.24)',
+                      background: isFloatingMini
+                        ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(59, 130, 246, 0.28))'
+                        : 'rgba(255, 255, 255, 0.08)',
+                      backdropFilter: 'blur(14px)',
+                      WebkitBackdropFilter: 'blur(14px)',
+                      color: '#f1f5f9',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      letterSpacing: '-0.01em',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
+                    }}
+                  >
+                    <PictureInPicture2 size={13} strokeWidth={2.2} color="#38bdf8" />
+                    <span>{isFloatingMini ? 'Volver' : 'Flotante'}</span>
+                  </button>
+
                   {activeLinerNote && (
                     <div
                       className="ms-atlas-liner-note"
@@ -4805,6 +4903,77 @@ export default function MiSenal1() {
                     </div>
                   )}
                 </div>
+
+                {lyricsOpen && (
+                  <div
+                    className="ms-synced-lyrics-panel"
+                    style={{
+                      marginTop: 4,
+                      padding: '10px 12px',
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.62)',
+                      border: '1px solid rgba(244, 114, 182, 0.32)',
+                      maxHeight: 200,
+                      overflowY: 'auto',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 5
+                    }}
+                  >
+                    {lyricsLoading ? (
+                      <span style={{ fontSize: 12, color: 'rgba(226,232,240,0.78)' }}>
+                        🎤 Buscando letra sincronizada…
+                      </span>
+                    ) : lyricsData && lyricsData.syncedLines.length > 0 ? (() => {
+                      const activeIdx = findActiveLyricIndex(lyricsData.syncedLines, liveCurrentTimeSec || 0);
+                      const start = Math.max(0, activeIdx - 2);
+                      const end = Math.min(lyricsData.syncedLines.length, start + 7);
+                      return (
+                        <>
+                          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f472b6', letterSpacing: '0.02em' }}>
+                            🎤 {lyricsData.artistName} — {lyricsData.trackName} (sincronizada)
+                          </span>
+                          {lyricsData.syncedLines.slice(start, end).map((ln, i) => {
+                            const realIdx = start + i;
+                            const isCurrent = realIdx === activeIdx;
+                            return (
+                              <div
+                                key={`${ln.timeSec}-${realIdx}`}
+                                style={{
+                                  fontSize: isCurrent ? 13.5 : 12,
+                                  fontWeight: isCurrent ? 750 : 500,
+                                  color: isCurrent ? '#ffffff' : 'rgba(203, 213, 225, 0.68)',
+                                  lineHeight: 1.35,
+                                  transition: 'color 0.2s ease'
+                                }}
+                              >
+                                {ln.text}
+                              </div>
+                            );
+                          })}
+                        </>
+                      );
+                    })() : lyricsData && lyricsData.plainLyrics ? (
+                      <div
+                        style={{
+                          fontSize: 12,
+                          lineHeight: 1.45,
+                          color: 'rgba(241, 245, 249, 0.88)',
+                          whiteSpace: 'pre-line'
+                        }}
+                      >
+                        <strong style={{ display: 'block', color: '#f472b6', marginBottom: 4, fontSize: 11 }}>
+                          🎤 {lyricsData.artistName} — {lyricsData.trackName}
+                        </strong>
+                        {lyricsData.plainLyrics}
+                      </div>
+                    ) : (
+                      <span style={{ fontSize: 12, color: 'rgba(203, 213, 225, 0.72)' }}>
+                        No se encontró letra para este tema en LRCLIB.
+                      </span>
+                    )}
+                  </div>
+                )}
 
                 {bridgeInfo && bridgeInfo.bridges.length > 0 && (
                   <div
@@ -11716,6 +11885,18 @@ export default function MiSenal1() {
           line-height: 1.2;
           letter-spacing: 0.01em;
           pointer-events: none;
+        }
+        .ms-stage-box.ms-stage-floating-mini {
+          position: fixed !important;
+          right: 14px;
+          bottom: 16px;
+          width: min(330px, 84vw) !important;
+          z-index: 9990;
+          border-radius: 16px !important;
+          box-shadow:
+            0 22px 54px rgba(0, 0, 0, 0.72),
+            0 0 0 1px rgba(255, 255, 255, 0.24) !important;
+          overflow: hidden;
         }
         /* --- 4 módulos cuadrados en cristal transparente glaseado (Liquid Glass) --- */
         .ms-crystal-tiles {

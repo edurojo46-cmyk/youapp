@@ -1605,21 +1605,6 @@ export default function MiSenal1() {
           {msBuildingQuickDot === 'sorprendeme' ? 'Armando…' : 'Sorprendeme'}
         </span>
       </button>
-
-      <button
-        type="button"
-        className="ms-crystal-tile"
-        onClick={() => navigate('/search')}
-        title="Buscador multiplataforma · YouTube, Vimeo, Dailymotion, Archive y más"
-      >
-        <span className="ms-crystal-dot-ring" aria-hidden="true">
-          <span
-            className="ms-crystal-dot"
-            style={{ background: '#fb923c', boxShadow: '0 0 12px rgba(251, 146, 60, 0.92)' }}
-          />
-        </span>
-        <span className="ms-crystal-label">Buscador multiplataforma</span>
-      </button>
     </div>
   );
   const [controlsVisible, setControlsVisible] = useState(true);
@@ -11796,43 +11781,43 @@ export default function MiSenal1() {
           border-radius: 999px;
         }
         .ms-crystal-label {
-          font-size: 10.5px;
+          font-size: 11px;
           font-weight: 620;
           letter-spacing: -0.01em;
-          line-height: 1.12;
+          line-height: 1.15;
           text-align: center;
-          white-space: normal;
-          word-break: break-word;
+          white-space: nowrap;
         }
         @media (max-width: 560px) {
           .ms-crystal-tiles {
             display: grid;
-            grid-template-columns: repeat(5, minmax(0, 1fr));
-            gap: 5px;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
             width: 100%;
           }
           .ms-crystal-tile,
           .ms-crystal-tile.is-center-gold {
             width: 100%;
             min-width: 0;
-            height: 62px;
-            padding: 5px 2px;
-            border-radius: 13px;
-            gap: 4px;
+            height: 60px;
+            padding: 6px 3px;
+            border-radius: 14px;
+            gap: 5px;
           }
           .ms-crystal-dot-ring,
           .ms-crystal-dot-ring.is-gold {
-            width: 20px;
-            height: 20px;
+            width: 22px;
+            height: 22px;
           }
           .ms-crystal-dot {
-            width: 7px;
-            height: 7px;
+            width: 8px;
+            height: 8px;
           }
           .ms-crystal-label {
-            font-size: 8.5px;
-            line-height: 1.08;
+            font-size: 9.5px;
             max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
           }
         }
       `}</style>

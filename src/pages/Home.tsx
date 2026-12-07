@@ -2361,129 +2361,91 @@ export default function Home() {
               </div>
             )}
 
-            {/* 5 ATAJOS SOBRIOS EN VIDRIO ESMERILADO CON PUNTOS DE COLOR Y MÚSICA ORO EN EL CENTRO */}
-            <div className="home-briefing-row home-quick-chips home-apple-pills">
+            {/* 5 MÓDULOS CUADRADOS EN CRISTAL TRANSPARENTE GLASEADO (ESTILO LIQUID GLASS) CON MÚSICA ORO EN EL CENTRO */}
+            <div className="home-briefing-row home-crystal-tiles">
               <button
                 type="button"
-                className="home-glass-chip is-apple"
+                className="home-crystal-tile"
                 disabled={buildingTimeMachine}
                 onClick={() => setTimeMachineOpen(true)}
                 title="Máquina del Tiempo Musical · Elegí país y década"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 999,
-                    background: '#38bdf8',
-                    boxShadow: '0 0 8px rgba(56, 189, 248, 0.75)',
-                    flexShrink: 0
-                  }}
-                />
-                <span>País × Década</span>
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#38bdf8', boxShadow: '0 0 12px rgba(56, 189, 248, 0.9)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">País × Década</span>
               </button>
 
               <button
                 type="button"
-                className="home-glass-chip is-apple"
+                className="home-crystal-tile"
                 disabled={buildingCineOro || buildingGems || buildingDj}
                 onClick={() => void handleLaunchCineOro()}
                 title="ATLAS Cinéfilo · 250+ películas y documentales completos verificados (sin tráilers)"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 999,
-                    background: '#a78bfa',
-                    boxShadow: '0 0 8px rgba(167, 139, 250, 0.75)',
-                    flexShrink: 0
-                  }}
-                />
-                <span>{buildingCineOro ? 'Abriendo…' : 'Cine Oro'}</span>
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#a78bfa', boxShadow: '0 0 12px rgba(167, 139, 250, 0.9)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">{buildingCineOro ? 'Abriendo…' : 'Cine Oro'}</span>
               </button>
 
               <button
                 type="button"
-                className="home-glass-chip is-apple"
+                className="home-crystal-tile is-center-gold"
                 disabled={buildingGems || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
                 title="1.000+ obras maestras curadas · cero repeticiones en el día"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  borderColor: 'rgba(251, 191, 36, 0.38)',
-                  background: 'rgba(251, 191, 36, 0.1)',
-                  color: '#fef3c7',
-                  fontWeight: 650
-                }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: 999,
-                    background: '#fbbf24',
-                    boxShadow: '0 0 10px rgba(251, 191, 36, 0.9)',
-                    flexShrink: 0
-                  }}
-                />
-                <span>{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+                <span className="home-crystal-dot-ring is-gold" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#fbbf24', boxShadow: '0 0 14px rgba(251, 191, 36, 0.95)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
               </button>
 
               <button
                 type="button"
-                className="home-glass-chip is-apple"
+                className="home-crystal-tile"
                 disabled={buildingSurprise || buildingDj}
                 onClick={() => void handleAcceptSurpriseSignal()}
                 title="ATLAS arma al instante una señal curada para vos"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 999,
-                    background: '#fb7185',
-                    boxShadow: '0 0 8px rgba(251, 113, 133, 0.75)',
-                    flexShrink: 0
-                  }}
-                />
-                <span>
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#fb7185', boxShadow: '0 0 12px rgba(251, 113, 133, 0.9)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">
                   {buildingSurprise
                     ? 'Armando…'
                     : briefing.offerSurprise
-                      ? 'Sí, sorprendeme'
+                      ? 'Sorprendeme'
                       : 'Sorprendeme'}
                 </span>
               </button>
 
               <button
                 type="button"
-                className="home-glass-chip is-apple"
+                className="home-crystal-tile"
                 onClick={openSpotifyAudioDrawer}
                 title="Música en audio directo que sigue sonando con la pantalla apagada"
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}
               >
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: 7,
-                    height: 7,
-                    borderRadius: 999,
-                    background: '#34d399',
-                    boxShadow: '0 0 8px rgba(52, 211, 153, 0.75)',
-                    flexShrink: 0
-                  }}
-                />
-                <span>Audio 24/7</span>
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#34d399', boxShadow: '0 0 12px rgba(52, 211, 153, 0.9)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">Audio 24/7</span>
               </button>
             </div>
           </div>
@@ -3633,6 +3595,122 @@ export default function Home() {
         .home-apple-pills {
           margin-top: 6px;
           gap: 10px;
+        }
+        .home-crystal-tiles {
+          margin-top: 10px;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          align-items: center;
+          gap: 11px;
+        }
+        .home-crystal-tile {
+          width: 96px;
+          height: 82px;
+          padding: 10px 8px;
+          border-radius: 20px;
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.16) 0%,
+            rgba(255, 255, 255, 0.05) 55%,
+            rgba(255, 255, 255, 0.1) 100%
+          );
+          backdrop-filter: blur(22px) saturate(180%);
+          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          box-shadow:
+            inset 0 1px 1px rgba(255, 255, 255, 0.42),
+            inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+            0 10px 26px rgba(0, 0, 0, 0.26);
+          color: rgba(248, 250, 252, 0.94);
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          cursor: pointer;
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .home-crystal-tile:hover:not(:disabled) {
+          transform: translateY(-2px);
+          border-color: rgba(255, 255, 255, 0.42);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.24) 0%,
+            rgba(255, 255, 255, 0.08) 55%,
+            rgba(255, 255, 255, 0.15) 100%
+          );
+          box-shadow:
+            inset 0 1px 1.5px rgba(255, 255, 255, 0.55),
+            0 14px 32px rgba(0, 0, 0, 0.34);
+        }
+        .home-crystal-tile:disabled {
+          opacity: 0.65;
+          cursor: wait;
+        }
+        .home-crystal-tile.is-center-gold {
+          width: 104px;
+          height: 88px;
+          border-color: rgba(251, 191, 36, 0.48);
+          background: linear-gradient(
+            155deg,
+            rgba(251, 191, 36, 0.22) 0%,
+            rgba(255, 255, 255, 0.07) 55%,
+            rgba(251, 191, 36, 0.12) 100%
+          );
+          box-shadow:
+            inset 0 1px 1.5px rgba(254, 243, 199, 0.55),
+            0 12px 30px rgba(251, 191, 36, 0.16),
+            0 10px 26px rgba(0, 0, 0, 0.28);
+          color: #fef3c7;
+        }
+        .home-crystal-dot-ring {
+          width: 28px;
+          height: 28px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.08);
+          box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.32);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .home-crystal-dot-ring.is-gold {
+          width: 30px;
+          height: 30px;
+          border-color: rgba(251, 191, 36, 0.42);
+          background: rgba(251, 191, 36, 0.14);
+        }
+        .home-crystal-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 999px;
+        }
+        .home-crystal-label {
+          font-size: 11px;
+          font-weight: 620;
+          letter-spacing: -0.01em;
+          line-height: 1.15;
+          text-align: center;
+          white-space: nowrap;
+        }
+        @media (max-width: 560px) {
+          .home-crystal-tiles {
+            gap: 8px;
+          }
+          .home-crystal-tile {
+            width: 84px;
+            height: 74px;
+            border-radius: 17px;
+            gap: 7px;
+          }
+          .home-crystal-tile.is-center-gold {
+            width: 90px;
+            height: 78px;
+          }
+          .home-crystal-label {
+            font-size: 10.5px;
+          }
         }
         .home-glass-chip.is-apple {
           padding: 7px 16px;

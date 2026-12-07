@@ -177,60 +177,68 @@ export default function Home() {
     stopPiperHostLine();
     playAtlasChime('start');
     const countryName = activeCountry?.name || 'Argentina';
-    setAtlasReplyText(`📰 Armando tu señal de últimas noticias de hoy en ${countryName}…`);
-    void speakPiperHostLine(`Armando tu señal con las últimas noticias de hoy en ${countryName}.`, true);
+    setAtlasReplyText(`📰 Abriendo las últimas noticias de hoy en ${countryName}…`);
+    void speakPiperHostLine(`Abriendo tu señal con las últimas noticias de hoy en ${countryName}.`, true);
     try {
-      const draftNews = await Promise.race([
-        buildAtlasDraftSignal({
-          topic: `noticias ${countryName} hoy`,
-          style: 'noticias',
-          count: 10
-        }),
-        new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 9000))
-      ]);
+      // 1) Lectura instantánea (< 0.4s) vía REST público anti-JWT vencido desde youapp_index (noticias embebibles más recientes)
+      if (supabaseUrl && supabaseAnonKey) {
+        const qs = new URLSearchParams({
+          select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,published_at',
+          tags: 'cs.{noticias}',
+          embeddable: 'eq.true',
+          order: 'published_at.desc.nullslast',
+          limit: '16'
+        });
+        const resp = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`
+          }
+        });
+        if (resp.ok) {
+          const newsRows = await resp.json();
+          if (Array.isArray(newsRows) && newsRows.length >= 4) {
+            const fallbackDraft = {
+              id: `atlas-news-${Date.now()}`,
+              title: '📰 Últimas noticias · Hoy',
+              subtitle: `Lo último de hoy en ${countryName}`,
+              topic: `noticias ${countryName} hoy`,
+              style: 'noticias' as const,
+              videos: newsRows
+                .filter((r: any) => r?.video_id)
+                .slice(0, 12)
+                .map((r: any, idx: number) => ({
+                  videoId: String(r.video_id),
+                  provider: 'youtube' as const,
+                  title: String(r.title || 'Últimas noticias').trim(),
+                  channelName: String(r.creator_name || 'Noticias').trim(),
+                  thumbnailUrl:
+                    String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${String(r.video_id)}/hqdefault.jpg`,
+                  durationSec: Number(r.duration_seconds || 300),
+                  role: idx === 0 ? ('intro' as const) : ('explainer' as const)
+                }))
+            };
+            const sig = convertAtlasDraftToCustomSignal(fallbackDraft as any, '📰 Últimas noticias · Hoy', {
+              subtitle: `Lo último de hoy en ${countryName}`,
+              visibility: 'public',
+              autoRefreshLive: true
+            });
+            useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+            navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+            return;
+          }
+        }
+      }
 
+      // 2) Respaldo en vivo vía ATLAS Signal Builder
+      const draftNews = await buildAtlasDraftSignal({
+        topic: `noticias ${countryName} hoy`,
+        style: 'noticias',
+        count: 10
+      });
       if (draftNews && draftNews.videos?.length) {
         const sig = convertAtlasDraftToCustomSignal(draftNews, '📰 Últimas noticias · Hoy', {
           subtitle: `Lo último de hoy en ${countryName} (< 24 h)`,
-          visibility: 'public',
-          autoRefreshLive: true
-        });
-        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
-        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
-        return;
-      }
-
-      // Respaldo instantáneo desde youapp_index (noticias embebibles ordenadas por fecha desc)
-      const { data: newsRows } = await supabase
-        .from('youapp_index')
-        .select('video_id,title,creator_name,duration_seconds,thumbnail_url')
-        .contains('tags', ['noticias'])
-        .eq('embeddable', true)
-        .order('published_at', { ascending: false, nullsFirst: false })
-        .limit(12);
-
-      if (Array.isArray(newsRows) && newsRows.length > 0) {
-        const fallbackDraft = {
-          id: `atlas-news-${Date.now()}`,
-          title: '📰 Últimas noticias · Hoy',
-          subtitle: `Lo último de hoy en ${countryName}`,
-          topic: `noticias ${countryName} hoy`,
-          style: 'noticias' as const,
-          videos: newsRows
-            .filter((r) => r?.video_id)
-            .map((r, idx) => ({
-              videoId: String(r.video_id),
-              provider: 'youtube' as const,
-              title: String(r.title || 'Últimas noticias').trim(),
-              channelName: String(r.creator_name || 'Noticias').trim(),
-              thumbnailUrl:
-                String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${String(r.video_id)}/hqdefault.jpg`,
-              durationSec: Number(r.duration_seconds || 300),
-              role: idx === 0 ? ('intro' as const) : ('explainer' as const)
-            }))
-        };
-        const sig = convertAtlasDraftToCustomSignal(fallbackDraft as any, '📰 Últimas noticias · Hoy', {
-          subtitle: `Lo último de hoy en ${countryName}`,
           visibility: 'public',
           autoRefreshLive: true
         });

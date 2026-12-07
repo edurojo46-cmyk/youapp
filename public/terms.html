@@ -92,6 +92,41 @@
     a:hover {
       text-decoration: underline;
     }
+    .summary-card {
+      background: rgba(56, 189, 248, 0.06);
+      border: 1px solid rgba(56, 189, 248, 0.24);
+      border-radius: 14px;
+      padding: 1.5rem 1.75rem;
+      margin-bottom: 2.25rem;
+    }
+    .summary-card h2 {
+      margin-top: 0;
+      border-left-color: var(--highlight);
+    }
+    .summary-list {
+      padding-left: 1.35rem;
+      margin-bottom: 1.25rem;
+    }
+    .summary-list li {
+      margin-bottom: 0.65rem;
+    }
+    .principles-box {
+      background: rgba(37, 99, 235, 0.12);
+      border: 1px solid rgba(96, 165, 250, 0.28);
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin: 1.25rem 0 1rem;
+    }
+    .principles-box h3 {
+      font-size: 1.02rem;
+      color: #fff;
+      margin-bottom: 0.55rem;
+    }
+    .summary-note {
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      margin-bottom: 0;
+    }
     .nav-links {
       margin-top: 3rem;
       padding-top: 1.5rem;
@@ -121,9 +156,36 @@
   <div class="container">
     <header>
       <div class="badge">Legal &amp; Compliance</div>
-      <h1>Terms of Service</h1>
-      <div class="updated">Last updated: October 20, 2026 &bull; Atlas Broadcast / YouApp TV</div>
+      <h1>Términos de Servicio / Terms of Service</h1>
+      <div class="updated">Última actualización / Last updated: 7 de diciembre de 2026 &bull; YOUAPP TV &amp; Atlas Broadcast</div>
     </header>
+
+    <section class="summary-card" lang="es" aria-label="Resumen de Términos y Privacidad">
+      <h2>YOUAPP — Resumen de Términos y Privacidad</h2>
+      <ol class="summary-list">
+        <li><strong>Uso de la plataforma:</strong> YOUAPP permite buscar, escuchar, ver, organizar y compartir música, videos, señales y otros contenidos digitales.</li>
+        <li><strong>Contenido de terceros y reproductores oficiales:</strong> los videos y canciones pertenecen a sus respectivos propietarios. YOUAPP <strong>no aloja, descarga ni redistribuye archivos de terceros</strong>; facilita su descubrimiento y reproducción únicamente mediante <strong>reproductores oficiales embebidos</strong> (YouTube, Vimeo, Dailymotion y otros proveedores), respetando las condiciones de origen. Al utilizar videos de YouTube en YOUAPP, aceptás los <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">Términos de Servicio de YouTube</a> y la <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Política de Privacidad de Google</a>.</li>
+        <li><strong>Responsabilidad del usuario y aviso de retiro:</strong> cada usuario es responsable de los contenidos que publica y debe respetar los derechos de terceros. Si un titular de derechos solicita retirar un enlace o señal, puede escribir a <a href="mailto:support@youapptv.com">support@youapptv.com</a> para su revisión y baja inmediata.</li>
+        <li><strong>Mi Señal y Repetidoras:</strong> los usuarios pueden crear, conectar y compartir señales, sin adquirir derechos sobre contenidos ajenos.</li>
+        <li><strong>Privacidad (Ley 25.326):</strong> YOUAPP guarda solo los datos mínimos necesarios (cuenta, preferencias, listas y señales) y protege los datos personales conforme a la <strong>Ley 25.326 de Protección de Datos Personales</strong> (República Argentina). Podés solicitar acceso, rectificación o eliminación definitiva escribiendo a <a href="mailto:support@youapptv.com">support@youapptv.com</a> (autoridad de control: AAIP).</li>
+        <li><strong>Inteligencia artificial:</strong> YOUAPP puede utilizar IA (ATLAS) para búsquedas, curaduría, recomendaciones, organización y creación de señales.</li>
+        <li><strong>Publicidad:</strong> la plataforma puede mostrar anuncios y promociones respetando las normas de privacidad vigentes.</li>
+        <li><strong>Seguridad:</strong> se prohíben fraudes, acoso, suplantación de identidad y actividades ilegales.</li>
+        <li><strong>Cambios:</strong> YOUAPP puede incorporar, modificar o retirar funciones, respetando los derechos de los usuarios.</li>
+        <li><strong>Legislación:</strong> este servicio se rige por las leyes de la República Argentina, sin perjuicio de las normas imperativas de protección al consumidor aplicables en el país del usuario.</li>
+      </ol>
+      <div class="principles-box">
+        <h3>Principios fundamentales de YOUAPP</h3>
+        <ul>
+          <li>YOUAPP es una plataforma tecnológica de descubrimiento, organización y difusión de contenidos.</li>
+          <li>Los derechos sobre música y videos de terceros siguen perteneciendo íntegramente a sus titulares.</li>
+          <li>YOUAPP respeta las autorizaciones y restricciones de cada proveedor, sin asumir derechos que no le fueron concedidos.</li>
+        </ul>
+      </div>
+      <p class="summary-note">
+        <strong>Nota:</strong> este resumen en español facilita la lectura rápida y no reemplaza las condiciones contractuales completas detalladas a continuación ni las licencias de cada plataforma de origen.
+      </p>
+    </section>
 
     <section>
       <h2>1. Introduction &amp; Acceptance of Terms</h2>
@@ -151,7 +213,8 @@
       </p>
       <ul>
         <li><strong>TikTok:</strong> You agree to comply with the <a href="https://www.tiktok.com/legal/page/row/terms-of-service/en" target="_blank" rel="noopener">TikTok Terms of Service</a> and <a href="https://developers.tiktok.com/terms/developer-terms-of-service" target="_blank" rel="noopener">TikTok Developer Terms of Service</a>.</li>
-        <li><strong>Community Standards:</strong> You must not publish unlawful, infringing, hateful, or abusive content. We reserve the right to suspend platform access for violations of partner platform rules.</li>
+        <li><strong>YouTube &amp; Google:</strong> Embedded video playback uses official YouTube player services. By using the Service, you agree to be bound by the <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">YouTube Terms of Service</a> and <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Google Privacy Policy</a>.</li>
+        <li><strong>Community Standards &amp; Takedown:</strong> You must not publish unlawful, infringing, hateful, or abusive content. Rights holders may request removal of any indexed link via <a href="mailto:support@youapptv.com">support@youapptv.com</a>. We reserve the right to suspend platform access for violations of partner platform rules.</li>
       </ul>
     </section>
 

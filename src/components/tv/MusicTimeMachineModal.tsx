@@ -32,7 +32,17 @@ const COUNTRIES: Array<{ code: string; label: string; flag: string; hint: string
   { code: 'GR', label: 'Grecia', flag: '🇬🇷', hint: 'rebetiko musica griega bouzouki' },
   { code: 'PT', label: 'Portugal', flag: '🇵🇹', hint: 'fado guitarra portuguesa' },
   { code: 'IN', label: 'India', flag: '🇮🇳', hint: 'raga sitar bollywood clasico' },
-  { code: 'CL', label: 'Chile', flag: '🇨🇱', hint: 'nueva cancion chilena rock chileno' }
+  { code: 'CL', label: 'Chile', flag: '🇨🇱', hint: 'nueva cancion chilena rock chileno' },
+  { code: 'MA', label: 'Marruecos', flag: '🇲🇦', hint: 'gnawa chaabi nass el ghiwane' },
+  { code: 'SN', label: 'Senegal', flag: '🇸🇳', hint: 'orchestra baobab mbalax dakar groove' },
+  { code: 'GH', label: 'Ghana', flag: '🇬🇭', hint: 'highlife ebo taylor afro funk' },
+  { code: 'ZA', label: 'Sudáfrica', flag: '🇿🇦', hint: 'mbaqanga south african jazz masekela' },
+  { code: 'LB', label: 'Líbano', flag: '🇱🇧', hint: 'habibi funk fairuz ziad rahbani' },
+  { code: 'TH', label: 'Tailandia', flag: '🇹🇭', hint: 'molam thai funk luk thung' },
+  { code: 'KR', label: 'Corea del Sur', flag: '🇰🇷', hint: 'korean psych rock funk city pop' },
+  { code: 'SE', label: 'Suecia', flag: '🇸🇪', hint: 'swedish jazz pop rock progresivo' },
+  { code: 'IE', label: 'Irlanda', flag: '🇮🇪', hint: 'irish folk celtic rock dubliners' },
+  { code: 'PR', label: 'Puerto Rico', flag: '🇵🇷', hint: 'salsa brava bomba plena fania' }
 ];
 
 const DECADES = ['1950s', '1960s', '1970s', '1980s', '1990s', '2000s'];

@@ -1659,7 +1659,100 @@ export default function MiSenal1() {
 
   const [moments, setMoments] = useState<VideoMoment[]>([]);
   const [signalMemberships, setSignalMemberships] = useState<SignalMembershipItem[]>([]);
+  const [infiniteRadioEnabled, setInfiniteRadioEnabled] = useState<boolean>(true);
+  const [extendingInfiniteRadio, setExtendingInfiniteRadio] = useState<boolean>(false);
+  const infiniteExtendingRef = useRef<boolean>(false);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  const isMusicInfiniteEligible = useMemo(() => {
+    if (!activeSignal) return false;
+    const hay = `${activeSignal.id || ''} ${activeSignal.name || ''} ${activeSignal.prompt || ''}`.toLowerCase();
+    return (
+      hay.includes('vault-gems') ||
+      hay.includes('atlas-rockola') ||
+      hay.includes('musica') ||
+      hay.includes('música') ||
+      hay.includes('joyas') ||
+      hay.includes('oro') ||
+      hay.includes('rockola') ||
+      hay.includes('expertos') ||
+      hay.includes('resonancia') ||
+      hay.includes('dj')
+    );
+  }, [activeSignal]);
+
+  // Radio Infinita (∞): al llegar a los últimos 2 temas de una señal musical, ATLAS inyecta +12 joyas nuevas sin cortar la reproducción
+  useEffect(() => {
+    if (!infiniteRadioEnabled || !isMusicInfiniteEligible || !activeSignal) return;
+    const sched = activeSignal.schedule || [];
+    if (sched.length < 4 || sched.length >= 72) return;
+    if (currentBlockIndex < sched.length - 2) return;
+    if (infiniteExtendingRef.current) return;
+
+    infiniteExtendingRef.current = true;
+    setExtendingInfiniteRadio(true);
+    let cancelled = false;
+
+    const themeHint = `${activeSignal.name || ''} ${activeSignal.prompt || ''}`.trim() || 'musica oro';
+    void buildExquisiteHiddenGemsSignal(12, themeHint)
+      .then(async (res) => {
+        const pickedRes = res || (await buildExquisiteHiddenGemsSignal(12, 'musica oro'));
+        if (cancelled || !pickedRes?.signal?.schedule?.length) return;
+
+        const liveSignal = useSignalStore.getState().activeSignal;
+        if (!liveSignal || liveSignal.id !== activeSignal.id) return;
+
+        const existingIds = new Set(
+          (liveSignal.schedule || [])
+            .map((b) => String(b.contentItem?.providerId || b.contentItem?.id || '').trim())
+            .filter(Boolean)
+        );
+        const baseLen = (liveSignal.schedule || []).length;
+        const freshBlocks = pickedRes.signal.schedule
+          .filter((b) => {
+            const vid = String(b.contentItem?.providerId || b.contentItem?.id || '').trim();
+            if (!vid || existingIds.has(vid)) return false;
+            existingIds.add(vid);
+            return true;
+          })
+          .map((b, idx) => ({
+            ...b,
+            id: `inf-${Date.now().toString(36)}-${baseLen + idx}`,
+            position: baseLen + idx,
+            startOffsetSec: (baseLen + idx) * 240
+          }));
+
+        if (freshBlocks.length === 0) return;
+
+        const extendedSignal = {
+          ...liveSignal,
+          schedule: [...(liveSignal.schedule || []), ...freshBlocks],
+          updated_at: new Date().toISOString()
+        };
+        useSignalStore.getState().setSignal(extendedSignal as any, {
+          saveToOwn: false,
+          preservePlayback: true
+        });
+        setCuratedToast(`∞ Radio infinita: +${freshBlocks.length} joyas nuevas sumadas a la cola`);
+      })
+      .catch(() => {
+        // silent fallback
+      })
+      .finally(() => {
+        infiniteExtendingRef.current = false;
+        if (!cancelled) setExtendingInfiniteRadio(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    infiniteRadioEnabled,
+    isMusicInfiniteEligible,
+    activeSignal?.id,
+    activeSignal?.schedule?.length,
+    currentBlockIndex
+  ]);
 
   // Al abrir cualquier señal (?signal=...), enfocar directo en el reproductor y disparar autoplay
   useEffect(() => {
@@ -5193,6 +5286,53 @@ export default function MiSenal1() {
                     >
                       <Sparkles size={13} color="#38bdf8" />
                       <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
+                    </button>
+                  )}
+
+                  {isMusicInfiniteEligible && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInfiniteRadioEnabled((prev) => {
+                          const next = !prev;
+                          setCuratedToast(
+                            next
+                              ? '∞ Radio infinita activada: ATLAS sumará +12 temas al llegar al final.'
+                              : '∞ Radio infinita pausada.'
+                          );
+                          return next;
+                        });
+                      }}
+                      title="Radio Infinita · Suma 12 joyas nuevas automáticamente antes de terminar"
+                      aria-pressed={infiniteRadioEnabled}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 31,
+                        padding: '0 12px',
+                        borderRadius: 999,
+                        border: infiniteRadioEnabled
+                          ? '1px solid rgba(45, 212, 191, 0.6)'
+                          : '1px solid rgba(255, 255, 255, 0.2)',
+                        background: infiniteRadioEnabled
+                          ? 'rgba(45, 212, 191, 0.2)'
+                          : 'rgba(255, 255, 255, 0.08)',
+                        color: infiniteRadioEnabled ? '#99f6e4' : '#cbd5e1',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      <span style={{ fontSize: 14, lineHeight: 1 }}>∞</span>
+                      <span>
+                        {extendingInfiniteRadio
+                          ? 'Sumando +12…'
+                          : infiniteRadioEnabled
+                            ? 'Infinita ON'
+                            : 'Infinita'}
+                      </span>
                     </button>
                   )}
 

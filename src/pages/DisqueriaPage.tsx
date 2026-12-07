@@ -41,6 +41,56 @@ interface ShelfItem {
   accent: string;
 }
 
+const DAILY_MOMENTS: Array<{
+  id: string;
+  emoji: string;
+  label: string;
+  sub: string;
+  themeQuery: string;
+  accent: string;
+}> = [
+  {
+    id: 'mom-cafe',
+    emoji: '☕',
+    label: 'Mañana & Café',
+    sub: 'Bossa, acústico y jazz suave',
+    themeQuery: 'brasil',
+    accent: '#34d399'
+  },
+  {
+    id: 'mom-ruta',
+    emoji: '🚗',
+    label: 'Ruta / Auto',
+    sub: 'Rock nacional y clásicos eternos',
+    themeQuery: 'argentina',
+    accent: '#60a5fa'
+  },
+  {
+    id: 'mom-energia',
+    emoji: '⚡',
+    label: 'Energía / Entrenar',
+    sub: 'Funk, disco, afrobeat y groove arriba',
+    themeQuery: 'correr',
+    accent: '#f97316'
+  },
+  {
+    id: 'mom-cena',
+    emoji: '🍷',
+    label: 'Cena / Amigos',
+    sub: 'Soul, jazz cálido y vinilos con onda',
+    themeQuery: 'soul',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'mom-noche',
+    emoji: '🌙',
+    label: 'Noche / Relax',
+    sub: 'Downtempo, jazz nocturno y clásica',
+    themeQuery: 'tranquilo',
+    accent: '#a78bfa'
+  }
+];
+
 const GOLD_COLLECTIONS: ShelfItem[] = [
   {
     id: 'oro-all',
@@ -609,6 +659,52 @@ export default function DisqueriaPage() {
           )}
 
           {errorToast && <div className="disq-toast">{errorToast}</div>}
+        </section>
+
+        <section className="disq-section" aria-label="Momentos del día">
+          <div className="disq-section-head">
+            <Clock size={16} color="#fbbf24" />
+            <h2>Elegí tu momento de hoy (1 toque)</h2>
+          </div>
+          <div className="disq-moments-row">
+            {DAILY_MOMENTS.map((m) => {
+              const isBusy = launchingId === m.id;
+              const pickedCount = rockolaCountByKey[m.id] || 0;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`disq-moment-pill ${pickedCount > 0 ? 'is-picked' : ''}`}
+                  disabled={Boolean(launchingId || buildingRockola)}
+                  onClick={() =>
+                    handleSelectShelf({
+                      key: m.id,
+                      themeQuery: m.themeQuery,
+                      label: m.label,
+                      accent: m.accent
+                    })
+                  }
+                >
+                  <span className="disq-moment-emoji" aria-hidden="true">
+                    {m.emoji}
+                  </span>
+                  <span className="disq-moment-copy">
+                    <strong>{m.label}</strong>
+                    <span>{m.sub}</span>
+                  </span>
+                  {pickedCount > 0 ? (
+                    <span className="disq-picked-mini">×{pickedCount}</span>
+                  ) : isBusy ? (
+                    <Loader2 size={14} className="disq-spin" color={m.accent} />
+                  ) : rockolaMode ? (
+                    <Plus size={14} color={m.accent} />
+                  ) : (
+                    <Play size={13} color={m.accent} />
+                  )}
+                </button>
+              );
+            })}
+          </div>
         </section>
 
         {filteredGold.length > 0 && (
@@ -1283,6 +1379,58 @@ export default function DisqueriaPage() {
           font-size: 17px;
           font-weight: 750;
           letter-spacing: -0.01em;
+        }
+        .disq-moments-row {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+          gap: 10px;
+        }
+        .disq-moment-pill {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 11px 13px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          backdrop-filter: blur(14px);
+          color: #f8fafc;
+          text-align: left;
+          cursor: pointer;
+          transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+        }
+        .disq-moment-pill:hover:not(:disabled) {
+          transform: translateY(-1px);
+          background: rgba(255, 255, 255, 0.11);
+          border-color: rgba(255, 255, 255, 0.3);
+        }
+        .disq-moment-pill.is-picked {
+          border-color: rgba(251, 191, 36, 0.8);
+          box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45);
+        }
+        .disq-moment-emoji {
+          font-size: 20px;
+          line-height: 1;
+          flex-shrink: 0;
+        }
+        .disq-moment-copy {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .disq-moment-copy strong {
+          font-size: 13.5px;
+          font-weight: 750;
+          color: #ffffff;
+        }
+        .disq-moment-copy span {
+          font-size: 11px;
+          color: rgba(226, 232, 240, 0.72);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
         .disq-experts-band {
           padding: 18px;

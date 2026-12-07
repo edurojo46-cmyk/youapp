@@ -1827,6 +1827,7 @@ export default function ChannelProfile() {
                                         signalId={sig.id}
                                         signalName={sig.name}
                                         canPaste={isOwner}
+                                        style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
                                       />
                                     )}
                                   <SignalCardMenu

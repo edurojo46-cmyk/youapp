@@ -6,6 +6,7 @@ import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 const CLIPBOARD_KEY = 'youapp_signal_clipboard_v1';
 export const SIGNAL_CLIPBOARD_CHANGED_EVENT = 'youapp:signal-clipboard-changed';
+let memoryClip: CopiedSignalClip | null = null;
 
 export interface CopiedSignalClip {
   sourceId: string;
@@ -20,24 +21,42 @@ function emitClipboardChange(): void {
 }
 
 export function loadCopiedSignalClip(): CopiedSignalClip | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem(CLIPBOARD_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || !Array.isArray(parsed.blocks) || parsed.blocks.length === 0) return null;
-    return parsed as CopiedSignalClip;
-  } catch {
-    return null;
+  if (memoryClip && Array.isArray(memoryClip.blocks) && memoryClip.blocks.length > 0) {
+    return memoryClip;
   }
+  if (typeof window === 'undefined') return null;
+  for (const getter of [
+    () => window.sessionStorage.getItem(CLIPBOARD_KEY),
+    () => window.localStorage.getItem(CLIPBOARD_KEY)
+  ]) {
+    try {
+      const raw = getter();
+      if (!raw) continue;
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.blocks) && parsed.blocks.length > 0) {
+        memoryClip = parsed as CopiedSignalClip;
+        return memoryClip;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
 }
 
 export function clearCopiedSignalClip(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    localStorage.removeItem(CLIPBOARD_KEY);
-  } catch {
-    // ignore
+  memoryClip = null;
+  if (typeof window !== 'undefined') {
+    try {
+      window.sessionStorage.removeItem(CLIPBOARD_KEY);
+    } catch {
+      // ignore
+    }
+    try {
+      window.localStorage.removeItem(CLIPBOARD_KEY);
+    } catch {
+      // ignore
+    }
   }
   emitClipboardChange();
 }
@@ -107,16 +126,46 @@ export async function copySignalToClipboard(
   if (!resolved || !resolved.schedule.length) {
     return { ok: false, error: 'No encontramos videos en esta señal para copiar.' };
   }
+  const slimBlocks: ScheduleBlock[] = resolved.schedule.slice(0, 60).map((b) => {
+    const ci = b?.contentItem as any;
+    return {
+      ...b,
+      contentItem: ci
+        ? {
+            id: ci.id,
+            providerId: ci.providerId,
+            type: ci.type || 'video',
+            provider: ci.provider || 'youtube',
+            title: ci.title || '',
+            thumbnailUrl: ci.thumbnailUrl || ci.thumbnail || '',
+            thumbnail: ci.thumbnail || ci.thumbnailUrl || '',
+            videoUrl: ci.videoUrl || ci.sourceUrl || '',
+            sourceUrl: ci.sourceUrl || ci.videoUrl || '',
+            channelName: ci.channelName || ci.channelTitle || '',
+            channelTitle: ci.channelTitle || ci.channelName || '',
+            channelId: ci.channelId || ''
+          }
+        : b.contentItem
+    } as ScheduleBlock;
+  });
+
   const clip: CopiedSignalClip = {
     sourceId: resolved.id || signalId,
     sourceName: resolved.name || fallbackName || 'Mi Señal',
-    blocks: resolved.schedule.map((b) => ({ ...b })),
+    blocks: slimBlocks,
     copiedAt: new Date().toISOString()
   };
+  memoryClip = clip;
+  const serialized = JSON.stringify(clip);
   try {
-    localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clip));
+    window.sessionStorage.setItem(CLIPBOARD_KEY, serialized);
   } catch {
-    return { ok: false, error: 'No se pudo guardar en el portapapeles local.' };
+    // ignore
+  }
+  try {
+    window.localStorage.setItem(CLIPBOARD_KEY, serialized);
+  } catch {
+    // Fallback ya persistido en memoryClip + sessionStorage
   }
   emitClipboardChange();
   return { ok: true, clip };

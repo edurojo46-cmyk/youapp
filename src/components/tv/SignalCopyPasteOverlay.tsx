@@ -97,7 +97,8 @@ export const SignalCopyPasteButtons: React.FC<SignalCopyPasteButtonsProps> = ({
           title={`Pegar «${clip?.sourceName}» al final de «${signalName}»`}
           aria-label={`Pegar ${clip?.sourceName} en ${signalName}`}
         >
-          {justPasted ? <Check size={12} /> : <ClipboardPaste size={12} />}
+          {justPasted ? <Check size={13} /> : <ClipboardPaste size={13} />}
+          <span style={{ fontSize: 11, fontWeight: 750 }}>{justPasted ? 'Pegada' : 'Pegar'}</span>
         </button>
       )}
 
@@ -105,35 +106,37 @@ export const SignalCopyPasteButtons: React.FC<SignalCopyPasteButtonsProps> = ({
         .yapp-cp-group {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
-          z-index: 4;
+          gap: 6px;
+          z-index: 8;
         }
         .yapp-cp-btn {
-          width: 26px;
-          height: 26px;
+          min-width: 32px;
+          height: 32px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.28);
-          background: rgba(7, 10, 19, 0.68);
-          backdrop-filter: blur(8px);
-          -webkit-backdrop-filter: blur(8px);
-          color: rgba(248, 250, 252, 0.92);
+          border: 1px solid rgba(255, 255, 255, 0.34);
+          background: rgba(7, 10, 19, 0.78);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          color: rgba(248, 250, 252, 0.96);
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          gap: 4px;
           cursor: pointer;
-          padding: 0;
+          padding: 0 8px;
           transition: transform 0.14s ease, background 0.15s ease, border-color 0.15s ease;
         }
         .yapp-cp-btn:hover {
-          background: rgba(10, 132, 255, 0.82);
-          border-color: rgba(125, 211, 252, 0.85);
+          background: rgba(10, 132, 255, 0.86);
+          border-color: rgba(125, 211, 252, 0.9);
           color: #ffffff;
-          transform: scale(1.07);
+          transform: scale(1.05);
         }
         .yapp-cp-btn.is-paste {
-          background: rgba(16, 185, 129, 0.84);
-          border-color: rgba(110, 231, 183, 0.85);
+          background: rgba(16, 185, 129, 0.92);
+          border-color: rgba(110, 231, 183, 0.92);
           color: #ffffff;
+          padding: 0 10px;
         }
         .yapp-cp-btn.is-copied {
           background: rgba(10, 132, 255, 0.92);

@@ -4277,28 +4277,30 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  {/* Capa sutil que se atenúa sola mientras reproduce (video limpio sin textos superpuestos) */}
-                  <div className={`ms-stage-hud ${controlsVisible ? 'visible' : 'hidden-hud'}`}>
-                    <YouRing
-                      playing={isPlaying}
-                      signalProgress={signalProgress}
-                      onPlayPause={handlePlayPause}
-                      onNext={handleNext}
-                      onPrevious={handlePrevious}
-                      onSurprise={() => {
-                        setViewMode((prev) => {
-                          const nextMode = prev === 'you4' ? 'single' : 'you4';
-                          if (nextMode === 'you4') {
-                            setYou4AudioSlot(0);
-                            setYou4Offset(0);
-                          }
-                          return nextMode;
-                        });
-                      }}
-                      onDirector={handleDirector}
-                      isMosaic={false}
-                    />
-                  </div>
+                  {/* Desmontar YouRing mientras reproduce con HUD oculto para no obstruir IntersectionObserver v2 de YouTube (evita Error 150 por visibilityFraction: 0) */}
+                  {(!isPlaying || controlsVisible) && (
+                    <div className="ms-stage-hud visible">
+                      <YouRing
+                        playing={isPlaying}
+                        signalProgress={signalProgress}
+                        onPlayPause={handlePlayPause}
+                        onNext={handleNext}
+                        onPrevious={handlePrevious}
+                        onSurprise={() => {
+                          setViewMode((prev) => {
+                            const nextMode = prev === 'you4' ? 'single' : 'you4';
+                            if (nextMode === 'you4') {
+                              setYou4AudioSlot(0);
+                              setYou4Offset(0);
+                            }
+                            return nextMode;
+                          });
+                        }}
+                        onDirector={handleDirector}
+                        isMosaic={false}
+                      />
+                    </div>
+                  )}
                   </SwipePageTurnStage>
                 </div>
               )

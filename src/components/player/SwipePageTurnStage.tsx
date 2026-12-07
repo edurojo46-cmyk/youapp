@@ -179,96 +179,100 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
         {children}
 
         {hasOverlayInteraction && (
-          <div
-            className="yapp-spts-layer"
-            aria-hidden="true"
-            onTouchStart={(e) => {
-              const t = e.touches[0];
-              if (!t) return;
-              gestureRef.current = {
-                x: t.clientX,
-                y: t.clientY,
-                lastX: t.clientX,
-                lastY: t.clientY,
-                t: Date.now(),
-                axis: 'none',
-                source: 'touch'
-              };
-              setDragX(0);
-            }}
-            onTouchMove={(e) => {
-              const g = gestureRef.current;
-              const t = e.touches[0];
-              if (!g || g.source !== 'touch' || !t) return;
-              g.lastX = t.clientX;
-              g.lastY = t.clientY;
-              if (!canSwipe) return;
-              const dx = t.clientX - g.x;
-              const dy = t.clientY - g.y;
-              if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-                g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
-              }
-              if (g.axis === 'h') {
-                setDragX(Math.max(-165, Math.min(165, dx)));
-              }
-            }}
-            onTouchEnd={(e) => {
-              const g = gestureRef.current;
-              if (!g || g.source !== 'touch') return;
-              lastTouchEndAtRef.current = Date.now();
-              const t = e.changedTouches[0];
-              finishGesture(t ? t.clientX : g.lastX, t ? t.clientY : g.lastY);
-            }}
-            onTouchCancel={() => {
-              const g = gestureRef.current;
-              if (!g || g.source !== 'touch') return;
-              lastTouchEndAtRef.current = Date.now();
-              finishGesture(g.lastX, g.lastY);
-            }}
-            onMouseDown={(e) => {
-              if (e.button !== 0) return;
-              // Ignorar eventos sintéticos de mouse que disparan los celulares tras un tap táctil
-              if (Date.now() - lastTouchEndAtRef.current < 750) return;
-              gestureRef.current = {
-                x: e.clientX,
-                y: e.clientY,
-                lastX: e.clientX,
-                lastY: e.clientY,
-                t: Date.now(),
-                axis: 'none',
-                source: 'mouse'
-              };
-              setDragX(0);
-            }}
-            onMouseMove={(e) => {
-              if (Date.now() - lastTouchEndAtRef.current < 750) return;
-              const g = gestureRef.current;
-              if (!g || g.source !== 'mouse') return;
-              g.lastX = e.clientX;
-              g.lastY = e.clientY;
-              if (!canSwipe) return;
-              const dx = e.clientX - g.x;
-              const dy = e.clientY - g.y;
-              if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
-                g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
-              }
-              if (g.axis === 'h') {
-                setDragX(Math.max(-165, Math.min(165, dx)));
-              }
-            }}
-            onMouseUp={(e) => {
-              if (Date.now() - lastTouchEndAtRef.current < 750) return;
-              const g = gestureRef.current;
-              if (!g || g.source !== 'mouse') return;
-              finishGesture(e.clientX, e.clientY);
-            }}
-            onMouseLeave={() => {
-              if (Date.now() - lastTouchEndAtRef.current < 750) return;
-              const g = gestureRef.current;
-              if (!g || g.source !== 'mouse') return;
-              finishGesture(g.lastX, g.lastY);
-            }}
-          />
+          <>
+            {(['left', 'right'] as const).map((side) => (
+              <div
+                key={side}
+                className={`yapp-spts-layer yapp-spts-edge-${side}`}
+                aria-hidden="true"
+                onTouchStart={(e) => {
+                  const t = e.touches[0];
+                  if (!t) return;
+                  gestureRef.current = {
+                    x: t.clientX,
+                    y: t.clientY,
+                    lastX: t.clientX,
+                    lastY: t.clientY,
+                    t: Date.now(),
+                    axis: 'none',
+                    source: 'touch'
+                  };
+                  setDragX(0);
+                }}
+                onTouchMove={(e) => {
+                  const g = gestureRef.current;
+                  const t = e.touches[0];
+                  if (!g || g.source !== 'touch' || !t) return;
+                  g.lastX = t.clientX;
+                  g.lastY = t.clientY;
+                  if (!canSwipe) return;
+                  const dx = t.clientX - g.x;
+                  const dy = t.clientY - g.y;
+                  if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+                    g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
+                  }
+                  if (g.axis === 'h') {
+                    setDragX(Math.max(-165, Math.min(165, dx)));
+                  }
+                }}
+                onTouchEnd={(e) => {
+                  const g = gestureRef.current;
+                  if (!g || g.source !== 'touch') return;
+                  lastTouchEndAtRef.current = Date.now();
+                  const t = e.changedTouches[0];
+                  finishGesture(t ? t.clientX : g.lastX, t ? t.clientY : g.lastY);
+                }}
+                onTouchCancel={() => {
+                  const g = gestureRef.current;
+                  if (!g || g.source !== 'touch') return;
+                  lastTouchEndAtRef.current = Date.now();
+                  finishGesture(g.lastX, g.lastY);
+                }}
+                onMouseDown={(e) => {
+                  if (e.button !== 0) return;
+                  if (Date.now() - lastTouchEndAtRef.current < 750) return;
+                  gestureRef.current = {
+                    x: e.clientX,
+                    y: e.clientY,
+                    lastX: e.clientX,
+                    lastY: e.clientY,
+                    t: Date.now(),
+                    axis: 'none',
+                    source: 'mouse'
+                  };
+                  setDragX(0);
+                }}
+                onMouseMove={(e) => {
+                  if (Date.now() - lastTouchEndAtRef.current < 750) return;
+                  const g = gestureRef.current;
+                  if (!g || g.source !== 'mouse') return;
+                  g.lastX = e.clientX;
+                  g.lastY = e.clientY;
+                  if (!canSwipe) return;
+                  const dx = e.clientX - g.x;
+                  const dy = e.clientY - g.y;
+                  if (g.axis === 'none' && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) {
+                    g.axis = Math.abs(dx) >= Math.abs(dy) * 0.85 ? 'h' : 'v';
+                  }
+                  if (g.axis === 'h') {
+                    setDragX(Math.max(-165, Math.min(165, dx)));
+                  }
+                }}
+                onMouseUp={(e) => {
+                  if (Date.now() - lastTouchEndAtRef.current < 750) return;
+                  const g = gestureRef.current;
+                  if (!g || g.source !== 'mouse') return;
+                  finishGesture(e.clientX, e.clientY);
+                }}
+                onMouseLeave={() => {
+                  if (Date.now() - lastTouchEndAtRef.current < 750) return;
+                  const g = gestureRef.current;
+                  if (!g || g.source !== 'mouse') return;
+                  finishGesture(g.lastX, g.lastY);
+                }}
+              />
+            ))}
+          </>
         )}
 
         {/* CONTROL DE VELOCIDAD A LA DERECHA (x3) */}
@@ -376,9 +380,8 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
         .yapp-spts-layer {
           position: absolute;
           top: 0;
-          left: 0;
-          right: 0;
           bottom: 52px;
+          width: 34px;
           z-index: 6;
           background: transparent;
           touch-action: pan-y;
@@ -386,6 +389,8 @@ export const SwipePageTurnStage: React.FC<SwipePageTurnStageProps> = ({
           -webkit-user-select: none;
           cursor: grab;
         }
+        .yapp-spts-edge-left { left: 0; }
+        .yapp-spts-edge-right { right: 0; }
         .yapp-spts-layer:active { cursor: grabbing; }
         .yapp-spts-speed-rail {
           position: absolute;

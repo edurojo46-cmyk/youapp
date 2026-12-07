@@ -25,7 +25,8 @@ export const CINE_ORO_CYCLES = [
   { id: 'cine-maestros-mundiales', label: 'Maestros Mundiales' },
   { id: 'cine-argentino-autor', label: 'Cine Argentino de Autor' },
   { id: 'cine-irani-autor', label: 'Cine de Autor & Irán' },
-  { id: 'cine-documentales-oro', label: 'Documentales Imprescindibles' }
+  { id: 'cine-documentales-oro', label: 'Documentales Imprescindibles' },
+  { id: 'cine-vimeo-autor', label: 'Cortos & Docs de Autor (Vimeo)' }
 ] as const;
 
 export interface CineOroSignalResult {
@@ -41,18 +42,25 @@ export async function buildCineOroSignal(
   try {
     let query = supabase
       .from('youapp_index')
-      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+      .select('video_id,provider,title,creator_name,duration_seconds,thumbnail_url,embed_url,canonical_url,tags,views')
       .contains('tags', ['cine-oro'])
       .eq('embeddable', true)
-      .gte('duration_seconds', 2400)
-      .limit(300);
+      .limit(400);
 
     if (cycleFilter && cycleFilter !== 'all') {
       query = query.contains('tags', [cycleFilter]);
     }
 
-    const { data, error } = await query;
-    if (error || !Array.isArray(data) || data.length === 0) return null;
+    const { data: rawData, error } = await query;
+    if (error || !Array.isArray(rawData) || rawData.length === 0) return null;
+
+    // Largometrajes/docs completos (>= 40 min en YouTube) + cortos/docs de autor verificados (>= 3 min en Vimeo)
+    const data = rawData.filter((r) => {
+      const dur = Number(r.duration_seconds || 0);
+      if (r.provider === 'vimeo') return dur >= 180;
+      return dur >= 2400;
+    });
+    if (data.length === 0) return null;
 
     const todayServed = getTodayServedMusicState();
     const shuffled = [...data].sort(() => Math.random() - 0.5);
@@ -89,13 +97,25 @@ export async function buildCineOroSignal(
     const picked = ordered.slice(0, targetCount);
     const finalVideos: AtlasDraftSignal['videos'] = picked.map((row, idx) => {
       const vid = String(row.video_id).trim();
+      const prov: 'youtube' | 'vimeo' = row.provider === 'vimeo' ? 'vimeo' : 'youtube';
       return {
         videoId: vid,
-        provider: 'youtube',
-        title: String(row.title || 'Película completa').trim(),
+        provider: prov,
+        embedUrl:
+          prov === 'vimeo'
+            ? String(row.embed_url || `https://player.vimeo.com/video/${vid}`)
+            : undefined,
+        watchUrl:
+          prov === 'vimeo'
+            ? String(row.canonical_url || `https://vimeo.com/${vid}`)
+            : undefined,
+        title: String(row.title || 'Obra de Cinemateca').trim(),
         channelName: String(row.creator_name || 'Cinemateca ATLAS').trim(),
-        thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
-        durationSec: Math.max(2400, Number(row.duration_seconds || 5400)),
+        thumbnailUrl: String(
+          row.thumbnail_url ||
+            (prov === 'youtube' ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '')
+        ),
+        durationSec: Math.max(prov === 'vimeo' ? 180 : 2400, Number(row.duration_seconds || 5400)),
         role: idx === 0 ? 'opening' : idx === picked.length - 1 ? 'close' : 'explainer'
       };
     });

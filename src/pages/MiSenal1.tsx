@@ -4581,286 +4581,6 @@ export default function MiSenal1() {
             </div>
           )}
 
-          {/* BARRA SIEMPRE VISIBLE: 🌊 ATLAS RESONANCIA + RADIO CON ALMA + PUENTES DJ */}
-          {currentBlock && (() => {
-            const ciNow = currentBlock.contentItem as any;
-            const ytNowId =
-              (ciNow?.providerId && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.providerId)) && String(ciNow.providerId)) ||
-              (ciNow?.id && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.id)) && String(ciNow.id)) ||
-              '';
-            const nowTitle = String(ciNow?.title || '').trim();
-            const nowAuthor = String(ciNow?.channelTitle || ciNow?.author || activeSignal?.name || '').trim();
-            const bridgeInfo = findExpertBridgesForTrack(nowTitle, nowAuthor);
-            if (!activeSignal && !ytNowId && !activeLinerNote && !bridgeInfo) return null;
-
-            return (
-              <div
-                className="ms-atlas-resonancia-strip"
-                style={{
-                  margin: '10px 0 4px',
-                  padding: '10px 14px',
-                  borderRadius: 18,
-                  background:
-                    'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 41, 59, 0.62))',
-                  backdropFilter: 'blur(18px) saturate(165%)',
-                  WebkitBackdropFilter: 'blur(18px) saturate(165%)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)',
-                  boxShadow:
-                    'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 28px rgba(15, 23, 42, 0.22)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9 }}>
-                  {ytNowId && nowTitle && (
-                    <button
-                      type="button"
-                      disabled={findingSimilarTrack}
-                      onClick={async () => {
-                        if (findingSimilarTrack) return;
-                        setFindingSimilarTrack(true);
-                        setCuratedToast('🌊 ATLAS Resonancia buscando joyas de todo el mundo que vibren parecido…');
-                        try {
-                          const res =
-                            (await buildAtlasResonanciaSignal({
-                              videoId: ytNowId,
-                              title: nowTitle,
-                              channelName: nowAuthor,
-                              targetCount: 12
-                            })) ||
-                            (await buildMoreLikeThisTrackSignal({
-                              videoId: ytNowId,
-                              title: nowTitle,
-                              channelName: nowAuthor,
-                              targetCount: 12
-                            }));
-                          if (res && res.signal) {
-                            useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
-                            setCuratedToast(
-                              `🌊 Resonancia lista (${res.videoCount} joyas) · ${res.moodLabel}`
-                            );
-                            navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
-                          } else {
-                            setCuratedToast('No encontramos suficientes temas afines todavía.');
-                          }
-                        } catch {
-                          setCuratedToast('No se pudo armar la señal de Resonancia en este momento.');
-                        } finally {
-                          setFindingSimilarTrack(false);
-                        }
-                      }}
-                      title="ATLAS Resonancia · Descubrí joyas de otros países y décadas que suenan parecido"
-                      aria-label="ATLAS Resonancia"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        height: 31,
-                        padding: '0 14px',
-                        borderRadius: 999,
-                        border: '1px solid rgba(56, 189, 248, 0.55)',
-                        background: findingSimilarTrack
-                          ? 'rgba(14, 165, 233, 0.35)'
-                          : 'linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(16, 185, 129, 0.28))',
-                        backdropFilter: 'blur(14px)',
-                        WebkitBackdropFilter: 'blur(14px)',
-                        color: '#e0f2fe',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        letterSpacing: '-0.01em',
-                        cursor: findingSimilarTrack ? 'wait' : 'pointer',
-                        whiteSpace: 'nowrap',
-                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
-                      }}
-                    >
-                      <Sparkles size={13} color="#38bdf8" />
-                      <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
-                    </button>
-                  )}
-
-                  {activeSignal && (() => {
-                    const isSignalSaved = Boolean(activeSignal.id && savedSignalsById?.[activeSignal.id]);
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nowIso = new Date().toISOString();
-                          const toSave = {
-                            ...activeSignal,
-                            updated_at: nowIso,
-                            updatedAt: nowIso
-                          };
-                          saveSignalToOwn(toSave as any);
-                          void persistSignal(toSave as any);
-                          const firstThumb =
-                            effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
-                            (effectiveSchedule[0]?.contentItem?.providerId
-                              ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
-                              : undefined);
-                          setSocialGraph((prev) =>
-                            prev.followedSignalIds.includes(toSave.id)
-                              ? prev
-                              : toggleFollowSignalWithMeta(prev, {
-                                  id: toSave.id,
-                                  name: toSave.name || 'Mi Señal',
-                                  route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
-                                  thumbnailUrl: firstThumb,
-                                  videoCount: effectiveSchedule.length
-                                }).graph
-                          );
-                          setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
-                        }}
-                        title={
-                          isSignalSaved
-                            ? 'Esta señal entera ya está guardada en Mis Listas y Señales'
-                            : 'Guardar la señal entera (con todos sus videos) en Mis Listas y Señales'
-                        }
-                        aria-label={isSignalSaved ? 'Señal guardada' : 'Guardar señal'}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          height: 32,
-                          padding: '0 13px',
-                          borderRadius: 999,
-                          border: isSignalSaved
-                            ? '1px solid rgba(52, 211, 153, 0.65)'
-                            : '1px solid rgba(251, 191, 36, 0.55)',
-                          background: isSignalSaved
-                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.24))'
-                            : 'linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.18))',
-                          backdropFilter: 'blur(14px)',
-                          WebkitBackdropFilter: 'blur(14px)',
-                          color: isSignalSaved ? '#d1fae5' : '#fef3c7',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          letterSpacing: '-0.01em',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
-                        }}
-                      >
-                        <Bookmark
-                          size={13}
-                          strokeWidth={2.2}
-                          color={isSignalSaved ? '#34d399' : '#fbbf24'}
-                          fill={isSignalSaved ? '#34d399' : 'none'}
-                        />
-                        <span>{isSignalSaved ? 'Señal guardada' : 'Guardar señal'}</span>
-                      </button>
-                    );
-                  })()}
-
-                  {activeSignal && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const shareUrl = buildShareableSignalUrl(activeSignal, {
-                          activeBlockId: currentBlock?.id,
-                          activeVideoId: ytNowId || undefined
-                        });
-                        const thumbUrl =
-                          ciNow?.thumbnailUrl ||
-                          ciNow?.thumbnail ||
-                          (ytNowId ? `https://i.ytimg.com/vi/${ytNowId}/hqdefault.jpg` : undefined);
-                        void shareContentUniversal({
-                          title: `${nowTitle || activeSignal.name || 'Mi Señal'} · YOUAPP`,
-                          text: `Mirá esta señal en YOUAPP: ${activeSignal.name || 'Mi Señal'}`,
-                          url: shareUrl,
-                          thumbnailUrl: thumbUrl,
-                          subtitle: `${activeSignal.name || 'Mi Señal'}${nowAuthor ? ` · ${nowAuthor}` : ''}`,
-                          badge: 'MI SEÑAL'
-                        });
-                      }}
-                      title="Compartir esta señal"
-                      aria-label="Compartir señal"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 6,
-                        height: 32,
-                        padding: '0 13px',
-                        borderRadius: 999,
-                        border: '1px solid rgba(196, 181, 253, 0.5)',
-                        background:
-                          'linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(56, 189, 248, 0.18))',
-                        backdropFilter: 'blur(14px)',
-                        WebkitBackdropFilter: 'blur(14px)',
-                        color: '#ede9fe',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        letterSpacing: '-0.01em',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
-                      }}
-                    >
-                      <Share2 size={13} strokeWidth={2.2} color="#c4b5fd" />
-                      <span>Compartir</span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsStageExpanded(false);
-                      setIsFloatingMini((v) => !v);
-                    }}
-                    title={
-                      isFloatingMini
-                        ? 'Volver el video a su tamaño normal'
-                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla'
-                    }
-                    aria-label={isFloatingMini ? 'Desactivar ventana flotante' : 'Activar ventana flotante'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      height: 32,
-                      padding: '0 12px',
-                      borderRadius: 999,
-                      border: isFloatingMini
-                        ? '1px solid rgba(56, 189, 248, 0.75)'
-                        : '1px solid rgba(255, 255, 255, 0.24)',
-                      background: isFloatingMini
-                        ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(59, 130, 246, 0.28))'
-                        : 'rgba(255, 255, 255, 0.08)',
-                      backdropFilter: 'blur(14px)',
-                      WebkitBackdropFilter: 'blur(14px)',
-                      color: '#f1f5f9',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: '-0.01em',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
-                    }}
-                  >
-                    <PictureInPicture2 size={13} strokeWidth={2.2} color="#38bdf8" />
-                    <span>{isFloatingMini ? 'Volver' : 'Flotante'}</span>
-                  </button>
-
-                  {activeLinerNote && (
-                    <div
-                      className="ms-atlas-liner-note"
-                      style={{
-                        fontSize: 12,
-                        lineHeight: 1.4,
-                        color: 'rgba(241, 245, 249, 0.9)',
-                        flex: '1 1 240px',
-                        minWidth: 0
-                      }}
-                    >
-                      <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>🎙️ {activeLinerNote.artist}: </strong>
-                      <span>{activeLinerNote.note}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })()}
-
           {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON PUNTO BLANCO */}
           <PlayerControlsDrawer
             handleVariant="white-dot"
@@ -5364,6 +5084,285 @@ export default function MiSenal1() {
             </button>
           )}
           </section>
+
+          {/* BARRA SIEMPRE VISIBLE DEBAJO DEL REPRODUCTOR: 🌊 RESONANCIA + GUARDAR SEÑAL + COMPARTIR + FLOTANTE */}
+          {currentBlock && (() => {
+            const ciNow = currentBlock.contentItem as any;
+            const ytNowId =
+              (ciNow?.providerId && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.providerId)) && String(ciNow.providerId)) ||
+              (ciNow?.id && /^[A-Za-z0-9_-]{11}$/.test(String(ciNow.id)) && String(ciNow.id)) ||
+              '';
+            const nowTitle = String(ciNow?.title || '').trim();
+            const nowAuthor = String(ciNow?.channelTitle || ciNow?.author || activeSignal?.name || '').trim();
+            if (!activeSignal && !ytNowId && !activeLinerNote) return null;
+
+            return (
+              <div
+                className="ms-atlas-resonancia-strip"
+                style={{
+                  margin: '10px 0 4px',
+                  padding: '10px 14px',
+                  borderRadius: 18,
+                  background:
+                    'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 41, 59, 0.62))',
+                  backdropFilter: 'blur(18px) saturate(165%)',
+                  WebkitBackdropFilter: 'blur(18px) saturate(165%)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)',
+                  boxShadow:
+                    'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 28px rgba(15, 23, 42, 0.22)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 8
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9 }}>
+                  {ytNowId && nowTitle && (
+                    <button
+                      type="button"
+                      disabled={findingSimilarTrack}
+                      onClick={async () => {
+                        if (findingSimilarTrack) return;
+                        setFindingSimilarTrack(true);
+                        setCuratedToast('🌊 ATLAS Resonancia buscando joyas de todo el mundo que vibren parecido…');
+                        try {
+                          const res =
+                            (await buildAtlasResonanciaSignal({
+                              videoId: ytNowId,
+                              title: nowTitle,
+                              channelName: nowAuthor,
+                              targetCount: 12
+                            })) ||
+                            (await buildMoreLikeThisTrackSignal({
+                              videoId: ytNowId,
+                              title: nowTitle,
+                              channelName: nowAuthor,
+                              targetCount: 12
+                            }));
+                          if (res && res.signal) {
+                            useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+                            setCuratedToast(
+                              `🌊 Resonancia lista (${res.videoCount} joyas) · ${res.moodLabel}`
+                            );
+                            navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+                          } else {
+                            setCuratedToast('No encontramos suficientes temas afines todavía.');
+                          }
+                        } catch {
+                          setCuratedToast('No se pudo armar la señal de Resonancia en este momento.');
+                        } finally {
+                          setFindingSimilarTrack(false);
+                        }
+                      }}
+                      title="ATLAS Resonancia · Descubrí joyas de otros países y décadas que suenan parecido"
+                      aria-label="ATLAS Resonancia"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        height: 31,
+                        padding: '0 14px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(56, 189, 248, 0.55)',
+                        background: findingSimilarTrack
+                          ? 'rgba(14, 165, 233, 0.35)'
+                          : 'linear-gradient(135deg, rgba(14, 165, 233, 0.32), rgba(16, 185, 129, 0.28))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#e0f2fe',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: findingSimilarTrack ? 'wait' : 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                      }}
+                    >
+                      <Sparkles size={13} color="#38bdf8" />
+                      <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
+                    </button>
+                  )}
+
+                  {activeSignal && (() => {
+                    const isSignalSaved = Boolean(activeSignal.id && savedSignalsById?.[activeSignal.id]);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nowIso = new Date().toISOString();
+                          const toSave = {
+                            ...activeSignal,
+                            updated_at: nowIso,
+                            updatedAt: nowIso
+                          };
+                          saveSignalToOwn(toSave as any);
+                          void persistSignal(toSave as any);
+                          const firstThumb =
+                            effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
+                            (effectiveSchedule[0]?.contentItem?.providerId
+                              ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                              : undefined);
+                          setSocialGraph((prev) =>
+                            prev.followedSignalIds.includes(toSave.id)
+                              ? prev
+                              : toggleFollowSignalWithMeta(prev, {
+                                  id: toSave.id,
+                                  name: toSave.name || 'Mi Señal',
+                                  route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
+                                  thumbnailUrl: firstThumb,
+                                  videoCount: effectiveSchedule.length
+                                }).graph
+                          );
+                          setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
+                        }}
+                        title={
+                          isSignalSaved
+                            ? 'Esta señal entera ya está guardada en Mis Listas y Señales'
+                            : 'Guardar la señal entera (con todos sus videos) en Mis Listas y Señales'
+                        }
+                        aria-label={isSignalSaved ? 'Señal guardada' : 'Guardar señal'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          height: 32,
+                          padding: '0 13px',
+                          borderRadius: 999,
+                          border: isSignalSaved
+                            ? '1px solid rgba(52, 211, 153, 0.65)'
+                            : '1px solid rgba(251, 191, 36, 0.55)',
+                          background: isSignalSaved
+                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.24))'
+                            : 'linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.18))',
+                          backdropFilter: 'blur(14px)',
+                          WebkitBackdropFilter: 'blur(14px)',
+                          color: isSignalSaved ? '#d1fae5' : '#fef3c7',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          letterSpacing: '-0.01em',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                        }}
+                      >
+                        <Bookmark
+                          size={13}
+                          strokeWidth={2.2}
+                          color={isSignalSaved ? '#34d399' : '#fbbf24'}
+                          fill={isSignalSaved ? '#34d399' : 'none'}
+                        />
+                        <span>{isSignalSaved ? 'Señal guardada' : 'Guardar señal'}</span>
+                      </button>
+                    );
+                  })()}
+
+                  {activeSignal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const shareUrl = buildShareableSignalUrl(activeSignal, {
+                          activeBlockId: currentBlock?.id,
+                          activeVideoId: ytNowId || undefined
+                        });
+                        const thumbUrl =
+                          ciNow?.thumbnailUrl ||
+                          ciNow?.thumbnail ||
+                          (ytNowId ? `https://i.ytimg.com/vi/${ytNowId}/hqdefault.jpg` : undefined);
+                        void shareContentUniversal({
+                          title: `${nowTitle || activeSignal.name || 'Mi Señal'} · YOUAPP`,
+                          text: `Mirá esta señal en YOUAPP: ${activeSignal.name || 'Mi Señal'}`,
+                          url: shareUrl,
+                          thumbnailUrl: thumbUrl,
+                          subtitle: `${activeSignal.name || 'Mi Señal'}${nowAuthor ? ` · ${nowAuthor}` : ''}`,
+                          badge: 'MI SEÑAL'
+                        });
+                      }}
+                      title="Compartir esta señal"
+                      aria-label="Compartir señal"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        height: 32,
+                        padding: '0 13px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(196, 181, 253, 0.5)',
+                        background:
+                          'linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(56, 189, 248, 0.18))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#ede9fe',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                      }}
+                    >
+                      <Share2 size={13} strokeWidth={2.2} color="#c4b5fd" />
+                      <span>Compartir</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsStageExpanded(false);
+                      setIsFloatingMini((v) => !v);
+                    }}
+                    title={
+                      isFloatingMini
+                        ? 'Volver el video a su tamaño normal'
+                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla'
+                    }
+                    aria-label={isFloatingMini ? 'Desactivar ventana flotante' : 'Activar ventana flotante'}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 32,
+                      padding: '0 12px',
+                      borderRadius: 999,
+                      border: isFloatingMini
+                        ? '1px solid rgba(56, 189, 248, 0.75)'
+                        : '1px solid rgba(255, 255, 255, 0.24)',
+                      background: isFloatingMini
+                        ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(59, 130, 246, 0.28))'
+                        : 'rgba(255, 255, 255, 0.08)',
+                      backdropFilter: 'blur(14px)',
+                      WebkitBackdropFilter: 'blur(14px)',
+                      color: '#f1f5f9',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      letterSpacing: '-0.01em',
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
+                    }}
+                  >
+                    <PictureInPicture2 size={13} strokeWidth={2.2} color="#38bdf8" />
+                    <span>{isFloatingMini ? 'Volver' : 'Flotante'}</span>
+                  </button>
+
+                  {activeLinerNote && (
+                    <div
+                      className="ms-atlas-liner-note"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                        color: 'rgba(241, 245, 249, 0.9)',
+                        flex: '1 1 240px',
+                        minWidth: 0
+                      }}
+                    >
+                      <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>🎙️ {activeLinerNote.artist}: </strong>
+                      <span>{activeLinerNote.note}</span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />

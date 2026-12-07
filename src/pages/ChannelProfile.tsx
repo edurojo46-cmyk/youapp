@@ -1307,16 +1307,18 @@ export default function ChannelProfile() {
                   {recentCheckpoints.length > 0 && <em>{recentCheckpoints.length}</em>}
                 </button>
               )}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'actividad'}
-                className={`fbp-tab ${activeTab === 'actividad' ? 'active' : ''}`}
-                onClick={() => setActiveTab('actividad')}
-              >
-                <Bell size={14} />
-                <span>Actividad</span>
-              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'actividad'}
+                  className={`fbp-tab ${activeTab === 'actividad' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('actividad')}
+                >
+                  <Bell size={14} />
+                  <span>Actividad</span>
+                </button>
+              )}
               <button
                 type="button"
                 role="tab"
@@ -2440,7 +2442,7 @@ export default function ChannelProfile() {
           </section>
         )}
 
-        {activeTab === 'actividad' && (
+        {isOwner && activeTab === 'actividad' && (
           <div className="fbp-activity-stack">
             <section className="fbp-panel">
               <div className="fbp-panel-head">
@@ -2621,7 +2623,9 @@ export default function ChannelProfile() {
         })()}
       </main>
 
-      <PiperEditorModal open={piperEditorOpen} onClose={() => setPiperEditorOpen(false)} />
+      {isOwner && (
+        <PiperEditorModal open={piperEditorOpen} onClose={() => setPiperEditorOpen(false)} />
+      )}
 
       <style>{`
         .fbp-page {

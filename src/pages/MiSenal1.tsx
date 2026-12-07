@@ -43,7 +43,8 @@ import {
   Bell,
   BellRing,
   Wand2,
-  MapPin
+  MapPin,
+  Mic
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';

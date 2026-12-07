@@ -22,6 +22,7 @@ import {
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { CountrySelectorPill } from '../components/ui/CountrySelectorPill';
+import { getActiveCountryProfile } from '../lib/geo/userCountry';
 import { openSpotifyAudioDrawer } from '../components/player/SpotifyAudioBar';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
@@ -176,7 +177,7 @@ export default function Home() {
     stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');
-    const countryName = activeCountry?.name || 'Argentina';
+    const countryName = getActiveCountryProfile()?.name || 'Argentina';
     setAtlasReplyText(`📰 Abriendo las últimas noticias de hoy en ${countryName}…`);
     void speakPiperHostLine(`Abriendo tu señal con las últimas noticias de hoy en ${countryName}.`, true);
     try {

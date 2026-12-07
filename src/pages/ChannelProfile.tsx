@@ -263,9 +263,13 @@ export default function ChannelProfile() {
   const [activeCountry, setActiveCountry] = useState<CountryProfile>(() => getActiveCountryProfile());
   const [userSignals, setUserSignals] = useState<UserSignalSummary[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteSignalIds());
-  const [followedCount, setFollowedCount] = useState<number>(
-    () => (loadSocialGraph().followedCreatorsMeta || []).length
-  );
+  const [socialGraphState, setSocialGraphState] = useState(() => loadSocialGraph());
+  const followedCount = (socialGraphState.followedCreatorsMeta || []).length;
+  const likedNotifItems = useMemo(() => {
+    const items = Array.isArray(socialGraphState.likedVideosMeta) ? socialGraphState.likedVideosMeta : [];
+    return [...items].sort((a, b) => (Date.parse(b.likedAt || '') || 0) - (Date.parse(a.likedAt || '') || 0));
+  }, [socialGraphState.likedVideosMeta]);
+  const totalNotifCount = likedNotifItems.length + (myWaveSummary?.totalOpens || 0);
 
   const [profileCoverUrl, setProfileCoverUrl] = useState<string>(() => readStorage('youapp_profile_cover_v1'));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>(() => readStorage('youapp_profile_avatar_v1'));
@@ -556,7 +560,7 @@ export default function ChannelProfile() {
   useEffect(() => {
     const onCountryChange = () => setActiveCountry(getActiveCountryProfile());
     const syncFavs = () => setFavoriteIds(loadFavoriteSignalIds());
-    const syncSocial = () => setFollowedCount((loadSocialGraph().followedCreatorsMeta || []).length);
+    const syncSocial = () => setSocialGraphState(loadSocialGraph());
     window.addEventListener(COUNTRY_CHANGED_EVENT, onCountryChange);
     window.addEventListener(FAVORITE_SIGNALS_CHANGED_EVENT, syncFavs);
     window.addEventListener(SOCIAL_GRAPH_CHANGED_EVENT, syncSocial);
@@ -1317,7 +1321,8 @@ export default function ChannelProfile() {
                   onClick={() => setActiveTab('actividad')}
                 >
                   <Bell size={14} />
-                  <span>Actividad</span>
+                  <span>Notificaciones</span>
+                  {totalNotifCount > 0 && <em>{totalNotifCount}</em>}
                 </button>
               )}
               {SHOW_SIGNAL_MANUAL_UI && (
@@ -2447,6 +2452,76 @@ export default function ChannelProfile() {
 
         {isOwner && activeTab === 'actividad' && (
           <div className="fbp-activity-stack">
+            <section className="fbp-panel">
+              <div className="fbp-panel-head">
+                <div>
+                  <h2>Me gusta y actividad</h2>
+                  <span>
+                    {likedNotifItems.length > 0
+                      ? `${likedNotifItems.length} ${likedNotifItems.length === 1 ? 'Me gusta registrado' : 'Me gusta registrados'}`
+                      : 'Likes y visitas en tus señales y videos'}
+                  </span>
+                </div>
+                {myWaveSummary && myWaveSummary.totalOpens > 0 && (
+                  <span className="fbp-stat-chip">
+                    <Sparkles size={11} color="#38bdf8" />
+                    <strong>{myWaveSummary.totalOpens}</strong> visitas en tus Ondas
+                  </span>
+                )}
+              </div>
+
+              {likedNotifItems.length === 0 ? (
+                <div className="fbp-empty">
+                  <ThumbsUp size={24} color="#ff375f" />
+                  <strong>Todavía no hay Me gusta recientes</strong>
+                  <p>Cuando marques o recibas Me gusta en videos y señales, van a aparecer acá ordenados por fecha.</p>
+                </div>
+              ) : (
+                <div className="fbp-notif-list">
+                  {likedNotifItems.slice(0, 20).map((lk) => {
+                    const ytMatch =
+                      String(lk.key || '').match(/^yt:([A-Za-z0-9_-]{11})$/) ||
+                      String(lk.sourceUrl || '').match(/(?:v=|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+                    const ytId = ytMatch?.[1] || '';
+                    const thumb =
+                      lk.thumbnailUrl || (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : '');
+                    const when = lk.likedAt
+                      ? new Date(lk.likedAt).toLocaleDateString('es-AR', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : '';
+                    return (
+                      <button
+                        key={lk.key}
+                        type="button"
+                        className="fbp-notif-row"
+                        onClick={() =>
+                          ytId
+                            ? navigate(`/search?v=${encodeURIComponent(ytId)}`)
+                            : navigate('/my-lists')
+                        }
+                      >
+                        {thumb && (
+                          <img src={thumb} alt={lk.title} loading="lazy" referrerPolicy="no-referrer" />
+                        )}
+                        <div>
+                          <strong>❤️ {lk.title}</strong>
+                          <span>
+                            {lk.author || 'YOUAPP'}
+                            {when ? ` · ${when}` : ''}
+                          </span>
+                        </div>
+                        <ChevronRight size={14} style={{ opacity: 0.5, flexShrink: 0 }} />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             <section className="fbp-panel">
               <div className="fbp-panel-head">
                 <div>

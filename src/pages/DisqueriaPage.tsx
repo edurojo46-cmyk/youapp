@@ -125,6 +125,15 @@ const EXPERT_CURATORS: ShelfItem[] = [
     themeQuery: 'expertos 3',
     vaultTag: 'expertos-3',
     accent: '#a78bfa'
+  },
+  {
+    id: 'exp-conciertos',
+    title: 'Conciertos & Sets',
+    subtitle: '928 shows y sets completos en vivo (> 15 min) separados de las señales de canciones',
+    badge: 'EN VIVO',
+    themeQuery: 'conciertos',
+    vaultTag: 'concierto-vivo',
+    accent: '#f472b6'
   }
 ];
 

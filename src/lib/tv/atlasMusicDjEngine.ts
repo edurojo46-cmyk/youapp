@@ -74,11 +74,69 @@ function recordSeen48hVideos(videoIds: string[]): void {
 const INSTRUMENTAL_TRACK_RE =
   /\b(instrumental|piano|guitarra|guitar|cello|violin|bandoneon|quartet|quintet|trio|nocturne|prelude|suite|sonata|symphony|concerto|gymnopedie|clair de lune|oboe|sitar|harp|sax|flute|piazzolla|miles davis|coltrane|bill evans|chet baker|brubeck|herbie hancock|mulatu|paco de lucia|morricone|nino rota|einaudi|max richter|satie|debussy|chopin|bach|vivaldi|arthur verocai|ryo fukui|sakamoto|khruangbin|hermanos gutierrez|casiopea|azymuth|weather report|yusef lateef|mccoy tyner|mingus|pharoah sanders|pugliese|taquito militar)\b/i;
 
+type SonicTexture = 'acustico' | 'nocturno' | 'groove' | 'guitarrero' | 'intimo' | 'electronico';
+
+const ATLAS_EAR_TASTE_KEY = 'youapp_atlas_ear_taste_v1';
+
+interface AtlasEarTasteState {
+  textures: Record<string, number>;
+  pillars: Record<string, number>;
+}
+
+function readAtlasEarTaste(): AtlasEarTasteState {
+  if (typeof window === 'undefined') return { textures: {}, pillars: {} };
+  try {
+    const raw = localStorage.getItem(ATLAS_EAR_TASTE_KEY);
+    if (!raw) return { textures: {}, pillars: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      textures: parsed?.textures && typeof parsed.textures === 'object' ? parsed.textures : {},
+      pillars: parsed?.pillars && typeof parsed.pillars === 'object' ? parsed.pillars : {}
+    };
+  } catch {
+    return { textures: {}, pillars: {} };
+  }
+}
+
+/**
+ * Aprendizaje real del oído editorial de ATLAS:
+ * - 'like' / 'complete' -> refuerza textura y pilar (+2 / +1.2)
+ * - 'fast_skip' (< 15s o botón «Otro») -> atenúa esa textura/pilar (-1.5)
+ */
+export function recordAtlasEarFeedback(
+  track: { title?: string | null; channelName?: string | null; creator_name?: string | null; tags?: string[] | null },
+  signal: 'like' | 'complete' | 'fast_skip'
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const profile = classifyTrackFipProfile({
+      title: track.title,
+      creator_name: track.creator_name || track.channelName,
+      tags: track.tags
+    });
+    const delta = signal === 'like' ? 2 : signal === 'complete' ? 1.2 : -1.5;
+    const state = readAtlasEarTaste();
+    const clamp = (v: number) => Math.max(-10, Math.min(18, Number(v.toFixed(2))));
+    state.textures[profile.texture] = clamp((state.textures[profile.texture] || 0) + delta);
+    if (profile.pillar && profile.pillar !== 'general') {
+      state.pillars[profile.pillar] = clamp((state.pillars[profile.pillar] || 0) + delta * 0.8);
+    }
+    localStorage.setItem(ATLAS_EAR_TASTE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+function getAtlasEarBonus(row: { title?: string | null; creator_name?: string | null; tags?: string[] | null }, taste: AtlasEarTasteState): number {
+  const profile = classifyTrackFipProfile(row);
+  return (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
+}
+
 function classifyTrackFipProfile(row: {
   title?: string | null;
   creator_name?: string | null;
   tags?: string[] | null;
-}): { energy: 1 | 2 | 3 | 4; isInstrumental: boolean; pillar: string } {
+}): { energy: 1 | 2 | 3 | 4; isInstrumental: boolean; pillar: string; texture: SonicTexture } {
   const tags = Array.isArray(row.tags) ? row.tags : [];
   const hay = `${row.title || ''} ${row.creator_name || ''}`;
 
@@ -118,7 +176,54 @@ function classifyTrackFipProfile(row: {
     energy = 1;
   }
 
-  return { energy, isInstrumental, pillar };
+  let texture: SonicTexture = 'groove';
+  if (
+    tags.some((t) => ['clasica-intima', 'neoclassical', 'bolero-culto', 'tango-clasico'].includes(t)) ||
+    /\b(nocturne|piano|bolero|chopin|satie|debussy|bill evans|chet baker|almost blue|gymnopedie|unplugged|ballad)\b/i.test(hay)
+  ) {
+    texture = 'intimo';
+  } else if (
+    tags.some((t) => ['downtempo', 'krautrock-ambient', 'italian-library', 'japan-jazz', 'exp-colors'].includes(t)) ||
+    /\b(portishead|massive attack|air |khruangbin|nujabes|sade|erykah badu|d'angelo|midnight|blue in green|ambient)\b/i.test(hay)
+  ) {
+    texture = 'nocturno';
+  } else if (
+    tags.some((t) => ['exp-cercle', 'exp-boiler-room', 'exp2-ninjatune', 'exp3-dekmantel'].includes(t)) ||
+    /\b(daft punk|aphex twin|boards of canada|bonobo|kaytranada|fred again|electronic|techno|house|synth|kraftwerk)\b/i.test(hay)
+  ) {
+    texture = 'electronico';
+  } else if (
+    tags.some((t) => ['bossa-nova', 'folklore-culto', 'exp-blogotheque', 'exp-sofar', 'exp-tiny-desk'].includes(t)) ||
+    /\b(bossa|acustic|acoustic|tiny desk|take away show|unplugged|folk|guitarra|jobim|joao gilberto|mercedes sosa|yupanqui)\b/i.test(hay)
+  ) {
+    texture = 'acustico';
+  } else if (
+    tags.some((t) => ['deep-funk', 'boogie-funk', 'afrobeat', 'city-pop', 'latin-groove', 'disco-oro', 'oro-soul', 'exp-fania', 'exp-habibi-funk'].includes(t)) ||
+    /\b(funk|disco|soul|salsa|afrobeat|boogie|city pop|groove|motown|stax|daptone)\b/i.test(hay)
+  ) {
+    texture = 'groove';
+  } else if (
+    /\b(rock|punk|grunge|metal|nirvana|clash|strokes|redondos|divididos|soda stereo|spinetta|charly|pink floyd|hendrix|zeppelin|kexp)\b/i.test(hay)
+  ) {
+    texture = 'guitarrero';
+  }
+
+  return { energy, isInstrumental, pillar, texture };
+}
+
+// Matriz de suavidad de transición entre texturas sonoras (mayor valor = salto más brusco)
+function textureJumpPenalty(a: SonicTexture, b: SonicTexture): number {
+  if (a === b) return 0.35; // leve preferencia por variedad sin romper el clima
+  const pair = [a, b].sort().join('|');
+  const harshPairs: Record<string, number> = {
+    'guitarrero|intimo': 3.2,
+    'electronico|intimo': 2.8,
+    'acustico|electronico': 2.6,
+    'acustico|guitarrero': 1.4,
+    'electronico|guitarrero': 1.5,
+    'groove|intimo': 1.3
+  };
+  return harshPairs[pair] ?? 0.4;
 }
 
 /**
@@ -167,6 +272,8 @@ function sequenceTracksFipKexp<
 
       // Regla FIP: evitar 2 del mismo pilar seguidos
       if (prev && cand.pillar === prev.pillar) penalty += 2.2;
+      // Regla Oído Editorial: suavizar saltos bruscos de textura sonora (evita íntimo -> guitarrero duro)
+      if (prev) penalty += textureJumpPenalty(prev.texture, cand.texture);
       // Regla FIP: alternar vocal / instrumental (nunca 2 instrumentales pegados ni 3 vocales idénticos)
       if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 3.0;
       if (prev && prev2 && !cand.isInstrumental && !prev.isInstrumental && !prev2.isInstrumental) {
@@ -889,6 +996,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\bexp-cercle\b|\bcercle\b/i, label: '🎙️ Experto · Cercle Live', tags: ['exp-cercle'] },
   { match: /\bexp-boiler-room\b|\bboiler room\b/i, label: '🎙️ Experto · Boiler Room', tags: ['exp-boiler-room'] },
   { match: /\bexp-stones-throw\b|\bstones throw\b/i, label: '🎙️ Experto · Stones Throw', tags: ['exp-stones-throw'] },
+  { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
   { match: /\b(expertos 2|expertos-2|encuentro en el estudio|blue note|daptone|analog africa|soundway|mr bongo|numero group|ninja tune|warp records|ecm records|radio 3)\b/i, label: '🎙️ Expertos 2 · Sellos de Culto & Sesiones Latinas', tags: ['expertos-2'] },
   { match: /\b(expertos 3|expertos-3|bbc radio|live lounge|triple j|like a version|arte concert|mahogany|dekmantel|jazz night|paste studio|kcrw)\b/i, label: '🎙️ Expertos 3 · BBC, Triple J, ARTE & Festivales', tags: ['expertos-3'] },
   { match: /\b(expertos 1|sesiones|expertos|sesiones expertos|curadores)\b/i, label: '🎙️ Expertos 1 · KEXP, Tiny Desk, COLORS & Más', tags: ['sesiones-expertos', 'expertos-musica'] },
@@ -1057,11 +1165,26 @@ async function fetchHiddenGemsFromVault(params: {
     }
     if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
 
+    // Separación Canciones vs Conciertos largos (>= 15 min):
+    // En señales normales de canciones evitamos sets de 45 min en el medio; en modo Conciertos los mostramos completos.
+    const isConcertMode = Boolean(resolvedTheme?.tags.includes('concierto-vivo'));
+    const formatFiltered = isConcertMode
+      ? rawData
+      : rawData.filter((row) => {
+          const tags = Array.isArray(row.tags) ? row.tags : [];
+          const dur = Number(row.duration_seconds || 0);
+          return !tags.includes('concierto-vivo') && (dur === 0 || dur < 900);
+        });
+    const basePool = formatFiltered.length >= 6 ? formatFiltered : rawData;
+
     // Si el usuario pidió una década exacta (Máquina del Tiempo País × Década),
     // filtrar estrictamente por esa década para NO mezclar trap/EDM de 2022 en 1970s.
     // Si la bóveda no tiene al menos 6 temas de esa década, devolver null para que actúe el motor en vivo.
-    const data = decade ? rawData.filter((row) => matchesRequestedDecade(row, decade)) : rawData;
+    const data = decade ? basePool.filter((row) => matchesRequestedDecade(row, decade)) : basePool;
     if (decade && data.length < 6) return null;
+
+    const earTaste = readAtlasEarTaste();
+    const hasEarTaste = Object.keys(earTaste.textures).length > 0 || Object.keys(earTaste.pillars).length > 0;
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
@@ -1112,9 +1235,15 @@ async function fetchHiddenGemsFromVault(params: {
       .filter((r) => r.video_id && isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed))
       .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));
 
-    const freshTodayAnd48h = notServedToday.filter(
-      (r) => !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id))
-    );
+    const freshTodayAnd48h = notServedToday
+      .filter((r) => !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id)))
+      .sort((a, b) => {
+        if (!hasEarTaste) return 0;
+        // Impulso editorial suave según el oído aprendido del usuario (con ruido aleatorio para mantener descubrimiento)
+        const sa = getAtlasEarBonus(a, earTaste) + (Math.random() - 0.5) * 4;
+        const sb = getAtlasEarBonus(b, earTaste) + (Math.random() - 0.5) * 4;
+        return sb - sa;
+      });
     const freshTodayOnly = notServedToday
       .filter((r) => seen48hMap[String(r.video_id)] || recentVideos.has(String(r.video_id)))
       .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));

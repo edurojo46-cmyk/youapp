@@ -74,7 +74,8 @@ import {
   buildAgeDjMusicSignal,
   buildExquisiteHiddenGemsSignal,
   buildMoreLikeThisTrackSignal,
-  findAtlasReplacementVideo
+  findAtlasReplacementVideo,
+  recordAtlasEarFeedback
 } from '../lib/tv/atlasMusicDjEngine';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
@@ -1937,6 +1938,7 @@ export default function MiSenal1() {
       ).trim();
 
       setSwappingBlockId(block.id);
+      recordAtlasEarFeedback({ title: rejectedTitle, channelName: rejectedChannel }, 'fast_skip');
       setCuratedToast('🔄 ATLAS buscando otro tema mejor para este lugar…');
       try {
         const excludeVideoIds = (activeSignal.schedule || [])
@@ -4710,6 +4712,9 @@ export default function MiSenal1() {
                               (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : ''),
                             sourceUrl
                           });
+                          if (res.active) {
+                            recordAtlasEarFeedback({ title: ci?.title || '', channelName: authorName }, 'like');
+                          }
                           setCuratedToast(res.active ? `❤️ Te gusta (${res.count})` : 'Me gusta quitado.');
                           return res.graph;
                         });

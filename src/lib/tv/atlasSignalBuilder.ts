@@ -2477,6 +2477,7 @@ export async function buildAtlasDraftSignal(opts: {
 
     const nonTvMusicPool = sortedScored.filter(
       (e) =>
+        !isNonMusicTalkOrInterview(e.video.title, e.video.channelName) &&
         !MUSIC_TV_STUDIO_TALK_RE.test(`${e.video.title} ${e.video.channelName}`) &&
         !TALK_NOISE_RE.test(e.video.title) &&
         !MUSIC_AMATEUR_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
@@ -2789,7 +2790,7 @@ export async function findReplacementVideoForDraft(params: {
 }
 
 const NON_MUSIC_TALK_OR_INTERVIEW_RE =
-  /\b(entrevista|interview|entretien|entrevue|reportaje|charla|mano\s+a\s+mano|podcast|noticiero|informativo|bolet[ií]n|telediario|reacci[oó]n|reaction|karaoke|tutorial|how\s+to\s+play|guitar\s+lesson|drum\s+lesson|piano\s+lesson|vocal\s+coach|clase\s+de\s+|aprende\s+a\s+|talks?\s+(?:about|with|to|on)|in\s+conversation|conversation\s+with|q\s*&\s*a|documental|documentary|biograf[ií]a|biography|behind\s+the\s+scenes|making\s+of|la\s+historia\s+detr[aá]s|untold\s+story|story\s+of\b|explained\b|album\s+review|track\s+review|vinyl\s+review|record\s+review|rick\s+reviews|theneedledrop|unboxing|programa\s+completo|programa\s+de\s+radio|programa\s+la\s+p[uú]a|especial\s+de\b|habla\s+(?:de|sobre)|cuenta\s+(?:su|la|c[oó]mo)|nota\s+con\b|di[aá]logo\s+con\b|conversaci[oó]n\s+con\b|rtve|radio\s+nacional\s+de\s+espa[ñn]a|rne\b|televisi[oó]n\s+espa[ñn]ola|canal\s+24\s+horas|emisi[oó]n\s+en\s+directo|todo\s+noticias|^tn$|c5n|a24|ln\+|cr[oó]nica|infobae|olga|luzu|vorterix|lam\b|intrusos|bendita|pol[eé]mica|esc[aá]ndalo|black\s+friday\s+.*preview)\b/i;
+  /\b(entrevista|interview|entretien|entrevue|reportaje|charla|mano\s+a\s+mano|podcast|noticiero|informativo|bolet[ií]n|telediario|reacci[oó]n|reaccionando|reaction|reacts?\s+to|escuchando\s+por\s+primera\s+vez|first\s+time\s+hearing|karaoke|tutorial|how\s+to\s+play|guitar\s+lesson|drum\s+lesson|piano\s+lesson|vocal\s+coach|clase\s+de\s+|aprende\s+a\s+|talks?\s+(?:about|with|to|on)|in\s+conversation|conversation\s+with|q\s*&\s*a|documental|documentary|biograf[ií]a|biography|behind\s+the\s+scenes|making\s+of|la\s+historia\s+detr[aá]s|historia\s+del?\s+(?:rock|disco|[aá]lbum|krautrock|jazz|soul|tango|punk|metal|pop)|untold\s+story|story\s+of\b|explained\b|rese[nñ]as?\b|review\b|reviews\b|cr[ií]tica\s+(?:de|del|al)|an[aá]lisis\s+(?:de|del)|opini[oó]n\s+(?:de|sobre)|hablemos\s+de|discograf[ií]a\s+comentada|tier\s+list|ranking\s+de|top\s+\d+\s+(?:discos|[aá]lbumes|bandas|canciones)|curiosidades|theneedledrop|unboxing|programa\s+completo|programa\s+de\s+radio|programa\s+la\s+p[uú]a|especial\s+de\b|habla\s+(?:de|sobre)|cuenta\s+(?:su|la|c[oó]mo)|nota\s+con\b|di[aá]logo\s+con\b|conversaci[oó]n\s+con\b|rtve|radio\s+nacional\s+de\s+espa[ñn]a|rne\b|televisi[oó]n\s+espa[ñn]ola|canal\s+24\s+horas|emisi[oó]n\s+en\s+directo|todo\s+noticias|^tn$|c5n|a24|ln\+|cr[oó]nica|infobae|olga|luzu|vorterix|lam\b|intrusos|bendita|pol[eé]mica|esc[aá]ndalo|black\s+friday\s+.*preview)\b/i;
 
 /**
  * REGLA GLOBAL SOLO MÚSICA: bloquea entrevistas, charlas, podcasts, documentales,

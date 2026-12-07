@@ -15,7 +15,10 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
-import { SignalClipboardBanner } from '../components/tv/SignalCopyPasteOverlay';
+import {
+  SignalClipboardBanner,
+  SignalCopyPasteButtons
+} from '../components/tv/SignalCopyPasteOverlay';
 import { SignalCardMenu } from '../components/tv/SignalCardMenu';
 import {
   SignalMosaicCover,
@@ -363,6 +366,12 @@ export default function SignalsDirectoryPage() {
                         </div>
                       )}
                       <div className="sd-card-scrim" />
+                      <SignalCopyPasteButtons
+                        signalId={sig.id}
+                        signalName={sig.name}
+                        canPaste
+                        style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
+                      />
                       <SignalCardMenu
                         signalId={sig.id}
                         signalName={sig.name}
@@ -421,6 +430,14 @@ export default function SignalsDirectoryPage() {
                     </div>
                   )}
                   <div className="sd-card-scrim" />
+                  {activeSignal?.id && (
+                    <SignalCopyPasteButtons
+                      signalId={activeSignal.id}
+                      signalName={activeSignal.name || 'Mi Señal en YOUAPP'}
+                      canPaste
+                      style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
+                    />
+                  )}
                   {activeSignal?.id && (
                     <SignalCardMenu
                       signalId={activeSignal.id}
@@ -617,6 +634,12 @@ export default function SignalsDirectoryPage() {
                                 <SignalMosaicCover thumbs={mosaicThumbs} alt={sig.title} />
                               )}
                               <div className="sd-card-scrim" />
+                              <SignalCopyPasteButtons
+                                signalId={sig.id}
+                                signalName={sig.title}
+                                canPaste={false}
+                                style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
+                              />
                               <SignalCardMenu
                                 signalId={sig.id}
                                 signalName={sig.title}
@@ -697,6 +720,12 @@ export default function SignalsDirectoryPage() {
                       <SignalMosaicCover thumbs={mosaicThumbs} alt={sig.title} />
                     )}
                     <div className="sd-card-scrim" />
+                    <SignalCopyPasteButtons
+                      signalId={sig.id}
+                      signalName={sig.title}
+                      canPaste={false}
+                      style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
+                    />
                     <SignalCardMenu
                       signalId={sig.id}
                       signalName={sig.title}

@@ -2345,7 +2345,13 @@ export default function ChannelProfile() {
                           <div style={{ fontSize: '11px', color: '#94a3b8', marginTop: 2 }}>
                             {sig.schedule?.length || 0} videos
                           </div>
-                          <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginTop: '6px' }}>
+                            <SignalCopyPasteButtons
+                              signalId={sig.id}
+                              signalName={sig.name}
+                              canPaste
+                              onNotice={showProfileToast}
+                            />
                             <button
                               type="button"
                               onClick={() => {

@@ -86,7 +86,8 @@ export const SignalCopyPasteButtons: React.FC<SignalCopyPasteButtonsProps> = ({
         title={isSource ? 'Señal copiada (lista para pegar)' : `Copiar señal «${signalName}»`}
         aria-label={`Copiar señal ${signalName}`}
       >
-        {justCopied || isSource ? <Check size={12} /> : <Copy size={12} />}
+        {justCopied || isSource ? <Check size={13} /> : <Copy size={13} />}
+        <span style={{ fontSize: 11, fontWeight: 700 }}>{justCopied || isSource ? 'Copiada' : 'Copiar'}</span>
       </button>
 
       {showPaste && (

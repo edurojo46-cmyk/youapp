@@ -146,7 +146,26 @@ export function toggleAtlasQuickSave(item: AtlasQuickSaveInput): {
     return { saved: false, category, label };
   }
 
-  // Guardar automáticamente en la sección que ATLAS clasificó
+  const resolvedThumb =
+    item.thumbnailUrl ||
+    (/^[A-Za-z0-9_-]{11}$/.test(vid) ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '');
+  const nowIso = new Date().toISOString();
+
+  // 1) Siempre guardar el video individual en Mis Listas (useStore.savedContent) con metadatos completos
+  if (category !== 'lectura') {
+    useStore.getState().saveContent({
+      id: vid,
+      providerId: vid,
+      type: 'video',
+      title: item.title || 'Video guardado',
+      channelTitle: item.author || 'YouTube',
+      thumbnail: resolvedThumb,
+      provider: item.provider || 'youtube',
+      savedAt: nowIso
+    } as any);
+  }
+
+  // 2) Si además ATLAS lo clasifica como música, también sumarlo a tu playlist activa de YouMusic
   if (category === 'music') {
     const ws = loadYouMusicWorkspace();
     const targetPl =
@@ -157,15 +176,11 @@ export function toggleAtlasQuickSave(item: AtlasQuickSaveInput): {
         videoId: vid,
         title: item.title || 'Canción guardada',
         author: item.author || 'YouMusic',
-        thumbnailUrl:
-          item.thumbnailUrl ||
-          (/^[A-Za-z0-9_-]{11}$/.test(vid)
-            ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
-            : ''),
+        thumbnailUrl: resolvedThumb,
         sourceUrl:
           item.sourceUrl ||
           (/^[A-Za-z0-9_-]{11}$/.test(vid) ? `https://www.youtube.com/watch?v=${vid}` : ''),
-        addedAt: new Date().toISOString()
+        addedAt: nowIso
       };
       const updated = {
         ...ws,
@@ -174,14 +189,14 @@ export function toggleAtlasQuickSave(item: AtlasQuickSaveInput): {
             ? {
                 ...pl,
                 items: [newEntry, ...pl.items.filter((x) => x.videoId !== vid)],
-                updatedAt: new Date().toISOString()
+                updatedAt: nowIso
               }
             : pl
         )
       };
       saveYouMusicWorkspace(updated);
     }
-    return { saved: true, category, label };
+    return { saved: true, category, label: 'Mis Listas y Música' };
   }
 
   if (category === 'lectura' && item.sourceUrl) {
@@ -201,7 +216,7 @@ export function toggleAtlasQuickSave(item: AtlasQuickSaveInput): {
       excerpt: '',
       imageUrl: item.thumbnailUrl,
       category: 'General',
-      addedAt: new Date().toISOString(),
+      addedAt: nowIso,
       read: false
     };
     saveLecturasWorkspace({
@@ -211,14 +226,5 @@ export function toggleAtlasQuickSave(item: AtlasQuickSaveInput): {
     return { saved: true, category, label };
   }
 
-  // TV / Videos -> Mis Listas (useStore.savedContent)
-  useStore.getState().saveContent({
-    id: vid,
-    type: 'video',
-    title: item.title || 'Video guardado',
-    provider: item.provider || 'youtube',
-    savedAt: new Date().toISOString()
-  });
-
-  return { saved: true, category, label };
+  return { saved: true, category, label: 'Mis Listas' };
 }

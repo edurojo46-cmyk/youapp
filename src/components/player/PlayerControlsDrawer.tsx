@@ -1636,12 +1636,18 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (res.saved) {
       recordDjTrackFeedback({
         title: quickSaveItem.title,
-        channel: quickSaveItem.channelTitle,
+        channel: quickSaveItem.author,
         outcome: 'engage'
       });
+      sendAtlasVectorFeedback(quickSaveItem.videoId || quickSaveItem.id, 'like');
     }
     setSaved(res.saved);
-    setAtlasToast(res.saved ? `✓ ATLAS → ${res.label}` : 'Quitado de Mis Listas');
+    setAtlasToast(res.saved ? `✓ Guardado en ${res.label}` : 'Quitado de Mis Listas');
+    window.setTimeout(() => {
+      setAtlasToast((prev) =>
+        prev && (prev.startsWith('✓ Guardado en ') || prev === 'Quitado de Mis Listas') ? null : prev
+      );
+    }, 3400);
   };
 
   const handleOpenSubtitleEditor = () => {
@@ -2217,16 +2223,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             )}
           </div>
 
-          {quickSaveItem && (!saved || atlasToast) && (
+          {quickSaveItem && (
             <button
               type="button"
               className={`yapp-pcd-save-btn ${saved ? 'is-saved' : ''}`}
-              onClick={saved ? undefined : handleQuickSaveClick}
-              disabled={saved}
-              aria-label="Guardar en Mis Listas con ATLAS"
-              title="Guardar en Mis Listas (ATLAS organiza solo)"
+              onClick={handleQuickSaveClick}
+              aria-pressed={saved}
+              aria-label={saved ? 'Video guardado en Mis Listas (tocá para quitar)' : 'Guardar este video en Mis Listas'}
+              title={saved ? 'Video guardado en Mis Listas (tocá para quitar)' : 'Guardar este video en Mis Listas'}
             >
-              {!saved && <Bookmark size={15} fill="none" strokeWidth={2.1} />}
+              <Bookmark size={15} fill={saved ? 'currentColor' : 'none'} strokeWidth={2.1} />
               {atlasToast && <span className="yapp-pcd-toast-txt">{atlasToast}</span>}
             </button>
           )}

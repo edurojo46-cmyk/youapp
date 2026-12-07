@@ -206,6 +206,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Botón Guardar junto al micrófono siempre guarda el video en Mis Listas (y Música) sin desaparecer',
+    run: () => {
+      const qsTxt = readRel('src/lib/tv/atlasQuickSave.ts');
+      const pcdTxt = readRel('src/components/player/PlayerControlsDrawer.tsx');
+      if (!qsTxt.includes('providerId: vid') || !qsTxt.includes('channelTitle: item.author')) {
+        return 'atlasQuickSave.ts debe guardar providerId, channelTitle y thumbnail en savedContent';
+      }
+      if (pcdTxt.includes('onClick={saved ? undefined : handleQuickSaveClick}')) {
+        return 'PlayerControlsDrawer.tsx no debe deshabilitar ni ocultar el botón Guardar tras guardar';
+      }
+      return null;
+    }
   }
 ];
 

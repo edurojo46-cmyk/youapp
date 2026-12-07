@@ -22,7 +22,17 @@ const COUNTRIES: Array<{ code: string; label: string; flag: string; hint: string
   { code: 'UK', label: 'Reino Unido', flag: '🇬🇧', hint: 'rock soul rare groove jazz' },
   { code: 'TR', label: 'Turquía', flag: '🇹🇷', hint: 'anatolian rock psicodelia' },
   { code: 'PE', label: 'Perú', flag: '🇵🇪', hint: 'chicha peruana cumbia psicodelica' },
-  { code: 'UY', label: 'Uruguay', flag: '🇺🇾', hint: 'candombe beat musica uruguaya' }
+  { code: 'UY', label: 'Uruguay', flag: '🇺🇾', hint: 'candombe beat musica uruguaya' },
+  { code: 'ES', label: 'España', flag: '🇪🇸', hint: 'flamenco rumba rock espanol' },
+  { code: 'MX', label: 'México', flag: '🇲🇽', hint: 'bolero cumbia rebajada rock mexicano' },
+  { code: 'CO', label: 'Colombia', flag: '🇨🇴', hint: 'cumbia salsa colombiana vallenato' },
+  { code: 'JM', label: 'Jamaica', flag: '🇯🇲', hint: 'reggae dub ska rocksteady' },
+  { code: 'NG', label: 'Nigeria', flag: '🇳🇬', hint: 'afrobeat afro funk highlife' },
+  { code: 'DE', label: 'Alemania', flag: '🇩🇪', hint: 'krautrock kosmische electronica' },
+  { code: 'GR', label: 'Grecia', flag: '🇬🇷', hint: 'rebetiko musica griega bouzouki' },
+  { code: 'PT', label: 'Portugal', flag: '🇵🇹', hint: 'fado guitarra portuguesa' },
+  { code: 'IN', label: 'India', flag: '🇮🇳', hint: 'raga sitar bollywood clasico' },
+  { code: 'CL', label: 'Chile', flag: '🇨🇱', hint: 'nueva cancion chilena rock chileno' }
 ];
 
 const DECADES = ['1950s', '1960s', '1970s', '1980s', '1990s', '2000s'];
@@ -144,9 +154,9 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
 
         <div style={{ marginBottom: 16 }}>
           <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: 'rgba(226,232,240,0.7)', marginBottom: 9 }}>
-            1. País
+            1. País ({COUNTRIES.length} destinos)
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, maxHeight: 245, overflowY: 'auto', paddingRight: 4 }}>
             {COUNTRIES.map((c) => {
               const active = c.code === selectedCountry.code;
               return (

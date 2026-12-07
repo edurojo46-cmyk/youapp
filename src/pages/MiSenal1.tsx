@@ -11789,10 +11789,36 @@ export default function MiSenal1() {
           white-space: nowrap;
         }
         @media (max-width: 560px) {
-          .ms-crystal-tiles { gap: 8px; }
-          .ms-crystal-tile { width: 82px; height: 74px; border-radius: 17px; gap: 7px; }
-          .ms-crystal-tile.is-center-gold { width: 88px; height: 78px; }
-          .ms-crystal-label { font-size: 10.5px; }
+          .ms-crystal-tiles {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 6px;
+            width: 100%;
+          }
+          .ms-crystal-tile,
+          .ms-crystal-tile.is-center-gold {
+            width: 100%;
+            min-width: 0;
+            height: 60px;
+            padding: 6px 3px;
+            border-radius: 14px;
+            gap: 5px;
+          }
+          .ms-crystal-dot-ring,
+          .ms-crystal-dot-ring.is-gold {
+            width: 22px;
+            height: 22px;
+          }
+          .ms-crystal-dot {
+            width: 8px;
+            height: 8px;
+          }
+          .ms-crystal-label {
+            font-size: 9.5px;
+            max-width: 100%;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
         }
       `}</style>
 

@@ -2469,6 +2469,21 @@ export default function Home() {
                 </span>
                 <span className="home-crystal-label">Audio 24/7</span>
               </button>
+
+              <button
+                type="button"
+                className="home-crystal-tile"
+                onClick={() => navigate('/search')}
+                title="Buscador multiplataforma · YouTube, Vimeo, Dailymotion, Archive y más"
+              >
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#fb923c', boxShadow: '0 0 12px rgba(251, 146, 60, 0.92)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">Buscador multiplataforma</span>
+              </button>
             </div>
           </div>
 
@@ -3709,12 +3724,13 @@ export default function Home() {
           border-radius: 999px;
         }
         .home-crystal-label {
-          font-size: 11px;
+          font-size: 10.5px;
           font-weight: 620;
           letter-spacing: -0.01em;
-          line-height: 1.15;
+          line-height: 1.12;
           text-align: center;
-          white-space: nowrap;
+          white-space: normal;
+          word-break: break-word;
         }
         @media (max-width: 560px) {
           .home-crystal-tiles {

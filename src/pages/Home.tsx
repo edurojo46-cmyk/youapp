@@ -177,18 +177,22 @@ export default function Home() {
     stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');
-    const countryName = getActiveCountryProfile()?.name || 'Argentina';
+    const activeCountryProfile = getActiveCountryProfile();
+    const countryName = activeCountryProfile?.name || 'Argentina';
+    const countryCode = activeCountryProfile?.code || 'AR';
     setAtlasReplyText(`📰 Abriendo las últimas noticias de hoy en ${countryName}…`);
     void speakPiperHostLine(`Abriendo tu señal con las últimas noticias de hoy en ${countryName}.`, true);
     try {
-      // 1) Lectura instantánea (< 0.4s) vía REST público anti-JWT vencido desde youapp_index (noticias embebibles más recientes)
+      // 1) Lectura instantánea (< 0.4s) vía REST público anti-JWT vencido desde youapp_index
+      //    Prioriza medios del país activo (en Argentina: TN, LA NACION, C5N, A24, Infobae, Crónica, Telefe, etc.)
+      //    intercalados en ronda para un noticiero variado y real (10 locales + hasta 2 internacionales de cierre).
       if (supabaseUrl && supabaseAnonKey) {
         const qs = new URLSearchParams({
           select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,published_at',
           tags: 'cs.{noticias}',
           embeddable: 'eq.true',
           order: 'published_at.desc.nullslast',
-          limit: '16'
+          limit: '80'
         });
         const resp = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
           headers: {
@@ -197,29 +201,69 @@ export default function Home() {
           }
         });
         if (resp.ok) {
-          const newsRows = await resp.json();
-          if (Array.isArray(newsRows) && newsRows.length >= 4) {
+          const allNewsRows = await resp.json();
+          if (Array.isArray(allNewsRows) && allNewsRows.length >= 4) {
+            const validRows = allNewsRows.filter((r: any) => r?.video_id);
+            const arOutletRe =
+              /todo noticias|\btn\b|c5n|la naci[oó]n|ln\+|a24|infobae|cr[oó]nica|telefe|canal 26|eltrece|clar[ií]n|el destape|tv p[uú]blica|argentina|buenos aires|milei|caba|rosario|c[oó]rdoba/i;
+            const countryKeywords = (activeCountryProfile?.newsKeywords || [])
+              .map((k) => k.toLowerCase())
+              .filter(Boolean);
+
+            const isLocalRow = (r: any): boolean => {
+              const hay = `${String(r.creator_name || '')} ${String(r.title || '')}`;
+              if (countryCode === 'AR') return arOutletRe.test(hay);
+              const low = hay.toLowerCase();
+              return (
+                low.includes(countryName.toLowerCase()) ||
+                countryKeywords.some((k) => low.includes(k))
+              );
+            };
+
+            const localRows = validRows.filter(isLocalRow);
+            const intlRows = validRows.filter((r: any) => !isLocalRow(r));
+
+            // Intercalar en ronda por canal local (TN -> LA NACION -> C5N -> ...) para máxima variedad
+            const byCreator = new Map<string, any[]>();
+            for (const r of localRows) {
+              const cKey = String(r.creator_name || 'Local').trim().toLowerCase();
+              if (!byCreator.has(cKey)) byCreator.set(cKey, []);
+              byCreator.get(cKey)!.push(r);
+            }
+            const buckets = Array.from(byCreator.values());
+            const interleavedLocal: any[] = [];
+            const maxLen = Math.max(...buckets.map((b) => b.length), 0);
+            for (let i = 0; i < maxLen && interleavedLocal.length < 10; i += 1) {
+              for (const b of buckets) {
+                if (b[i] && interleavedLocal.length < 10) {
+                  interleavedLocal.push(b[i]);
+                }
+              }
+            }
+
+            const finalRows =
+              interleavedLocal.length >= 4
+                ? [...interleavedLocal, ...intlRows.slice(0, Math.max(0, 12 - interleavedLocal.length))]
+                : validRows.slice(0, 12);
+
             const fallbackDraft = {
               id: `atlas-news-${Date.now()}`,
-              title: '📰 Últimas noticias · Hoy',
+              title: `📰 Últimas noticias · ${countryName}`,
               subtitle: `Lo último de hoy en ${countryName}`,
               topic: `noticias ${countryName} hoy`,
               style: 'noticias' as const,
-              videos: newsRows
-                .filter((r: any) => r?.video_id)
-                .slice(0, 12)
-                .map((r: any, idx: number) => ({
-                  videoId: String(r.video_id),
-                  provider: 'youtube' as const,
-                  title: String(r.title || 'Últimas noticias').trim(),
-                  channelName: String(r.creator_name || 'Noticias').trim(),
-                  thumbnailUrl:
-                    String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${String(r.video_id)}/hqdefault.jpg`,
-                  durationSec: Number(r.duration_seconds || 300),
-                  role: idx === 0 ? ('intro' as const) : ('explainer' as const)
-                }))
+              videos: finalRows.map((r: any, idx: number) => ({
+                videoId: String(r.video_id),
+                provider: 'youtube' as const,
+                title: String(r.title || 'Últimas noticias').trim(),
+                channelName: String(r.creator_name || 'Noticias').trim(),
+                thumbnailUrl:
+                  String(r.thumbnail_url || '') || `https://i.ytimg.com/vi/${String(r.video_id)}/hqdefault.jpg`,
+                durationSec: Number(r.duration_seconds || 300),
+                role: idx === 0 ? ('intro' as const) : ('explainer' as const)
+              }))
             };
-            const sig = convertAtlasDraftToCustomSignal(fallbackDraft as any, '📰 Últimas noticias · Hoy', {
+            const sig = convertAtlasDraftToCustomSignal(fallbackDraft as any, `📰 Últimas noticias · ${countryName}`, {
               subtitle: `Lo último de hoy en ${countryName}`,
               visibility: 'public',
               autoRefreshLive: true

@@ -878,6 +878,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\bvault-libano\b/i, label: '🇱🇧 Líbano · Habibi Funk & Beirut', tags: ['vault-libano', 'habibi-funk'] },
   { match: /\bvault-suecia\b/i, label: '🇸🇪 Suecia · Jazz Nórdico & Pop', tags: ['vault-suecia'] },
   { match: /\b(oro|musica oro|musica de oro|musica hora|lo mejor de lo mejor|obras maestras|seleccion oro)\b/i, label: '🏆 Música Oro · Lo Mejor de lo Mejor', tags: ['musica-oro'] },
+  { match: /\b(sesiones|expertos|kexp|tiny desk|colors|audiotree|blogotheque|sofar|boiler room|stones throw)\b/i, label: '🎙️ Sesiones de Expertos · KEXP, Tiny Desk & COLORS', tags: ['sesiones-expertos', 'expertos-musica'] },
   { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },
   { match: /\b(brasil|brasileno|brasilena|bossa|mpb|samba)\b/i, label: 'Brasil · MPB, Bossa & Boogie', tags: ['brasil-culto', 'far-out', 'mr-bongo'] },
   { match: /\b(soul|funk|boogie|motown|stax)\b/i, label: 'Rare Soul, Deep Funk & Boogie', tags: ['rare-soul', 'southern-soul', 'northern-soul', 'sweet-soul', 'modern-soul', 'neo-soul', 'deep-funk', 'boogie-funk', 'numero-group', 'daptone', 'big-crown', 'colemine', 'athens-of-the-north'] },

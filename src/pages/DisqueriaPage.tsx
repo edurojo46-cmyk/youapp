@@ -52,6 +52,15 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
     accent: '#fbbf24'
   },
   {
+    id: 'oro-expertos',
+    title: 'Sesiones de Expertos',
+    subtitle: 'KEXP, Tiny Desk, COLORS, Audiotree, La Blogothèque, Habibi Funk, Fania',
+    badge: 'EXPERTOS',
+    themeQuery: 'sesiones expertos',
+    vaultTag: 'sesiones-expertos',
+    accent: '#2dd4bf'
+  },
+  {
     id: 'oro-soul',
     title: 'Soul, Funk & Disco',
     subtitle: 'Aretha, Marvin, Stevie, Curtis, Chic, Parliament',

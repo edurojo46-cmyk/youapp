@@ -167,7 +167,40 @@ export default function Home() {
   const [timeMachineOpen, setTimeMachineOpen] = useState(false);
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
   const [buildingCineOro, setBuildingCineOro] = useState(false);
+  const [buildingLatestNews, setBuildingLatestNews] = useState(false);
   const [atlasGuideOpen, setAtlasGuideOpen] = useState(false);
+
+  const handleLaunchLatestNews = async () => {
+    if (buildingLatestNews || buildingCineOro || buildingGems || buildingDj) return;
+    setBuildingLatestNews(true);
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    const countryName = activeCountry?.name || 'Argentina';
+    void speakPiperHostLine(`Armando tu señal con las últimas noticias de hoy en ${countryName}.`, true);
+    try {
+      const draftNews = await buildAtlasDraftSignal({
+        topic: `noticias ${countryName} hoy ultimo momento`,
+        style: 'noticias',
+        count: 10,
+        sortByDate: true,
+        bypassCache: true
+      });
+      if (draftNews && draftNews.videos?.length) {
+        const sig = convertAtlasDraftToCustomSignal(draftNews, '📰 Últimas noticias · Hoy', {
+          subtitle: `Lo último de hoy en ${countryName} (< 24 h)`,
+          visibility: 'public',
+          autoRefreshLive: true
+        });
+        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingLatestNews(false);
+    }
+  };
 
   const handleLaunchCineOro = async () => {
     if (buildingCineOro || buildingGems || buildingDj) return;
@@ -2469,6 +2502,24 @@ export default function Home() {
                 </span>
                 <span className="home-crystal-label">Audio 24/7</span>
               </button>
+
+              <button
+                type="button"
+                className="home-crystal-tile"
+                disabled={buildingLatestNews || buildingCineOro || buildingGems || buildingDj}
+                onClick={() => void handleLaunchLatestNews()}
+                title="Noticiero en vivo con las últimas noticias de hoy"
+              >
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <span
+                    className="home-crystal-dot"
+                    style={{ background: '#ef4444', boxShadow: '0 0 12px rgba(239, 68, 68, 0.95)' }}
+                  />
+                </span>
+                <span className="home-crystal-label">
+                  {buildingLatestNews ? 'Armando…' : 'Últimas noticias'}
+                </span>
+              </button>
             </div>
           </div>
 
@@ -3709,12 +3760,12 @@ export default function Home() {
           border-radius: 999px;
         }
         .home-crystal-label {
-          font-size: 11px;
+          font-size: 10.5px;
           font-weight: 620;
           letter-spacing: -0.01em;
-          line-height: 1.15;
+          line-height: 1.12;
           text-align: center;
-          white-space: nowrap;
+          white-space: normal;
         }
         @media (max-width: 560px) {
           .home-crystal-tiles {

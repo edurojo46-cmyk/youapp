@@ -102,11 +102,29 @@ const EXPERT_CURATORS: ShelfItem[] = [
   {
     id: 'exp-1',
     title: 'Expertos 1',
-    subtitle: '648 sesiones · KEXP, Tiny Desk, COLORS, La Blogothèque, Audiotree, Habibi Funk, Fania, Stones Throw, Sofar, Cercle & Boiler Room',
+    subtitle: 'KEXP, Tiny Desk, COLORS, La Blogothèque, Audiotree, Habibi Funk, Fania, Stones Throw, Sofar & Boiler Room',
     badge: 'EXPERTOS 1',
-    themeQuery: 'sesiones expertos',
+    themeQuery: 'expertos 1',
     vaultTag: 'sesiones-expertos',
     accent: '#2dd4bf'
+  },
+  {
+    id: 'exp-2',
+    title: 'Expertos 2',
+    subtitle: 'Encuentro en el Estudio, ¡FA!, Radio 3, Blue Note, Daptone, Analog Africa, Soundway, Mr Bongo, Ninja Tune, Warp & ECM',
+    badge: 'EXPERTOS 2',
+    themeQuery: 'expertos 2',
+    vaultTag: 'expertos-2',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'exp-3',
+    title: 'Expertos 3',
+    subtitle: 'BBC Radio 6 & Live Lounge, Triple J Like a Version, ARTE Concert, Mahogany, Dekmantel, KCRW & Jazz Night',
+    badge: 'EXPERTOS 3',
+    themeQuery: 'expertos 3',
+    vaultTag: 'expertos-3',
+    accent: '#a78bfa'
   }
 ];
 

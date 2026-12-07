@@ -286,6 +286,7 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
   let initialAlgos = defaultAlgorithms;
   let initialActiveAlgo = defaultAlgorithms[0].id;
   let initialMoments = defaultMoments;
+  let initialSavedContent: SavedContent[] = [];
 
   try {
     const storedAlgos = localStorage.getItem('youapp_saved_algorithms');
@@ -302,6 +303,12 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
       const parsed = JSON.parse(storedMoments);
       if (Array.isArray(parsed)) initialMoments = parsed;
     }
+
+    const storedSavedContent = localStorage.getItem('youapp_saved_content_v1');
+    if (storedSavedContent) {
+      const parsed = JSON.parse(storedSavedContent);
+      if (Array.isArray(parsed)) initialSavedContent = parsed;
+    }
   } catch (e) {
     console.warn("Failed to load state from localStorage");
   }
@@ -310,7 +317,7 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
     savedAlgorithms: initialAlgos,
     activeAlgorithmId: initialActiveAlgo,
     savedMoments: initialMoments,
-    savedContent: [],
+    savedContent: initialSavedContent,
     followedCreators: [],
 
     setActiveAlgorithmId: (id) => set(() => {
@@ -348,13 +355,28 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
     }),
 
     saveContent: (content) => set(state => {
-      const next = [content, ...state.savedContent.filter(c => c.id !== content.id)];
+      const stamped: SavedContent = {
+        ...content,
+        savedAt: (content as any).savedAt || new Date().toISOString()
+      } as SavedContent;
+      const next = [stamped, ...state.savedContent.filter(c => c.id !== content.id)];
+      try {
+        localStorage.setItem('youapp_saved_content_v1', JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
       return { savedContent: next };
     }),
 
-    unsaveContent: (id) => set(state => ({
-      savedContent: state.savedContent.filter(c => c.id !== id)
-    })),
+    unsaveContent: (id) => set(state => {
+      const next = state.savedContent.filter(c => c.id !== id);
+      try {
+        localStorage.setItem('youapp_saved_content_v1', JSON.stringify(next));
+      } catch {
+        // ignore quota errors
+      }
+      return { savedContent: next };
+    }),
 
     isSaved: (id: string): boolean => {
       return get().savedContent.some((c: any) => c.id === id);

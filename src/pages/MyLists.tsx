@@ -152,6 +152,31 @@ function extractYtIdFromAny(raw: string): string | null {
   return m?.[1] || null;
 }
 
+function parseAnyTimestampMs(...candidates: Array<unknown>): number {
+  for (const c of candidates) {
+    if (typeof c === 'number' && Number.isFinite(c) && c > 0) return c;
+    if (typeof c === 'string' && c.trim()) {
+      const parsed = Date.parse(c);
+      if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+  }
+  return 0;
+}
+
+function formatShortRelativeDate(ts: number): string {
+  if (!ts || !Number.isFinite(ts) || ts <= 0) return '';
+  const now = new Date();
+  const d = new Date(ts);
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startToday - startDay) / 86_400_000);
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  if (diffDays === 0) return `Hoy ${hh}:${mm}`;
+  if (diffDays === 1) return `Ayer ${hh}:${mm}`;
+  return d.toLocaleDateString('es-AR', { day: 'numeric', month: 'short' });
+}
+
 function getSignalTimestampMs(sig: any): number {
   if (!sig) return 0;
   const candidates = [
@@ -245,10 +270,10 @@ export default function MyLists() {
       });
     }
 
-    // Más actuales primero (y señales propias antes que curadas ✦)
+    // Más recientes primero estrictamente por tiempo (lo último agregado/editado siempre arriba)
     candidates.sort((a, b) => {
-      if (a.isCurated !== b.isCurated) return a.isCurated ? 1 : -1;
       if (b.ts !== a.ts) return b.ts - a.ts;
+      if (a.isCurated !== b.isCurated) return a.isCurated ? 1 : -1;
       return String(a.sig.name || '').localeCompare(String(b.sig.name || ''), 'es');
     });
 
@@ -504,7 +529,12 @@ export default function MyLists() {
         thumb:
           item.thumbnail ||
           (/^[A-Za-z0-9_-]{11}$/.test(ytId) ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : ''),
-        timestamp: Date.parse((item as any).savedAt || (item as any).publishedAt || '') || 0,
+        timestamp: parseAnyTimestampMs(
+          (item as any).savedAt,
+          (item as any).addedAt,
+          (item as any).createdAt,
+          (item as any).publishedAt
+        ),
         shareUrl,
         onOpen: () => navigate(`/search?v=${encodeURIComponent(ytId)}`),
         onDelete: () => unsaveContent(item.id)
@@ -528,7 +558,14 @@ export default function MyLists() {
           title: it.title || ch.name || 'MiTV',
           subtitle: ch.name || 'MiTV',
           thumb,
-          timestamp: Date.parse((it as any).addedAt || '') || 0,
+          timestamp: parseAnyTimestampMs(
+            (it as any).addedAt,
+            (it as any).savedAt,
+            (it as any).updatedAt,
+            (it as any).createdAt,
+            (ch as any).updatedAt,
+            (ch as any).createdAt
+          ),
           shareUrl: url || `${window.location.origin}/mitv`,
           onOpen: () =>
             url
@@ -561,7 +598,13 @@ export default function MyLists() {
           title: it.title || it.author || 'Música',
           subtitle: `${it.author || 'YouMusic'} · ${pl.name}`,
           thumb,
-          timestamp: Date.parse(it.addedAt || '') || 0,
+          timestamp: parseAnyTimestampMs(
+            it.addedAt,
+            (it as any).savedAt,
+            (it as any).updatedAt,
+            pl.updatedAt,
+            pl.createdAt
+          ),
           shareUrl: url || `${window.location.origin}/youmusic`,
           onOpen: () =>
             it.videoId
@@ -598,7 +641,13 @@ export default function MyLists() {
           title: it.title || 'Reel guardado',
           subtitle: col.name || 'Colección Reels',
           thumb,
-          timestamp: Date.parse(anyIt.addedAt || '') || 0,
+          timestamp: parseAnyTimestampMs(
+            anyIt.addedAt,
+            anyIt.savedAt,
+            anyIt.createdAt,
+            (col as any).updatedAt,
+            (col as any).createdAt
+          ),
           shareUrl: anyIt.sourceUrl || `${window.location.origin}/reels`,
           onOpen: () => navigate('/reels?tab=collections'),
           onDelete: () => {
@@ -624,7 +673,7 @@ export default function MyLists() {
         title: it.title || it.sourceName || it.domain,
         subtitle: `${it.sourceName || it.domain} · ${it.topic}`,
         thumb: it.thumbnailUrl || it.faviconUrl || '',
-        timestamp: Date.parse(it.addedAt || it.publishedAt || '') || 0,
+        timestamp: parseAnyTimestampMs(it.addedAt, (it as any).savedAt, it.publishedAt),
         shareUrl: it.url,
         onOpen: () =>
           navigate(`/lecturas?add=${encodeURIComponent(it.url)}&t=${encodeURIComponent(it.title)}`),
@@ -654,7 +703,7 @@ export default function MyLists() {
       if (!sig || !sig.id || visitedSignalIds.has(sig.id)) continue;
       visitedSignalIds.add(sig.id);
       const sigName = sig.name || 'Mi Señal';
-      const sigTs = Date.parse(String((sig as any).updated_at || (sig as any).created_at || '')) || 0;
+      const sigTs = getSignalTimestampMs(sig);
       for (const blk of sig.schedule || []) {
         const ci = blk?.contentItem as
           | {
@@ -2236,6 +2285,18 @@ export default function MyLists() {
                   >
                     {musicWorkspace.playlists
                       .filter((pl) => pl.items.length > 0)
+                      .slice()
+                      .sort((a, b) => {
+                        const tsA = Math.max(
+                          parseAnyTimestampMs(a.updatedAt, a.createdAt),
+                          ...a.items.map((it) => parseAnyTimestampMs(it.addedAt))
+                        );
+                        const tsB = Math.max(
+                          parseAnyTimestampMs(b.updatedAt, b.createdAt),
+                          ...b.items.map((it) => parseAnyTimestampMs(it.addedAt))
+                        );
+                        return tsB - tsA;
+                      })
                       .map((pl) => {
                         const railThumbs = Array.from(
                           new Set(pl.items.map((i) => i.thumbnailUrl).filter(Boolean))
@@ -2432,7 +2493,10 @@ export default function MyLists() {
                     <button type="button" className="ml-row-click" onClick={entry.onOpen}>
                       <div className="ml-meta-line">
                         <span className={`ml-kind-badge is-${entry.kind}`}>{entry.badge}</span>
-                        <span className="ml-subtitle-inline">{entry.subtitle}</span>
+                        <span className="ml-subtitle-inline">
+                          {entry.subtitle}
+                          {entry.timestamp > 0 ? ` · ${formatShortRelativeDate(entry.timestamp)}` : ''}
+                        </span>
                       </div>
                       <strong>{entry.title}</strong>
                     </button>

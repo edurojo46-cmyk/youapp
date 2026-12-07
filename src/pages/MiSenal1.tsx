@@ -4386,7 +4386,7 @@ export default function MiSenal1() {
             const nowTitle = String(ciNow?.title || '').trim();
             const nowAuthor = String(ciNow?.channelTitle || ciNow?.author || activeSignal?.name || '').trim();
             const bridgeInfo = findExpertBridgesForTrack(nowTitle, nowAuthor);
-            if (!ytNowId && !activeLinerNote && !bridgeInfo) return null;
+            if (!activeSignal && !ytNowId && !activeLinerNote && !bridgeInfo) return null;
 
             return (
               <div
@@ -4473,6 +4473,79 @@ export default function MiSenal1() {
                       <span>{findingSimilarTrack ? 'Buscando…' : 'Resonancia'}</span>
                     </button>
                   )}
+
+                  {activeSignal && (() => {
+                    const isSignalSaved = Boolean(activeSignal.id && savedSignalsById?.[activeSignal.id]);
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const nowIso = new Date().toISOString();
+                          const toSave = {
+                            ...activeSignal,
+                            updated_at: nowIso,
+                            updatedAt: nowIso
+                          };
+                          saveSignalToOwn(toSave as any);
+                          void persistSignal(toSave as any);
+                          const firstThumb =
+                            effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
+                            (effectiveSchedule[0]?.contentItem?.providerId
+                              ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                              : undefined);
+                          setSocialGraph((prev) =>
+                            prev.followedSignalIds.includes(toSave.id)
+                              ? prev
+                              : toggleFollowSignalWithMeta(prev, {
+                                  id: toSave.id,
+                                  name: toSave.name || 'Mi Señal',
+                                  route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
+                                  thumbnailUrl: firstThumb,
+                                  videoCount: effectiveSchedule.length
+                                }).graph
+                          );
+                          setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
+                        }}
+                        title={
+                          isSignalSaved
+                            ? 'Esta señal entera ya está guardada en Mis Listas y Señales'
+                            : 'Guardar la señal entera (con todos sus videos) en Mis Listas y Señales'
+                        }
+                        aria-label={isSignalSaved ? 'Señal guardada' : 'Guardar señal'}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          height: 32,
+                          padding: '0 13px',
+                          borderRadius: 999,
+                          border: isSignalSaved
+                            ? '1px solid rgba(52, 211, 153, 0.65)'
+                            : '1px solid rgba(251, 191, 36, 0.55)',
+                          background: isSignalSaved
+                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.24))'
+                            : 'linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.18))',
+                          backdropFilter: 'blur(14px)',
+                          WebkitBackdropFilter: 'blur(14px)',
+                          color: isSignalSaved ? '#d1fae5' : '#fef3c7',
+                          fontSize: 12,
+                          fontWeight: 700,
+                          letterSpacing: '-0.01em',
+                          cursor: 'pointer',
+                          whiteSpace: 'nowrap',
+                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                        }}
+                      >
+                        <Bookmark
+                          size={13}
+                          strokeWidth={2.2}
+                          color={isSignalSaved ? '#34d399' : '#fbbf24'}
+                          fill={isSignalSaved ? '#34d399' : 'none'}
+                        />
+                        <span>{isSignalSaved ? 'Señal guardada' : 'Guardar señal'}</span>
+                      </button>
+                    );
+                  })()}
 
                   {activeLinerNote && (
                     <div

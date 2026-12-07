@@ -144,8 +144,8 @@ const checks = [
       if (!djTxt.includes('isTrackServedToday') || !djTxt.includes('recordTodayServedTracks')) {
         return 'atlasMusicDjEngine.ts no aplica anti-repetición estricta diaria';
       }
-      if (!djTxt.includes('isOroMode ? 1200')) {
-        return 'fetchHiddenGemsFromVault debe traer hasta 1200 joyas de Música Oro para cubrir toda la bóveda';
+      if (!djTxt.includes('.range(2000, 2999)') && !djTxt.includes('isOroMode ? 1200')) {
+        return 'fetchHiddenGemsFromVault debe cubrir toda la bóveda de Música Oro (hasta 3000 joyas en paralelo)';
       }
       if (!builderTxt.includes('isTrackServedToday') || !builderTxt.includes('recordTodayServedTracks')) {
         return 'atlasSignalBuilder.ts debe invalidar caché musical repetido hoy y registrar temas servidos';

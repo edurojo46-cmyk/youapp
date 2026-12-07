@@ -974,24 +974,60 @@ async function fetchHiddenGemsFromVault(params: {
 
   try {
     const isOroMode = Boolean(resolvedTheme?.tags.includes('musica-oro'));
-    let query = supabase
-      .from('youapp_index')
-      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
-      .contains('tags', ['joya-oculta'])
-      .eq('embeddable', true);
+    let rawData: any[] | null = null;
+    let error: any = null;
 
-    if (resolvedTheme) {
-      query = query.overlaps('tags', resolvedTheme.tags);
-      if (isOroMode) {
-        query = query.order('views', { ascending: false, nullsFirst: false });
+    if (isOroMode && resolvedTheme) {
+      // Música Oro supera las 2.500 joyas verificadas; PostgREST limita cada consulta a 1.000 filas,
+      // así que leemos 3 ventanas en paralelo (0..2999) para rotar sobre TODO el catálogo Oro sin sesgos.
+      const pages = await Promise.all([
+        supabase
+          .from('youapp_index')
+          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+          .contains('tags', ['joya-oculta'])
+          .overlaps('tags', resolvedTheme.tags)
+          .eq('embeddable', true)
+          .range(0, 999),
+        supabase
+          .from('youapp_index')
+          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+          .contains('tags', ['joya-oculta'])
+          .overlaps('tags', resolvedTheme.tags)
+          .eq('embeddable', true)
+          .range(1000, 1999),
+        supabase
+          .from('youapp_index')
+          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+          .contains('tags', ['joya-oculta'])
+          .overlaps('tags', resolvedTheme.tags)
+          .eq('embeddable', true)
+          .range(2000, 2999)
+      ]);
+      const combined: any[] = [];
+      for (const p of pages) {
+        if (Array.isArray(p.data)) combined.push(...p.data);
       }
+      rawData = combined;
+      error = combined.length === 0 ? pages[0]?.error || null : null;
     } else {
-      // Ventana aleatoria sobre la bóveda de 14.600+ joyas para máxima variedad instantánea
-      const randomOffset = Math.floor(Math.random() * 7500);
-      query = query.range(randomOffset, randomOffset + 139);
-    }
+      let query = supabase
+        .from('youapp_index')
+        .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+        .contains('tags', ['joya-oculta'])
+        .eq('embeddable', true);
 
-    const { data: rawData, error } = await (resolvedTheme ? query.limit(isOroMode ? 1200 : 300) : query);
+      if (resolvedTheme) {
+        query = query.overlaps('tags', resolvedTheme.tags);
+      } else {
+        // Ventana aleatoria sobre la bóveda de 18.000+ joyas para máxima variedad instantánea
+        const randomOffset = Math.floor(Math.random() * 12000);
+        query = query.range(randomOffset, randomOffset + 139);
+      }
+
+      const res = await (resolvedTheme ? query.limit(300) : query);
+      rawData = res.data;
+      error = res.error;
+    }
     if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
 
     // Si el usuario pidió una década exacta (Máquina del Tiempo País × Década),

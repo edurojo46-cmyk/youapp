@@ -22,12 +22,18 @@ export class VimeoPlayerAdapter implements PlayerAdapter {
     }
 
     try {
-      this.player = new Player(this.container, {
-        id: parseInt(item.providerContentId, 10),
-        autoplay: false, // We'll handle play explicitly
-        controls: false, // We can hide controls if we want, but Vimeo standard requires Pro for some controls
-        responsive: true
-      });
+      const hasUrlWithHash =
+        typeof item.playbackUrl === 'string' && /vimeo\.com\//i.test(item.playbackUrl);
+      const vimeoOpts: any = hasUrlWithHash
+        ? { url: item.playbackUrl, autoplay: false, controls: true, responsive: true, dnt: true }
+        : {
+            id: parseInt(item.providerContentId, 10),
+            autoplay: false,
+            controls: true,
+            responsive: true,
+            dnt: true
+          };
+      this.player = new Player(this.container, vimeoOpts);
       
       // Wire events
       this.player.on('loaded', () => this.emit({ type: 'ready' }));
@@ -50,6 +56,18 @@ export class VimeoPlayerAdapter implements PlayerAdapter {
     try {
       await this.player.play();
     } catch (e: any) {
+      // Si el navegador bloquea autoplay con sonido, reintentar muteado en vez de emitir error y saltear la película
+      const name = String(e?.name || '');
+      if (/NotAllowedError|PlayInterrupted/i.test(name)) {
+        try {
+          await this.player.setVolume(0);
+          await this.player.play();
+          return;
+        } catch {
+          // esperar clic manual del usuario sin saltear el bloque
+          return;
+        }
+      }
       this.emit({ type: 'error', payload: e });
     }
   }

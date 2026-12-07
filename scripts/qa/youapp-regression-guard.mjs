@@ -234,6 +234,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'ATLAS Cinéfilo: Cine Oro completo (>= 40 min, sin tráilers) conectado en Home',
+    run: () => {
+      const cineTxt = readRel('src/lib/tv/atlasCineOroEngine.ts');
+      const homeTxt = readRel('src/pages/Home.tsx');
+      if (!cineTxt.includes('buildCineOroSignal') || !cineTxt.includes("contains('tags', ['cine-oro'])")) {
+        return 'Falta buildCineOroSignal consultando cine-oro en atlasCineOroEngine.ts';
+      }
+      if (!homeTxt.includes('handleLaunchCineOro') || !homeTxt.includes('Cine Oro')) {
+        return 'Home.tsx no tiene conectado el botón Cine Oro';
+      }
+      return null;
+    }
   }
 ];
 

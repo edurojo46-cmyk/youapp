@@ -92,6 +92,7 @@ import {
   MusicTimeMachineModal,
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
+import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
@@ -165,6 +166,28 @@ export default function Home() {
   const [buildingGems, setBuildingGems] = useState(false);
   const [timeMachineOpen, setTimeMachineOpen] = useState(false);
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
+  const [buildingCineOro, setBuildingCineOro] = useState(false);
+
+  const handleLaunchCineOro = async () => {
+    if (buildingCineOro || buildingGems || buildingDj) return;
+    setBuildingCineOro(true);
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    void speakPiperHostLine('Abriendo la Cinemateca ATLAS con películas y documentales completos.', true);
+    try {
+      const res = await buildCineOroSignal(10);
+      if (res && res.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        void speakPiperHostLine(res.curatorIntro, true);
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      }
+    } catch {
+      // silent
+    } finally {
+      setBuildingCineOro(false);
+    }
+  };
 
   const handleLaunchTimeMachine = async (sel: TimeMachineSelection) => {
     if (buildingTimeMachine) return;
@@ -2250,6 +2273,15 @@ export default function Home() {
                 title="Máquina del Tiempo Musical · Elegí país y década"
               >
                 <span>🌍 País × Década</span>
+              </button>
+              <button
+                type="button"
+                className="home-glass-chip is-apple"
+                disabled={buildingCineOro || buildingGems || buildingDj}
+                onClick={() => void handleLaunchCineOro()}
+                title="ATLAS Cinéfilo · Películas y documentales completos verificados (sin tráilers)"
+              >
+                <span>{buildingCineOro ? 'Abriendo…' : '🎬 Cine Oro'}</span>
               </button>
               <button
                 type="button"

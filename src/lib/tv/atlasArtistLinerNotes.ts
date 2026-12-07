@@ -67,7 +67,20 @@ const CURATED_LINER_NOTES: Array<{ re: RegExp; artist: string; note: string }> =
   { re: /\bennio\s+morricone\b/i, artist: 'Ennio Morricone', note: 'Maestro absoluto de la música de cine italiano — emoción orquestal y timbres inolvidables.' },
   { re: /\bportishead|massive\s+attack\b/i, artist: 'Bristol Trip-Hop', note: 'Sonido nocturno de Bristol (años 90) — beats lentos, vinilo crujiente y emoción cinematográfica.' },
   { re: /\bpink\s+floyd\b/i, artist: 'Pink Floyd', note: 'Arquitectura sonora y rock progresivo británico — climas hipnóticos para escuchar de principio a fin.' },
-  { re: /\bdire\s+straits\b/i, artist: 'Dire Straits', note: 'La guitarra limpia con dedos de Mark Knopfler — elegancia narrativa y sonido cristalino.' }
+  { re: /\bdire\s+straits\b/i, artist: 'Dire Straits', note: 'La guitarra limpia con dedos de Mark Knopfler — elegancia narrativa y sonido cristalino.' },
+  // Cinemateca ATLAS — Notas sin spoilers
+  { re: /\btarkovsk|stalker|solaris|andrei\s+rublev|el\s+espejo|the\s+mirror\b/i, artist: 'Andrei Tarkovski', note: 'Maestro del cine poético y filosófico (Mosfilm) — planos hipnóticos sobre el tiempo, la memoria y la fe.' },
+  { re: /\bfritz\s+lang|metropolis|scarlet\s+street|\bm\s+1931\b/i, artist: 'Fritz Lang', note: 'Pionero del expresionismo alemán y del cine negro — arquitectura visual y suspenso psicológico eterno.' },
+  { re: /\bkurosawa|rashomon|dersu\s+uzala\b/i, artist: 'Akira Kurosawa', note: 'Emperador del cine japonés — montaje maestro, profundidad humana y composición fotográfica inolvidable.' },
+  { re: /\byasujir[oō]\s+ozu|tokyo\s+story\b/i, artist: 'Yasujirō Ozu', note: 'Cámara baja y serenidad japonesa — retratos íntimos y conmovedores sobre la familia y el paso del tiempo.' },
+  { re: /\bkiarostami|taste\s+of\s+cherry|close-up|friend'?s\s+house\b/i, artist: 'Abbas Kiarostami', note: 'Cumbre del cine iraní de autor — sencillez poética que borra la frontera entre documental y ficción.' },
+  { re: /\bleonardo\s+favio|el\s+dependiente|cr[oó]nica\s+de\s+un\s+ni[nñ]o|aniceto|juan\s+moreira\b/i, artist: 'Leonardo Favio', note: 'El gran poeta visual del cine argentino — ternura, melancolía y encuadres de una belleza irrepetible.' },
+  { re: /\bdetour\b|hitch-hiker|kansas\s+city\s+confidential|d\.?o\.?a\.?\s+1950|too\s+late\s+for\s+tears/i, artist: 'Cine Negro Clásico', note: 'Film Noir de los años 40-50 — sombras expresionistas, destino implacable y diálogos afilados.' },
+  { re: /\bbuster\s+keaton|the\s+general\s+1926\b/i, artist: 'Buster Keaton', note: 'Genio del cine mudo — acrobacias reales sin trucos digitales y precisión cinematográfica asombrosa.' },
+  { re: /\bcharlie\s+chaplin|charles\s+chaplin\b/i, artist: 'Charles Chaplin', note: 'Humor universal y crítica social — el lenguaje puro del cine que emociona en cualquier idioma.' },
+  { re: /\bingmar\s+bergman|seventh\s+seal|wild\s+strawberries\b/i, artist: 'Ingmar Bergman', note: 'Cine sueco de cámara — primeros planos intensos sobre la existencia, el silencio y las emociones.' },
+  { re: /\bfederico\s+fellini|8\s*1\/2\b/i, artist: 'Federico Fellini', note: 'Fantasía, memoria y poesía italiana — el circo de la vida filmado con libertad absoluta.' },
+  { re: /\bdw\s+documental|canal\s+encuentro|arte\.?tv\b/i, artist: 'Documental de Autor', note: 'Periodismo e investigación documental completa — historias reales filmadas con rigor cinematográfico.' }
 ];
 
 function readWikiCache(): Record<string, { note: string; artist: string; ts: number }> {

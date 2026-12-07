@@ -199,15 +199,18 @@ export async function loadCloudSignalsForUser(): Promise<CustomSignal[]> {
   }
 }
 
-export async function loadPublicSignalById(clientSignalId: string): Promise<CustomSignal | null> {
-  if (!clientSignalId) return null;
+export async function loadPublicSignalById(signalIdOrClientId: string): Promise<CustomSignal | null> {
+  const cleanId = String(signalIdOrClientId || '').trim();
+  if (!cleanId) return null;
   try {
-    const { data: sigRow, error } = await supabase
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
+    const query = supabase
       .from('custom_signals')
-      .select('id, client_signal_id, name, prompt, visibility, created_at, updated_at')
-      .eq('client_signal_id', clientSignalId)
-      .eq('visibility', 'public')
-      .maybeSingle();
+      .select('id, client_signal_id, name, prompt, visibility, created_at, updated_at');
+    const { data: sigRow, error } = await (isUuid
+      ? query.or(`id.eq.${cleanId},client_signal_id.eq.${cleanId}`)
+      : query.eq('client_signal_id', cleanId)
+    ).maybeSingle();
 
     if (error || !sigRow) return null;
 

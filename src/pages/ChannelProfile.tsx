@@ -289,6 +289,13 @@ export default function ChannelProfile() {
   const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
   const [isVisitorPreview, setIsVisitorPreview] = useState(false);
   const [piperEditorOpen, setPiperEditorOpen] = useState(false);
+  const [profileActionToast, setProfileActionToast] = useState<string | null>(null);
+  const showProfileToast = (msg: string) => {
+    setProfileActionToast(msg);
+    window.setTimeout(() => {
+      setProfileActionToast((cur) => (cur === msg ? null : cur));
+    }, 3200);
+  };
   const isOwner = isRealOwner && !isVisitorPreview;
 
   const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
@@ -1752,6 +1759,7 @@ export default function ChannelProfile() {
 
             <SignalClipboardBanner
               onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
+              onNotice={showProfileToast}
             />
 
             {profileSignals.length === 0 ? (
@@ -1827,6 +1835,7 @@ export default function ChannelProfile() {
                                         signalId={sig.id}
                                         signalName={sig.name}
                                         canPaste={isOwner}
+                                        onNotice={showProfileToast}
                                         style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
                                       />
                                     )}
@@ -2713,6 +2722,33 @@ export default function ChannelProfile() {
           );
         })()}
       </main>
+
+      {profileActionToast && (
+        <div
+          role="status"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: 22,
+            transform: 'translateX(-50%)',
+            zIndex: 9999,
+            maxWidth: '92vw',
+            padding: '10px 16px',
+            borderRadius: 999,
+            background: 'rgba(15, 23, 42, 0.92)',
+            border: '1px solid rgba(56, 189, 248, 0.55)',
+            color: '#f8fafc',
+            fontSize: 12.5,
+            fontWeight: 650,
+            boxShadow: '0 14px 36px rgba(0,0,0,0.48)',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)',
+            textAlign: 'center'
+          }}
+        >
+          {profileActionToast}
+        </div>
+      )}
 
       {isOwner && (
         <PiperEditorModal open={piperEditorOpen} onClose={() => setPiperEditorOpen(false)} />

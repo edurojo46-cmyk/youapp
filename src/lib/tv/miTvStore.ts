@@ -120,14 +120,14 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-canal26',
     provider: 'youtube_live',
     providerId: 'UCrpMfcQNog595v5gAS-oUsQ',
-    liveVideoId: 'pFx85lMvirA',
+    liveVideoId: 'hGGcpzN5x6w',
     title: 'Canal 26 · Noticias 24/7',
     author: 'Canal 26',
-    thumbnailUrl: 'https://i.ytimg.com/vi/pFx85lMvirA/hqdefault.jpg',
+    thumbnailUrl: 'https://i.ytimg.com/vi/hGGcpzN5x6w/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@canal26/live',
     slot: 'En vivo',
     liveCategory: 'Cable & Noticias',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-telefe-noticias',
@@ -302,40 +302,40 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-abcnews',
     provider: 'youtube_live',
     providerId: 'UCBi2mrWuNuyYy4gbM6fU18Q',
-    liveVideoId: 'KQhNZQ_Uag8',
+    liveVideoId: 'FNqSrHPhWJA',
     title: 'ABC News Live · 24/7',
     author: 'ABC News',
-    thumbnailUrl: 'https://i.ytimg.com/vi/KQhNZQ_Uag8/hqdefault.jpg',
+    thumbnailUrl: 'https://i.ytimg.com/vi/FNqSrHPhWJA/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@ABCNews/live',
     slot: 'En vivo',
     liveCategory: 'Internacional',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-nbcnews',
     provider: 'youtube_live',
     providerId: 'UCeY0bbntWzzVIaj2z3QigXg',
-    liveVideoId: 'E48uso20cKU',
+    liveVideoId: 'q9h9jrZzu7E',
     title: 'NBC News NOW · 24/7',
     author: 'NBC News',
-    thumbnailUrl: 'https://i.ytimg.com/vi/E48uso20cKU/hqdefault.jpg',
+    thumbnailUrl: 'https://i.ytimg.com/vi/q9h9jrZzu7E/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@NBCNews/live',
     slot: 'En vivo',
     liveCategory: 'Internacional',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-skynews',
     provider: 'youtube_live',
     providerId: 'UCoMdktPbSTixAyNGwb-UYkQ',
-    liveVideoId: '53SxFKpbKDE',
+    liveVideoId: 'y3bXoZtLT44',
     title: 'Sky News · Reino Unido 24/7',
     author: 'Sky News',
-    thumbnailUrl: 'https://i.ytimg.com/vi/53SxFKpbKDE/hqdefault.jpg',
+    thumbnailUrl: 'https://i.ytimg.com/vi/y3bXoZtLT44/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@SkyNews/live',
     slot: 'En vivo',
     liveCategory: 'Internacional',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-aljazeera',
@@ -354,14 +354,14 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-nasa',
     provider: 'youtube_live',
     providerId: 'UCLA_DiR1FfKNvjuUpBHmylQ',
-    liveVideoId: 'ROboUHfPUrU',
+    liveVideoId: 'zY-ep8L9KGQ',
     title: 'NASA Live · Espacio 24/7',
     author: 'NASA',
-    thumbnailUrl: 'https://i.ytimg.com/vi/ROboUHfPUrU/hqdefault.jpg',
+    thumbnailUrl: 'https://i.ytimg.com/vi/zY-ep8L9KGQ/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@NASA/live',
     slot: 'En vivo',
     liveCategory: 'Internacional',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-luzu',
@@ -380,13 +380,14 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-eldestape',
     provider: 'youtube_live',
     providerId: 'UC5wAqJ9NF0fpGH9dVf3h6HA',
+    liveVideoId: 'Y1U0XvDE65Q',
     title: 'El Destape TV · En Vivo',
     author: 'El Destape',
-    thumbnailUrl: '',
+    thumbnailUrl: 'https://i.ytimg.com/vi/Y1U0XvDE65Q/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@eldestapetv/live',
     slot: 'En vivo',
     liveCategory: 'Cable & Noticias',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
 
   // ── TV DE AIRE ARGENTINA (SEGÚN FRANJA EN VIVO) ──────────────────────────
@@ -394,25 +395,27 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-telefe',
     provider: 'youtube_live',
     providerId: 'UCHc3el42hXKKhjs_1vzWk9A',
+    liveVideoId: '3RCDaxsoR5Y',
     title: 'Telefe · En Vivo',
     author: 'Telefe Oficial',
-    thumbnailUrl: '',
+    thumbnailUrl: 'https://i.ytimg.com/vi/3RCDaxsoR5Y/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@telefe/live',
     slot: 'En vivo',
     liveCategory: 'TV de Aire',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-elnueve',
     provider: 'youtube_live',
     providerId: 'UCUT4NmGqjrVpKf2JyiS_bbA',
+    liveVideoId: 'yGLVhAklLyM',
     title: 'El Nueve (Canal 9) · En Vivo',
     author: 'El Nueve Oficial',
-    thumbnailUrl: '',
+    thumbnailUrl: 'https://i.ytimg.com/vi/yGLVhAklLyM/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@elnueve/live',
     slot: 'En vivo',
     liveCategory: 'TV de Aire',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   },
   {
     id: 'live-telenueve',
@@ -516,17 +519,23 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-urbanaplay',
     provider: 'youtube_live',
     providerId: 'UCC1kfsMJko54AqxtcFECt-A',
+    liveVideoId: '9BIGoRpV7Y4',
     title: 'Urbana Play FM · En Vivo',
     author: 'Urbana Play 104.3',
-    thumbnailUrl: '',
+    thumbnailUrl: 'https://i.ytimg.com/vi/9BIGoRpV7Y4/hqdefault.jpg',
     sourceUrl: 'https://www.youtube.com/@UrbanaPlayFM/live',
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-07T00:00:00.000Z'
   }
 ];
 
-const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string; liveChannelId?: string }> = [
+const MAIN_DEPORTES_CHANNELS: Array<{
+  tag: string;
+  label: string;
+  liveChannelId?: string;
+  liveVideoId?: string;
+}> = [
   { tag: 'ch-tyc-sports', label: 'TyC Sports', liveChannelId: 'UC72ZaBKI-Bo5fjmWEYonhJw' },
   { tag: 'ch-espn', label: 'ESPN Fútbol' },
   { tag: 'ch-tnt-sports', label: 'TNT Sports' },
@@ -542,8 +551,18 @@ const MAIN_DEPORTES_CHANNELS: Array<{ tag: string; label: string; liveChannelId?
   { tag: 'ch-boca', label: 'Boca Juniors' },
   { tag: 'ch-real-madrid', label: 'Real Madrid' },
   { tag: 'ch-barcelona', label: 'FC Barcelona' },
-  { tag: 'ch-chiringuito', label: 'El Chiringuito', liveChannelId: 'UCznSLkPhcORf0JhonB7Aegg' },
-  { tag: 'ch-azz', label: 'AZZ', liveChannelId: 'UCgLBmUFPO8JtZ1nPIBQGMlQ' },
+  {
+    tag: 'ch-chiringuito',
+    label: 'El Chiringuito',
+    liveChannelId: 'UCznSLkPhcORf0JhonB7Aegg',
+    liveVideoId: 'chYKMpjAY-I'
+  },
+  {
+    tag: 'ch-azz',
+    label: 'AZZ',
+    liveChannelId: 'UCgLBmUFPO8JtZ1nPIBQGMlQ',
+    liveVideoId: '_zjymTi6law'
+  },
   { tag: 'ch-deportv', label: 'DEPORTV', liveChannelId: 'UCSmh3DFxBwFurMttT60PQ1g' }
 ];
 
@@ -670,18 +689,21 @@ export async function loadLiveDeportesTop2PerChannel(forceSync = false): Promise
     const nowIso = new Date().toISOString();
 
     for (const ch of MAIN_DEPORTES_CHANNELS) {
-      const activeLiveVid = liveByTag.get(ch.tag);
+      const activeLiveVid = liveByTag.get(ch.tag) || ch.liveVideoId;
       if (activeLiveVid && !seenVideoIds.has(activeLiveVid)) {
-        // Canal transmitiendo EN VIVO ahora -> mostrar su vivo real
+        // Canal transmitiendo EN VIVO ahora -> mostrar su vivo real (con fallback nativo a channel live_stream)
         seenVideoIds.add(activeLiveVid);
         liveNowItems.push({
           id: `dep-live-${ch.tag}-${activeLiveVid}`,
-          provider: 'youtube',
-          providerId: activeLiveVid,
+          provider: ch.liveChannelId ? 'youtube_live' : 'youtube',
+          providerId: ch.liveChannelId || activeLiveVid,
+          liveVideoId: ch.liveChannelId ? activeLiveVid : undefined,
           title: `${ch.label} · En Vivo`,
           author: ch.label,
           thumbnailUrl: `https://i.ytimg.com/vi/${activeLiveVid}/hqdefault.jpg`,
-          sourceUrl: `https://www.youtube.com/watch?v=${activeLiveVid}`,
+          sourceUrl: ch.liveChannelId
+            ? `https://www.youtube.com/channel/${ch.liveChannelId}/live`
+            : `https://www.youtube.com/watch?v=${activeLiveVid}`,
           slot: 'En vivo',
           liveCategory: 'Deportes',
           addedAt: nowIso
@@ -778,17 +800,16 @@ export async function loadLiveCategorySmart(
     const nowIso = new Date().toISOString();
 
     for (const ch of categoryChannels) {
-      const activeLiveVid = liveByChId.get(ch.providerId);
+      const activeLiveVid = liveByChId.get(ch.providerId) || ch.liveVideoId;
       if (activeLiveVid && !seenVideoIds.has(activeLiveVid)) {
         seenVideoIds.add(activeLiveVid);
         liveNowItems.push({
-          id: `live-now-${ch.id}-${activeLiveVid}`,
-          provider: 'youtube',
-          providerId: activeLiveVid,
-          title: ch.title,
-          author: ch.author,
-          thumbnailUrl: `https://i.ytimg.com/vi/${activeLiveVid}/hqdefault.jpg`,
-          sourceUrl: `https://www.youtube.com/watch?v=${activeLiveVid}`,
+          ...ch,
+          id: ch.id,
+          provider: 'youtube_live',
+          providerId: ch.providerId,
+          liveVideoId: activeLiveVid,
+          thumbnailUrl: ch.thumbnailUrl || `https://i.ytimg.com/vi/${activeLiveVid}/hqdefault.jpg`,
           slot: 'En vivo',
           liveCategory: category,
           addedAt: nowIso
@@ -796,7 +817,7 @@ export async function loadLiveCategorySmart(
         continue;
       }
 
-      // No está en vivo -> mostrar los últimos 2 videos más actualizados del canal
+      // Canal sin liveVideoId fijo: mantener acceso al vivo oficial y sumar sus últimos 2 videos RSS
       const chTag = `ytch-${ch.providerId}`;
       let picked = 0;
       for (const r of rssRows) {

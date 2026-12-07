@@ -111,6 +111,7 @@ export default function ProgramarTV() {
   const [loadingLiveCategory, setLoadingLiveCategory] = useState(false);
   const [resolvedLiveIds, setResolvedLiveIds] = useState<Record<string, string | null>>({});
   const [resolvingLiveChannelId, setResolvingLiveChannelId] = useState<string | null>(null);
+  const [liveChannelFallbackIds, setLiveChannelFallbackIds] = useState<Record<string, boolean>>({});
   const [embedBlockedVideoId, setEmbedBlockedVideoId] = useState<string | null>(null);
   const [filterMode, setFilterMode] = useState<'all' | 'pending'>('all');
   const [isViewingCine, setIsViewingCine] = useState<boolean>(
@@ -921,11 +922,19 @@ export default function ProgramarTV() {
     });
   }, []);
 
-  // Resuelve dinámicamente el videoId en vivo actual para canales youtube_live (0 cuota API)
+  // Resuelve dinámicamente el videoId en vivo actual para canales youtube_live (solo en local; en producción estática usa liveVideoId + fallback nativo /embed/live_stream?channel=)
   useEffect(() => {
     if (!currentItem || currentItem.provider !== 'youtube_live') return;
     const chId = currentItem.providerId;
     if (Object.prototype.hasOwnProperty.call(resolvedLiveIds, chId)) return;
+
+    const isLocalHost =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    if (!isLocalHost) {
+      setResolvedLiveIds((prev) => ({ ...prev, [chId]: currentItem.liveVideoId || null }));
+      return;
+    }
 
     let cancelled = false;
     setResolvingLiveChannelId(chId);
@@ -936,7 +945,7 @@ export default function ProgramarTV() {
         const vid =
           typeof data?.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(data.videoId)
             ? data.videoId
-            : null;
+            : currentItem.liveVideoId || null;
         setResolvedLiveIds((prev) => ({ ...prev, [chId]: vid }));
       })
       .catch(() => {
@@ -956,11 +965,19 @@ export default function ProgramarTV() {
   const activeLiveVideoId = useMemo(() => {
     if (!currentItem || currentItem.provider !== 'youtube_live') return null;
     const chId = currentItem.providerId;
+    if (liveChannelFallbackIds[chId]) return null;
     if (Object.prototype.hasOwnProperty.call(resolvedLiveIds, chId)) {
       return resolvedLiveIds[chId] || currentItem.liveVideoId || null;
     }
     return currentItem.liveVideoId || null;
-  }, [currentItem, resolvedLiveIds]);
+  }, [currentItem, resolvedLiveIds, liveChannelFallbackIds]);
+
+  const shouldUseYouTubeLiveChannelEmbed = Boolean(
+    currentItem &&
+      currentItem.provider === 'youtube_live' &&
+      /^UC[A-Za-z0-9_-]{18,}$/.test(currentItem.providerId) &&
+      (!activeLiveVideoId || Boolean(liveChannelFallbackIds[currentItem.providerId]))
+  );
 
   // Carga vistas reales y fecha de publicación del video actual (0 cuota API)
   useEffect(() => {
@@ -1167,6 +1184,15 @@ export default function ProgramarTV() {
             } else if (st === 0) {
               setIsPlaying(false);
               usePlayerStore.getState().setPlaybackState('ended');
+              if (
+                currentItem.provider === 'youtube_live' &&
+                /^UC[A-Za-z0-9_-]{18,}$/.test(currentItem.providerId) &&
+                !liveChannelFallbackIds[currentItem.providerId]
+              ) {
+                // El videoId del vivo rotó o terminó -> conmutar al embed nativo en vivo del canal
+                setLiveChannelFallbackIds((prev) => ({ ...prev, [currentItem.providerId]: true }));
+                return;
+              }
               if (itemsCountRef.current > 1) {
                 setCurrentIndex((prev) => (prev + 1) % itemsCountRef.current);
               }
@@ -1177,6 +1203,16 @@ export default function ProgramarTV() {
             if (isUnplayableYouTubeError(ev?.data)) {
               void reportUnplayableYouTubeVideo(activeYouTubeVideoId, ev.data, 'ProgramarTV');
               if (currentItem.provider === 'youtube_live') {
+                if (
+                  /^UC[A-Za-z0-9_-]{18,}$/.test(currentItem.providerId) &&
+                  !liveChannelFallbackIds[currentItem.providerId]
+                ) {
+                  setLiveChannelFallbackIds((prev) => ({
+                    ...prev,
+                    [currentItem.providerId]: true
+                  }));
+                  return;
+                }
                 setEmbedBlockedVideoId(activeYouTubeVideoId);
                 return;
               }
@@ -1988,7 +2024,11 @@ export default function ProgramarTV() {
                                 you4IframesRef.current[slotIdx] = el;
                               }}
                               title={`YOU4 · ${slot.item.title}`}
-                              src={`https://www.youtube.com/embed/${encodeURIComponent(slot.ytVid || '')}?autoplay=1&mute=${slotIdx === 0 ? 0 : 1}&controls=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${ytOrigin ? `&origin=${ytOrigin}` : ''}`}
+                              src={
+                                slot.ytVid
+                                  ? `https://www.youtube.com/embed/${encodeURIComponent(slot.ytVid)}?autoplay=1&mute=${slotIdx === 0 ? 0 : 1}&controls=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${ytOrigin ? `&origin=${ytOrigin}` : ''}`
+                                  : `https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(slot.item.providerId)}&autoplay=1&mute=${slotIdx === 0 ? 0 : 1}&controls=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${ytOrigin ? `&origin=${ytOrigin}` : ''}`
+                              }
                               onLoad={(e) => {
                                 try {
                                   e.currentTarget.contentWindow?.postMessage(
@@ -2099,6 +2139,15 @@ export default function ProgramarTV() {
                     ref={ytHostRef}
                     className="mitv-yt-host"
                     aria-label={`Reproductor YouTube · ${currentItem.title}`}
+                  />
+                ) : shouldUseYouTubeLiveChannelEmbed ? (
+                  <iframe
+                    key={`yt-live-ch-${currentItem.providerId}-${safeIndex}`}
+                    title={`En vivo · ${currentItem.title}`}
+                    src={`https://www.youtube.com/embed/live_stream?channel=${encodeURIComponent(currentItem.providerId)}&autoplay=1&rel=0&modestbranding=1&playsinline=1&enablejsapi=1${typeof window !== 'undefined' ? `&origin=${encodeURIComponent(window.location.origin)}` : ''}`}
+                    allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    style={{ width: '100%', height: '100%', border: 0 }}
                   />
                 ) : (
                   <div className="mitv-live-offline">
@@ -3148,6 +3197,18 @@ export default function ProgramarTV() {
                       >
                         <div className="mitv-row-badges">
                           {isPlayingRow && <span className="mitv-live-pill">EN PANTALLA</span>}
+                          {(item.provider === 'youtube_live' || item.slot === 'En vivo') && (
+                            <span
+                              className="mitv-live-pill"
+                              style={{
+                                background: 'rgba(239, 68, 68, 0.22)',
+                                borderColor: 'rgba(248, 113, 113, 0.55)',
+                                color: '#fecaca'
+                              }}
+                            >
+                              ● EN VIVO
+                            </span>
+                          )}
                           {!isPlayingRow && isUpNext && (
                             <span className="mitv-next-pill">A CONTINUACIÓN</span>
                           )}

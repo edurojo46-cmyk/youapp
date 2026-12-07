@@ -4549,6 +4549,55 @@ export default function MiSenal1() {
                     );
                   })()}
 
+                  {activeSignal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const shareUrl = buildShareableSignalUrl(activeSignal, {
+                          activeBlockId: currentBlock?.id,
+                          activeVideoId: ytNowId || undefined
+                        });
+                        const thumbUrl =
+                          ciNow?.thumbnailUrl ||
+                          ciNow?.thumbnail ||
+                          (ytNowId ? `https://i.ytimg.com/vi/${ytNowId}/hqdefault.jpg` : undefined);
+                        void shareContentUniversal({
+                          title: `${nowTitle || activeSignal.name || 'Mi Señal'} · YOUAPP`,
+                          text: `Mirá esta señal en YOUAPP: ${activeSignal.name || 'Mi Señal'}`,
+                          url: shareUrl,
+                          thumbnailUrl: thumbUrl,
+                          subtitle: `${activeSignal.name || 'Mi Señal'}${nowAuthor ? ` · ${nowAuthor}` : ''}`,
+                          badge: 'MI SEÑAL'
+                        });
+                      }}
+                      title="Compartir esta señal"
+                      aria-label="Compartir señal"
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        height: 32,
+                        padding: '0 13px',
+                        borderRadius: 999,
+                        border: '1px solid rgba(196, 181, 253, 0.5)',
+                        background:
+                          'linear-gradient(135deg, rgba(139, 92, 246, 0.28), rgba(56, 189, 248, 0.18))',
+                        backdropFilter: 'blur(14px)',
+                        WebkitBackdropFilter: 'blur(14px)',
+                        color: '#ede9fe',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
+                      }}
+                    >
+                      <Share2 size={13} strokeWidth={2.2} color="#c4b5fd" />
+                      <span>Compartir</span>
+                    </button>
+                  )}
+
                   {activeLinerNote && (
                     <div
                       className="ms-atlas-liner-note"

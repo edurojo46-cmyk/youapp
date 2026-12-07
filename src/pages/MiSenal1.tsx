@@ -71,9 +71,15 @@ import {
 import { usePlayerStore } from '../store/usePlayerStore';
 import {
   buildAgeDjMusicSignal,
+  buildExquisiteHiddenGemsSignal,
   buildMoreLikeThisTrackSignal,
   findAtlasReplacementVideo
 } from '../lib/tv/atlasMusicDjEngine';
+import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
+import {
+  MusicTimeMachineModal,
+  type TimeMachineSelection
+} from '../components/tv/MusicTimeMachineModal';
 import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
 import {
   resolveArtistLinerNote,
@@ -1418,6 +1424,189 @@ export default function MiSenal1() {
   };
   const [isFallbackMoments, setIsFallbackMoments] = useState(false);
   const [isGeneratingSurprise, setIsGeneratingSurprise] = useState(false);
+  const [msTimeMachineOpen, setMsTimeMachineOpen] = useState(false);
+  const [msBuildingQuickDot, setMsBuildingQuickDot] = useState<
+    null | 'timemachine' | 'cine' | 'oro' | 'sorprendeme'
+  >(null);
+
+  const handleMsLaunchTimeMachine = useCallback(
+    async (sel: TimeMachineSelection) => {
+      if (msBuildingQuickDot) return;
+      setMsBuildingQuickDot('timemachine');
+      setCuratedToast(`🌍 Viajando a ${sel.countryLabel} (${sel.decade})…`);
+      try {
+        if (sel.vaultTag) {
+          const vaultRes = await buildExquisiteHiddenGemsSignal(12, sel.vaultTag, { decade: sel.decade });
+          if (vaultRes && vaultRes.signal && vaultRes.videoCount >= 6) {
+            const renamed = {
+              ...vaultRes.signal,
+              name: sel.signalTitle,
+              prompt: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade}) · 100 % ${sel.countryLabel}`,
+              schedule: (vaultRes.signal.schedule || []).map((blk, idx) => ({
+                ...blk,
+                topic: `${sel.signalTitle} · #${idx + 1}`
+              }))
+            };
+            useSignalStore.getState().setSignal(renamed, { saveToOwn: false });
+            setMsTimeMachineOpen(false);
+            navigate(`/misenal1?signal=${encodeURIComponent(renamed.id)}&autoplay=1`);
+            return;
+          }
+        }
+        const draft = await buildAtlasDraftSignal({
+          topic: sel.query,
+          style: 'musica',
+          count: 12,
+          bypassCache: true
+        });
+        if (draft && draft.videos?.length) {
+          const sig = convertAtlasDraftToCustomSignal(draft, sel.signalTitle, {
+            subtitle: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade})`,
+            visibility: 'public'
+          });
+          useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+          setMsTimeMachineOpen(false);
+          navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+        }
+      } catch {
+        setCuratedToast('No se pudo armar ese viaje ahora.');
+      } finally {
+        setMsBuildingQuickDot(null);
+      }
+    },
+    [msBuildingQuickDot, navigate]
+  );
+
+  const handleMsLaunchCineOro = useCallback(async () => {
+    if (msBuildingQuickDot) return;
+    setMsBuildingQuickDot('cine');
+    setCuratedToast('🎬 Abriendo Cine Oro · películas y documentales completos…');
+    try {
+      const res = await buildCineOroSignal(10);
+      if (res && res.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      } else {
+        setCuratedToast('No se pudo abrir Cine Oro en este momento.');
+      }
+    } catch {
+      setCuratedToast('No se pudo abrir Cine Oro en este momento.');
+    } finally {
+      setMsBuildingQuickDot(null);
+    }
+  }, [msBuildingQuickDot, navigate]);
+
+  const handleMsLaunchMusicaOro = useCallback(async () => {
+    if (msBuildingQuickDot) return;
+    setMsBuildingQuickDot('oro');
+    setCuratedToast('🏆 Abriendo Música Oro · joyas sin repetir hoy…');
+    try {
+      const res = await buildExquisiteHiddenGemsSignal(12, 'musica oro');
+      if (res && res.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      } else {
+        setCuratedToast('No se pudo abrir Música Oro en este momento.');
+      }
+    } catch {
+      setCuratedToast('No se pudo abrir Música Oro en este momento.');
+    } finally {
+      setMsBuildingQuickDot(null);
+    }
+  }, [msBuildingQuickDot, navigate]);
+
+  const handleMsLaunchSorprendeme = useCallback(async () => {
+    if (msBuildingQuickDot) return;
+    setMsBuildingQuickDot('sorprendeme');
+    setCuratedToast('✨ ATLAS armando una señal sorpresa para vos…');
+    try {
+      const res = await buildExquisiteHiddenGemsSignal(12);
+      if (res && res.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      } else {
+        setCuratedToast('No se pudo armar la señal sorpresa ahora.');
+      }
+    } catch {
+      setCuratedToast('No se pudo armar la señal sorpresa ahora.');
+    } finally {
+      setMsBuildingQuickDot(null);
+    }
+  }, [msBuildingQuickDot, navigate]);
+
+  const msCrystalDotsBlock = (
+    <div className="ms-crystal-tiles" aria-label="Accesos rápidos de ATLAS">
+      <button
+        type="button"
+        className="ms-crystal-tile"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => setMsTimeMachineOpen(true)}
+        title="Máquina del Tiempo Musical · Elegí país y década"
+      >
+        <span className="ms-crystal-dot-ring" aria-hidden="true">
+          <span
+            className="ms-crystal-dot"
+            style={{ background: '#38bdf8', boxShadow: '0 0 12px rgba(56, 189, 248, 0.9)' }}
+          />
+        </span>
+        <span className="ms-crystal-label">País × Década</span>
+      </button>
+
+      <button
+        type="button"
+        className="ms-crystal-tile"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => void handleMsLaunchCineOro()}
+        title="ATLAS Cinéfilo · películas y documentales completos verificados"
+      >
+        <span className="ms-crystal-dot-ring" aria-hidden="true">
+          <span
+            className="ms-crystal-dot"
+            style={{ background: '#a78bfa', boxShadow: '0 0 12px rgba(167, 139, 250, 0.9)' }}
+          />
+        </span>
+        <span className="ms-crystal-label">
+          {msBuildingQuickDot === 'cine' ? 'Abriendo…' : 'Cine Oro'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="ms-crystal-tile is-center-gold"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => void handleMsLaunchMusicaOro()}
+        title="1.000+ obras maestras curadas · cero repeticiones en el día"
+      >
+        <span className="ms-crystal-dot-ring is-gold" aria-hidden="true">
+          <span
+            className="ms-crystal-dot"
+            style={{ background: '#fbbf24', boxShadow: '0 0 14px rgba(251, 191, 36, 0.95)' }}
+          />
+        </span>
+        <span className="ms-crystal-label">
+          {msBuildingQuickDot === 'oro' ? 'Abriendo…' : 'Música Oro'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="ms-crystal-tile"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => void handleMsLaunchSorprendeme()}
+        title="ATLAS arma al instante una señal curada para vos"
+      >
+        <span className="ms-crystal-dot-ring" aria-hidden="true">
+          <span
+            className="ms-crystal-dot"
+            style={{ background: '#fb7185', boxShadow: '0 0 12px rgba(251, 113, 133, 0.9)' }}
+          />
+        </span>
+        <span className="ms-crystal-label">
+          {msBuildingQuickDot === 'sorprendeme' ? 'Armando…' : 'Sorprendeme'}
+        </span>
+      </button>
+    </div>
+  );
   const [controlsVisible, setControlsVisible] = useState(true);
   const hideTimerRef = useRef<number | null>(null);
   const [previewBlockId, setPreviewBlockId] = useState<string | null>(null);
@@ -5155,41 +5344,51 @@ export default function MiSenal1() {
             <div
               style={{
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
+                flexDirection: 'column',
                 gap: 10,
-                padding: '9px 14px',
-                borderRadius: 16,
+                padding: '12px 14px',
+                borderRadius: 18,
                 background: 'linear-gradient(135deg, rgba(16,185,129,0.14), rgba(56,189,248,0.12))',
                 border: '1px solid rgba(52,211,153,0.34)',
                 backdropFilter: 'blur(14px)',
                 WebkitBackdropFilter: 'blur(14px)'
               }}
             >
-              <span style={{ fontSize: 12.5, fontWeight: 650, color: 'rgba(245,245,247,0.92)' }}>
-                ✨ ¿Te gustó esta señal? Armá tu propia señal en 10 segundos
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setSignalToolsHubOpen(true);
-                  setShowAtlasBuilderDrawer(true);
-                }}
+              <div
                 style={{
-                  flexShrink: 0,
-                  padding: '6px 13px',
-                  borderRadius: 999,
-                  border: 0,
-                  background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
-                  color: '#ffffff',
-                  fontSize: 12,
-                  fontWeight: 750,
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap'
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  flexWrap: 'wrap'
                 }}
               >
-                Armar mi señal
-              </button>
+                <span style={{ fontSize: 12.5, fontWeight: 650, color: 'rgba(245,245,247,0.92)' }}>
+                  ✨ ¿Te gustó esta señal? Armá tu propia señal en 10 segundos
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSignalToolsHubOpen(true);
+                    setShowAtlasBuilderDrawer(true);
+                  }}
+                  style={{
+                    flexShrink: 0,
+                    padding: '6px 13px',
+                    borderRadius: 999,
+                    border: 0,
+                    background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 750,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  Armar mi señal
+                </button>
+              </div>
+              {msCrystalDotsBlock}
             </div>
           )}
 
@@ -6796,6 +6995,58 @@ export default function MiSenal1() {
 
       {/* --- SECCIÓN INFERIOR: TAMBIÉN TE PUEDE GUSTAR + SEÑALES CURADAS --- */}
       <footer className="ms-bottom-section">
+        {!isSharedSignalView && (
+          <section
+            style={{
+              marginBottom: 18,
+              padding: '14px 16px',
+              borderRadius: 20,
+              background:
+                'linear-gradient(135deg, rgba(15, 23, 42, 0.66), rgba(30, 41, 59, 0.54))',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              backdropFilter: 'blur(18px) saturate(165%)',
+              WebkitBackdropFilter: 'blur(18px) saturate(165%)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.22)'
+            }}
+            aria-label="Armar otra señal"
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 10,
+                flexWrap: 'wrap',
+                marginBottom: 10
+              }}
+            >
+              <span style={{ fontSize: 13, fontWeight: 700, color: 'rgba(248, 250, 252, 0.94)' }}>
+                ✨ ¿Te gustaría armar otra señal?
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setSignalToolsHubOpen(true);
+                  setShowAtlasBuilderDrawer(true);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                style={{
+                  padding: '5px 12px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(52, 211, 153, 0.45)',
+                  background: 'rgba(16, 185, 129, 0.2)',
+                  color: '#d1fae5',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                Armar mi señal
+              </button>
+            </div>
+            {msCrystalDotsBlock}
+          </section>
+        )}
         <div className={!SHOW_CREATOR_REPEATERS_UI || mobileTab === 'network' ? 'mobile-show' : 'mobile-hide'}>
           {(() => {
             const suggestedRepeaters = suggestRelatedSignals100(
@@ -11439,7 +11690,118 @@ export default function MiSenal1() {
           letter-spacing: 0.01em;
           pointer-events: none;
         }
+        /* --- 4 módulos cuadrados en cristal transparente glaseado (Liquid Glass) --- */
+        .ms-crystal-tiles {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          align-items: center;
+          gap: 11px;
+        }
+        .ms-crystal-tile {
+          width: 96px;
+          height: 82px;
+          padding: 10px 8px;
+          border-radius: 20px;
+          border: 1px solid rgba(255, 255, 255, 0.24);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.16) 0%,
+            rgba(255, 255, 255, 0.05) 55%,
+            rgba(255, 255, 255, 0.1) 100%
+          );
+          backdrop-filter: blur(22px) saturate(180%);
+          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          box-shadow:
+            inset 0 1px 1px rgba(255, 255, 255, 0.42),
+            inset 0 -1px 1px rgba(255, 255, 255, 0.08),
+            0 10px 26px rgba(0, 0, 0, 0.26);
+          color: rgba(248, 250, 252, 0.94);
+          display: inline-flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 9px;
+          cursor: pointer;
+          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+        .ms-crystal-tile:hover:not(:disabled) {
+          transform: translateY(-2px);
+          border-color: rgba(255, 255, 255, 0.42);
+          background: linear-gradient(
+            155deg,
+            rgba(255, 255, 255, 0.24) 0%,
+            rgba(255, 255, 255, 0.08) 55%,
+            rgba(255, 255, 255, 0.15) 100%
+          );
+          box-shadow:
+            inset 0 1px 1.5px rgba(255, 255, 255, 0.55),
+            0 14px 32px rgba(0, 0, 0, 0.34);
+        }
+        .ms-crystal-tile:disabled {
+          opacity: 0.65;
+          cursor: wait;
+        }
+        .ms-crystal-tile.is-center-gold {
+          width: 104px;
+          height: 88px;
+          border-color: rgba(251, 191, 36, 0.48);
+          background: linear-gradient(
+            155deg,
+            rgba(251, 191, 36, 0.22) 0%,
+            rgba(255, 255, 255, 0.07) 55%,
+            rgba(251, 191, 36, 0.12) 100%
+          );
+          box-shadow:
+            inset 0 1px 1.5px rgba(254, 243, 199, 0.55),
+            0 12px 30px rgba(251, 191, 36, 0.16),
+            0 10px 26px rgba(0, 0, 0, 0.28);
+          color: #fef3c7;
+        }
+        .ms-crystal-dot-ring {
+          width: 28px;
+          height: 28px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.08);
+          box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.32);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .ms-crystal-dot-ring.is-gold {
+          width: 30px;
+          height: 30px;
+          border-color: rgba(251, 191, 36, 0.42);
+          background: rgba(251, 191, 36, 0.14);
+        }
+        .ms-crystal-dot {
+          width: 10px;
+          height: 10px;
+          border-radius: 999px;
+        }
+        .ms-crystal-label {
+          font-size: 11px;
+          font-weight: 620;
+          letter-spacing: -0.01em;
+          line-height: 1.15;
+          text-align: center;
+          white-space: nowrap;
+        }
+        @media (max-width: 560px) {
+          .ms-crystal-tiles { gap: 8px; }
+          .ms-crystal-tile { width: 82px; height: 74px; border-radius: 17px; gap: 7px; }
+          .ms-crystal-tile.is-center-gold { width: 88px; height: 78px; }
+          .ms-crystal-label { font-size: 10.5px; }
+        }
       `}</style>
+
+      <MusicTimeMachineModal
+        open={msTimeMachineOpen}
+        loading={msBuildingQuickDot === 'timemachine'}
+        onClose={() => setMsTimeMachineOpen(false)}
+        onLaunch={(sel) => void handleMsLaunchTimeMachine(sel)}
+      />
     </div>
   );
 }

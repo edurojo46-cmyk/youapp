@@ -26,6 +26,7 @@ export const CINE_ORO_CYCLES = [
   { id: 'cine-argentino-autor', label: 'Cine Argentino de Autor' },
   { id: 'cine-irani-autor', label: 'Cine de Autor & Irán' },
   { id: 'cine-documentales-oro', label: 'Documentales Imprescindibles' },
+  { id: 'cine-actual-2024-2026', label: 'Cine Actual & Festivales (2024–2026)' },
   { id: 'cine-vimeo-autor', label: 'Cortos & Docs de Autor (Vimeo)' }
 ] as const;
 
@@ -54,10 +55,12 @@ export async function buildCineOroSignal(
     const { data: rawData, error } = await query;
     if (error || !Array.isArray(rawData) || rawData.length === 0) return null;
 
-    // Largometrajes/docs completos (>= 40 min en YouTube) + cortos/docs de autor verificados (>= 3 min en Vimeo)
+    // Largometrajes/docs completos (>= 40 min en YouTube) + cortos/docs premiados 2024-2026 (>= 7 min) + Vimeo Staff Picks (>= 3 min)
     const data = rawData.filter((r) => {
       const dur = Number(r.duration_seconds || 0);
+      const tags = Array.isArray(r.tags) ? r.tags : [];
       if (r.provider === 'vimeo') return dur >= 180;
+      if (tags.includes('cine-actual-2024-2026')) return dur >= 420;
       return dur >= 2400;
     });
     if (data.length === 0) return null;

@@ -7,42 +7,43 @@ export interface TimeMachineSelection {
   flag: string;
   decade: string;
   query: string;
+  vaultTag?: string;
   signalTitle: string;
 }
 
-const COUNTRIES: Array<{ code: string; label: string; flag: string; hint: string }> = [
-  { code: 'AR', label: 'Argentina', flag: '🇦🇷', hint: 'rock nacional tango folklore' },
-  { code: 'BR', label: 'Brasil', flag: '🇧🇷', hint: 'MPB bossa nova samba soul' },
-  { code: 'JP', label: 'Japón', flag: '🇯🇵', hint: 'city pop jazz ambient' },
-  { code: 'ET', label: 'Etiopía', flag: '🇪🇹', hint: 'ethio jazz groove' },
-  { code: 'FR', label: 'Francia', flag: '🇫🇷', hint: 'chanson jazz funk groove' },
-  { code: 'IT', label: 'Italia', flag: '🇮🇹', hint: 'cine italiano jazz soul' },
-  { code: 'CU', label: 'Cuba', flag: '🇨🇺', hint: 'son cubano bolero salsa' },
-  { code: 'US', label: 'EE.UU.', flag: '🇺🇸', hint: 'soul jazz blues funk' },
-  { code: 'UK', label: 'Reino Unido', flag: '🇬🇧', hint: 'rock soul rare groove jazz' },
-  { code: 'TR', label: 'Turquía', flag: '🇹🇷', hint: 'anatolian rock psicodelia' },
-  { code: 'PE', label: 'Perú', flag: '🇵🇪', hint: 'chicha peruana cumbia psicodelica' },
-  { code: 'UY', label: 'Uruguay', flag: '🇺🇾', hint: 'candombe beat musica uruguaya' },
-  { code: 'ES', label: 'España', flag: '🇪🇸', hint: 'flamenco rumba rock espanol' },
-  { code: 'MX', label: 'México', flag: '🇲🇽', hint: 'bolero cumbia rebajada rock mexicano' },
-  { code: 'CO', label: 'Colombia', flag: '🇨🇴', hint: 'cumbia salsa colombiana vallenato' },
-  { code: 'JM', label: 'Jamaica', flag: '🇯🇲', hint: 'reggae dub ska rocksteady' },
-  { code: 'NG', label: 'Nigeria', flag: '🇳🇬', hint: 'afrobeat afro funk highlife' },
-  { code: 'DE', label: 'Alemania', flag: '🇩🇪', hint: 'krautrock kosmische electronica' },
-  { code: 'GR', label: 'Grecia', flag: '🇬🇷', hint: 'rebetiko musica griega bouzouki' },
-  { code: 'PT', label: 'Portugal', flag: '🇵🇹', hint: 'fado guitarra portuguesa' },
-  { code: 'IN', label: 'India', flag: '🇮🇳', hint: 'raga sitar bollywood clasico' },
-  { code: 'CL', label: 'Chile', flag: '🇨🇱', hint: 'nueva cancion chilena rock chileno' },
-  { code: 'MA', label: 'Marruecos', flag: '🇲🇦', hint: 'gnawa chaabi nass el ghiwane' },
-  { code: 'SN', label: 'Senegal', flag: '🇸🇳', hint: 'orchestra baobab mbalax dakar groove' },
-  { code: 'GH', label: 'Ghana', flag: '🇬🇭', hint: 'highlife ebo taylor afro funk' },
-  { code: 'ZA', label: 'Sudáfrica', flag: '🇿🇦', hint: 'mbaqanga south african jazz masekela' },
-  { code: 'LB', label: 'Líbano', flag: '🇱🇧', hint: 'habibi funk fairuz ziad rahbani' },
-  { code: 'TH', label: 'Tailandia', flag: '🇹🇭', hint: 'molam thai funk luk thung' },
-  { code: 'KR', label: 'Corea del Sur', flag: '🇰🇷', hint: 'korean psych rock funk city pop' },
-  { code: 'SE', label: 'Suecia', flag: '🇸🇪', hint: 'swedish jazz pop rock progresivo' },
-  { code: 'IE', label: 'Irlanda', flag: '🇮🇪', hint: 'irish folk celtic rock dubliners' },
-  { code: 'PR', label: 'Puerto Rico', flag: '🇵🇷', hint: 'salsa brava bomba plena fania' }
+const COUNTRIES: Array<{ code: string; label: string; flag: string; hint: string; vaultTag?: string }> = [
+  { code: 'AR', label: 'Argentina', flag: '🇦🇷', hint: 'Charly Garcia Spinetta Soda Stereo Piazzolla Mercedes Sosa', vaultTag: 'top100-argentina' },
+  { code: 'BR', label: 'Brasil', flag: '🇧🇷', hint: 'Tim Maia Jorge Ben Jor Elis Regina Caetano Veloso Milton Nascimento', vaultTag: 'top100-brasil' },
+  { code: 'JP', label: 'Japón', flag: '🇯🇵', hint: 'Tatsuro Yamashita Mariya Takeuchi Ryo Fukui Casiopea Sakamoto', vaultTag: 'top100-japon' },
+  { code: 'ET', label: 'Etiopía', flag: '🇪🇹', hint: 'Mulatu Astatke Hailu Mergia Mahmoud Ahmed Alemayehu Eshete', vaultTag: 'ethio-jazz' },
+  { code: 'FR', label: 'Francia', flag: '🇫🇷', hint: 'Serge Gainsbourg Edith Piaf Cortex Air Francoise Hardy Aznavour', vaultTag: 'top100-francia' },
+  { code: 'IT', label: 'Italia', flag: '🇮🇹', hint: 'Lucio Battisti Pino Daniele Paolo Conte Mina Ennio Morricone', vaultTag: 'top100-italia' },
+  { code: 'CU', label: 'Cuba', flag: '🇨🇺', hint: 'Buena Vista Social Club Celia Cruz Compay Segundo Omara Portuondo', vaultTag: 'top100-cuba' },
+  { code: 'US', label: 'EE.UU.', flag: '🇺🇸', hint: 'Etta James Aretha Franklin Marvin Gaye Miles Davis Stevie Wonder', vaultTag: 'top100-usa' },
+  { code: 'UK', label: 'Reino Unido', flag: '🇬🇧', hint: 'Pink Floyd David Bowie Dire Straits Portishead Cymande Beatles', vaultTag: 'top100-uk' },
+  { code: 'TR', label: 'Turquía', flag: '🇹🇷', hint: 'Erkin Koray Baris Manco Selda Bagcan Altin Gun', vaultTag: 'top100-turquia' },
+  { code: 'PE', label: 'Perú', flag: '🇵🇪', hint: 'Los Mirlos Juaneco Los Destellos Chabuca Granda', vaultTag: 'top100-peru' },
+  { code: 'UY', label: 'Uruguay', flag: '🇺🇾', hint: 'Eduardo Mateo Ruben Rada Hugo Fattoruso Alfredo Zitarrosa', vaultTag: 'top100-uruguay' },
+  { code: 'ES', label: 'España', flag: '🇪🇸', hint: 'Paco de Lucia Camaron Serrat Sabina Mecano Triana', vaultTag: 'top100-espana' },
+  { code: 'MX', label: 'México', flag: '🇲🇽', hint: 'Chavela Vargas Los Panchos Cafe Tacvba Jose Jose Juan Gabriel', vaultTag: 'top100-mexico' },
+  { code: 'CO', label: 'Colombia', flag: '🇨🇴', hint: 'Joe Arroyo Fruko Los Gaiteros de San Jacinto Totó la Momposina', vaultTag: 'top100-colombia' },
+  { code: 'JM', label: 'Jamaica', flag: '🇯🇲', hint: 'Bob Marley Jimmy Cliff Toots Maytals King Tubby Augustus Pablo', vaultTag: 'top100-jamaica' },
+  { code: 'NG', label: 'Nigeria', flag: '🇳🇬', hint: 'Fela Kuti William Onyeabor King Sunny Ade Tony Allen', vaultTag: 'afrobeat' },
+  { code: 'DE', label: 'Alemania', flag: '🇩🇪', hint: 'Kraftwerk Can Neu! Tangerine Dream Harmonia Scorpions Faust Nena', vaultTag: 'top100-alemania' },
+  { code: 'GR', label: 'Grecia', flag: '🇬🇷', hint: 'Markos Vamvakaris Mikis Theodorakis Haris Alexiou Rebetiko', vaultTag: 'top100-grecia' },
+  { code: 'PT', label: 'Portugal', flag: '🇵🇹', hint: 'Amalia Rodrigues Carlos Paredes Mariza Madredeus Fado', vaultTag: 'top100-portugal' },
+  { code: 'IN', label: 'India', flag: '🇮🇳', hint: 'Ravi Shankar Nusrat Fateh Ali Khan Lata Mangeshkar RD Burman', vaultTag: 'top100-india' },
+  { code: 'CL', label: 'Chile', flag: '🇨🇱', hint: 'Violeta Parra Victor Jara Los Jaivas Los Prisioneros Inti Illimani', vaultTag: 'top100-chile' },
+  { code: 'MA', label: 'Marruecos', flag: '🇲🇦', hint: 'Mahmoud Guinia Nass El Ghiwane Gnawa Marruecos' },
+  { code: 'SN', label: 'Senegal', flag: '🇸🇳', hint: 'Orchestra Baobab Youssou NDour Baaba Maal Senegal' },
+  { code: 'GH', label: 'Ghana', flag: '🇬🇭', hint: 'Ebo Taylor Pat Thomas Gyedu Blay Ambolley Highlife Ghana' },
+  { code: 'ZA', label: 'Sudáfrica', flag: '🇿🇦', hint: 'Hugh Masekela Miriam Makeba Abdullah Ibrahim Mahlathini' },
+  { code: 'LB', label: 'Líbano', flag: '🇱🇧', hint: 'Fairuz Ziad Rahbani Roger Fakhr Habibi Funk Beirut' },
+  { code: 'TH', label: 'Tailandia', flag: '🇹🇭', hint: 'Molam Thai Funk Phin Luk Thung Khun Narin', vaultTag: 'top100-tailandia' },
+  { code: 'KR', label: 'Corea del Sur', flag: '🇰🇷', hint: 'Shin Joong Hyun Sanulrim Kim Jung Mi Korean rock', vaultTag: 'top100-corea' },
+  { code: 'SE', label: 'Suecia', flag: '🇸🇪', hint: 'Jan Johansson Bo Hansson ABBA Roxette Swedish jazz' },
+  { code: 'IE', label: 'Irlanda', flag: '🇮🇪', hint: 'Van Morrison Rory Gallagher The Dubliners Thin Lizzy', vaultTag: 'top100-irlanda' },
+  { code: 'PR', label: 'Puerto Rico', flag: '🇵🇷', hint: 'Hector Lavoe Ismael Rivera Willie Colon El Gran Combo', vaultTag: 'top100-puerto-rico' }
 ];
 
 const DECADES = ['1950s', '1960s', '1970s', '1980s', '1990s', '2000s'];
@@ -72,7 +73,8 @@ export const MusicTimeMachineModal: React.FC<MusicTimeMachineModalProps> = ({
       countryLabel: selectedCountry.label,
       flag: selectedCountry.flag,
       decade: selectedDecade,
-      query: `musica ${selectedCountry.label} ${selectedDecade} ${decadeClean} ${selectedCountry.hint}`,
+      vaultTag: selectedCountry.vaultTag,
+      query: `${selectedCountry.hint} ${decadeClean}`,
       signalTitle: `${selectedCountry.flag} ${selectedCountry.label} · ${selectedDecade}`
     });
   };

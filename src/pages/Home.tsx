@@ -201,6 +201,24 @@ export default function Home() {
       true
     );
     try {
+      // 1) Si el país tiene bóveda curada propia (ej. top100-alemania, top100-japon, top100-argentina),
+      //    usarla primero para garantizar 100 % música auténtica de ESE país (cero artistas de otro país)
+      if (sel.vaultTag) {
+        const vaultRes = await buildExquisiteHiddenGemsSignal(12, sel.vaultTag);
+        if (vaultRes && vaultRes.signal && vaultRes.videoCount >= 6) {
+          const renamed = {
+            ...vaultRes.signal,
+            name: sel.signalTitle,
+            prompt: `Máquina del Tiempo ATLAS · ${sel.countryLabel} (${sel.decade}) · 100 % ${sel.countryLabel}`
+          };
+          useSignalStore.getState().setSignal(renamed, { saveToOwn: false });
+          setTimeMachineOpen(false);
+          navigate(`/misenal1?signal=${encodeURIComponent(renamed.id)}&autoplay=1`);
+          return;
+        }
+      }
+
+      // 2) Respaldo anclado en artistas reales del país elegido
       const draft = await buildAtlasDraftSignal({
         topic: sel.query,
         style: 'musica',

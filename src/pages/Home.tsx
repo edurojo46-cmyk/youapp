@@ -167,6 +167,7 @@ export default function Home() {
   const [timeMachineOpen, setTimeMachineOpen] = useState(false);
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
   const [buildingCineOro, setBuildingCineOro] = useState(false);
+  const [atlasGuideOpen, setAtlasGuideOpen] = useState(false);
 
   const handleLaunchCineOro = async () => {
     if (buildingCineOro || buildingGems || buildingDj) return;
@@ -2244,14 +2245,120 @@ export default function Home() {
             </form>
 
             {!(atlasTranscript || atlasReplyText) && (
-              <button
-                type="button"
-                className="home-hero-voice-suggestion"
-                onClick={() => void handleAtlasVoiceOrder(voiceSuggestions[suggestionIdx].command)}
-                title="Tocá esta sugerencia o pedila con tu voz"
-              >
-                Probá decir: <strong>{voiceSuggestions[suggestionIdx].label}</strong>
-              </button>
+              <div style={{ width: '100%', maxWidth: 660, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+                <button
+                  type="button"
+                  className="home-hero-voice-suggestion"
+                  onClick={() => setAtlasGuideOpen((v) => !v)}
+                  aria-expanded={atlasGuideOpen}
+                  title="Ver ejemplos de todo lo que podés pedirle a ATLAS por voz o texto"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <span>✨ ¿Qué puedo pedirle a ATLAS?</span>
+                  <span style={{ fontSize: 10, opacity: 0.75 }}>{atlasGuideOpen ? '▲' : '▾'}</span>
+                </button>
+
+                {atlasGuideOpen && (
+                  <div
+                    role="region"
+                    aria-label="Guía rápida de pedidos a ATLAS"
+                    style={{
+                      marginTop: 8,
+                      width: '100%',
+                      padding: '14px 16px',
+                      borderRadius: 18,
+                      background:
+                        'linear-gradient(135deg, rgba(15, 23, 42, 0.78), rgba(30, 41, 59, 0.68))',
+                      backdropFilter: 'blur(20px) saturate(165%)',
+                      WebkitBackdropFilter: 'blur(20px) saturate(165%)',
+                      border: '1px solid rgba(255, 255, 255, 0.16)',
+                      boxShadow:
+                        'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 14px 34px rgba(0, 0, 0, 0.35)',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: 12,
+                      textAlign: 'left'
+                    }}
+                  >
+                    {[
+                      {
+                        group: '🎵 Música & Climas',
+                        items: [
+                          { label: 'Música Oro (1.000+ joyas)', action: () => void handleLaunchHiddenGems('musica oro') },
+                          { label: 'Ethio-Jazz de los 70', cmd: 'ethio-jazz' },
+                          { label: 'Etta James y soul clásico', cmd: 'Etta James soul clasico' },
+                          { label: 'Música cálida para tomar un vino', cmd: 'musica calida para tomar un vino de noche' },
+                          { label: 'Jazz japonés nocturno', cmd: 'joyas de japon' }
+                        ]
+                      },
+                      {
+                        group: '🎬 Cine & Cinemateca',
+                        items: [
+                          { label: 'Cine Oro (películas completas)', action: () => void handleLaunchCineOro() },
+                          { label: 'Cine japonés (Kurosawa / Ozu)', cmd: 'pelicula completa Akira Kurosawa Yasujiro Ozu' },
+                          { label: 'Cine negro clásico', cmd: 'pelicula completa film noir clasico' },
+                          { label: 'Cine argentino de autor', cmd: 'pelicula completa cine argentino clasico' },
+                          { label: 'Documentales de ciencia e historia', cmd: 'DW Documental completo ciencia historia' }
+                        ]
+                      },
+                      {
+                        group: '🎙️ Voz, Rutinas & Viajes',
+                        items: [
+                          { label: '🌍 País × Década (Máquina del Tiempo)', action: () => setTimeMachineOpen(true) },
+                          { label: '🎧 Audio 24/7 (pantalla apagada)', action: () => openSpotifyAudioDrawer() },
+                          { label: 'Resumen de noticias de hoy', cmd: 'resumen del dia' },
+                          { label: 'Tango y apagate en 30 min', cmd: 'poneme tango y apagate en 30 minutos' },
+                          { label: 'Seguí donde dejé', cmd: 'segui donde deje' }
+                        ]
+                      }
+                    ].map((section) => (
+                      <div key={section.group} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div
+                          style={{
+                            fontSize: 11,
+                            fontWeight: 700,
+                            letterSpacing: '0.03em',
+                            color: '#6ee7b7',
+                            textTransform: 'uppercase'
+                          }}
+                        >
+                          {section.group}
+                        </div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                          {section.items.map((it) => (
+                            <button
+                              key={it.label}
+                              type="button"
+                              onClick={() => {
+                                setAtlasGuideOpen(false);
+                                if ('action' in it && it.action) {
+                                  it.action();
+                                } else if ('cmd' in it && it.cmd) {
+                                  void handleAtlasVoiceOrder(it.cmd);
+                                }
+                              }}
+                              style={{
+                                border: '1px solid rgba(255, 255, 255, 0.14)',
+                                background: 'rgba(255, 255, 255, 0.07)',
+                                color: '#f1f5f9',
+                                borderRadius: 999,
+                                padding: '5px 10px',
+                                fontSize: 11.5,
+                                fontWeight: 550,
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.12)'
+                              }}
+                            >
+                              {it.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             )}
 
             {/* SOLO 2 ATAJOS SOBRIOS EN VIDRIO ESMERILADO (CERO RUIDO VISUAL) */}

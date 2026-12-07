@@ -34,6 +34,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { SpanishMoviesCatalogSection } from '../components/tv/SpanishMoviesCatalogSection';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
@@ -87,6 +88,7 @@ import {
 
 export default function ProgramarTV() {
   const navigate = useNavigate();
+  const youappPlayerUser = useYouAppPlayerUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const setSignal = useSignalStore((s) => s.setSignal);
 
@@ -2532,7 +2534,22 @@ export default function ProgramarTV() {
                 </div>
                 <strong>{currentItem.title}</strong>
                 <span>
-                  {currentItem.author}
+                  <button
+                    type="button"
+                    onClick={() => navigate('/perfil')}
+                    style={{
+                      border: 0,
+                      background: 'transparent',
+                      padding: 0,
+                      color: 'inherit',
+                      font: 'inherit',
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                    title={`Usuario YOUAPP: ${youappPlayerUser.displayName}`}
+                  >
+                    {youappPlayerUser.displayName} · YOUAPP
+                  </button>
                   {(() => {
                     const viewsLabel = formatCompactViews(
                       currentVideoMeta?.viewCount,

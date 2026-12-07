@@ -29,6 +29,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { FacebookSdkVideoPlayer } from '../components/player/FacebookSdkVideoPlayer';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -78,6 +79,7 @@ const SHORTS_TOPICS = [
 
 export default function YouReelsPage() {
   const navigate = useNavigate();
+  const youappPlayerUser = useYouAppPlayerUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const setSignal = useSignalStore((s) => s.setSignal);
 
@@ -1742,7 +1744,7 @@ export default function YouReelsPage() {
                     {PROVIDER_LABELS[currentItem.provider] || 'Reel'} · {safeIndex + 1}/{items.length}
                   </span>
                   <strong>{currentItem.title}</strong>
-                  <span>{currentItem.author}</span>
+                  <span>{youappPlayerUser.displayName} · YOUAPP</span>
                 </div>
               </div>
             </div>

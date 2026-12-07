@@ -38,6 +38,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { SmartBar } from '../components/smartbar/SmartBar';
 import { PlayerControlsDrawer } from '../components/player/PlayerControlsDrawer';
 import { SwipePageTurnStage } from '../components/player/SwipePageTurnStage';
@@ -223,6 +224,7 @@ export default function YouMusicPage() {
 
 function YouMusicPageInner() {
   const navigate = useNavigate();
+  const youappPlayerUser = useYouAppPlayerUser();
   const [searchParams, setSearchParams] = useSearchParams();
   const setSignal = useSignalStore((s) => s.setSignal);
 
@@ -2020,7 +2022,22 @@ function YouMusicPageInner() {
                     <div className="ymv1-now-meta">
                       <strong>{currentItem.title}</strong>
                       <span>
-                        {currentItem.author}
+                        <button
+                          type="button"
+                          onClick={() => navigate('/perfil')}
+                          style={{
+                            border: 0,
+                            background: 'transparent',
+                            padding: 0,
+                            color: 'inherit',
+                            font: 'inherit',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                          title={`Usuario YOUAPP: ${youappPlayerUser.displayName}`}
+                        >
+                          {youappPlayerUser.displayName} · YOUAPP
+                        </button>
                         {vLabel ? ` · ${vLabel}` : ''}
                         {dLabel ? ` · ${dLabel}` : ''}
                       </span>
@@ -2113,7 +2130,7 @@ function YouMusicPageInner() {
               <div className="ymv1-oled-bottom">
                 <div className="ymv1-oled-track">
                   <strong>{currentItem.title}</strong>
-                  <span>{currentItem.author}</span>
+                  <span>{youappPlayerUser.displayName} · YOUAPP</span>
                 </div>
                 <div className="ymv1-oled-controls">
                   {items.length > 1 && (

@@ -97,6 +97,7 @@ import {
   loadPiperProfileConfig
 } from '../lib/audio/piperProfileConfig';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openRemixEditor } from '../components/player/RemixEditorDrawer';
@@ -1423,6 +1424,7 @@ export default function MiSenal1() {
     }
   };
   const [isFallbackMoments, setIsFallbackMoments] = useState(false);
+  const youappPlayerUser = useYouAppPlayerUser();
   const [isGeneratingSurprise, setIsGeneratingSurprise] = useState(false);
   const [msTimeMachineOpen, setMsTimeMachineOpen] = useState(false);
   const [msBuildingQuickDot, setMsBuildingQuickDot] = useState<
@@ -4920,21 +4922,46 @@ export default function MiSenal1() {
                     <button
                       type="button"
                       className="ms-channel-profile-pill"
-                      onClick={() =>
-                        navigate(`/canal/${slugifyChannelName(authorName)}`, {
-                          state: {
-                            channelName: authorName,
-                            originUrl: ci?.originUrl || sourceUrl,
-                            avatarUrl: channelAvatar
-                          }
-                        })
-                      }
-                      title={`Canal original: ${authorName} · Ver página del canal`}
+                      onClick={() => navigate('/perfil')}
+                      title={`Usuario YOUAPP: ${youappPlayerUser.displayName} (${youappPlayerUser.handle}) · Ir al perfil`}
                     >
-                      <span style={{ opacity: 0.65, fontWeight: 600, fontSize: 11, flexShrink: 0 }}>
-                        Canal:
+                      {youappPlayerUser.avatarUrl ? (
+                        <img
+                          src={youappPlayerUser.avatarUrl}
+                          alt={youappPlayerUser.displayName}
+                          style={{
+                            width: 18,
+                            height: 18,
+                            borderRadius: 999,
+                            objectFit: 'cover',
+                            flexShrink: 0
+                          }}
+                        />
+                      ) : (
+                        <span
+                          style={{
+                            width: 18,
+                            height: 18,
+                            borderRadius: 999,
+                            background: 'linear-gradient(135deg, #0ea5e9, #6366f1)',
+                            color: '#ffffff',
+                            fontSize: 10,
+                            fontWeight: 800,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            flexShrink: 0
+                          }}
+                        >
+                          {youappPlayerUser.initial}
+                        </span>
+                      )}
+                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 700 }}>
+                        {youappPlayerUser.displayName}
                       </span>
-                      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{authorName}</span>
+                      <span style={{ opacity: 0.65, fontWeight: 600, fontSize: 10.5, flexShrink: 0 }}>
+                        · YOUAPP
+                      </span>
                     </button>
 
                     <button

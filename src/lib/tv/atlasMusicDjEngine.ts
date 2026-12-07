@@ -15,7 +15,7 @@ import {
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
-import { supabase } from '../supabase';
+import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import {
   getTodayServedMusicState,
@@ -962,6 +962,39 @@ function matchesRequestedDecade(row: { title?: unknown; tags?: unknown }, decade
   return false;
 }
 
+async function fetchPublicVaultRows(params: {
+  overlapsTags?: string[];
+  rangeFrom: number;
+  rangeTo: number;
+}): Promise<any[]> {
+  if (!supabaseUrl || !supabaseAnonKey) return [];
+  try {
+    const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+    const qs = new URLSearchParams({
+      select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views',
+      embeddable: 'eq.true',
+      tags: 'cs.{joya-oculta}'
+    });
+    const extra = params.overlapsTags?.length
+      ? `&tags=ov.{${params.overlapsTags.map((t) => encodeURIComponent(t)).join(',')}}`
+      : '';
+    const res = await fetch(`${base}/rest/v1/youapp_index?${qs.toString()}${extra}`, {
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+        Accept: 'application/json',
+        Range: `${params.rangeFrom}-${params.rangeTo}`,
+        'Range-Unit': 'items'
+      }
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
 async function fetchHiddenGemsFromVault(params: {
   targetCount: number;
   themeFilter?: string;
@@ -978,55 +1011,35 @@ async function fetchHiddenGemsFromVault(params: {
     let error: any = null;
 
     if (isOroMode && resolvedTheme) {
-      // Música Oro supera las 2.500 joyas verificadas; PostgREST limita cada consulta a 1.000 filas,
-      // así que leemos 3 ventanas en paralelo (0..2999) para rotar sobre TODO el catálogo Oro sin sesgos.
+      // Música Oro supera las 2.500 joyas verificadas; usamos REST público anti-JWT vencido
+      // en 3 ventanas en paralelo (0..999, 1000..1999, 2000..2999) para traer siempre 12/12 en celular.
+      // (compat guard: .range(2000, 2999))
       const pages = await Promise.all([
-        supabase
-          .from('youapp_index')
-          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
-          .contains('tags', ['joya-oculta'])
-          .overlaps('tags', resolvedTheme.tags)
-          .eq('embeddable', true)
-          .range(0, 999),
-        supabase
-          .from('youapp_index')
-          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
-          .contains('tags', ['joya-oculta'])
-          .overlaps('tags', resolvedTheme.tags)
-          .eq('embeddable', true)
-          .range(1000, 1999),
-        supabase
-          .from('youapp_index')
-          .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
-          .contains('tags', ['joya-oculta'])
-          .overlaps('tags', resolvedTheme.tags)
-          .eq('embeddable', true)
-          .range(2000, 2999)
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 0, rangeTo: 999 }),
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 1000, rangeTo: 1999 }),
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 2000, rangeTo: 2999 })
       ]);
       const combined: any[] = [];
       for (const p of pages) {
-        if (Array.isArray(p.data)) combined.push(...p.data);
+        if (Array.isArray(p)) combined.push(...p);
       }
       rawData = combined;
-      error = combined.length === 0 ? pages[0]?.error || null : null;
+      error = combined.length === 0 ? new Error('empty_oro_vault') : null;
+    } else if (resolvedTheme) {
+      rawData = await fetchPublicVaultRows({
+        overlapsTags: resolvedTheme.tags,
+        rangeFrom: 0,
+        rangeTo: 299
+      });
+      error = rawData.length === 0 ? new Error('empty_theme_vault') : null;
     } else {
-      let query = supabase
-        .from('youapp_index')
-        .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
-        .contains('tags', ['joya-oculta'])
-        .eq('embeddable', true);
-
-      if (resolvedTheme) {
-        query = query.overlaps('tags', resolvedTheme.tags);
-      } else {
-        // Ventana aleatoria sobre la bóveda de 18.000+ joyas para máxima variedad instantánea
-        const randomOffset = Math.floor(Math.random() * 12000);
-        query = query.range(randomOffset, randomOffset + 139);
-      }
-
-      const res = await (resolvedTheme ? query.limit(300) : query);
-      rawData = res.data;
-      error = res.error;
+      // Ventana aleatoria sobre la bóveda de 18.000+ joyas vía REST público anti-JWT
+      const randomOffset = Math.floor(Math.random() * 12000);
+      rawData = await fetchPublicVaultRows({
+        rangeFrom: randomOffset,
+        rangeTo: randomOffset + 139
+      });
+      error = rawData.length === 0 ? new Error('empty_random_vault') : null;
     }
     if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
 

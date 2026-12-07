@@ -91,6 +91,7 @@ import {
 } from '../components/tv/SignalMosaicCover';
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
+const SHOW_SIGNAL_MANUAL_UI = false;
 type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad' | 'manual';
 type ProfileCardCategory = 'tv' | 'musica' | 'lecturas' | 'reels';
 
@@ -247,7 +248,7 @@ export default function ChannelProfile() {
   const [activeTab, setActiveTab] = useState<ProfileTab>(() => {
     const params = new URLSearchParams(location.search);
     const t = params.get('tab');
-    if (t === 'manual') return 'manual';
+    if (SHOW_SIGNAL_MANUAL_UI && t === 'manual') return 'manual';
     return 'senales';
   });
   const [manualQuery, setManualQuery] = useState('');
@@ -255,7 +256,7 @@ export default function ChannelProfile() {
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const t = params.get('tab');
-    if (t === 'manual') {
+    if (SHOW_SIGNAL_MANUAL_UI && t === 'manual') {
       setActiveTab('manual');
     }
   }, [location.search]);
@@ -1319,17 +1320,19 @@ export default function ChannelProfile() {
                   <span>Actividad</span>
                 </button>
               )}
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeTab === 'manual'}
-                className={`fbp-tab ${activeTab === 'manual' ? 'active' : ''}`}
-                onClick={() => setActiveTab('manual')}
-              >
-                <BookOpen size={14} />
-                <span>Manual</span>
-                <em>30</em>
-              </button>
+              {SHOW_SIGNAL_MANUAL_UI && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'manual'}
+                  className={`fbp-tab ${activeTab === 'manual' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('manual')}
+                >
+                  <BookOpen size={14} />
+                  <span>Manual</span>
+                  <em>30</em>
+                </button>
+              )}
             </div>
           </div>
         </section>
@@ -2532,7 +2535,7 @@ export default function ChannelProfile() {
           </div>
         )}
 
-        {activeTab === 'manual' && (() => {
+        {SHOW_SIGNAL_MANUAL_UI && activeTab === 'manual' && (() => {
           const q = manualQuery.trim().toLowerCase();
           const visibleSections = q
             ? YOUAPP_MANUAL_SECTIONS.filter((sec) => {

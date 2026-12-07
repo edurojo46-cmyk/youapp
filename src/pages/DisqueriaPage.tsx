@@ -1,0 +1,867 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  Clock,
+  Disc3,
+  Globe2,
+  Loader2,
+  Play,
+  Search,
+  Sparkles
+} from 'lucide-react';
+import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
+import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { buildExquisiteHiddenGemsSignal } from '../lib/tv/atlasMusicDjEngine';
+import { useSignalStore } from '../lib/tv/signalStore';
+import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
+
+interface ShelfItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  badge: string;
+  themeQuery: string;
+  decade?: string;
+  vaultTag: string;
+  accent: string;
+}
+
+const GOLD_COLLECTIONS: ShelfItem[] = [
+  {
+    id: 'oro-all',
+    title: 'Música Oro',
+    subtitle: '2.569 obras maestras · cero repeticiones en el día',
+    badge: 'ORO',
+    themeQuery: 'musica oro',
+    vaultTag: 'musica-oro',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'oro-soul',
+    title: 'Soul, Funk & Disco',
+    subtitle: 'Aretha, Marvin, Stevie, Curtis, Chic, Parliament',
+    badge: 'GROOVE',
+    themeQuery: 'soul',
+    vaultTag: 'oro-soul',
+    accent: '#f97316'
+  },
+  {
+    id: 'oro-jazz',
+    title: 'Jazz & Maestros',
+    subtitle: 'Miles Davis, Coltrane, Bill Evans, Chet Baker, Ryo Fukui',
+    badge: 'MAESTROS',
+    themeQuery: 'jazz',
+    vaultTag: 'oro-maestros',
+    accent: '#38bdf8'
+  },
+  {
+    id: 'oro-bossa',
+    title: 'Bossa Nova & Brasil',
+    subtitle: 'Jobim, João Gilberto, Elis Regina, Tim Maia, Jorge Ben',
+    badge: 'BRASIL',
+    themeQuery: 'brasil',
+    vaultTag: 'top100-brasil',
+    accent: '#34d399'
+  },
+  {
+    id: 'oro-argentina',
+    title: 'Rock Nacional & Argentina',
+    subtitle: 'Spinetta, Charly, Soda Stereo, Serú Girán, Cerati',
+    badge: 'ARGENTINA',
+    themeQuery: 'argentina',
+    vaultTag: 'top100-argentina',
+    accent: '#60a5fa'
+  },
+  {
+    id: 'oro-tango',
+    title: 'Tango & Clásica Íntima',
+    subtitle: 'Piazzolla, Gardel, Pugliese, Troilo, Satie, Chopin',
+    badge: 'CULTO',
+    themeQuery: 'tango',
+    vaultTag: 'tango-clasico',
+    accent: '#c084fc'
+  }
+];
+
+const CULT_GENRES: ShelfItem[] = [
+  {
+    id: 'cult-citypop',
+    title: 'City Pop Tokio 80s',
+    subtitle: 'Tatsuro Yamashita, Mariya Takeuchi, Anri, Casiopea',
+    badge: 'JAPÓN',
+    themeQuery: 'city pop',
+    vaultTag: 'city-pop',
+    accent: '#f472b6'
+  },
+  {
+    id: 'cult-afrobeat',
+    title: 'Afrobeat & Highlife',
+    subtitle: 'Fela Kuti, Ebo Taylor, Orchestra Baobab, Tony Allen',
+    badge: 'ÁFRICA',
+    themeQuery: 'afrobeat',
+    vaultTag: 'afrobeat',
+    accent: '#fb923c'
+  },
+  {
+    id: 'cult-krautrock',
+    title: 'Krautrock Alemania 70s',
+    subtitle: 'Kraftwerk, Can, Neu!, Tangerine Dream, Harmonia',
+    badge: 'ALEMANIA',
+    themeQuery: 'alemania',
+    decade: '1970s',
+    vaultTag: 'top100-alemania',
+    accent: '#a78bfa'
+  },
+  {
+    id: 'cult-habibi',
+    title: 'Habibi Funk & Medio Oriente',
+    subtitle: 'Fairuz, Ziad Rahbani, Roger Fakhr, Nass El Ghiwane',
+    badge: 'LÍBANO',
+    themeQuery: 'libano',
+    vaultTag: 'vault-libano',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'cult-reggae',
+    title: 'Roots Reggae & Dub',
+    subtitle: 'Bob Marley, Peter Tosh, Burning Spear, King Tubby',
+    badge: 'JAMAICA',
+    themeQuery: 'jamaica',
+    vaultTag: 'top100-jamaica',
+    accent: '#4ade80'
+  },
+  {
+    id: 'cult-italy',
+    title: 'Cantautori & Librería Italiana',
+    subtitle: 'Battisti, Battiato, Morricone, Pino Daniele, Mina',
+    badge: 'ITALIA',
+    themeQuery: 'italia',
+    vaultTag: 'top100-italia',
+    accent: '#38bdf8'
+  },
+  {
+    id: 'cult-salsa',
+    title: 'Salsa Brava & Latin Groove',
+    subtitle: 'Héctor Lavoe, Fania All Stars, Joe Arroyo, Rubén Blades',
+    badge: 'CARIBE',
+    themeQuery: 'salsa',
+    vaultTag: 'latin-groove',
+    accent: '#ef4444'
+  },
+  {
+    id: 'cult-bolero',
+    title: 'Bolero & Canción de Culto',
+    subtitle: 'Chavela Vargas, Los Panchos, Buena Vista, Natalia Lafourcade',
+    badge: 'LATAM',
+    themeQuery: 'bolero',
+    vaultTag: 'bolero-culto',
+    accent: '#e879f9'
+  },
+  {
+    id: 'cult-downtempo',
+    title: 'Downtempo & Trip-Hop Nocturno',
+    subtitle: 'Massive Attack, Portishead, Air, Khruangbin, Nujabes',
+    badge: 'NOCHE',
+    themeQuery: 'tranquilo',
+    vaultTag: 'downtempo',
+    accent: '#818cf8'
+  }
+];
+
+const DECADES: Array<{ id: string; label: string; vibe: string; accent: string }> = [
+  { id: '1950s', label: '1950s', vibe: 'Jazz fundacional · Tango · Rock & Roll', accent: '#cbd5e1' },
+  { id: '1960s', label: '1960s', vibe: 'Bossa Nova · Motown · Soul · Beat', accent: '#fbbf24' },
+  { id: '1970s', label: '1970s', vibe: 'Funk · Rock Prog · Afrobeat · Salsa', accent: '#f97316' },
+  { id: '1980s', label: '1980s', vibe: 'New Wave · City Pop · Rock Nacional', accent: '#ec4899' },
+  { id: '1990s', label: '1990s', vibe: 'Trip-Hop · Neo-Soul · Britpop · Grunge', accent: '#a855f7' },
+  { id: '2000s', label: '2000s', vibe: 'Indie · Nu-Jazz · Electrónica · Fusión', accent: '#38bdf8' },
+  { id: '2010s', label: '2010s', vibe: 'Neo-Soul moderno · Psych · Afropop', accent: '#34d399' },
+  { id: '2020s', label: '2020s', vibe: 'Amapiano · Jazz Londres · Nueva Escena', accent: '#2dd4bf' }
+];
+
+const COUNTRIES_32: Array<{ flag: string; name: string; query: string }> = [
+  { flag: '🇦🇷', name: 'Argentina', query: 'argentina' },
+  { flag: '🇧🇷', name: 'Brasil', query: 'brasil' },
+  { flag: '🇺🇸', name: 'Estados Unidos', query: 'estados unidos' },
+  { flag: '🇬🇧', name: 'Reino Unido', query: 'reino unido' },
+  { flag: '🇪🇸', name: 'España', query: 'españa' },
+  { flag: '🇲🇽', name: 'México', query: 'mexico' },
+  { flag: '🇨🇴', name: 'Colombia', query: 'colombia' },
+  { flag: '🇺🇾', name: 'Uruguay', query: 'uruguay' },
+  { flag: '🇨🇱', name: 'Chile', query: 'chile' },
+  { flag: '🇵🇪', name: 'Perú', query: 'peru' },
+  { flag: '🇨🇺', name: 'Cuba', query: 'cuba' },
+  { flag: '🇵🇷', name: 'Puerto Rico', query: 'puerto rico' },
+  { flag: '🇻🇪', name: 'Venezuela', query: 'venezuela' },
+  { flag: '🇫🇷', name: 'Francia', query: 'francia' },
+  { flag: '🇮🇹', name: 'Italia', query: 'italia' },
+  { flag: '🇩🇪', name: 'Alemania', query: 'alemania' },
+  { flag: '🇮🇪', name: 'Irlanda', query: 'irlanda' },
+  { flag: '🇵🇹', name: 'Portugal', query: 'portugal' },
+  { flag: '🇸🇪', name: 'Suecia', query: 'suecia' },
+  { flag: '🇯🇵', name: 'Japón', query: 'japon' },
+  { flag: '🇰🇷', name: 'Corea del Sur', query: 'corea' },
+  { flag: '🇮🇳', name: 'India', query: 'india' },
+  { flag: '🇹🇷', name: 'Turquía', query: 'turquia' },
+  { flag: '🇱🇧', name: 'Líbano', query: 'libano' },
+  { flag: '🇯🇲', name: 'Jamaica', query: 'jamaica' },
+  { flag: '🇳🇬', name: 'Nigeria', query: 'nigeria' },
+  { flag: '🇸🇳', name: 'Senegal', query: 'senegal' },
+  { flag: '🇬🇭', name: 'Ghana', query: 'ghana' },
+  { flag: '🇿🇦', name: 'Sudáfrica', query: 'sudafrica' },
+  { flag: '🇲🇦', name: 'Marruecos', query: 'marruecos' },
+  { flag: '🇦🇺', name: 'Australia', query: 'australia' },
+  { flag: '🇨🇦', name: 'Canadá', query: 'canada' }
+];
+
+async function fetchCoverForTag(vaultTag: string): Promise<string | null> {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  try {
+    const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+    const res = await fetch(
+      `${base}/rest/v1/youapp_index?select=video_id,thumbnail_url&embeddable=eq.true&tags=cs.%7B${encodeURIComponent(vaultTag)}%7D&limit=12`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        }
+      }
+    );
+    if (!res.ok) return null;
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    const pick = rows[Math.floor(Math.random() * rows.length)];
+    return pick?.thumbnail_url || (pick?.video_id ? `https://i.ytimg.com/vi/${pick.video_id}/hqdefault.jpg` : null);
+  } catch {
+    return null;
+  }
+}
+
+export default function DisqueriaPage() {
+  const navigate = useNavigate();
+  const [filterText, setFilterText] = useState('');
+  const [launchingId, setLaunchingId] = useState<string | null>(null);
+  const [coversByTag, setCoversByTag] = useState<Record<string, string>>({});
+  const [errorToast, setErrorToast] = useState<string | null>(null);
+
+  const momentLabel = useMemo(() => {
+    const h = new Date().getHours();
+    if (h >= 6 && h < 13) return 'Mañana · Bossa, acústico y jazz suave';
+    if (h >= 13 && h < 20) return 'Tarde · Soul, Funk, Rock Nacional y groove';
+    return 'Noche · Jazz nocturno, City Pop y Downtempo';
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    const uniqueTags = Array.from(
+      new Set([...GOLD_COLLECTIONS, ...CULT_GENRES].map((item) => item.vaultTag))
+    );
+    void Promise.all(
+      uniqueTags.map(async (tag) => {
+        const url = await fetchCoverForTag(tag);
+        return [tag, url] as const;
+      })
+    ).then((entries) => {
+      if (!alive) return;
+      const next: Record<string, string> = {};
+      for (const [tag, url] of entries) {
+        if (url) next[tag] = url;
+      }
+      setCoversByTag(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const launchStation = async (params: {
+    key: string;
+    themeQuery: string;
+    decade?: string;
+    label: string;
+  }) => {
+    if (launchingId) return;
+    setLaunchingId(params.key);
+    setErrorToast(null);
+    try {
+      const res = await buildExquisiteHiddenGemsSignal(
+        12,
+        params.themeQuery,
+        params.decade ? { decade: params.decade } : undefined
+      );
+      if (res?.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+        return;
+      }
+      setErrorToast(`No encontramos suficientes temas disponibles ahora para ${params.label}.`);
+    } catch {
+      setErrorToast(`Hubo un problema abriendo ${params.label}. Probá de nuevo.`);
+    } finally {
+      setLaunchingId(null);
+    }
+  };
+
+  const q = filterText.trim().toLowerCase();
+  const filteredGold = useMemo(
+    () =>
+      q
+        ? GOLD_COLLECTIONS.filter((i) =>
+            `${i.title} ${i.subtitle} ${i.badge}`.toLowerCase().includes(q)
+          )
+        : GOLD_COLLECTIONS,
+    [q]
+  );
+  const filteredCult = useMemo(
+    () =>
+      q
+        ? CULT_GENRES.filter((i) => `${i.title} ${i.subtitle} ${i.badge}`.toLowerCase().includes(q))
+        : CULT_GENRES,
+    [q]
+  );
+  const filteredCountries = useMemo(
+    () => (q ? COUNTRIES_32.filter((c) => c.name.toLowerCase().includes(q)) : COUNTRIES_32),
+    [q]
+  );
+
+  return (
+    <div className="disq-root">
+      <header className="disq-topbar">
+        <div className="disq-topbar-left">
+          <button
+            type="button"
+            className="disq-back-btn"
+            onClick={() => navigate('/')}
+            aria-label="Volver al inicio"
+          >
+            <ArrowLeft size={16} />
+            <span>Inicio</span>
+          </button>
+          <YouAppOfficialLogo size="sm" />
+        </div>
+        <TvUserSessionMenu variant="glass" />
+      </header>
+
+      <main className="disq-main">
+        <section className="disq-hero">
+          <div className="disq-hero-pill">
+            <Disc3 size={14} />
+            <span>DISQUERÍA YOUAPP · {momentLabel}</span>
+          </div>
+          <h1>Tu bóveda musical curada</h1>
+          <p>
+            <strong>18.480+ joyas verificadas</strong> · <strong>2.569 Música Oro</strong> ·{' '}
+            <strong>32 países</strong> · <strong>8 décadas</strong>. Tocá cualquier estantería y
+            ATLAS arma tu señal de 12 canciones al instante.
+          </p>
+
+          <div className="disq-search-wrap">
+            <Search size={16} />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filtrar estilo, artista o país (ej. Soul, Brasil, Jazz, 1970s, Japón)…"
+              aria-label="Filtrar en Disquería YOUAPP"
+            />
+          </div>
+
+          {errorToast && <div className="disq-toast">{errorToast}</div>}
+        </section>
+
+        {filteredGold.length > 0 && (
+          <section className="disq-section">
+            <div className="disq-section-head">
+              <Sparkles size={16} color="#fbbf24" />
+              <h2>Colecciones Oro</h2>
+            </div>
+            <div className="disq-grid-gold">
+              {filteredGold.map((item) => {
+                const cover = coversByTag[item.vaultTag];
+                const isBusy = launchingId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="disq-card"
+                    disabled={Boolean(launchingId)}
+                    onClick={() =>
+                      void launchStation({
+                        key: item.id,
+                        themeQuery: item.themeQuery,
+                        decade: item.decade,
+                        label: item.title
+                      })
+                    }
+                  >
+                    <div
+                      className="disq-card-bg"
+                      style={
+                        cover
+                          ? { backgroundImage: `url(${cover})` }
+                          : {
+                              background: `radial-gradient(circle at 20% 20%, ${item.accent}44, rgba(15,23,42,0.95))`
+                            }
+                      }
+                    />
+                    <div className="disq-card-scrim" />
+                    <div className="disq-card-body">
+                      <span
+                        className="disq-badge"
+                        style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                      >
+                        {item.badge}
+                      </span>
+                      <div className="disq-card-foot">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{item.subtitle}</span>
+                        </div>
+                        <span className="disq-play-circle" style={{ background: item.accent }}>
+                          {isBusy ? (
+                            <Loader2 size={15} className="disq-spin" color="#0b0f19" />
+                          ) : (
+                            <Play size={15} fill="#0b0f19" color="#0b0f19" />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {filteredCult.length > 0 && (
+          <section className="disq-section">
+            <div className="disq-section-head">
+              <Disc3 size={16} color="#38bdf8" />
+              <h2>Géneros de Culto · Vinilos del Mundo</h2>
+            </div>
+            <div className="disq-grid-cult">
+              {filteredCult.map((item) => {
+                const cover = coversByTag[item.vaultTag];
+                const isBusy = launchingId === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="disq-card is-compact"
+                    disabled={Boolean(launchingId)}
+                    onClick={() =>
+                      void launchStation({
+                        key: item.id,
+                        themeQuery: item.themeQuery,
+                        decade: item.decade,
+                        label: item.title
+                      })
+                    }
+                  >
+                    <div
+                      className="disq-card-bg"
+                      style={
+                        cover
+                          ? { backgroundImage: `url(${cover})` }
+                          : {
+                              background: `radial-gradient(circle at 20% 20%, ${item.accent}44, rgba(15,23,42,0.95))`
+                            }
+                      }
+                    />
+                    <div className="disq-card-scrim" />
+                    <div className="disq-card-body">
+                      <span
+                        className="disq-badge"
+                        style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                      >
+                        {item.badge}
+                      </span>
+                      <div className="disq-card-foot">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{item.subtitle}</span>
+                        </div>
+                        <span className="disq-play-circle" style={{ background: item.accent }}>
+                          {isBusy ? (
+                            <Loader2 size={14} className="disq-spin" color="#0b0f19" />
+                          ) : (
+                            <Play size={14} fill="#0b0f19" color="#0b0f19" />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        <section className="disq-section">
+          <div className="disq-section-head">
+            <Clock size={16} color="#a78bfa" />
+            <h2>Viaje por Década (1950s → 2020s)</h2>
+          </div>
+          <div className="disq-decades-grid">
+            {DECADES.map((d) => {
+              const key = `dec-${d.id}`;
+              const isBusy = launchingId === key;
+              return (
+                <button
+                  key={d.id}
+                  type="button"
+                  className="disq-decade-tile"
+                  disabled={Boolean(launchingId)}
+                  onClick={() =>
+                    void launchStation({
+                      key,
+                      themeQuery: 'musica oro',
+                      decade: d.id,
+                      label: `Década ${d.label}`
+                    })
+                  }
+                >
+                  <div className="disq-decade-top">
+                    <strong style={{ color: d.accent }}>{d.label}</strong>
+                    {isBusy ? <Loader2 size={14} className="disq-spin" /> : <Play size={13} />}
+                  </div>
+                  <span>{d.vibe}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {filteredCountries.length > 0 && (
+          <section className="disq-section">
+            <div className="disq-section-head">
+              <Globe2 size={16} color="#34d399" />
+              <h2>32 Países del Mundo</h2>
+            </div>
+            <div className="disq-countries-grid">
+              {filteredCountries.map((c) => {
+                const key = `country-${c.query}`;
+                const isBusy = launchingId === key;
+                return (
+                  <button
+                    key={c.query}
+                    type="button"
+                    className="disq-country-pill"
+                    disabled={Boolean(launchingId)}
+                    onClick={() =>
+                      void launchStation({
+                        key,
+                        themeQuery: c.query,
+                        label: c.name
+                      })
+                    }
+                  >
+                    <span className="disq-flag">{c.flag}</span>
+                    <span className="disq-country-name">{c.name}</span>
+                    {isBusy && <Loader2 size={13} className="disq-spin" />}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+      </main>
+
+      <style>{`
+        .disq-root {
+          min-height: 100vh;
+          background: radial-gradient(circle at 18% 0%, #172554 0%, #090d16 42%, #05070c 100%);
+          color: #f8fafc;
+          font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+          padding-bottom: 72px;
+        }
+        .disq-topbar {
+          position: sticky;
+          top: 0;
+          z-index: 30;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 12px 18px;
+          background: rgba(7, 10, 18, 0.72);
+          backdrop-filter: blur(18px);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        }
+        .disq-topbar-left {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .disq-back-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 7px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.08);
+          color: #f8fafc;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+        }
+        .disq-main {
+          max-width: 1120px;
+          margin: 0 auto;
+          padding: 24px 16px 40px;
+          display: flex;
+          flex-direction: column;
+          gap: 32px;
+        }
+        .disq-hero {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: 10px;
+        }
+        .disq-hero-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 5px 12px;
+          border-radius: 999px;
+          background: rgba(45, 212, 191, 0.14);
+          border: 1px solid rgba(45, 212, 191, 0.35);
+          color: #5eead4;
+          font-size: 11.5px;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+        }
+        .disq-hero h1 {
+          margin: 0;
+          font-size: clamp(1.7rem, 4vw, 2.5rem);
+          font-weight: 800;
+          letter-spacing: -0.03em;
+        }
+        .disq-hero p {
+          margin: 0;
+          max-width: 680px;
+          color: rgba(226, 232, 240, 0.82);
+          font-size: 14.5px;
+          line-height: 1.5;
+        }
+        .disq-search-wrap {
+          margin-top: 6px;
+          width: 100%;
+          max-width: 520px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 10px 14px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          color: rgba(226, 232, 240, 0.72);
+        }
+        .disq-search-wrap input {
+          width: 100%;
+          border: none;
+          outline: none;
+          background: transparent;
+          color: #ffffff;
+          font-size: 14px;
+        }
+        .disq-toast {
+          padding: 8px 14px;
+          border-radius: 10px;
+          background: rgba(239, 68, 68, 0.18);
+          border: 1px solid rgba(248, 113, 113, 0.45);
+          color: #fecaca;
+          font-size: 13px;
+        }
+        .disq-section {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .disq-section-head {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .disq-section-head h2 {
+          margin: 0;
+          font-size: 17px;
+          font-weight: 750;
+          letter-spacing: -0.01em;
+        }
+        .disq-grid-gold {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+          gap: 14px;
+        }
+        .disq-grid-cult {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+          gap: 12px;
+        }
+        .disq-card {
+          position: relative;
+          overflow: hidden;
+          min-height: 156px;
+          border-radius: 18px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: #0f172a;
+          text-align: left;
+          padding: 0;
+          cursor: pointer;
+          transition: transform 0.18s ease, border-color 0.18s ease;
+        }
+        .disq-card.is-compact {
+          min-height: 132px;
+        }
+        .disq-card:hover:not(:disabled) {
+          transform: translateY(-2px);
+          border-color: rgba(255, 255, 255, 0.34);
+        }
+        .disq-card:disabled {
+          opacity: 0.7;
+          cursor: wait;
+        }
+        .disq-card-bg {
+          position: absolute;
+          inset: 0;
+          background-size: cover;
+          background-position: center;
+          transform: scale(1.04);
+          filter: brightness(0.65) saturate(1.15);
+        }
+        .disq-card-scrim {
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(180deg, rgba(6, 9, 18, 0.25) 0%, rgba(6, 9, 18, 0.88) 100%);
+        }
+        .disq-card-body {
+          position: relative;
+          z-index: 2;
+          height: 100%;
+          min-height: inherit;
+          padding: 14px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .disq-badge {
+          align-self: flex-start;
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: rgba(6, 9, 18, 0.6);
+          border: 1px solid rgba(255, 255, 255, 0.25);
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.06em;
+        }
+        .disq-card-foot {
+          display: flex;
+          align-items: flex-end;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .disq-card-foot strong {
+          display: block;
+          font-size: 15.5px;
+          font-weight: 800;
+          color: #ffffff;
+          line-height: 1.2;
+        }
+        .disq-card-foot span {
+          display: block;
+          margin-top: 3px;
+          font-size: 12px;
+          color: rgba(226, 232, 240, 0.78);
+          line-height: 1.3;
+        }
+        .disq-play-circle {
+          width: 34px;
+          height: 34px;
+          border-radius: 50%;
+          flex-shrink: 0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+        }
+        .disq-decades-grid {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+          gap: 10px;
+        }
+        .disq-decade-tile {
+          padding: 13px 14px;
+          border-radius: 14px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.05);
+          backdrop-filter: blur(12px);
+          color: #f8fafc;
+          text-align: left;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          gap: 5px;
+          transition: background 0.16s ease, border-color 0.16s ease;
+        }
+        .disq-decade-tile:hover:not(:disabled) {
+          background: rgba(255, 255, 255, 0.1);
+          border-color: rgba(255, 255, 255, 0.28);
+        }
+        .disq-decade-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .disq-decade-top strong {
+          font-size: 18px;
+          font-weight: 850;
+          letter-spacing: -0.02em;
+        }
+        .disq-decade-tile span {
+          font-size: 11.5px;
+          color: rgba(226, 232, 240, 0.72);
+          line-height: 1.35;
+        }
+        .disq-countries-grid {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .disq-country-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 8px 13px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(255, 255, 255, 0.06);
+          color: #f8fafc;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .disq-country-pill:hover:not(:disabled) {
+          background: rgba(52, 211, 153, 0.18);
+          border-color: rgba(52, 211, 153, 0.48);
+        }
+        .disq-flag {
+          font-size: 15px;
+          line-height: 1;
+        }
+        .disq-spin {
+          animation: disqSpin 0.9s linear infinite;
+        }
+        @keyframes disqSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+      `}</style>
+    </div>
+  );
+}

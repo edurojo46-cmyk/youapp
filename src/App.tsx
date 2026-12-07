@@ -31,6 +31,7 @@ import SignalAudioNewsPage from './pages/SignalAudioNewsPage';
 import ArgentinaNewsPage from './pages/ArgentinaNewsPage';
 import YouDialPage from './pages/YouDialPage';
 import YouMusicPage from './pages/YouMusicPage';
+import DisqueriaPage from './pages/DisqueriaPage';
 import YouReelsPage from './pages/YouReelsPage';
 import CinePage from './pages/CinePage';
 import YouLecturasPage from './pages/YouLecturasPage';
@@ -261,6 +262,7 @@ function App() {
         <Route path="/dial" element={<YouDialPage />} />
         <Route path="/youmusic" element={<YouMusicPage />} />
         <Route path="/music" element={<YouMusicPage />} />
+        <Route path="/disqueria" element={<DisqueriaPage />} />
         <Route path="/reels" element={<YouReelsPage />} />
         <Route path="/lecturas" element={<YouLecturasPage />} />
         <Route path="/canal/:channelSlug" element={<ProtectedRoute><YouAppChannelPage /></ProtectedRoute>} />

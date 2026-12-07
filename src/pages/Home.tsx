@@ -2543,6 +2543,46 @@ export default function Home() {
                 </span>
               </button>
             </div>
+
+            {/* CÁPSULA HORIZONTAL LIQUID GLASS — ENTRADA A DISQUERÍA YOUAPP (18.400+ JOYAS · 32 PAÍSES) */}
+            <div style={{ display: 'flex', justifyContent: 'center', marginTop: 10 }}>
+              <button
+                type="button"
+                onClick={() => navigate('/disqueria')}
+                title="Explorar Disquería YOUAPP · 18.480+ joyas curadas, 2.569 Música Oro y 32 países"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  padding: '8px 16px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(45, 212, 191, 0.38)',
+                  background: 'rgba(15, 23, 42, 0.48)',
+                  backdropFilter: 'blur(16px)',
+                  WebkitBackdropFilter: 'blur(16px)',
+                  color: '#f8fafc',
+                  fontSize: 12.5,
+                  fontWeight: 700,
+                  letterSpacing: '0.01em',
+                  cursor: 'pointer',
+                  boxShadow: '0 8px 24px rgba(0, 0, 0, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14)'
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#2dd4bf',
+                    boxShadow: '0 0 10px rgba(45, 212, 191, 0.95)',
+                    flexShrink: 0
+                  }}
+                />
+                <span>Disquería · 18.400+ joyas · 32 países</span>
+                <ChevronRight size={14} color="#5eead4" />
+              </button>
+            </div>
           </div>
 
           {showTextBuilder && (

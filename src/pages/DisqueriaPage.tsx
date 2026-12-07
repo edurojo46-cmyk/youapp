@@ -100,112 +100,13 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
 
 const EXPERT_CURATORS: ShelfItem[] = [
   {
-    id: 'exp-all',
-    title: 'Todos los Expertos (Mix)',
-    subtitle: 'Lo mejor de los 11 curadores mundiales en una sola señal',
-    badge: 'ARCHIVO',
+    id: 'exp-1',
+    title: 'Expertos 1',
+    subtitle: '648 sesiones · KEXP, Tiny Desk, COLORS, La Blogothèque, Audiotree, Habibi Funk, Fania, Stones Throw, Sofar, Cercle & Boiler Room',
+    badge: 'EXPERTOS 1',
     themeQuery: 'sesiones expertos',
     vaultTag: 'sesiones-expertos',
     accent: '#2dd4bf'
-  },
-  {
-    id: 'exp-kexp',
-    title: 'Live on KEXP',
-    subtitle: 'Radio independiente de Seattle · bandas en vivo de todo el mundo',
-    badge: 'SEATTLE',
-    themeQuery: 'exp-kexp',
-    vaultTag: 'exp-kexp',
-    accent: '#f97316'
-  },
-  {
-    id: 'exp-tiny-desk',
-    title: 'NPR Tiny Desk',
-    subtitle: 'Conciertos íntimos de escritorio · soul, jazz, latam y leyendas',
-    badge: 'WASHINGTON',
-    themeQuery: 'exp-tiny-desk',
-    vaultTag: 'exp-tiny-desk',
-    accent: '#38bdf8'
-  },
-  {
-    id: 'exp-colors',
-    title: 'A COLORS SHOW',
-    subtitle: 'Estética minimalista de Berlín · nuevas voces de soul, R&B y afro',
-    badge: 'BERLÍN',
-    themeQuery: 'exp-colors',
-    vaultTag: 'exp-colors',
-    accent: '#f472b6'
-  },
-  {
-    id: 'exp-blogotheque',
-    title: 'La Blogothèque',
-    subtitle: 'Take Away Shows acústicos filmados en calles y cafés de París',
-    badge: 'PARÍS',
-    themeQuery: 'exp-blogotheque',
-    vaultTag: 'exp-blogotheque',
-    accent: '#c084fc'
-  },
-  {
-    id: 'exp-audiotree',
-    title: 'Audiotree Live',
-    subtitle: 'Sesiones crudas de estudio desde Chicago · indie, jazz y rock',
-    badge: 'CHICAGO',
-    themeQuery: 'exp-audiotree',
-    vaultTag: 'exp-audiotree',
-    accent: '#fbbf24'
-  },
-  {
-    id: 'exp-habibi-funk',
-    title: 'Habibi Funk',
-    subtitle: 'Sello rescatista de joyas funk, soul y jazz del mundo árabe (70s–80s)',
-    badge: 'SELLO',
-    themeQuery: 'exp-habibi-funk',
-    vaultTag: 'exp-habibi-funk',
-    accent: '#f59e0b'
-  },
-  {
-    id: 'exp-fania',
-    title: 'Fania Records',
-    subtitle: 'El archivo histórico de la salsa brava de Nueva York y el Caribe',
-    badge: 'SELLO',
-    themeQuery: 'exp-fania',
-    vaultTag: 'exp-fania',
-    accent: '#ef4444'
-  },
-  {
-    id: 'exp-stones-throw',
-    title: 'Stones Throw',
-    subtitle: 'Sello de culto de Los Ángeles · funk, soul, beats y jazz moderno',
-    badge: 'SELLO',
-    themeQuery: 'exp-stones-throw',
-    vaultTag: 'exp-stones-throw',
-    accent: '#a78bfa'
-  },
-  {
-    id: 'exp-sofar',
-    title: 'Sofar Sounds',
-    subtitle: 'Conciertos secretos en livings de más de 400 ciudades del mundo',
-    badge: 'GLOBAL',
-    themeQuery: 'exp-sofar',
-    vaultTag: 'exp-sofar',
-    accent: '#34d399'
-  },
-  {
-    id: 'exp-cercle',
-    title: 'Cercle Live',
-    subtitle: 'Sets en vivo desde lugares cinematográficos de todo el planeta',
-    badge: 'LIVE SET',
-    themeQuery: 'exp-cercle',
-    vaultTag: 'exp-cercle',
-    accent: '#60a5fa'
-  },
-  {
-    id: 'exp-boiler-room',
-    title: 'Boiler Room',
-    subtitle: 'Sesiones club, groove, jazz y electrónica desde Londres al mundo',
-    badge: 'LONDRES',
-    themeQuery: 'exp-boiler-room',
-    vaultTag: 'exp-boiler-room',
-    accent: '#94a3b8'
   }
 ];
 
@@ -760,12 +661,9 @@ export default function DisqueriaPage() {
           <section className="disq-section disq-experts-band">
             <div className="disq-section-head">
               <Sparkles size={16} color="#2dd4bf" />
-              <h2>Archivo de Expertos · Curadores del Mundo (aparte de Oro)</h2>
+              <h2>Expertos · Curadores del Mundo</h2>
             </div>
-            <p className="disq-section-sub">
-              Sesiones históricas y nuevas de 11 radios y sellos de melómanos. Se actualiza solo todos los días.
-            </p>
-            <div className="disq-grid-cult">
+            <div className="disq-grid-gold">
               {filteredExperts.map((item) => {
                 const cover = coversByTag[item.vaultTag];
                 const isBusy = launchingId === item.id;

@@ -4801,53 +4801,6 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  {nowTitle && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextOpen = !lyricsOpen;
-                        setLyricsOpen(nextOpen);
-                        const trackKey = `${ytNowId || nowTitle}::${nowAuthor}`;
-                        if (nextOpen && trackKey !== lyricsTrackKey) {
-                          setLyricsTrackKey(trackKey);
-                          setLyricsLoading(true);
-                          setLyricsData(null);
-                          void fetchSyncedLyricsForTrack(nowTitle, nowAuthor)
-                            .then((res) => setLyricsData(res))
-                            .finally(() => setLyricsLoading(false));
-                        }
-                      }}
-                      title="Ver letra sincronizada en pantalla (LRCLIB · gratis)"
-                      aria-label="Letra sincronizada"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        height: 32,
-                        padding: '0 12px',
-                        borderRadius: 999,
-                        border: lyricsOpen
-                          ? '1px solid rgba(244, 114, 182, 0.7)'
-                          : '1px solid rgba(244, 114, 182, 0.42)',
-                        background: lyricsOpen
-                          ? 'linear-gradient(135deg, rgba(236, 72, 153, 0.36), rgba(168, 85, 247, 0.28))'
-                          : 'linear-gradient(135deg, rgba(236, 72, 153, 0.2), rgba(168, 85, 247, 0.14))',
-                        backdropFilter: 'blur(14px)',
-                        WebkitBackdropFilter: 'blur(14px)',
-                        color: '#fce7f3',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        letterSpacing: '-0.01em',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.26)'
-                      }}
-                    >
-                      <Mic size={13} strokeWidth={2.2} color="#f472b6" />
-                      <span>{lyricsOpen ? 'Ocultar letra' : 'Letra'}</span>
-                    </button>
-                  )}
-
                   <button
                     type="button"
                     onClick={() => {
@@ -4857,7 +4810,7 @@ export default function MiSenal1() {
                     title={
                       isFloatingMini
                         ? 'Volver el video a su tamaño normal'
-                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla o la letra'
+                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla'
                     }
                     aria-label={isFloatingMini ? 'Desactivar ventana flotante' : 'Activar ventana flotante'}
                     style={{
@@ -4904,127 +4857,6 @@ export default function MiSenal1() {
                     </div>
                   )}
                 </div>
-
-                {lyricsOpen && (
-                  <div
-                    className="ms-synced-lyrics-panel"
-                    style={{
-                      marginTop: 4,
-                      padding: '10px 12px',
-                      borderRadius: 14,
-                      background: 'rgba(15, 23, 42, 0.62)',
-                      border: '1px solid rgba(244, 114, 182, 0.32)',
-                      maxHeight: 200,
-                      overflowY: 'auto',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 5
-                    }}
-                  >
-                    {lyricsLoading ? (
-                      <span style={{ fontSize: 12, color: 'rgba(226,232,240,0.78)' }}>
-                        🎤 Buscando letra sincronizada…
-                      </span>
-                    ) : lyricsData && lyricsData.syncedLines.length > 0 ? (() => {
-                      const activeIdx = findActiveLyricIndex(lyricsData.syncedLines, liveCurrentTimeSec || 0);
-                      const start = Math.max(0, activeIdx - 2);
-                      const end = Math.min(lyricsData.syncedLines.length, start + 7);
-                      return (
-                        <>
-                          <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f472b6', letterSpacing: '0.02em' }}>
-                            🎤 {lyricsData.artistName} — {lyricsData.trackName} (sincronizada)
-                          </span>
-                          {lyricsData.syncedLines.slice(start, end).map((ln, i) => {
-                            const realIdx = start + i;
-                            const isCurrent = realIdx === activeIdx;
-                            return (
-                              <div
-                                key={`${ln.timeSec}-${realIdx}`}
-                                style={{
-                                  fontSize: isCurrent ? 13.5 : 12,
-                                  fontWeight: isCurrent ? 750 : 500,
-                                  color: isCurrent ? '#ffffff' : 'rgba(203, 213, 225, 0.68)',
-                                  lineHeight: 1.35,
-                                  transition: 'color 0.2s ease'
-                                }}
-                              >
-                                {ln.text}
-                              </div>
-                            );
-                          })}
-                        </>
-                      );
-                    })() : lyricsData && lyricsData.plainLyrics ? (
-                      <div
-                        style={{
-                          fontSize: 12,
-                          lineHeight: 1.45,
-                          color: 'rgba(241, 245, 249, 0.88)',
-                          whiteSpace: 'pre-line'
-                        }}
-                      >
-                        <strong style={{ display: 'block', color: '#f472b6', marginBottom: 4, fontSize: 11 }}>
-                          🎤 {lyricsData.artistName} — {lyricsData.trackName}
-                        </strong>
-                        {lyricsData.plainLyrics}
-                      </div>
-                    ) : (
-                      <span style={{ fontSize: 12, color: 'rgba(203, 213, 225, 0.72)' }}>
-                        No se encontró letra para este tema en LRCLIB.
-                      </span>
-                    )}
-                  </div>
-                )}
-
-                {bridgeInfo && bridgeInfo.bridges.length > 0 && (
-                  <div
-                    className="ms-atlas-expert-bridges"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      flexWrap: 'wrap',
-                      gap: 6
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: 11,
-                        fontWeight: 600,
-                        color: 'rgba(226, 232, 240, 0.72)',
-                        letterSpacing: '0.01em'
-                      }}
-                    >
-                      🔗 Puente DJ:
-                    </span>
-                    {bridgeInfo.bridges.map((artist) => (
-                      <button
-                        key={artist}
-                        type="button"
-                        disabled={Boolean(launchingBridgeArtist)}
-                        onClick={() => void handleLaunchExpertBridge(artist)}
-                        title={`Descubrir señal de ${artist} (puente curatorial de ${bridgeInfo.label})`}
-                        style={{
-                          border: '1px solid rgba(255, 255, 255, 0.18)',
-                          background:
-                            launchingBridgeArtist === artist
-                              ? 'rgba(14, 165, 233, 0.38)'
-                              : 'rgba(255, 255, 255, 0.1)',
-                          backdropFilter: 'blur(10px)',
-                          WebkitBackdropFilter: 'blur(10px)',
-                          color: '#f8fafc',
-                          borderRadius: 999,
-                          padding: '3px 10px',
-                          fontSize: 11,
-                          fontWeight: 600,
-                          cursor: launchingBridgeArtist ? 'wait' : 'pointer',
-                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16)'
-                        }}
-                      >
-                        {launchingBridgeArtist === artist ? 'Abriendo…' : artist}
-                      </button>
-                    ))}
-                  </div>
-                )}
               </div>
             );
           })()}

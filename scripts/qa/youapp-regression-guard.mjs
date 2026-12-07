@@ -189,8 +189,8 @@ const checks = [
       const msTxt = readRel('src/pages/MiSenal1.tsx');
       if (!linerTxt.includes('resolveArtistLinerNote')) return 'Falta resolveArtistLinerNote en atlasArtistLinerNotes.ts';
       if (!bridgeTxt.includes('findExpertBridgesForTrack')) return 'Falta findExpertBridgesForTrack en atlasExpertBridges.ts';
-      if (!msTxt.includes('ms-atlas-liner-note') || !msTxt.includes('ms-atlas-expert-bridges')) {
-        return 'MiSenal1.tsx debe mostrar micro-ficha editorial y Puentes DJ';
+      if (!msTxt.includes('ms-atlas-liner-note')) {
+        return 'MiSenal1.tsx debe mostrar micro-ficha editorial (liner notes)';
       }
       return null;
     }

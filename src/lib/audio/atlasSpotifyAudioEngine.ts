@@ -150,7 +150,16 @@ function ensureAudioElement(): HTMLAudioElement {
   el.crossOrigin = 'anonymous';
   el.volume = Math.max(0, Math.min(1, state.volume / 100));
 
+  let stallTimer: number | null = null;
+  const clearStallTimer = () => {
+    if (stallTimer !== null && typeof window !== 'undefined') {
+      window.clearTimeout(stallTimer);
+      stallTimer = null;
+    }
+  };
+
   el.addEventListener('playing', () => {
+    clearStallTimer();
     retryCount = 0;
     state = { ...state, isPlaying: true, isLoading: false, error: null };
     updateMediaSession(state.current, true);
@@ -158,6 +167,7 @@ function ensureAudioElement(): HTMLAudioElement {
   });
 
   el.addEventListener('pause', () => {
+    clearStallTimer();
     state = { ...state, isPlaying: false, isLoading: false };
     updateMediaSession(state.current, false);
     notify();
@@ -170,7 +180,34 @@ function ensureAudioElement(): HTMLAudioElement {
     }
   });
 
+  // Si un tema o stream termina con la pantalla apagada, pasar automáticamente al siguiente
+  el.addEventListener('ended', () => {
+    clearStallTimer();
+    if (!state.current) return;
+    if (state.queue.length > 1) {
+      void nextSpotifyAudioStation();
+    } else {
+      void resumeSpotifyAudio();
+    }
+  });
+
+  // Recuperación automática si el stream se congela en segundo plano (pantalla bloqueada)
+  el.addEventListener('stalled', () => {
+    if (!state.current || el.paused || typeof window === 'undefined') return;
+    clearStallTimer();
+    stallTimer = window.setTimeout(() => {
+      if (!state.current || el.paused) return;
+      if (state.queue.length > 1 && retryCount < 3) {
+        retryCount += 1;
+        void nextSpotifyAudioStation();
+      } else {
+        void resumeSpotifyAudio();
+      }
+    }, 8500);
+  });
+
   el.addEventListener('error', () => {
+    clearStallTimer();
     if (!state.current) return;
     // Auto-failover limpio a la siguiente estación verificada de la cola (hasta 3 intentos)
     if (state.queue.length > 1 && retryCount < 3) {

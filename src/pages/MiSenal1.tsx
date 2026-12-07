@@ -1785,6 +1785,63 @@ export default function MiSenal1() {
     refreshMemberships();
   }, [refreshMemberships]);
 
+  // Media Session API para pantalla de bloqueo / barra de notificaciones del celular:
+  // habilita Play, Pausa, Siguiente (⏭) y Anterior (⏮) y reintenta play al pasar de tema en segundo plano.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    const ci = currentBlock?.contentItem as any;
+    if (!ci) return;
+    const ytId =
+      (ci?.providerId && /^[A-Za-z0-9_-]{11}$/.test(String(ci.providerId)) && String(ci.providerId)) ||
+      (ci?.id && /^[A-Za-z0-9_-]{11}$/.test(String(ci.id)) && String(ci.id)) ||
+      '';
+    const thumb =
+      ci?.thumbnailUrl ||
+      ci?.thumbnail ||
+      (ytId ? `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg` : 'https://youapptv.com/favicon.svg');
+    try {
+      if (typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title: String(ci?.title || activeSignal?.name || 'YOUAPP TV'),
+          artist: String(ci?.channelTitle || ci?.channelName || activeSignal?.name || 'YOUAPP'),
+          album: activeSignal?.name || 'YOUAPP TV',
+          artwork: [{ src: thumb, sizes: '480x360', type: 'image/jpeg' }]
+        });
+      }
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+      navigator.mediaSession.setActionHandler('play', () => {
+        playerRef.current?.play();
+      });
+      navigator.mediaSession.setActionHandler('pause', () => {
+        playerRef.current?.pause();
+      });
+      navigator.mediaSession.setActionHandler('nexttrack', () => {
+        next();
+        window.setTimeout(() => playerRef.current?.play(), 220);
+        window.setTimeout(() => playerRef.current?.play(), 750);
+      });
+      navigator.mediaSession.setActionHandler('previoustrack', () => {
+        previous();
+        window.setTimeout(() => playerRef.current?.play(), 220);
+        window.setTimeout(() => playerRef.current?.play(), 750);
+      });
+    } catch {
+      // non-blocking
+    }
+  }, [currentBlock?.id, isPlaying, activeSignal?.name, next, previous]);
+
+  // Si el celular está con la pantalla bloqueada al cambiar de bloque tras `ended`, forzar play del siguiente tema
+  useEffect(() => {
+    if (typeof document === 'undefined' || !currentBlock?.id) return;
+    if (!document.hidden) return;
+    const t1 = window.setTimeout(() => playerRef.current?.play(), 220);
+    const t2 = window.setTimeout(() => playerRef.current?.play(), 800);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [currentBlock?.id]);
+
   const handleSelectSignal = useCallback(
     (sig: UserSignalSummary) => {
       const targetId = sig.clientSignalId || sig.id;

@@ -220,6 +220,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Pantalla bloqueada: Audio 24/7 auto-avanza en ended/stalled y MiSenal1 registra Media Session next/prev',
+    run: () => {
+      const audioTxt = readRel('src/lib/audio/atlasSpotifyAudioEngine.ts');
+      const msTxt = readRel('src/pages/MiSenal1.tsx');
+      if (!audioTxt.includes("addEventListener('ended'") || !audioTxt.includes("addEventListener('stalled'")) {
+        return 'atlasSpotifyAudioEngine.ts debe manejar ended y stalled para no cortarse en pantalla bloqueada';
+      }
+      if (!msTxt.includes("setActionHandler('nexttrack'")) {
+        return 'MiSenal1.tsx debe registrar Media Session nexttrack/previoustrack para la barra de bloqueo';
+      }
+      return null;
+    }
   }
 ];
 

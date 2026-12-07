@@ -5,16 +5,30 @@ import {
   Clock,
   Disc3,
   Globe2,
+  ListMusic,
   Loader2,
   Play,
+  Plus,
   Search,
-  Sparkles
+  Sparkles,
+  Trash2,
+  X
 } from 'lucide-react';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { buildExquisiteHiddenGemsSignal } from '../lib/tv/atlasMusicDjEngine';
 import { useSignalStore } from '../lib/tv/signalStore';
+import type { CustomSignal, ScheduleBlock } from '../lib/tv/signalTypes';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
+
+interface RockolaToken {
+  uid: string;
+  key: string;
+  label: string;
+  themeQuery: string;
+  decade?: string;
+  accent: string;
+}
 
 interface ShelfItem {
   id: string;
@@ -245,6 +259,9 @@ export default function DisqueriaPage() {
   const [launchingId, setLaunchingId] = useState<string | null>(null);
   const [coversByTag, setCoversByTag] = useState<Record<string, string>>({});
   const [errorToast, setErrorToast] = useState<string | null>(null);
+  const [rockolaMode, setRockolaMode] = useState(false);
+  const [rockolaQueue, setRockolaQueue] = useState<RockolaToken[]>([]);
+  const [buildingRockola, setBuildingRockola] = useState(false);
 
   const momentLabel = useMemo(() => {
     const h = new Date().getHours();
@@ -275,6 +292,155 @@ export default function DisqueriaPage() {
       alive = false;
     };
   }, []);
+
+  const rockolaCountByKey = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const tok of rockolaQueue) {
+      map[tok.key] = (map[tok.key] || 0) + 1;
+    }
+    return map;
+  }, [rockolaQueue]);
+
+  const handleSelectShelf = (params: {
+    key: string;
+    themeQuery: string;
+    decade?: string;
+    label: string;
+    accent?: string;
+  }) => {
+    if (rockolaMode) {
+      if (rockolaQueue.length >= 12) {
+        setErrorToast('Tu Rockola ya tiene el máximo de 12 fichas. Tocá «Lanzar Rockola» o quitá una.');
+        return;
+      }
+      setErrorToast(null);
+      setRockolaQueue((prev) => [
+        ...prev,
+        {
+          uid: `${params.key}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+          key: params.key,
+          label: params.label,
+          themeQuery: params.themeQuery,
+          decade: params.decade,
+          accent: params.accent || '#fbbf24'
+        }
+      ]);
+      return;
+    }
+    void launchStation(params);
+  };
+
+  const handleLaunchRockola = async () => {
+    if (buildingRockola || rockolaQueue.length === 0) return;
+    setBuildingRockola(true);
+    setErrorToast(null);
+    try {
+      const uniqueSpecs = new Map<string, { themeQuery: string; decade?: string }>();
+      for (const tok of rockolaQueue) {
+        const specKey = `${tok.themeQuery}||${tok.decade || ''}`;
+        if (!uniqueSpecs.has(specKey)) {
+          uniqueSpecs.set(specKey, { themeQuery: tok.themeQuery, decade: tok.decade });
+        }
+      }
+
+      const poolBySpec = new Map<string, ScheduleBlock[]>();
+      await Promise.all(
+        Array.from(uniqueSpecs.entries()).map(async ([specKey, spec]) => {
+          const res = await buildExquisiteHiddenGemsSignal(
+            12,
+            spec.themeQuery,
+            spec.decade ? { decade: spec.decade } : undefined
+          ).catch(() => null);
+          if (res?.signal?.schedule?.length) {
+            poolBySpec.set(specKey, res.signal.schedule);
+          }
+        })
+      );
+
+      const targetTotal = Math.max(12, rockolaQueue.length);
+      const pickedBlocks: ScheduleBlock[] = [];
+      const usedVideoIds = new Set<string>();
+      const usedChannels = new Set<string>();
+      const cursorBySpec = new Map<string, number>();
+
+      const pickFromSpec = (specKey: string, allowRepeatChannel: boolean): ScheduleBlock | null => {
+        const list = poolBySpec.get(specKey);
+        if (!list || list.length === 0) return null;
+        const start = cursorBySpec.get(specKey) || 0;
+        for (let offset = 0; offset < list.length; offset++) {
+          const idx = (start + offset) % list.length;
+          const blk = list[idx];
+          const vid = String(blk?.contentItem?.providerId || blk?.contentItem?.id || '').trim();
+          const ch = String(blk?.contentItem?.channelName || blk?.contentItem?.channelTitle || '')
+            .trim()
+            .toLowerCase();
+          if (!vid || usedVideoIds.has(vid)) continue;
+          if (!allowRepeatChannel && ch && usedChannels.has(ch)) continue;
+          usedVideoIds.add(vid);
+          if (ch) usedChannels.add(ch);
+          cursorBySpec.set(specKey, idx + 1);
+          return blk;
+        }
+        return null;
+      };
+
+      // Intercalar exactamente en el orden de las fichas elegidas hasta completar 12 canciones
+      for (let slot = 0; slot < targetTotal; slot++) {
+        const tok = rockolaQueue[slot % rockolaQueue.length];
+        const specKey = `${tok.themeQuery}||${tok.decade || ''}`;
+        let chosen = pickFromSpec(specKey, false) || pickFromSpec(specKey, true);
+        if (!chosen) {
+          // Respaldo con otra ficha del mismo set si una quedó sin más canciones
+          for (const altKey of poolBySpec.keys()) {
+            chosen = pickFromSpec(altKey, false) || pickFromSpec(altKey, true);
+            if (chosen) break;
+          }
+        }
+        if (chosen) {
+          pickedBlocks.push({
+            ...chosen,
+            id: `rockola-blk-${slot}-${Date.now().toString(36)}`,
+            position: pickedBlocks.length,
+            startOffsetSec: pickedBlocks.length * 240,
+            topic: `Rockola · ${tok.label}`,
+            role:
+              pickedBlocks.length === 0
+                ? 'opening'
+                : slot === targetTotal - 1
+                  ? 'closing'
+                  : 'explainer'
+          });
+        }
+      }
+
+      if (pickedBlocks.length === 0) {
+        setErrorToast('No pudimos armar tu Rockola con esas fichas. Probá combinando otro estilo.');
+        return;
+      }
+
+      const uniqueLabels = Array.from(new Set(rockolaQueue.map((t) => t.label)));
+      const shortMix = uniqueLabels.slice(0, 3).join(' + ') + (uniqueLabels.length > 3 ? ` +${uniqueLabels.length - 3}` : '');
+      const nowIso = new Date().toISOString();
+      const rockolaSignal: CustomSignal = {
+        id: `atlas-rockola-${Date.now()}`,
+        name: `🎵 Rockola · ${shortMix}`,
+        seedVersion: 5,
+        prompt: `Rockola personalizada: ${uniqueLabels.join(', ')}`,
+        subtitle: `Tu mezcla en orden · ${pickedBlocks.length} canciones`,
+        visibility: 'public',
+        created_at: nowIso,
+        updated_at: nowIso,
+        schedule: pickedBlocks
+      } as CustomSignal;
+
+      useSignalStore.getState().setSignal(rockolaSignal, { saveToOwn: false });
+      navigate(`/misenal1?signal=${encodeURIComponent(rockolaSignal.id)}&autoplay=1`);
+    } catch {
+      setErrorToast('Hubo un problema armando tu Rockola. Probá de nuevo.');
+    } finally {
+      setBuildingRockola(false);
+    }
+  };
 
   const launchStation = async (params: {
     key: string;
@@ -357,16 +523,42 @@ export default function DisqueriaPage() {
             ATLAS arma tu señal de 12 canciones al instante.
           </p>
 
-          <div className="disq-search-wrap">
-            <Search size={16} />
-            <input
-              type="text"
-              value={filterText}
-              onChange={(e) => setFilterText(e.target.value)}
-              placeholder="Filtrar estilo, artista o país (ej. Soul, Brasil, Jazz, 1970s, Japón)…"
-              aria-label="Filtrar en Disquería YOUAPP"
-            />
+          <div className="disq-hero-controls">
+            <div className="disq-search-wrap">
+              <Search size={16} />
+              <input
+                type="text"
+                value={filterText}
+                onChange={(e) => setFilterText(e.target.value)}
+                placeholder="Filtrar estilo, artista o país (ej. Soul, Brasil, Jazz, 1970s, Japón)…"
+                aria-label="Filtrar en Disquería YOUAPP"
+              />
+            </div>
+
+            <button
+              type="button"
+              className={`disq-rockola-toggle ${rockolaMode ? 'is-active' : ''}`}
+              onClick={() => {
+                setRockolaMode((prev) => !prev);
+                setErrorToast(null);
+              }}
+              aria-pressed={rockolaMode}
+            >
+              <ListMusic size={15} />
+              <span>{rockolaMode ? 'Modo Rockola ON' : 'Modo Rockola'}</span>
+              {rockolaQueue.length > 0 && (
+                <span className="disq-rockola-count">{rockolaQueue.length}</span>
+              )}
+            </button>
           </div>
+
+          {rockolaMode && (
+            <div className="disq-rockola-hint">
+              🪙 <strong>Modo Rockola activo:</strong> tocá géneros, décadas o países en el orden
+              que quieras (ej. <em>Soul → Música Oro → Bossa → Japón</em>) y después dale a{' '}
+              <strong>Lanzar Rockola</strong>.
+            </div>
+          )}
 
           {errorToast && <div className="disq-toast">{errorToast}</div>}
         </section>
@@ -381,18 +573,20 @@ export default function DisqueriaPage() {
               {filteredGold.map((item) => {
                 const cover = coversByTag[item.vaultTag];
                 const isBusy = launchingId === item.id;
+                const pickedCount = rockolaCountByKey[item.id] || 0;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className="disq-card"
-                    disabled={Boolean(launchingId)}
+                    className={`disq-card ${pickedCount > 0 ? 'is-picked' : ''}`}
+                    disabled={Boolean(launchingId || buildingRockola)}
                     onClick={() =>
-                      void launchStation({
+                      handleSelectShelf({
                         key: item.id,
                         themeQuery: item.themeQuery,
                         decade: item.decade,
-                        label: item.title
+                        label: item.title,
+                        accent: item.accent
                       })
                     }
                   >
@@ -408,12 +602,17 @@ export default function DisqueriaPage() {
                     />
                     <div className="disq-card-scrim" />
                     <div className="disq-card-body">
-                      <span
-                        className="disq-badge"
-                        style={{ borderColor: `${item.accent}88`, color: item.accent }}
-                      >
-                        {item.badge}
-                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span
+                          className="disq-badge"
+                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                        >
+                          {item.badge}
+                        </span>
+                        {pickedCount > 0 && (
+                          <span className="disq-picked-pill">×{pickedCount} en Rockola</span>
+                        )}
+                      </div>
                       <div className="disq-card-foot">
                         <div>
                           <strong>{item.title}</strong>
@@ -422,6 +621,8 @@ export default function DisqueriaPage() {
                         <span className="disq-play-circle" style={{ background: item.accent }}>
                           {isBusy ? (
                             <Loader2 size={15} className="disq-spin" color="#0b0f19" />
+                          ) : rockolaMode ? (
+                            <Plus size={16} color="#0b0f19" strokeWidth={2.8} />
                           ) : (
                             <Play size={15} fill="#0b0f19" color="#0b0f19" />
                           )}
@@ -445,18 +646,20 @@ export default function DisqueriaPage() {
               {filteredCult.map((item) => {
                 const cover = coversByTag[item.vaultTag];
                 const isBusy = launchingId === item.id;
+                const pickedCount = rockolaCountByKey[item.id] || 0;
                 return (
                   <button
                     key={item.id}
                     type="button"
-                    className="disq-card is-compact"
-                    disabled={Boolean(launchingId)}
+                    className={`disq-card is-compact ${pickedCount > 0 ? 'is-picked' : ''}`}
+                    disabled={Boolean(launchingId || buildingRockola)}
                     onClick={() =>
-                      void launchStation({
+                      handleSelectShelf({
                         key: item.id,
                         themeQuery: item.themeQuery,
                         decade: item.decade,
-                        label: item.title
+                        label: item.title,
+                        accent: item.accent
                       })
                     }
                   >
@@ -472,12 +675,17 @@ export default function DisqueriaPage() {
                     />
                     <div className="disq-card-scrim" />
                     <div className="disq-card-body">
-                      <span
-                        className="disq-badge"
-                        style={{ borderColor: `${item.accent}88`, color: item.accent }}
-                      >
-                        {item.badge}
-                      </span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span
+                          className="disq-badge"
+                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                        >
+                          {item.badge}
+                        </span>
+                        {pickedCount > 0 && (
+                          <span className="disq-picked-pill">×{pickedCount}</span>
+                        )}
+                      </div>
                       <div className="disq-card-foot">
                         <div>
                           <strong>{item.title}</strong>
@@ -486,6 +694,8 @@ export default function DisqueriaPage() {
                         <span className="disq-play-circle" style={{ background: item.accent }}>
                           {isBusy ? (
                             <Loader2 size={14} className="disq-spin" color="#0b0f19" />
+                          ) : rockolaMode ? (
+                            <Plus size={15} color="#0b0f19" strokeWidth={2.8} />
                           ) : (
                             <Play size={14} fill="#0b0f19" color="#0b0f19" />
                           )}
@@ -508,24 +718,35 @@ export default function DisqueriaPage() {
             {DECADES.map((d) => {
               const key = `dec-${d.id}`;
               const isBusy = launchingId === key;
+              const pickedCount = rockolaCountByKey[key] || 0;
               return (
                 <button
                   key={d.id}
                   type="button"
-                  className="disq-decade-tile"
-                  disabled={Boolean(launchingId)}
+                  className={`disq-decade-tile ${pickedCount > 0 ? 'is-picked' : ''}`}
+                  disabled={Boolean(launchingId || buildingRockola)}
                   onClick={() =>
-                    void launchStation({
+                    handleSelectShelf({
                       key,
                       themeQuery: 'musica oro',
                       decade: d.id,
-                      label: `Década ${d.label}`
+                      label: d.label,
+                      accent: d.accent
                     })
                   }
                 >
                   <div className="disq-decade-top">
                     <strong style={{ color: d.accent }}>{d.label}</strong>
-                    {isBusy ? <Loader2 size={14} className="disq-spin" /> : <Play size={13} />}
+                    {isBusy ? (
+                      <Loader2 size={14} className="disq-spin" />
+                    ) : rockolaMode ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {pickedCount > 0 && <span className="disq-picked-mini">×{pickedCount}</span>}
+                        <Plus size={14} color={d.accent} />
+                      </span>
+                    ) : (
+                      <Play size={13} />
+                    )}
                   </div>
                   <span>{d.vibe}</span>
                 </button>
@@ -544,22 +765,25 @@ export default function DisqueriaPage() {
               {filteredCountries.map((c) => {
                 const key = `country-${c.query}`;
                 const isBusy = launchingId === key;
+                const pickedCount = rockolaCountByKey[key] || 0;
                 return (
                   <button
                     key={c.query}
                     type="button"
-                    className="disq-country-pill"
-                    disabled={Boolean(launchingId)}
+                    className={`disq-country-pill ${pickedCount > 0 ? 'is-picked' : ''}`}
+                    disabled={Boolean(launchingId || buildingRockola)}
                     onClick={() =>
-                      void launchStation({
+                      handleSelectShelf({
                         key,
                         themeQuery: c.query,
-                        label: c.name
+                        label: c.name,
+                        accent: '#34d399'
                       })
                     }
                   >
                     <span className="disq-flag">{c.flag}</span>
                     <span className="disq-country-name">{c.name}</span>
+                    {pickedCount > 0 && <span className="disq-picked-mini">×{pickedCount}</span>}
                     {isBusy && <Loader2 size={13} className="disq-spin" />}
                   </button>
                 );
@@ -568,6 +792,78 @@ export default function DisqueriaPage() {
           </section>
         )}
       </main>
+
+      {(rockolaMode || rockolaQueue.length > 0) && (
+        <aside className="disq-rockola-dock" aria-label="Bandeja de Modo Rockola">
+          <div className="disq-rockola-dock-inner">
+            <div className="disq-rockola-tokens">
+              {rockolaQueue.length === 0 ? (
+                <span className="disq-rockola-empty">
+                  Tocá cualquier género, década o país para cargar tus fichas de Rockola…
+                </span>
+              ) : (
+                rockolaQueue.map((tok, idx) => (
+                  <span
+                    key={tok.uid}
+                    className="disq-rockola-chip"
+                    style={{ borderColor: `${tok.accent}77` }}
+                  >
+                    <span className="disq-chip-num" style={{ color: tok.accent }}>
+                      {idx + 1}.
+                    </span>
+                    <span>{tok.label}</span>
+                    <button
+                      type="button"
+                      className="disq-chip-rm"
+                      aria-label={`Quitar ${tok.label}`}
+                      onClick={() =>
+                        setRockolaQueue((prev) => prev.filter((item) => item.uid !== tok.uid))
+                      }
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))
+              )}
+            </div>
+
+            <div className="disq-rockola-actions">
+              {rockolaQueue.length > 0 && (
+                <button
+                  type="button"
+                  className="disq-rockola-clear"
+                  onClick={() => setRockolaQueue([])}
+                  disabled={buildingRockola}
+                  title="Vaciar fichas"
+                >
+                  <Trash2 size={13} />
+                  <span>Limpiar</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="disq-rockola-launch"
+                disabled={buildingRockola || rockolaQueue.length === 0}
+                onClick={() => void handleLaunchRockola()}
+              >
+                {buildingRockola ? (
+                  <>
+                    <Loader2 size={15} className="disq-spin" />
+                    <span>Armando Rockola…</span>
+                  </>
+                ) : (
+                  <>
+                    <Play size={15} fill="#0b0f19" color="#0b0f19" />
+                    <span>
+                      Lanzar Rockola ({Math.max(12, rockolaQueue.length)} temas)
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </aside>
+      )}
 
       <style>{`
         .disq-root {
@@ -647,9 +943,16 @@ export default function DisqueriaPage() {
           font-size: 14.5px;
           line-height: 1.5;
         }
-        .disq-search-wrap {
+        .disq-hero-controls {
           margin-top: 6px;
           width: 100%;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+        }
+        .disq-search-wrap {
+          flex: 1 1 280px;
           max-width: 520px;
           display: flex;
           align-items: center;
@@ -659,6 +962,174 @@ export default function DisqueriaPage() {
           background: rgba(255, 255, 255, 0.08);
           border: 1px solid rgba(255, 255, 255, 0.16);
           color: rgba(226, 232, 240, 0.72);
+        }
+        .disq-rockola-toggle {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 16px;
+          border-radius: 999px;
+          border: 1px solid rgba(251, 191, 36, 0.42);
+          background: rgba(251, 191, 36, 0.12);
+          color: #fde68a;
+          font-size: 13px;
+          font-weight: 750;
+          cursor: pointer;
+          transition: all 0.16s ease;
+        }
+        .disq-rockola-toggle.is-active {
+          background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+          border-color: #fde68a;
+          color: #0b0f19;
+          box-shadow: 0 0 22px rgba(251, 191, 36, 0.45);
+        }
+        .disq-rockola-count {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          min-width: 20px;
+          height: 20px;
+          padding: 0 6px;
+          border-radius: 999px;
+          background: rgba(11, 15, 25, 0.25);
+          font-size: 11px;
+          font-weight: 800;
+        }
+        .disq-rockola-hint {
+          padding: 9px 14px;
+          border-radius: 12px;
+          background: rgba(251, 191, 36, 0.1);
+          border: 1px solid rgba(251, 191, 36, 0.32);
+          color: #fef3c7;
+          font-size: 12.5px;
+          line-height: 1.4;
+        }
+        .disq-card.is-picked,
+        .disq-decade-tile.is-picked,
+        .disq-country-pill.is-picked {
+          border-color: rgba(251, 191, 36, 0.78) !important;
+          box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.45);
+        }
+        .disq-picked-pill {
+          padding: 3px 8px;
+          border-radius: 999px;
+          background: #fbbf24;
+          color: #0b0f19;
+          font-size: 10.5px;
+          font-weight: 850;
+        }
+        .disq-picked-mini {
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: #fbbf24;
+          color: #0b0f19;
+          font-size: 10.5px;
+          font-weight: 850;
+        }
+        .disq-rockola-dock {
+          position: fixed;
+          left: 12px;
+          right: 12px;
+          bottom: 14px;
+          z-index: 60;
+          display: flex;
+          justify-content: center;
+          pointer-events: none;
+        }
+        .disq-rockola-dock-inner {
+          pointer-events: auto;
+          width: 100%;
+          max-width: 980px;
+          padding: 12px 14px;
+          border-radius: 20px;
+          background: rgba(10, 14, 24, 0.88);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
+          border: 1px solid rgba(251, 191, 36, 0.38);
+          box-shadow: 0 18px 46px rgba(0, 0, 0, 0.6);
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+        }
+        .disq-rockola-tokens {
+          flex: 1 1 320px;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          max-height: 78px;
+          overflow-y: auto;
+        }
+        .disq-rockola-empty {
+          font-size: 12.5px;
+          color: rgba(226, 232, 240, 0.72);
+        }
+        .disq-rockola-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 4px 8px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          font-size: 12px;
+          font-weight: 650;
+          color: #f8fafc;
+        }
+        .disq-chip-num {
+          font-weight: 850;
+        }
+        .disq-chip-rm {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 16px;
+          height: 16px;
+          border-radius: 50%;
+          border: none;
+          background: rgba(255, 255, 255, 0.14);
+          color: #f8fafc;
+          cursor: pointer;
+          padding: 0;
+        }
+        .disq-rockola-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+        }
+        .disq-rockola-clear {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 9px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(255, 255, 255, 0.08);
+          color: #e2e8f0;
+          font-size: 12.5px;
+          font-weight: 650;
+          cursor: pointer;
+        }
+        .disq-rockola-launch {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          padding: 10px 18px;
+          border-radius: 999px;
+          border: none;
+          background: linear-gradient(135deg, #fbbf24 0%, #2dd4bf 100%);
+          color: #0b0f19;
+          font-size: 13px;
+          font-weight: 850;
+          cursor: pointer;
+          box-shadow: 0 8px 24px rgba(251, 191, 36, 0.35);
+        }
+        .disq-rockola-launch:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
         }
         .disq-search-wrap input {
           width: 100%;

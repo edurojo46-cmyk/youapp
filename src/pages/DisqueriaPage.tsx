@@ -52,15 +52,6 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
     accent: '#fbbf24'
   },
   {
-    id: 'oro-expertos',
-    title: 'Sesiones de Expertos',
-    subtitle: 'KEXP, Tiny Desk, COLORS, Audiotree, La Blogothèque, Habibi Funk, Fania',
-    badge: 'EXPERTOS',
-    themeQuery: 'sesiones expertos',
-    vaultTag: 'sesiones-expertos',
-    accent: '#2dd4bf'
-  },
-  {
     id: 'oro-soul',
     title: 'Soul, Funk & Disco',
     subtitle: 'Aretha, Marvin, Stevie, Curtis, Chic, Parliament',
@@ -104,6 +95,117 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
     themeQuery: 'tango',
     vaultTag: 'tango-clasico',
     accent: '#c084fc'
+  }
+];
+
+const EXPERT_CURATORS: ShelfItem[] = [
+  {
+    id: 'exp-all',
+    title: 'Todos los Expertos (Mix)',
+    subtitle: 'Lo mejor de los 11 curadores mundiales en una sola señal',
+    badge: 'ARCHIVO',
+    themeQuery: 'sesiones expertos',
+    vaultTag: 'sesiones-expertos',
+    accent: '#2dd4bf'
+  },
+  {
+    id: 'exp-kexp',
+    title: 'Live on KEXP',
+    subtitle: 'Radio independiente de Seattle · bandas en vivo de todo el mundo',
+    badge: 'SEATTLE',
+    themeQuery: 'exp-kexp',
+    vaultTag: 'exp-kexp',
+    accent: '#f97316'
+  },
+  {
+    id: 'exp-tiny-desk',
+    title: 'NPR Tiny Desk',
+    subtitle: 'Conciertos íntimos de escritorio · soul, jazz, latam y leyendas',
+    badge: 'WASHINGTON',
+    themeQuery: 'exp-tiny-desk',
+    vaultTag: 'exp-tiny-desk',
+    accent: '#38bdf8'
+  },
+  {
+    id: 'exp-colors',
+    title: 'A COLORS SHOW',
+    subtitle: 'Estética minimalista de Berlín · nuevas voces de soul, R&B y afro',
+    badge: 'BERLÍN',
+    themeQuery: 'exp-colors',
+    vaultTag: 'exp-colors',
+    accent: '#f472b6'
+  },
+  {
+    id: 'exp-blogotheque',
+    title: 'La Blogothèque',
+    subtitle: 'Take Away Shows acústicos filmados en calles y cafés de París',
+    badge: 'PARÍS',
+    themeQuery: 'exp-blogotheque',
+    vaultTag: 'exp-blogotheque',
+    accent: '#c084fc'
+  },
+  {
+    id: 'exp-audiotree',
+    title: 'Audiotree Live',
+    subtitle: 'Sesiones crudas de estudio desde Chicago · indie, jazz y rock',
+    badge: 'CHICAGO',
+    themeQuery: 'exp-audiotree',
+    vaultTag: 'exp-audiotree',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'exp-habibi-funk',
+    title: 'Habibi Funk',
+    subtitle: 'Sello rescatista de joyas funk, soul y jazz del mundo árabe (70s–80s)',
+    badge: 'SELLO',
+    themeQuery: 'exp-habibi-funk',
+    vaultTag: 'exp-habibi-funk',
+    accent: '#f59e0b'
+  },
+  {
+    id: 'exp-fania',
+    title: 'Fania Records',
+    subtitle: 'El archivo histórico de la salsa brava de Nueva York y el Caribe',
+    badge: 'SELLO',
+    themeQuery: 'exp-fania',
+    vaultTag: 'exp-fania',
+    accent: '#ef4444'
+  },
+  {
+    id: 'exp-stones-throw',
+    title: 'Stones Throw',
+    subtitle: 'Sello de culto de Los Ángeles · funk, soul, beats y jazz moderno',
+    badge: 'SELLO',
+    themeQuery: 'exp-stones-throw',
+    vaultTag: 'exp-stones-throw',
+    accent: '#a78bfa'
+  },
+  {
+    id: 'exp-sofar',
+    title: 'Sofar Sounds',
+    subtitle: 'Conciertos secretos en livings de más de 400 ciudades del mundo',
+    badge: 'GLOBAL',
+    themeQuery: 'exp-sofar',
+    vaultTag: 'exp-sofar',
+    accent: '#34d399'
+  },
+  {
+    id: 'exp-cercle',
+    title: 'Cercle Live',
+    subtitle: 'Sets en vivo desde lugares cinematográficos de todo el planeta',
+    badge: 'LIVE SET',
+    themeQuery: 'exp-cercle',
+    vaultTag: 'exp-cercle',
+    accent: '#60a5fa'
+  },
+  {
+    id: 'exp-boiler-room',
+    title: 'Boiler Room',
+    subtitle: 'Sesiones club, groove, jazz y electrónica desde Londres al mundo',
+    badge: 'LONDRES',
+    themeQuery: 'exp-boiler-room',
+    vaultTag: 'exp-boiler-room',
+    accent: '#94a3b8'
   }
 ];
 
@@ -282,7 +384,7 @@ export default function DisqueriaPage() {
   useEffect(() => {
     let alive = true;
     const uniqueTags = Array.from(
-      new Set([...GOLD_COLLECTIONS, ...CULT_GENRES].map((item) => item.vaultTag))
+      new Set([...GOLD_COLLECTIONS, ...EXPERT_CURATORS, ...CULT_GENRES].map((item) => item.vaultTag))
     );
     void Promise.all(
       uniqueTags.map(async (tag) => {
@@ -489,6 +591,15 @@ export default function DisqueriaPage() {
         : GOLD_COLLECTIONS,
     [q]
   );
+  const filteredExperts = useMemo(
+    () =>
+      q
+        ? EXPERT_CURATORS.filter((i) =>
+            `${i.title} ${i.subtitle} ${i.badge}`.toLowerCase().includes(q)
+          )
+        : EXPERT_CURATORS,
+    [q]
+  );
   const filteredCult = useMemo(
     () =>
       q
@@ -634,6 +745,82 @@ export default function DisqueriaPage() {
                             <Plus size={16} color="#0b0f19" strokeWidth={2.8} />
                           ) : (
                             <Play size={15} fill="#0b0f19" color="#0b0f19" />
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {filteredExperts.length > 0 && (
+          <section className="disq-section disq-experts-band">
+            <div className="disq-section-head">
+              <Sparkles size={16} color="#2dd4bf" />
+              <h2>Archivo de Expertos · Curadores del Mundo (aparte de Oro)</h2>
+            </div>
+            <p className="disq-section-sub">
+              Sesiones históricas y nuevas de 11 radios y sellos de melómanos. Se actualiza solo todos los días.
+            </p>
+            <div className="disq-grid-cult">
+              {filteredExperts.map((item) => {
+                const cover = coversByTag[item.vaultTag];
+                const isBusy = launchingId === item.id;
+                const pickedCount = rockolaCountByKey[item.id] || 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`disq-card is-compact ${pickedCount > 0 ? 'is-picked' : ''}`}
+                    disabled={Boolean(launchingId || buildingRockola)}
+                    onClick={() =>
+                      handleSelectShelf({
+                        key: item.id,
+                        themeQuery: item.themeQuery,
+                        decade: item.decade,
+                        label: item.title,
+                        accent: item.accent
+                      })
+                    }
+                  >
+                    <div
+                      className="disq-card-bg"
+                      style={
+                        cover
+                          ? { backgroundImage: `url(${cover})` }
+                          : {
+                              background: `radial-gradient(circle at 20% 20%, ${item.accent}44, rgba(15,23,42,0.95))`
+                            }
+                      }
+                    />
+                    <div className="disq-card-scrim" />
+                    <div className="disq-card-body">
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                        <span
+                          className="disq-badge"
+                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                        >
+                          {item.badge}
+                        </span>
+                        {pickedCount > 0 && (
+                          <span className="disq-picked-pill">×{pickedCount}</span>
+                        )}
+                      </div>
+                      <div className="disq-card-foot">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{item.subtitle}</span>
+                        </div>
+                        <span className="disq-play-circle" style={{ background: item.accent }}>
+                          {isBusy ? (
+                            <Loader2 size={14} className="disq-spin" color="#0b0f19" />
+                          ) : rockolaMode ? (
+                            <Plus size={15} color="#0b0f19" strokeWidth={2.8} />
+                          ) : (
+                            <Play size={14} fill="#0b0f19" color="#0b0f19" />
                           )}
                         </span>
                       </div>
@@ -1171,6 +1358,17 @@ export default function DisqueriaPage() {
           font-size: 17px;
           font-weight: 750;
           letter-spacing: -0.01em;
+        }
+        .disq-experts-band {
+          padding: 18px;
+          border-radius: 20px;
+          background: rgba(45, 212, 191, 0.05);
+          border: 1px solid rgba(45, 212, 191, 0.22);
+        }
+        .disq-section-sub {
+          margin: -6px 0 4px;
+          font-size: 13px;
+          color: rgba(203, 213, 225, 0.78);
         }
         .disq-grid-gold {
           display: grid;

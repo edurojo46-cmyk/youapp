@@ -156,6 +156,8 @@ interface AtlasEarTasteState {
   byTimeSlot: Record<EarTimeSlot, EarSlotBucket>;
   /** Aprendizaje real de transiciones ganadoras A -> B (textura y artista) */
   transitions: Record<string, number>;
+  /** Artistas amados (likes/completados) para deslizar 1 «Guiño Personal» silencioso en mitad de la señal */
+  lovedArtists: Record<string, number>;
   lastCompleted?: { texture: string; artist: string; ts: number } | null;
 }
 
@@ -169,6 +171,7 @@ function readAtlasEarTaste(): AtlasEarTasteState {
     pillars: {},
     byTimeSlot: { manana: emptySlotBucket(), tarde: emptySlotBucket(), noche: emptySlotBucket() },
     transitions: {},
+    lovedArtists: {},
     lastCompleted: null
   };
   if (typeof window === 'undefined') return empty;
@@ -185,6 +188,7 @@ function readAtlasEarTaste(): AtlasEarTasteState {
         noche: parsed?.byTimeSlot?.noche?.textures ? parsed.byTimeSlot.noche : emptySlotBucket()
       },
       transitions: parsed?.transitions && typeof parsed.transitions === 'object' ? parsed.transitions : {},
+      lovedArtists: parsed?.lovedArtists && typeof parsed.lovedArtists === 'object' ? parsed.lovedArtists : {},
       lastCompleted: parsed?.lastCompleted && typeof parsed.lastCompleted === 'object' ? parsed.lastCompleted : null
     };
   } catch {
@@ -247,6 +251,13 @@ export function recordAtlasEarFeedback(
 
     if (signal === 'complete') {
       state.lastCompleted = { texture: profile.texture, artist: artistKey, ts: now };
+    }
+    if ((signal === 'like' || signal === 'complete') && artistKey && artistKey.length >= 2) {
+      state.lovedArtists[artistKey] = clamp((state.lovedArtists[artistKey] || 0) + (signal === 'like' ? 2.5 : 1));
+      const lovedEntries = Object.entries(state.lovedArtists);
+      if (lovedEntries.length > 80) {
+        state.lovedArtists = Object.fromEntries(lovedEntries.sort((a, b) => b[1] - a[1]).slice(0, 60));
+      }
     }
 
     localStorage.setItem(ATLAS_EAR_TASTE_KEY, JSON.stringify(state));
@@ -416,6 +427,23 @@ function resolveDjCurveMode(themeLabel?: string, isNight?: boolean): DjCurveMode
   return 'arc';
 }
 
+const LIVE_HUMAN_SESSION_RE =
+  /\b(tiny desk|live on kexp|kexp|a colors show|colorsxstudios|blogoth[eè]que|take away show|audiotree|encuentro en el estudio|unplugged|ac[uú]stico|acoustic session|live at|live in|en vivo|live session|npr music|bbc radio 6|maida vale|arte concert)\b/i;
+
+function isLiveHumanSessionTrack(row: { title?: string | null; creator_name?: string | null; tags?: string[] | null }): boolean {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  if (
+    tags.some((t) =>
+      ['sesiones-expertos', 'exp-tiny-desk', 'exp-kexp', 'exp-colors', 'exp-blogotheque', 'exp-audiotree', 'encuentro-estudio', 'tipo:sesion_intima'].includes(
+        t
+      )
+    )
+  ) {
+    return true;
+  }
+  return LIVE_HUMAN_SESSION_RE.test(`${row.title || ''} ${row.creator_name || ''}`);
+}
+
 function buildDjSlotReason(params: {
   slot: number;
   total: number;
@@ -423,11 +451,31 @@ function buildDjSlotReason(params: {
   energy: 1 | 2 | 3 | 4;
   texture: SonicTexture;
   isInstrumental: boolean;
+  isLiveHuman?: boolean;
+  isPersonalWink?: boolean;
+  isBreathBeforeClimax?: boolean;
+  isGoosebumpPeak?: boolean;
+  isBridgedSurprise?: boolean;
   tags: string[];
   prevTexture?: SonicTexture;
   prevEnergy?: number;
 }): string {
-  const { slot, total, tier, energy, texture, isInstrumental, tags, prevTexture, prevEnergy } = params;
+  const {
+    slot,
+    total,
+    tier,
+    energy,
+    texture,
+    isInstrumental,
+    isLiveHuman,
+    isPersonalWink,
+    isBreathBeforeClimax,
+    isGoosebumpPeak,
+    isBridgedSurprise,
+    tags,
+    prevTexture,
+    prevEnergy
+  } = params;
   const ratio = slot / Math.max(1, total - 1);
   const isDiamante = tags.includes('indice:diamante');
   const isAudiophile = tags.includes('audio-audiophile');
@@ -449,16 +497,45 @@ function buildDjSlotReason(params: {
     return `Apertura · Entrada ${textureEs[texture]} para marcar el pulso de la señal.`;
   }
 
+  if (slot === total - 1) {
+    return isInstrumental
+      ? 'Cierre inolvidable · Pasaje instrumental cálido para despedir el recorrido sin apuro.'
+      : 'Cierre inolvidable · Clásico emotivo para dejarte con ganas de volver.';
+  }
+
+  if (isPersonalWink) {
+    return 'Guiño personal · Del linaje que ya te emocionó en escuchas anteriores.';
+  }
+
+  if (isBreathBeforeClimax) {
+    return 'Respiro antes del clímax · Pausa íntima para que el pico siguiente pegue más fuerte.';
+  }
+
+  if (isGoosebumpPeak) {
+    return isLiveHuman
+      ? 'Pico emocional · Toma en vivo de altísimo Ratio de Amor en el corazón del set.'
+      : 'Pico emocional · Obra de mayor impacto y Ratio de Amor de toda la selección.';
+  }
+
+  if (tier === 'sorpresa') {
+    if (isBridgedSurprise) {
+      return country
+        ? `Sorpresa con puente · Descubrimiento de ${country} que conecta directo con el clima anterior.`
+        : `Sorpresa con puente · Joya poco conocida que enlaza textura y época con el tema previo.`;
+    }
+    return country
+      ? `Sorpresa · Descubrimiento poco conocido de ${country} afín a tu oído.`
+      : `Sorpresa · Joya poco conocida que suma frescura manteniendo la textura ${textureEs[texture]}.`;
+  }
+
+  if (isLiveHuman && (slot === 3 || slot === 8)) {
+    return 'Toma humana en vivo · Sesión íntima sin artificios para que la señal respire.';
+  }
+
   if (ratio >= 0.8) {
     return isInstrumental
       ? 'Cierre · Pasaje instrumental cálido para despedir el recorrido sin apuro.'
       : 'Cierre · Bajada emocional y final memorable para cerrar la señal.';
-  }
-
-  if (tier === 'sorpresa') {
-    return country
-      ? `Sorpresa · Descubrimiento poco conocido de ${country} afín a tu oído.`
-      : `Sorpresa · Joya poco conocida que suma frescura manteniendo la textura ${textureEs[texture]}.`;
   }
 
   if (ratio >= 0.55 && ratio < 0.8) {
@@ -538,7 +615,15 @@ function inferTrackLangAndRegister(
  * - Genera explicación editorial (`djReason`) por cada ubicación.
  */
 function sequenceTracksFipKexp<
-  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null; language?: string | null }
+  T extends {
+    title?: string | null;
+    creator_name?: string | null;
+    tags?: string[] | null;
+    views?: number | null;
+    likes?: number | null;
+    language?: string | null;
+    isPersonalWink?: boolean;
+  }
 >(tracks: T[], isNight: boolean, curveMode: DjCurveMode = isNight ? 'relax' : 'arc'): Array<T & { djReason?: string }> {
   if (tracks.length <= 3) {
     return tracks.map((t, idx) => ({
@@ -551,6 +636,9 @@ function sequenceTracksFipKexp<
   const pool = tracks.map((track) => {
     const profile = classifyTrackFipProfile(track);
     const { lang, register } = inferTrackLangAndRegister(track, profile.isInstrumental);
+    const views = Number(track.views || 0);
+    const likes = Number(track.likes || 0);
+    const loveRatio = views >= 300 ? likes / views : 0;
     return {
       track,
       profile,
@@ -558,13 +646,22 @@ function sequenceTracksFipKexp<
       eraYear: inferTrackEraYear(track),
       lang,
       register,
+      loveRatio,
+      isLiveHuman: isLiveHumanSessionTrack(track),
+      isPersonalWink: Boolean(track.isPersonalWink),
       artistKey: normArtistKey(track.title, track.creator_name)
     };
   });
 
   const distinctLangsInPool = new Set(pool.map((p) => p.lang)).size;
   const n = pool.length;
+  const breathSlot = n >= 10 && curveMode === 'arc' ? Math.floor(n * 0.6) : -1; // ~puesto #8 (idx 7)
+  const peakSlot = n >= 10 && curveMode === 'arc' ? breathSlot + 1 : Math.floor(n * 0.65); // ~puesto #9 (idx 8)
+  const winkSlot = n >= 8 ? Math.floor(n * 0.5) : -1; // ~puesto #7 (idx 6)
+
   const targetEnergyForSlot = (idx: number): number => {
+    if (idx === breathSlot) return 1.5; // Respiro íntimo antes del clímax
+    if (idx === peakSlot) return 4;     // Pico Piel de Gallina
     const ratio = idx / Math.max(1, n - 1);
     if (curveMode === 'relax') {
       if (ratio < 0.25) return 2;
@@ -594,31 +691,85 @@ function sequenceTracksFipKexp<
 
     let bestIdx = 0;
     let bestPenalty = Infinity;
+    let bestBridgedSurprise = false;
 
     for (let i = 0; i < remaining.length; i += 1) {
       const item = remaining[i];
       const cand = item.profile;
       // E — Energía objetivo del acto (peso principal)
-      let penalty = Math.abs(cand.energy - targetE) * 1.7;
+      let penalty = Math.abs(cand.energy - targetE) * 1.65;
 
-      // Regla DJ #1 — Apertura con Gancho Infalible (nunca abrir con sorpresa desconocida)
-      if (slot === 0) {
-        if (item.tier === 'reconocido' && (cand.energy === 2 || cand.energy === 3)) {
-          penalty -= 2.6;
-        } else if (item.tier === 'sorpresa') {
-          penalty += 3.2;
+      // COREOGRAFÍA EMOCIONAL DE LOS 12 PUESTOS:
+      // #1 y #2: Confianza inmediata (Reconocido con buen Ratio de Amor; prohibidas sorpresas)
+      if (slot === 0 || slot === 1) {
+        if (item.tier === 'reconocido') penalty -= slot === 0 ? 3.0 : 1.8;
+        else if (item.tier === 'sorpresa') penalty += 4.2;
+        if (item.loveRatio >= 0.03) penalty -= 0.8;
+      }
+
+      // #3: Primera Joya de Culto
+      if (slot === 2 && item.tier === 'joya') {
+        penalty -= 2.2;
+      }
+
+      // #4 y #9: Tomas Humanas / En Vivo intercaladas
+      if ((slot === 3 || slot === peakSlot) && item.isLiveHuman) {
+        penalty -= 1.8;
+      }
+
+      // #7: Guiño Personal silencioso (del linaje que ya emocionó al usuario)
+      if (slot === winkSlot && item.isPersonalWink) {
+        penalty -= 4.5;
+      }
+
+      // #8: Respiro íntimo antes del Clímax
+      if (slot === breathSlot) {
+        if (cand.energy <= 2 || cand.texture === 'intimo' || cand.texture === 'acustico') {
+          penalty -= 2.4;
+        } else {
+          penalty += 1.6;
         }
       }
 
-      // N — Novedad dosificada: nunca 2 sorpresas pegadas
-      if (prevEntry && item.tier === 'sorpresa' && prevEntry.tier === 'sorpresa') {
-        penalty += 3.4;
+      // #9: Pico Piel de Gallina (mayor Ratio de Amor + carga emotiva)
+      if (slot === peakSlot) {
+        if (item.loveRatio >= 0.035) penalty -= 2.6;
+        if (item.tier === 'sorpresa') penalty += 2.2;
       }
 
-      // V — Variedad: evitar 2 del mismo pilar seguidos
-      if (prev && cand.pillar === prev.pillar) penalty += 2.2;
+      // #12 (Cierre inolvidable): NUNCA cerrar con una sorpresa desconocida; preferir clásico cálido
+      if (slot === n - 1) {
+        if (item.tier === 'sorpresa') penalty += 4.5;
+        else if (item.tier === 'reconocido') penalty -= 2.0;
+        if (item.loveRatio >= 0.025) penalty -= 0.9;
+      }
+
+      // Sorpresas CON PUENTE (compartir >= 2 rasgos con el tema anterior: textura + época o idioma/pilar)
+      let isBridgedSurprise = false;
+      if (item.tier === 'sorpresa') {
+        if (prevEntry) {
+          let shared = 0;
+          if (cand.texture === prevEntry.profile.texture) shared++;
+          if (prevEntry.eraYear && item.eraYear && Math.abs(item.eraYear - prevEntry.eraYear) <= 20) shared++;
+          if (item.lang === prevEntry.lang) shared++;
+          if (cand.pillar === prevEntry.profile.pillar) shared++;
+          if (shared >= 2) {
+            isBridgedSurprise = true;
+            penalty -= 1.8; // Sorpresa con puente natural
+          } else {
+            penalty += 2.6; // Evitar sorpresa "paracaidista" desconectada
+          }
+          // Nunca 2 sorpresas pegadas
+          if (prevEntry.tier === 'sorpresa') penalty += 3.8;
+        }
+        // Ventanas ideales para sorpresas (#5 y #10)
+        if (slot === 4 || slot === 9) penalty -= 1.1;
+      }
+
+      // V — Variedad: evitar 2 del mismo pilar seguidos (salvo sorpresa puenteada)
+      if (prev && cand.pillar === prev.pillar && !isBridgedSurprise) penalty += 2.1;
       // C — Continuidad de textura sonora (evita saltos bruscos íntimo -> guitarrero)
-      if (prev) penalty += textureJumpPenalty(prev.texture, cand.texture);
+      if (prev && slot !== peakSlot) penalty += textureJumpPenalty(prev.texture, cand.texture);
 
       // #1 Puentes graduales de Época y Sonido (no chocar 1958 directo con 2024)
       if (prevEntry?.eraYear && item.eraYear) {
@@ -658,6 +809,7 @@ function sequenceTracksFipKexp<
       if (penalty < bestPenalty) {
         bestPenalty = penalty;
         bestIdx = i;
+        bestBridgedSurprise = isBridgedSurprise;
       }
     }
 
@@ -669,6 +821,11 @@ function sequenceTracksFipKexp<
       energy: chosen.profile.energy,
       texture: chosen.profile.texture,
       isInstrumental: chosen.profile.isInstrumental,
+      isLiveHuman: chosen.isLiveHuman,
+      isPersonalWink: chosen.isPersonalWink && slot === winkSlot,
+      isBreathBeforeClimax: slot === breathSlot,
+      isGoosebumpPeak: slot === peakSlot,
+      isBridgedSurprise: bestBridgedSurprise,
       tags: Array.isArray(chosen.track.tags) ? chosen.track.tags : [],
       prevTexture: prev?.texture,
       prevEnergy: prev?.energy
@@ -1691,11 +1848,12 @@ async function fetchHiddenGemsFromVault(params: {
       }))
     );
 
-    const pickedRows: typeof dedupedByTrack = [];
+    const pickedRows: Array<(typeof dedupedByTrack)[number] & { isPersonalWink?: boolean }> = [];
     const seenIds = new Set<string>();
     const seenCreators = new Set<string>();
 
     // Mezcla profesional ATLAS DJ MASTER CURATOR: 60% Reconocidos · 25% Joyas de Culto · 15% Sorpresas
+    // + 1 Guiño Personal silencioso (de artistas ya amados por el usuario) + al menos 2 tomas Humanas / En Vivo
     const tierBuckets: Record<DjCuratorTier, typeof dedupedByTrack> = {
       reconocido: [],
       joya: [],
@@ -1705,13 +1863,12 @@ async function fetchHiddenGemsFromVault(params: {
       tierBuckets[classifyDjTier(row)].push(row);
     }
 
-    const quotas: Array<[DjCuratorTier, number]> = [
-      ['reconocido', Math.round(targetCount * 0.6)],
-      ['joya', Math.round(targetCount * 0.25)],
-      ['sorpresa', Math.max(1, targetCount - Math.round(targetCount * 0.6) - Math.round(targetCount * 0.25))]
-    ];
-
-    const pushUniqueFrom = (list: typeof dedupedByTrack, limit: number, enforceUniqueCreator: boolean) => {
+    const pushUniqueFrom = (
+      list: typeof dedupedByTrack,
+      limit: number,
+      enforceUniqueCreator: boolean,
+      markPersonalWink = false
+    ) => {
       let added = 0;
       for (const row of list) {
         if (pickedRows.length >= targetCount || added >= limit) break;
@@ -1721,10 +1878,37 @@ async function fetchHiddenGemsFromVault(params: {
         if (enforceUniqueCreator && creatorKey && seenCreators.has(creatorKey)) continue;
         seenIds.add(vid);
         if (creatorKey) seenCreators.add(creatorKey);
-        pickedRows.push(row);
+        pickedRows.push(markPersonalWink ? { ...row, isPersonalWink: true } : row);
         added++;
       }
     };
+
+    // 1) Guiño Personal silencioso: 1 tema fresco de un artista que ya emocionó al usuario (si existe en la bóveda)
+    const lovedMap = earTaste.lovedArtists || {};
+    const lovedCandidates = dedupedByTrack.filter((r) => {
+      const ak = normArtistKey(r.title, r.creator_name);
+      return ak && Number(lovedMap[ak] || 0) >= 1.5;
+    });
+    if (lovedCandidates.length > 0 && targetCount >= 8) {
+      pushUniqueFrom(lovedCandidates, 1, true, true);
+    }
+
+    // 2) Garantizar al menos 2 tomas «Humanas / En Vivo» (Tiny Desk, KEXP, COLORS, acústicos, vivos) si el pool las tiene
+    const liveHumanCandidates = dedupedByTrack.filter((r) => isLiveHumanSessionTrack(r));
+    if (liveHumanCandidates.length > 0 && targetCount >= 8) {
+      const alreadyLive = pickedRows.filter((r) => isLiveHumanSessionTrack(r)).length;
+      if (alreadyLive < 2) {
+        pushUniqueFrom(liveHumanCandidates, 2 - alreadyLive, true);
+      }
+    }
+
+    // 3) Completar la mezcla 60% Reconocidos · 25% Joyas · 15% Sorpresas
+    const remainingSlots = Math.max(0, targetCount - pickedRows.length);
+    const quotas: Array<[DjCuratorTier, number]> = [
+      ['reconocido', Math.round(remainingSlots * 0.6)],
+      ['joya', Math.round(remainingSlots * 0.25)],
+      ['sorpresa', Math.max(1, remainingSlots - Math.round(remainingSlots * 0.6) - Math.round(remainingSlots * 0.25))]
+    ];
 
     for (const [tier, quota] of quotas) {
       pushUniqueFrom(tierBuckets[tier], quota, true);

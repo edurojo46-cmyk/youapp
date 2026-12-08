@@ -1207,6 +1207,25 @@ async function fetchHiddenGemsFromVault(params: {
     }
     if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
 
+    // Excluir siempre videos hablados, charlas, documentales y cine dentro del motor musical de Disquería
+    // (importante para `indice:diamante`, que también puntúa documentales en la bóveda global).
+    const NON_MUSIC_SPOKEN_TAGS = new Set([
+      'charla-musica',
+      'documental',
+      'cine-oro',
+      'modo:charla',
+      'formato:charla',
+      'formato:entrevista',
+      'formato:documental',
+      'formato:noticia',
+      'formato:pelicula'
+    ]);
+    const pureMusicData = rawData.filter((row) => {
+      const tags = Array.isArray(row.tags) ? row.tags : [];
+      return !tags.some((t) => NON_MUSIC_SPOKEN_TAGS.has(t));
+    });
+    const musicSource = pureMusicData.length >= 4 ? pureMusicData : rawData;
+
     // Separación Canciones vs Conciertos largos (>= 15 min):
     // En señales normales de canciones evitamos sets de 45 min en el medio; en modo Conciertos los mostramos completos.
     const isConcertMode = Boolean(
@@ -1216,13 +1235,13 @@ async function fetchHiddenGemsFromVault(params: {
         resolvedTheme?.tags.includes('indice:diamante')
     );
     const formatFiltered = isConcertMode
-      ? rawData
-      : rawData.filter((row) => {
+      ? musicSource
+      : musicSource.filter((row) => {
           const tags = Array.isArray(row.tags) ? row.tags : [];
           const dur = Number(row.duration_seconds || 0);
           return !tags.includes('concierto-vivo') && (dur === 0 || dur < 900);
         });
-    const basePool = formatFiltered.length >= 6 ? formatFiltered : rawData;
+    const basePool = formatFiltered.length >= 6 ? formatFiltered : musicSource;
 
     // Si el usuario pidió una década exacta (Máquina del Tiempo País × Década),
     // filtrar estrictamente por esa década para NO mezclar trap/EDM de 2022 en 1970s.

@@ -314,7 +314,7 @@ export default function Home() {
     void speakPiperHostLine(
       safeTheme
         ? `Abriendo tu bóveda de joyas ocultas de ${safeTheme}.`
-        : 'Abriendo tu bóveda de diez mil joyas ocultas en vinilo.',
+        : 'Abriendo tu bóveda de veinte mil joyas ocultas en vinilo.',
       true
     );
     try {
@@ -2432,6 +2432,19 @@ export default function Home() {
                   <Gem size={19} strokeWidth={1.6} color="#fde68a" />
                 </span>
                 <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="home-crystal-tile"
+                disabled={buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchHiddenGems()}
+                title="Bóveda completa de 20.000+ joyas ocultas en vinilo"
+              >
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <Star size={18} strokeWidth={1.6} />
+                </span>
+                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Joyas'}</span>
               </button>
 
               <button

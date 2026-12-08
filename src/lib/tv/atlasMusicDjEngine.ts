@@ -1742,6 +1742,23 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(venezuela|mexico|mexicano|chile|chileno)\b/i, label: 'Rarezas Latinoamericanas Ocultas', tags: ['latam-rarezas', 'latin-culto'] }
 ];
 
+const AGE_BAND_COMPATIBLE_GEMS: Record<string, string[]> = {
+  'edad-16-20': ['exp-colors', 'exp-stones-throw', 'neo-soul', 'uk-jazz', 'city-pop'],
+  'edad-21-30': ['neo-soul', 'uk-jazz', 'latin-groove', 'exp-kexp', 'exp-colors', 'deep-funk'],
+  'edad-31-40': ['downtempo', 'neo-soul', 'latin-culto', 'brasil-culto', 'expertos-2', 'oro-soul'],
+  'edad-41-50': ['blues-archivo', 'brasil-culto', 'oro-soul', 'rioplatense-culto', 'indice:diamante'],
+  'edad-51-60': ['oro-soul', 'oro-maestros', 'blues-archivo', 'brasil-culto', 'indice:diamante'],
+  'edad-61-70': ['solo-piano', 'voces-femeninas', 'brasil-culto', 'oro-maestros', 'tango-culto'],
+  'edad-71-80': ['clasica-intima', 'solo-piano', 'tango-culto', 'bolero-culto', 'voces-femeninas']
+};
+
+function resolveAgeBandKey(rawTheme?: string): string | null {
+  const m = String(rawTheme || '')
+    .toLowerCase()
+    .match(/\bedad-(16-20|21-30|31-40|41-50|51-60|61-70|71-80)\b/);
+  return m ? `edad-${m[1]}` : null;
+}
+
 function resolveVaultTheme(rawTheme?: string): { label: string; tags: string[] } | null {
   const clean = String(rawTheme || '')
     .trim()
@@ -1843,13 +1860,25 @@ async function fetchHiddenGemsFromVault(params: {
 }): Promise<AgeDjSignalResult | null> {
   const { targetCount, themeFilter, decade, isMorning, isNight } = params;
   const resolvedTheme = resolveVaultTheme(themeFilter);
+  const ageBandKey = resolveAgeBandKey(themeFilter);
+  const ageGemTags = ageBandKey ? AGE_BAND_COMPATIBLE_GEMS[ageBandKey] : undefined;
 
   try {
     const isOroMode = Boolean(resolvedTheme?.tags.includes('musica-oro'));
     let rawData: any[] | null = null;
     let error: any = null;
 
-    if (isOroMode && resolvedTheme) {
+    if (ageBandKey && resolvedTheme && ageGemTags) {
+      // Franja de Edad: traer en paralelo el pool popular de esa generación + 5 joyas compatibles que no desentonen
+      const [popRows, gemRows] = await Promise.all([
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 0, rangeTo: 450 }),
+        fetchPublicVaultRows({ overlapsTags: ageGemTags, rangeFrom: 0, rangeTo: 450 })
+      ]);
+      const taggedPop = popRows.map((r) => ({ ...r, _agePool: 'popular' as const }));
+      const taggedGem = gemRows.map((r) => ({ ...r, _agePool: 'gem' as const }));
+      rawData = [...taggedPop, ...taggedGem];
+      error = rawData.length === 0 ? new Error('empty_age_band_vault') : null;
+    } else if (isOroMode && resolvedTheme) {
       // Música Oro supera las 2.500 joyas verificadas; usamos REST público anti-JWT vencido
       // en 3 ventanas en paralelo (0..999, 1000..1999, 2000..2999) para traer siempre 12/12 en celular.
       // (compat guard: .range(2000, 2999))
@@ -2074,6 +2103,26 @@ async function fetchHiddenGemsFromVault(params: {
           pushUniqueFrom(topSlice, 1, true);
         }
       }
+    }
+
+    // 0.5) En Franjas de Edad (16–80): mezclar 7 temas populares de esa edad + 5 joyas compatibles que no desentonen
+    if (ageBandKey && targetCount >= 10) {
+      const popPool = dedupedByTrack.filter((r: any) => r._agePool === 'popular');
+      const gemPool = dedupedByTrack
+        .filter((r: any) => r._agePool === 'gem')
+        .sort((a, b) => {
+          const sa =
+            ((a.tags || []).includes('indice:diamante') ? 6 : (a.tags || []).includes('musica-platino') ? 4 : 0) +
+            (Math.random() - 0.5) * 4;
+          const sb =
+            ((b.tags || []).includes('indice:diamante') ? 6 : (b.tags || []).includes('musica-platino') ? 4 : 0) +
+            (Math.random() - 0.5) * 4;
+          return sb - sa;
+        });
+      const gemQuota = Math.min(5, Math.floor(targetCount * 0.42));
+      const popQuota = targetCount - gemQuota;
+      pushUniqueFrom(popPool, popQuota, true);
+      pushUniqueFrom(gemPool, gemQuota, true);
     }
 
     // 1) Guiño Personal silencioso: 1 tema fresco de un artista que ya emocionó al usuario (si existe en la bóveda)

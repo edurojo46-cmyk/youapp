@@ -2991,10 +2991,10 @@ export default function MiSenal1() {
 
   // Resetear el contador de auto-skip SOLO cuando el video reprodujo realmente >= 2.5 s (nunca en onReady)
   useEffect(() => {
-    if (isPlaying && currentTime >= 2.5) {
+    if (isPlaying && liveCurrentTimeSec >= 2.5) {
       resetAutoSkip('MiSenal1');
     }
-  }, [isPlaying, currentTime]);
+  }, [isPlaying, liveCurrentTimeSec]);
 
   const handleVideoEndedWithContinuousMode = useCallback(() => {
     // Anti-salto en cascada: nunca avanzar 2 videos en menos de 1.6 segundos

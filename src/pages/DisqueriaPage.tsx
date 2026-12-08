@@ -102,6 +102,15 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
     accent: '#2dd4bf'
   },
   {
+    id: 'oro-ratio-amor',
+    title: 'Ratio de Amor',
+    subtitle: 'Top 50 con mayor porcentaje real de Me Gusta sobre vistas (2,5% a 5,8%)',
+    badge: 'TOP 50',
+    themeQuery: 'ratio de amor',
+    vaultTag: 'ratio-de-amor',
+    accent: '#fb7185'
+  },
+  {
     id: 'oro-all',
     title: 'Música Oro',
     subtitle: '2.569 obras maestras · cero repeticiones en el día',

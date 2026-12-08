@@ -127,13 +127,25 @@ export function recordAtlasEarFeedback(
   }
 }
 
-function getAtlasEarBonus(row: { title?: string | null; creator_name?: string | null; tags?: string[] | null }, taste: AtlasEarTasteState): number {
+function getAtlasEarBonus(
+  row: { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null; likes?: number | null },
+  taste: AtlasEarTasteState
+): number {
   const profile = classifyTrackFipProfile(row);
   let bonus = (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
   const tags = Array.isArray(row.tags) ? row.tags : [];
   if (tags.includes('calidad:spam') || tags.includes('autenticidad:1')) bonus -= 12;
   if (tags.includes('calidad:oro')) bonus += 2.2;
+  if (tags.includes('alta-aprobacion')) bonus += 1.8;
   if (tags.includes('autenticidad:5')) bonus += 1.2;
+  const views = Number(row.views || 0);
+  const likes = Number(row.likes || 0);
+  if (views >= 300 && likes > 0) {
+    const ratio = likes / views;
+    if (ratio >= 0.045) bonus += 2.4;
+    else if (ratio >= 0.03) bonus += 1.5;
+    else if (views >= 2000 && ratio < 0.008) bonus -= 2.5;
+  }
   return bonus;
 }
 

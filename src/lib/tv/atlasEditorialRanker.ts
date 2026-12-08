@@ -147,10 +147,17 @@ function scoreEditorialCandidate(
     }
   }
 
-  // 5. Señal suave de calidad por vistas (logarítmica, sin aplastar joyas de nicho)
-  const views = Number(v.viewsCount || 0);
+  // 5. Señal suave de calidad por vistas + Ratio de Amor (likes / views, favorece joyas de nicho muy amadas)
+  const views = Number(v.viewsCount || v.views || 0);
+  const likes = Number(v.likesCount || v.likes || 0);
   if (views >= 50000) score += 5;
   if (views >= 500000) score += 4;
+  if (views >= 300 && likes > 0) {
+    const loveRatio = likes / views;
+    if (loveRatio >= 0.045) score += 14;
+    else if (loveRatio >= 0.03) score += 9;
+    else if (views >= 2000 && loveRatio < 0.008) score -= 14;
+  }
 
   // 6. Cerebro Editorial 18D (tags semánticos curados por ATLAS/Gemini en youapp_index)
   const semTags: string[] = Array.isArray(v.tags) ? v.tags : [];
@@ -159,6 +166,7 @@ function scoreEditorialCandidate(
     else if (semTags.includes('autenticidad:2')) score -= 22;
     if (semTags.includes('calidad:oro')) score += 18;
     else if (semTags.includes('calidad:plata')) score += 8;
+    if (semTags.includes('alta-aprobacion')) score += 10;
     if (semTags.includes('autenticidad:5')) score += 10;
     if (semTags.includes('evergreen')) score += 5;
     const hr = new Date().getHours();

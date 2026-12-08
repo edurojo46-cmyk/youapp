@@ -143,7 +143,10 @@ function parseIsoDuration(iso) {
 
 /**
  * Filtro estricto con YouTube videos.list (1 unidad cada 50 videos):
- * exige categoryId === '10' (Music), embeddable === true, y duración 90s..3600s.
+ * exige categoryId === '10' (Music), embeddable === true, duración 90s..3600s,
+ * guarda views/likes reales y aplica Ratio de Amor (likes / views):
+ *  - Descarta relleno (< 0.8% likes cuando views >= 1000)
+ *  - Etiqueta `alta-aprobacion` cuando likes / views >= 3% (joyas muy amadas aunque sean de nicho)
  */
 async function filterStrictMusicOnly(rows) {
   if (!YT_KEY || rows.length === 0) return rows;
@@ -153,7 +156,7 @@ async function filterStrictMusicOnly(rows) {
     const ids = slice.map((r) => r.video_id).join(',');
     try {
       const res = await fetch(
-        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${ids}&key=${encodeURIComponent(YT_KEY)}`,
+        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status,statistics&id=${ids}&key=${encodeURIComponent(YT_KEY)}`,
         { signal: AbortSignal.timeout(12000) }
       );
       if (!res.ok) {
@@ -170,7 +173,26 @@ async function filterStrictMusicOnly(rows) {
         if (v.status?.embeddable !== true) continue;
         if (cat !== '10') continue; // SOLO Música oficial (categoryId 10)
         if (dur < 90 || dur > 3600) continue; // Sin Shorts (<90s) ni compilaciones gigantes (>60m)
-        kept.push({ ...row, duration_seconds: dur });
+
+        const views = Number(v.statistics?.viewCount || 0) || 0;
+        const likes = Number(v.statistics?.likeCount || 0) || 0;
+        const loveRatio = views >= 300 ? likes / views : null;
+        // Descartar relleno/clickbait con muy baja aprobación en videos ya vistos
+        if (views >= 1000 && likes > 0 && loveRatio !== null && loveRatio < 0.008) continue;
+
+        const nextTags = new Set(Array.isArray(row.tags) ? row.tags : []);
+        if (loveRatio !== null && loveRatio >= 0.03) {
+          nextTags.add('alta-aprobacion');
+          if (loveRatio >= 0.045) nextTags.add('calidad:oro');
+        }
+
+        kept.push({
+          ...row,
+          duration_seconds: dur,
+          views,
+          likes,
+          tags: Array.from(nextTags)
+        });
       }
     } catch {
       kept.push(...slice);

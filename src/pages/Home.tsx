@@ -449,7 +449,7 @@ export default function Home() {
 
     try {
       // MODO CHARLA FLUIDA: entrar ("charlamos", "charlemos", "hablamos", "hablemos", "conversamos") o salir ("chau", "listo", "basta")
-      if (/\b(charl\w*|habl(?:emos|amos|ar|ame)|convers\w*|modo charla|platic\w*)\b/.test(low)) {
+      if (/\b(charl(?:ar|emos|amos|ando)|habl(?:emos|amos|ar|ame)|convers(?:ar|emos|amos|ando)|modo charla|platic(?:ar|emos|amos))\b/.test(low)) {
         setChatMode(true);
         const hi = '¡Dale! Charlemos un rato. Contame qué tenés en mente.';
         setAtlasReplyText(`💬 ${hi}`);

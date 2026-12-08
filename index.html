@@ -42,6 +42,13 @@
         }
 
         function forceFreshReload(ver) {
+          // Nunca abortar un callback de login OAuth ni la pantalla de login
+          try {
+            var href = window.location.href || '';
+            if (href.indexOf('access_token=') !== -1 || href.indexOf('code=') !== -1 || window.location.pathname === '/login') {
+              return;
+            }
+          } catch (e) {}
           purgeShellCaches().finally(function() {
             try {
               var nextUrl = new URL(window.location.href);
@@ -78,15 +85,28 @@
             .catch(function() {});
         }
 
-        checkLiveVersion();
+        // Proteger la rotación de refresh_token de Supabase al despertar el celular:
+        // esperar 4.5 s antes de verificar/recargar para no cortar un refresh en vuelo.
+        var deferredCheckTimer = null;
+        function scheduleSafeVersionCheck(delayMs) {
+          if (deferredCheckTimer) window.clearTimeout(deferredCheckTimer);
+          deferredCheckTimer = window.setTimeout(function() {
+            deferredCheckTimer = null;
+            checkLiveVersion();
+          }, delayMs);
+        }
+
+        scheduleSafeVersionCheck(4500);
         document.addEventListener('visibilitychange', function() {
-          if (document.visibilityState === 'visible') checkLiveVersion();
+          if (document.visibilityState === 'visible') scheduleSafeVersionCheck(4500);
         });
-        window.addEventListener('focus', checkLiveVersion);
+        window.addEventListener('focus', function() {
+          scheduleSafeVersionCheck(4500);
+        });
         window.addEventListener('pageshow', function(ev) {
-          if (ev && ev.persisted) checkLiveVersion();
+          if (ev && ev.persisted) scheduleSafeVersionCheck(4500);
         });
-        window.setInterval(checkLiveVersion, 25000);
+        window.setInterval(checkLiveVersion, 45000);
       })();
     </script>
     <script>

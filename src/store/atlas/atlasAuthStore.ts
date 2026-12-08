@@ -139,20 +139,34 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
   setUser: (user) => set({ user }),
 
   initAuth: () => {
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session?.user) {
-        set({ user: mapSupabaseSessionUser(session.user), loading: false });
-      } else {
-        // Invitado local determinístico (<1 ms, 0 filas anónimas huérfanas en Supabase Auth)
-        set({ user: getOrCreateLocalGuestUser(), loading: false });
+    const resolveInitialSession = async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user) {
+          set({ user: mapSupabaseSessionUser(session.user), loading: false });
+          return;
+        }
+      } catch {
+        // En móvil (lock/red al despertar) reintentar una vez antes de caer a Invitado TV
+        await new Promise((r) => setTimeout(r, 600));
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user) {
+            set({ user: mapSupabaseSessionUser(session.user), loading: false });
+            return;
+          }
+        } catch {
+          // fallback a Invitado TV abajo
+        }
       }
-    }).catch(() => {
+      // Invitado local determinístico (<1 ms, 0 filas anónimas huérfanas en Supabase Auth)
       set({ user: getOrCreateLocalGuestUser(), loading: false });
-    });
+    };
+    void resolveInitialSession();
 
     if (!authSubscriptionInitialized) {
       authSubscriptionInitialized = true;
-      supabase.auth.onAuthStateChange((_event, session) => {
+      supabase.auth.onAuthStateChange((event, session) => {
         const prevUser = get().user;
         if (session?.user) {
           const nextUser = mapSupabaseSessionUser(session.user);
@@ -174,7 +188,7 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
             clearUserScopedLocalStorage();
           }
           set({ user: nextUser, loading: false });
-        } else {
+        } else if (event === 'SIGNED_OUT' || !prevUser || prevUser.isAnonymous) {
           set({ user: getOrCreateLocalGuestUser(), loading: false });
         }
       });

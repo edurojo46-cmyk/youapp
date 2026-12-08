@@ -288,9 +288,10 @@ async function main() {
   const start = Date.now();
   const perVault = Math.ceil(LIMIT / 4);
   console.log(`\n🧠 ATLAS DEEP SEMANTIC CURATOR V1 (18 Dimensiones · US$ 0)`);
-  console.log(`   Objetivo: ${LIMIT} videos (${perVault} Cine Oro + ${perVault} Documentales + ${perVault} Música Oro + ${perVault} Conciertos)`);
+  console.log(`   Objetivo: ${LIMIT} videos (PRIORIDAD #1: Música Platino, luego Cine Oro + Documentales + Música Oro + Conciertos)`);
 
-  const [cine, docs, music, concerts] = await Promise.all([
+  const [platino, cine, docs, music, concerts] = await Promise.all([
+    fetchCandidatesByTag('musica-platino', LIMIT),
     fetchCandidatesByTag('cine-oro', perVault),
     fetchCandidatesByTag('documental', perVault),
     fetchCandidatesByTag('musica-oro', perVault),
@@ -298,7 +299,7 @@ async function main() {
   ]);
 
   const dedup = new Map();
-  for (const r of [...cine, ...docs, ...music, ...concerts]) {
+  for (const r of [...platino, ...cine, ...docs, ...music, ...concerts]) {
     if (r?.video_id && !dedup.has(r.video_id)) dedup.set(r.video_id, r);
   }
   const queue = Array.from(dedup.values()).slice(0, LIMIT);

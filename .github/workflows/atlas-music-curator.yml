@@ -33,3 +33,9 @@ jobs:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/index/curate-music-experts-rss.mjs
+
+      - name: Run ATLAS Genre Specialists & Cult Labels Hunter (Bandcamp, Pitchfork, Analog Africa, Habibi Funk, etc.)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/index/atlas-genre-specialists-hunter-v1.mjs --perSite=6 --perLabel=10

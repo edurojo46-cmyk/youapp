@@ -13,8 +13,13 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
   const navigate = useNavigate();
   const { user } = useStore();
 
-  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(
-    location.pathname === '/registro' ? 'register' : 'login'
+  const isRecoveryHash =
+    typeof window !== 'undefined' &&
+    (window.location.hash.includes('type=recovery') ||
+      new URLSearchParams(window.location.search).get('type') === 'recovery');
+
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
+    isRecoveryHash ? 'reset' : location.pathname === '/registro' ? 'register' : 'login'
   );
 
   const [email, setEmail] = useState('');
@@ -59,10 +64,23 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
   }, [location.pathname]);
 
   useEffect(() => {
-    if (!social && user && user.email) {
+    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setMode('reset');
+        setError(null);
+        setSuccess('Ingresá tu nueva contraseña para recuperar el acceso.');
+      }
+    });
+    return () => {
+      sub.subscription.unsubscribe();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!social && mode !== 'reset' && user && user.email) {
       navigate(destination);
     }
-  }, [user, navigate, destination, social]);
+  }, [user, navigate, destination, social, mode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,6 +89,29 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
 
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
+
+    if (mode === 'reset') {
+      if (!password || password.length < 6) {
+        setError('La nueva contraseña debe tener al menos 6 caracteres.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Las contraseñas no coinciden.');
+        return;
+      }
+      try {
+        setLoading(true);
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        setSuccess('¡Contraseña actualizada! Entrando a tu cuenta...');
+        setTimeout(() => navigate(destination), 900);
+      } catch (err: any) {
+        setError(translateAuthError(err?.message));
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
 
     // Validation
     if (!cleanEmail) {
@@ -146,7 +187,32 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
     }
   };
 
-  const switchTo = (targetMode: 'login' | 'register' | 'forgot') => {
+  const handleMagicLinkLogin = async () => {
+    const cleanEmail = email.trim().toLowerCase();
+    setError(null);
+    setSuccess(null);
+    if (!cleanEmail) {
+      setError('Escribí tu correo arriba y tocá de nuevo para recibir el enlace mágico.');
+      return;
+    }
+    try {
+      setLoading(true);
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: {
+          emailRedirectTo: `${window.location.origin}${destination}`
+        }
+      });
+      if (error) throw error;
+      setSuccess('¡Listo! Te enviamos un enlace directo a tu correo. Abrilo desde el celular para entrar en 1 toque.');
+    } catch (err: any) {
+      setError(translateAuthError(err?.message));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const switchTo = (targetMode: 'login' | 'register' | 'forgot' | 'reset') => {
     setMode(targetMode);
     setError(null);
     setSuccess(null);
@@ -172,6 +238,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
               {mode === 'login' && (social ? 'Entrá a tu cuenta y continuá con tus redes' : 'Iniciá sesión en tu espacio YOUAPP')}
               {mode === 'register' && (social ? 'Creá tu cuenta YOUAPP con correo y contraseña' : 'Creá tu cuenta gratis y guardá tus señales')}
               {mode === 'forgot' && 'Recuperación de contraseña segura'}
+              {mode === 'reset' && 'Elegí tu nueva contraseña para entrar'}
             </p>
           </div>
 
@@ -206,24 +273,26 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                 </div>
               )}
 
-              <div className="input-wrapper">
-                <Mail size={20} className="input-icon" />
-                <input 
-                  id="auth-email"
-                  type="email" 
-                  name="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  autoCorrect="off"
-                  spellCheck={false}
-                  inputMode="email"
-                  placeholder="Correo electrónico" 
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="premium-input"
-                  required
-                />
-              </div>
+              {mode !== 'reset' && (
+                <div className="input-wrapper">
+                  <Mail size={20} className="input-icon" />
+                  <input 
+                    id="auth-email"
+                    type="email" 
+                    name="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    inputMode="email"
+                    placeholder="Correo electrónico" 
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="premium-input"
+                    required
+                  />
+                </div>
+              )}
               
               {mode !== 'forgot' && (
                 <div className="input-wrapper">
@@ -233,7 +302,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                     type={showPassword ? 'text' : 'password'}
                     name="password"
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder="Contraseña" 
+                    placeholder={mode === 'reset' ? 'Nueva contraseña (mín. 6 caracteres)' : 'Contraseña'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="premium-input"
@@ -263,7 +332,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                 </div>
               )}
 
-              {mode === 'register' && (
+              {(mode === 'register' || mode === 'reset') && (
                 <div className="input-wrapper">
                   <Lock size={20} className="input-icon" />
                   <input 
@@ -300,11 +369,34 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                 {loading ? 'Procesando...' : (
                   mode === 'login' ? 'Iniciar Sesión' :
                   mode === 'register' ? 'Registrarme' :
+                  mode === 'reset' ? 'Guardar nueva contraseña' :
                   'Enviar Enlace de Recuperación'
                 )}
               </span>
               {!loading && (mode === 'forgot' ? <KeyRound size={18} className="btn-icon" /> : <ArrowRight size={20} className="btn-icon" />)}
             </button>
+
+            {mode === 'login' && (
+              <button
+                type="button"
+                disabled={loading}
+                onClick={() => void handleMagicLinkLogin()}
+                style={{
+                  width: '100%',
+                  marginTop: 8,
+                  padding: '11px 14px',
+                  borderRadius: 12,
+                  border: '1px solid rgba(96, 165, 250, 0.4)',
+                  background: 'rgba(59, 130, 246, 0.14)',
+                  color: '#dbeafe',
+                  fontSize: '13px',
+                  fontWeight: 650,
+                  cursor: loading ? 'wait' : 'pointer'
+                }}
+              >
+                ✉️ Entrar con enlace a mi correo (sin contraseña)
+              </button>
+            )}
 
             {mode !== 'forgot' && (
               <p

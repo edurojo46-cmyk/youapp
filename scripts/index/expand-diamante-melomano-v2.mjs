@@ -41,6 +41,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY || !YT_KEY) {
 }
 
 const MAX_PER_ARTIST = 4;
+const FULL_20K = process.argv.includes('--full-20k');
 
 const OFFICIAL_SOURCE_RE =
   /(-\s*topic$|vevo$|oficial$|official$|records$|music$|npr music|kexp|audiotree|sofar|colors|blogoth[eè]que|paste|mahogany|arte concert|fania|big crown|daptone|blue note|ecm|impulse|three blind mice|analog africa|habibi funk|stones throw|ninja tune|warp|far out|mr bongo|numero group|colemine|strut|cercle|bbc radio|encuentro|rtve|radio 3|dekmantel|kcrw|jazz night|triple j|warner|sony|universal|parlophone|verve|prestige|riverside|atlantic|motown|stax|hi records|chess records|4ad|sub pop|domino|rough trade|matador|brainfeeder|brownswood|gondwana|international anthem|edition records)/i;
@@ -170,7 +171,7 @@ async function fetchVault(tag, maxRows = 1200) {
       `&provider=eq.youtube` +
       `&embeddable=eq.true` +
       `&tags=cs.%7B${encodeURIComponent(tag)}%7D` +
-      `&order=views.desc.nullslast` +
+      `&order=id.asc` +
       `&limit=1000`;
     if (lastId) u += `&id=gt.${encodeURIComponent(lastId)}`;
     const r = await fetch(u, { headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
@@ -186,19 +187,28 @@ async function fetchVault(tag, maxRows = 1200) {
 
 async function main() {
   const start = Date.now();
-  console.log('\n💎 ATLAS DIAMANTE MELÓMANO V2 — EXPANSIÓN VERIFICADA (WIKIDATA + AUDIÓFILO · US$ 0)');
+  console.log(
+    `\n💎 ATLAS DIAMANTE MELÓMANO V2 — ${FULL_20K ? 'BARRIDA COMPLETA 21K (JOYAS + ORO + PLATINO)' : 'EXPANSIÓN VERIFICADA'} (WIKIPEDIA + AUDIÓFILO · US$ 0)`
+  );
 
-  const vaults = [
-    ['musica-platino', 1000],
-    ['especialista-curado', 200],
-    ['sesiones-expertos', 1000],
-    ['expertos-2', 800],
-    ['expertos-3', 600],
-    ['solo-piano', 300],
-    ['voces-femeninas', 450],
-    ['vinilo-puro', 250],
-    ['musica-oro', 1200]
-  ];
+  const vaults = FULL_20K
+    ? [
+        ['joya-oculta', 25000],
+        ['musica-oro', 5000],
+        ['musica-platino', 1500],
+        ['especialista-curado', 500]
+      ]
+    : [
+        ['musica-platino', 1000],
+        ['especialista-curado', 200],
+        ['sesiones-expertos', 1000],
+        ['expertos-2', 800],
+        ['expertos-3', 600],
+        ['solo-piano', 300],
+        ['voces-femeninas', 450],
+        ['vinilo-puro', 250],
+        ['musica-oro', 1200]
+      ];
 
   const fetched = await Promise.all(vaults.map(([t, lim]) => fetchVault(t, lim)));
   const byVid = new Map();
@@ -214,90 +224,101 @@ async function main() {
   const allRows = Array.from(byVid.values());
   console.log(`📦 Candidatos musicales limpios a evaluar: ${allRows.length}`);
 
-  // Paso 1: YouTube API videos.list (50 por unidad)
+  // Paso 1: YouTube API videos.list (50 por unidad, 5 llamadas en paralelo)
   let ytUnits = 0;
   const prelim = [];
-  for (let i = 0; i < allRows.length; i += 50) {
-    const slice = allRows.slice(i, i + 50);
-    const ids = slice.map((r) => r.video_id).join(',');
-    ytUnits++;
-    const res = await fetch(
-      `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status,statistics&id=${ids}&key=${encodeURIComponent(YT_KEY)}`,
-      { signal: AbortSignal.timeout(15000) }
+  const slices = [];
+  for (let i = 0; i < allRows.length; i += 50) slices.push(allRows.slice(i, i + 50));
+
+  for (let gi = 0; gi < slices.length; gi += 5) {
+    const group = slices.slice(gi, gi + 5);
+    await Promise.all(
+      group.map(async (slice) => {
+        const ids = slice.map((r) => r.video_id).join(',');
+        ytUnits++;
+        try {
+          const res = await fetch(
+            `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status,statistics&id=${ids}&key=${encodeURIComponent(YT_KEY)}`,
+            { signal: AbortSignal.timeout(15000) }
+          );
+          if (!res.ok) return;
+          const data = await res.json();
+          const map = new Map((data.items || []).map((v) => [v.id, v]));
+
+          for (const row of slice) {
+            const v = map.get(row.video_id);
+            if (!v || v.status?.embeddable !== true) continue;
+            if (String(v.snippet?.categoryId || '') !== '10') continue;
+            const dur = parseIsoDuration(v.contentDetails?.duration);
+            if (dur < 90 || dur > 3600) continue;
+
+            const title = String(v.snippet?.title || row.title || '');
+            const ch = String(v.snippet?.channelTitle || row.creator_name || '');
+            const hay = `${title} ${ch}`;
+            if (SPOKEN_OR_AMATEUR_RE.test(hay) || STADIUM_MAINSTREAM_RE.test(hay)) continue;
+
+            const views = Number(v.statistics?.viewCount || 0) || 0;
+            const likes = Number(v.statistics?.likeCount || 0) || 0;
+            const comments = Number(v.statistics?.commentCount || 0) || 0;
+            const isHd = String(v.contentDetails?.definition || '').toLowerCase() === 'hd';
+            const publishedMs = Date.parse(v.snippet?.publishedAt || '') || 0;
+            const ageDays = publishedMs > 0 ? Math.max(0, (Date.now() - publishedMs) / 86_400_000) : 0;
+
+            const loveRatio = views >= 300 ? likes / views : 0;
+            const talkRatio = views >= 300 ? comments / views : 0;
+            const isAudiophile = AUDIOPHILE_SOUND_RE.test(hay);
+            const isPantheon = MELOMANO_PANTHEON_RE.test(hay);
+
+            let baseScore = 0;
+            // Ratio de Amor (28)
+            if (loveRatio >= 0.045) baseScore += 28;
+            else if (loveRatio >= 0.032) baseScore += 23;
+            else if (loveRatio >= 0.022) baseScore += 17;
+            else if (loveRatio >= 0.014) baseScore += 11;
+            else continue;
+
+            // Conversación (14)
+            if (talkRatio >= 0.003) baseScore += 14;
+            else if (talkRatio >= 0.0015) baseScore += 10;
+            else if (talkRatio >= 0.0006) baseScore += 6;
+            else if (talkRatio >= 0.0002) baseScore += 3;
+
+            // Calidad de sonido audiófila (26)
+            if (isHd) baseScore += 8;
+            if (OFFICIAL_SOURCE_RE.test(ch)) baseScore += 8;
+            if (isAudiophile) baseScore += 10;
+
+            // Prueba del tiempo (10)
+            if (ageDays >= 365 && views >= 5000) baseScore += 10;
+            else if (ageDays >= 180 && views >= 1500) baseScore += 7;
+            else if (ageDays >= 30 && views >= 500) baseScore += 4;
+
+            // Limpieza (7)
+            baseScore += 7;
+
+            // Solo avanzan a verificación Wikipedia los que pueden llegar a >= 75 con el +15 de artista reconocido
+            if (baseScore >= 60) {
+              prelim.push({
+                row,
+                title,
+                ch,
+                artist: extractArtistCandidate(title, ch),
+                views,
+                likes,
+                isHd,
+                isAudiophile,
+                isPantheon,
+                loveRatio,
+                baseScore,
+                workKey: normWorkKey(title)
+              });
+            }
+          }
+        } catch {
+          // ignore transient slice error
+        }
+      })
     );
-    if (!res.ok) continue;
-    const data = await res.json();
-    const map = new Map((data.items || []).map((v) => [v.id, v]));
-
-    for (const row of slice) {
-      const v = map.get(row.video_id);
-      if (!v || v.status?.embeddable !== true) continue;
-      if (String(v.snippet?.categoryId || '') !== '10') continue;
-      const dur = parseIsoDuration(v.contentDetails?.duration);
-      if (dur < 90 || dur > 3600) continue;
-
-      const title = String(v.snippet?.title || row.title || '');
-      const ch = String(v.snippet?.channelTitle || row.creator_name || '');
-      const hay = `${title} ${ch}`;
-      if (SPOKEN_OR_AMATEUR_RE.test(hay) || STADIUM_MAINSTREAM_RE.test(hay)) continue;
-
-      const views = Number(v.statistics?.viewCount || 0) || 0;
-      const likes = Number(v.statistics?.likeCount || 0) || 0;
-      const comments = Number(v.statistics?.commentCount || 0) || 0;
-      const isHd = String(v.contentDetails?.definition || '').toLowerCase() === 'hd';
-      const publishedMs = Date.parse(v.snippet?.publishedAt || '') || 0;
-      const ageDays = publishedMs > 0 ? Math.max(0, (Date.now() - publishedMs) / 86_400_000) : 0;
-
-      const loveRatio = views >= 300 ? likes / views : 0;
-      const talkRatio = views >= 300 ? comments / views : 0;
-      const isAudiophile = AUDIOPHILE_SOUND_RE.test(hay);
-      const isPantheon = MELOMANO_PANTHEON_RE.test(hay);
-
-      let baseScore = 0;
-      // Ratio de Amor (28)
-      if (loveRatio >= 0.045) baseScore += 28;
-      else if (loveRatio >= 0.032) baseScore += 23;
-      else if (loveRatio >= 0.022) baseScore += 17;
-      else if (loveRatio >= 0.014) baseScore += 11;
-      else continue; // Mínimo 1.4% Ratio de Amor
-
-      // Conversación (14)
-      if (talkRatio >= 0.003) baseScore += 14;
-      else if (talkRatio >= 0.0015) baseScore += 10;
-      else if (talkRatio >= 0.0006) baseScore += 6;
-      else if (talkRatio >= 0.0002) baseScore += 3;
-
-      // Calidad de sonido audiófila (26)
-      if (isHd) baseScore += 8;
-      if (OFFICIAL_SOURCE_RE.test(ch)) baseScore += 8;
-      if (isAudiophile) baseScore += 10;
-
-      // Prueba del tiempo (10)
-      if (ageDays >= 365 && views >= 5000) baseScore += 10;
-      else if (ageDays >= 180 && views >= 1500) baseScore += 7;
-      else if (ageDays >= 30 && views >= 500) baseScore += 4;
-
-      // Limpieza (7)
-      baseScore += 7;
-
-      // Solo avanzan a verificación Wikidata los que pueden llegar a >= 75 con el +15 de artista reconocido
-      if (baseScore >= 58) {
-        prelim.push({
-          row,
-          title,
-          ch,
-          artist: extractArtistCandidate(title, ch),
-          views,
-          likes,
-          isHd,
-          isAudiophile,
-          isPantheon,
-          loveRatio,
-          baseScore,
-          workKey: normWorkKey(title)
-        });
-      }
-    }
   }
 
   console.log(`⚡ YouTube API: ${ytUnits} unidades · Preseleccionados audiófilos (>=58 base): ${prelim.length}`);

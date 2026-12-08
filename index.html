@@ -23,30 +23,26 @@
           }
         } catch (e) {}
 
-        function purgeCaches() {
+        function purgeShellCaches() {
           var tasks = [];
           try {
-            if ('serviceWorker' in navigator) {
-              tasks.push(
-                navigator.serviceWorker.getRegistrations().then(function(regs) {
-                  return Promise.all(regs.map(function(r) { return r.unregister(); }));
-                }).catch(function() {})
-              );
-            }
             if ('caches' in window) {
               tasks.push(
                 caches.keys().then(function(names) {
-                  return Promise.all(names.map(function(n) { return caches.delete(n); }));
+                  return Promise.all(
+                    names
+                      .filter(function(n) { return n !== 'youapp-offline-audio-v1'; })
+                      .map(function(n) { return caches.delete(n); })
+                  );
                 }).catch(function() {})
               );
             }
           } catch (e) {}
           return Promise.all(tasks);
         }
-        purgeCaches();
 
         function forceFreshReload(ver) {
-          purgeCaches().finally(function() {
+          purgeShellCaches().finally(function() {
             try {
               var nextUrl = new URL(window.location.href);
               nextUrl.searchParams.set('_v', String(ver || Date.now()).slice(0, 10));

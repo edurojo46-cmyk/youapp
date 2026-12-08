@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { reclaimSafeLocalStorageSpace } from '../../lib/tv/watchContinuityStore';
+import {
+  clearOfflineSyncTask,
+  enqueueOfflineSync,
+  idbGet,
+  idbSet,
+  listOfflineSyncTasks
+} from '../../lib/offline/offlineStorage';
 
 // Helper de sincronización a la nube para YOUAPP
 const syncToCloud = async (table: string, payload: any) => {
@@ -286,7 +293,13 @@ export interface YouAppStreamingState {
 const SAVED_CONTENT_STORAGE_KEY = 'youapp_saved_content_v1';
 
 async function syncSavedContentToCloud(items: SavedContent[]): Promise<void> {
+  // Siempre espejar en IndexedDB (cientos de MB, sin tope de 5 MB de localStorage)
+  void idbSet(SAVED_CONTENT_STORAGE_KEY, items.slice(0, 150));
   if (!isSupabaseConfigured()) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    await enqueueOfflineSync('saved_content', items.slice(0, 120));
+    return;
+  }
   try {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
@@ -299,11 +312,35 @@ async function syncSavedContentToCloud(items: SavedContent[]): Promise<void> {
       thumbnailUrl: it.thumbnailUrl || undefined,
       savedAt: (it as any).savedAt || new Date().toISOString()
     }));
-    await supabase.auth.updateUser({
+    const { error } = await supabase.auth.updateUser({
       data: { youapp_saved_content_v1: compact }
     });
+    if (error) {
+      await enqueueOfflineSync('saved_content', compact);
+    }
   } catch {
-    // fallback silencioso a localStorage
+    await enqueueOfflineSync('saved_content', items.slice(0, 120));
+  }
+}
+
+export async function flushSavedContentOfflineOutbox(): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+  try {
+    const tasks = await listOfflineSyncTasks();
+    const savedTask = tasks.find((t) => t.kind === 'saved_content');
+    if (!savedTask || !Array.isArray(savedTask.payload)) return;
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user || user.is_anonymous) return;
+    const { error } = await supabase.auth.updateUser({
+      data: { youapp_saved_content_v1: savedTask.payload }
+    });
+    if (!error) {
+      await clearOfflineSyncTask(savedTask.id);
+    }
+  } catch {
+    // reintentará en la próxima reconexión
   }
 }
 
@@ -315,7 +352,13 @@ export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null
     if (!user || user.is_anonymous) return null;
     const cloudRaw = (user.user_metadata as any)?.youapp_saved_content_v1;
     const cloudList: SavedContent[] = Array.isArray(cloudRaw) ? cloudRaw : [];
-    const localList: SavedContent[] = useYouAppStreamingStore.getState().savedContent || [];
+    const idbList = await idbGet<SavedContent[]>(SAVED_CONTENT_STORAGE_KEY);
+    const localList: SavedContent[] =
+      (useYouAppStreamingStore.getState().savedContent || []).length > 0
+        ? useYouAppStreamingStore.getState().savedContent
+        : Array.isArray(idbList)
+          ? idbList
+          : [];
 
     if (cloudList.length === 0 && localList.length === 0) return [];
 

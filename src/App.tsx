@@ -61,6 +61,7 @@ import { SpotifyAudioBar } from './components/player/SpotifyAudioBar';
 import { BackgroundAudioPlayer } from './components/player/BackgroundAudioPlayer';
 import { GlobalShareSheet } from './components/ui/GlobalShareSheet';
 import { AtlasAlarmWatcher } from './components/tv/AtlasAlarmWatcher';
+import { OfflineStatusBanner } from './components/ui/OfflineStatusBanner';
 
 function PageVisitTracker() {
   const location = useLocation();
@@ -321,6 +322,7 @@ function App() {
       <BackgroundAudioPlayer />
       <GlobalShareSheet />
       <AtlasAlarmWatcher />
+      <OfflineStatusBanner />
       <ToastHost />
       <ModalHost />
     </div>

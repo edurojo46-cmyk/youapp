@@ -2149,6 +2149,19 @@ export default function MiSenal1() {
     };
   }, [currentBlock?.id]);
 
+  // Reconexión limpia tras corte breve de Wi-Fi / 4G / túnel: retomar en el segundo exacto sin saltar de video
+  useEffect(() => {
+    const onNetRestored = () => {
+      window.setTimeout(() => {
+        if (usePlayerStore.getState().playbackState !== 'playing') {
+          void playerRef.current?.play();
+        }
+      }, 650);
+    };
+    window.addEventListener('youapp:network-restored', onNetRestored);
+    return () => window.removeEventListener('youapp:network-restored', onNetRestored);
+  }, []);
+
   const handleSelectSignal = useCallback(
     (sig: UserSignalSummary) => {
       const targetId = sig.clientSignalId || sig.id;

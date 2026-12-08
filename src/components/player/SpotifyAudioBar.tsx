@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  Check,
+  Download,
   FolderOpen,
   Headphones,
   Loader2,
@@ -10,9 +12,19 @@ import {
   SkipBack,
   SkipForward,
   Sliders,
+  Trash2,
   Volume2,
+  WifiOff,
   X
 } from 'lucide-react';
+import {
+  downloadAudioTrackOffline,
+  getOfflineAudioPlayableUrl,
+  isLegalOfflineAudioUrl,
+  listOfflineAudioTracks,
+  removeOfflineAudioTrack,
+  type OfflineAudioTrack
+} from '../../lib/offline/offlineStorage';
 import {
   getSpotifyAudioState,
   nextSpotifyAudioStation,
@@ -55,13 +67,21 @@ export const SpotifyAudioBar: React.FC = () => {
   const [searching, setSearching] = useState(false);
   const [eqOpen, setEqOpen] = useState(false);
   const [eqState, setEqState] = useState<EqualizerState>(() => getEqualizerState());
+  const [offlineTracks, setOfflineTracks] = useState<OfflineAudioTrack[]>([]);
+  const [showOfflineOnly, setShowOfflineOnly] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [offlineNotice, setOfflineNotice] = useState<string | null>(null);
   const offlineFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     const unsub = subscribeSpotifyAudio(setAudioState);
     const unsubEq = subscribeEqualizer(setEqState);
-    const onOpen = () => setDrawerOpen(true);
+    const onOpen = () => {
+      setDrawerOpen(true);
+      void listOfflineAudioTracks().then(setOfflineTracks);
+    };
     window.addEventListener(OPEN_DRAWER_EVENT, onOpen);
+    void listOfflineAudioTracks().then(setOfflineTracks);
     return () => {
       unsub();
       unsubEq();
@@ -82,7 +102,61 @@ export const SpotifyAudioBar: React.FC = () => {
     }
   };
 
-  const activeList = searchResults.length > 0 ? searchResults : audioState.queue;
+  const offlineAsStations: DirectAudioStation[] = offlineTracks.map((t) => ({
+    id: t.id,
+    name: t.name,
+    streamUrl: t.streamUrl,
+    genre: t.artist || 'Guardado Offline',
+    country: t.country || 'Offline',
+    bitrate: 0,
+    favicon: t.favicon
+  }));
+
+  const activeList = showOfflineOnly
+    ? offlineAsStations
+    : searchResults.length > 0
+      ? searchResults
+      : audioState.queue;
+
+  const handlePlayStationSmart = async (st: DirectAudioStation) => {
+    // Si existe en Cache API offline, reproducirlo directo desde caché local (funciona en modo avión)
+    const cachedBlobUrl = await getOfflineAudioPlayableUrl(st.streamUrl);
+    if (cachedBlobUrl) {
+      await playDirectAudioStation({ ...st, streamUrl: cachedBlobUrl }, activeList);
+      return;
+    }
+    await playDirectAudioStation(st, activeList);
+  };
+
+  const handleDownloadOffline = async (e: React.MouseEvent, st: DirectAudioStation) => {
+    e.stopPropagation();
+    if (downloadingId) return;
+    setDownloadingId(st.id);
+    setOfflineNotice(null);
+    const res = await downloadAudioTrackOffline({
+      id: st.id,
+      name: st.name,
+      artist: st.genre,
+      streamUrl: st.streamUrl,
+      favicon: st.favicon,
+      country: st.country
+    });
+    setDownloadingId(null);
+    if (res.ok) {
+      const updated = await listOfflineAudioTracks();
+      setOfflineTracks(updated);
+      setOfflineNotice(`✓ "${st.name}" guardado para escuchar sin internet.`);
+    } else {
+      setOfflineNotice(res.error || 'No se pudo guardar offline.');
+    }
+  };
+
+  const handleRemoveOffline = async (e: React.MouseEvent, st: DirectAudioStation) => {
+    e.stopPropagation();
+    const updated = await removeOfflineAudioTrack(st.id, st.streamUrl);
+    setOfflineTracks(updated);
+    setOfflineNotice(`Eliminado de descargas offline.`);
+  };
 
   if (!audioState.current && !drawerOpen) {
     return null;
@@ -150,6 +224,19 @@ export const SpotifyAudioBar: React.FC = () => {
               </button>
               <button
                 type="button"
+                className={`ya-spot-mood-chip ${showOfflineOnly ? 'is-active' : ''}`}
+                onClick={() => {
+                  setShowOfflineOnly((v) => !v);
+                  void listOfflineAudioTracks().then(setOfflineTracks);
+                }}
+                title="Temas guardados en caché para escuchar sin internet (modo avión / subte)"
+                style={{ borderColor: 'rgba(52, 211, 153, 0.45)', background: 'rgba(16, 185, 129, 0.16)' }}
+              >
+                <WifiOff size={13} color="#34d399" />
+                <span>Guardados Offline ({offlineTracks.length})</span>
+              </button>
+              <button
+                type="button"
                 className={`ya-spot-mood-chip ${eqOpen ? 'is-active' : ''}`}
                 onClick={() => setEqOpen((v) => !v)}
                 title="Ecualizador de 5 bandas con Bass Boost, Rock, Jazz, Pop y Acústico"
@@ -181,6 +268,7 @@ export const SpotifyAudioBar: React.FC = () => {
                     type="button"
                     className={`ya-spot-mood-chip ${isActive ? 'is-active' : ''}`}
                     onClick={() => {
+                      setShowOfflineOnly(false);
                       setSearchResults([]);
                       void playSpotifyAudioMood(m.id);
                     }}
@@ -272,6 +360,23 @@ export const SpotifyAudioBar: React.FC = () => {
               </div>
             )}
 
+            {offlineNotice && (
+              <div
+                style={{
+                  margin: '4px 0 8px',
+                  padding: '7px 11px',
+                  borderRadius: 10,
+                  background: 'rgba(16, 185, 129, 0.14)',
+                  border: '1px solid rgba(52, 211, 153, 0.35)',
+                  color: '#d1fae5',
+                  fontSize: 11.5,
+                  fontWeight: 600
+                }}
+              >
+                {offlineNotice}
+              </div>
+            )}
+
             {audioState.error && (
               <div className="ya-spot-error" role="alert">
                 {audioState.error}
@@ -285,13 +390,24 @@ export const SpotifyAudioBar: React.FC = () => {
                 </div>
               ) : (
                 activeList.map((st) => {
-                  const isCurrent = audioState.current?.streamUrl === st.streamUrl;
+                  const isCurrent = audioState.current?.id === st.id || audioState.current?.streamUrl === st.streamUrl;
+                  const isSavedOffline = offlineTracks.some(
+                    (t) => t.id === st.id || t.streamUrl === st.streamUrl
+                  );
+                  const canDownload = isLegalOfflineAudioUrl(st.streamUrl);
                   return (
-                    <button
+                    <div
                       key={st.id}
-                      type="button"
                       className={`ya-spot-item ${isCurrent ? 'is-current' : ''}`}
-                      onClick={() => void playDirectAudioStation(st, activeList)}
+                      role="button"
+                      tabIndex={0}
+                      onClick={() => void handlePlayStationSmart(st)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          void handlePlayStationSmart(st);
+                        }
+                      }}
                     >
                       <span className="ya-spot-item-icon">
                         {isCurrent && audioState.isPlaying ? (
@@ -313,7 +429,52 @@ export const SpotifyAudioBar: React.FC = () => {
                           {audioState.isLoading ? 'Cargando...' : audioState.isPlaying ? 'SONANDO' : 'PAUSA'}
                         </span>
                       )}
-                    </button>
+                      {showOfflineOnly ? (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleRemoveOffline(e, st)}
+                          title="Quitar de descargas offline"
+                          aria-label="Quitar de descargas offline"
+                          style={{
+                            border: 'none',
+                            background: 'rgba(239, 68, 68, 0.14)',
+                            color: '#fca5a5',
+                            borderRadius: 8,
+                            padding: 6,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center'
+                          }}
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      ) : canDownload ? (
+                        <button
+                          type="button"
+                          onClick={(e) => void handleDownloadOffline(e, st)}
+                          title={isSavedOffline ? 'Guardado para escuchar offline' : 'Guardar para escuchar sin internet'}
+                          aria-label={isSavedOffline ? 'Guardado offline' : 'Guardar offline'}
+                          style={{
+                            border: 'none',
+                            background: isSavedOffline ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255, 255, 255, 0.08)',
+                            color: isSavedOffline ? '#34d399' : '#cbd5e1',
+                            borderRadius: 8,
+                            padding: 6,
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center'
+                          }}
+                        >
+                          {downloadingId === st.id ? (
+                            <Loader2 size={13} className="ya-spot-spin" />
+                          ) : isSavedOffline ? (
+                            <Check size={13} />
+                          ) : (
+                            <Download size={13} />
+                          )}
+                        </button>
+                      ) : null}
+                    </div>
                   );
                 })
               )}

@@ -8,20 +8,21 @@ import { checkAndApplyAutomaticUpdate } from './lib/forceUpdate';
 // Ejecutar detector forzoso de actualización de versión
 checkAndApplyAutomaticUpdate();
 
-// ── PURGA TOTAL DE CACHÉS Y SERVICE WORKERS ─────────────────────────
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then((registrations) => {
-    for (const reg of registrations) {
-      reg.unregister().catch(() => {});
-    }
-  }).catch(() => {});
-}
-if ('caches' in window) {
-  caches.keys().then((keys) => {
-    for (const key of keys) {
-      caches.delete(key).catch(() => {});
-    }
-  }).catch(() => {});
+// ── SERVICE WORKER PWA OFFLINE SEGURO (Network-First HTML + Cache-First Assets/Audio) ──
+if (
+  typeof window !== 'undefined' &&
+  'serviceWorker' in navigator &&
+  window.location.hostname !== 'localhost' &&
+  window.location.hostname !== '127.0.0.1'
+) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+      })
+      .catch(() => {});
+  });
 }
 
 createRoot(document.getElementById('root')!).render(

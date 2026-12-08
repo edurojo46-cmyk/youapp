@@ -1657,7 +1657,12 @@ export async function buildAtlasDraftSignal(opts: {
   bypassCache?: boolean;
   onProgress?: (stepIndex: number, label: string) => void;
 }): Promise<AtlasDraftSignal | null> {
-  const rawClean = sanitizeTerm(opts.topic);
+  const rawClean = sanitizeTerm(opts.topic)
+    .replace(
+      /^(?:los\s+)?(?:grandes\s+[eé]xitos|mejores\s+(?:temas|canciones|[eé]xitos|videos)|lo\s+mejor|cl[aá]sicos|[eé]xitos|hits|top\s*\d+)\s+(?:de\s+|del\s+)?/i,
+      ''
+    )
+    .trim();
   if (rawClean.length < 2) return null;
 
   const activeCountry = getActiveCountryProfile();
@@ -1667,7 +1672,7 @@ export async function buildAtlasDraftSignal(opts: {
 
   const targetCount = opts.count ?? 10;
   const isEnglishMarket = activeCountry.regionGroup === 'us';
-  const draftCacheKey = `v10|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v11|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -2850,12 +2855,15 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
 
-  // Aplicar Dirección Editorial ATLAS (cero Error 150 conocidos + anti-clickbait + máx 2/canal + Ritmo de Director)
+  // Si el usuario pidió un artista/banda concreta (y hay pocos canales distintos), permitir hasta 6 temas del canal oficial
+  const uniqueFinalChannels = new Set(diverseFinal.map((v) => normSemantic(v.channelName || ''))).size;
+  const effectiveMaxPerChannel = effectiveStyle === 'musica' && uniqueFinalChannels <= 5 ? 6 : 2;
+  // Aplicar Dirección Editorial ATLAS (cero Error 150 conocidos + anti-clickbait + Ritmo de Director)
   const editoriallyCurated = await curateAndSequenceEditorialSignal(diverseFinal, {
     targetCount,
     topic: cleanTopic,
     style: effectiveStyle,
-    maxPerChannel: 2
+    maxPerChannel: effectiveMaxPerChannel
   });
   const directorFinal = editoriallyCurated.length > 0 ? editoriallyCurated : diverseFinal;
 

@@ -1970,6 +1970,26 @@ export default function Home() {
                   : '¿Qué querés ver o escuchar?'}
             </h1>
 
+            {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
+              <p
+                style={{
+                  margin: '4px 0 2px',
+                  maxWidth: '520px',
+                  fontSize: '14px',
+                  lineHeight: 1.45,
+                  letterSpacing: '-0.01em',
+                  color: 'rgba(226, 232, 240, 0.76)',
+                  fontWeight: 420,
+                  textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
+                }}
+              >
+                Tu próxima canción favorita todavía no la conocés.{' '}
+                <span style={{ color: 'rgba(248, 250, 252, 0.94)', fontWeight: 560 }}>
+                  Menos de lo mismo. Más mundo.
+                </span>
+              </p>
+            )}
+
             {(atlasTranscript || atlasReplyText) && (
               <p className="home-hero-voice-hint">
                 {atlasTranscript ? `«${atlasTranscript}»` : atlasReplyText}

@@ -2395,33 +2395,30 @@ export default function Home() {
                   >
                     {[
                       {
-                        group: '🎵 Música & Climas',
+                        group: '🎵 Música a tu medida',
                         items: [
-                          { label: 'Música Oro (1.000+ joyas)', action: () => void handleLaunchHiddenGems('musica oro') },
-                          { label: 'Ethio-Jazz de los 70', cmd: 'ethio-jazz' },
-                          { label: 'Etta James y soul clásico', cmd: 'Etta James soul clasico' },
-                          { label: 'Música cálida para tomar un vino', cmd: 'musica calida para tomar un vino de noche' },
-                          { label: 'Jazz japonés nocturno', cmd: 'joyas de japon' }
+                          { label: '💎 Joyas Diamante (1.068 HD)', action: () => void handleLaunchHiddenGems('musica oro') },
+                          { label: '📻 Música de tu época', action: () => navigate('/disqueria') },
+                          { label: '🍷 Cálida para la noche', cmd: 'musica calida para tomar un vino de noche' },
+                          { label: '🎸 Poneme Soda Stereo', cmd: 'Soda Stereo' }
                         ]
                       },
                       {
-                        group: '🎬 Cine & Cinemateca',
+                        group: '🎬 Cine & Documentales',
                         items: [
-                          { label: 'Cine Oro (películas completas)', action: () => void handleLaunchCineOro() },
-                          { label: 'Cine japonés (Kurosawa / Ozu)', cmd: 'pelicula completa Akira Kurosawa Yasujiro Ozu' },
-                          { label: 'Cine negro clásico', cmd: 'pelicula completa film noir clasico' },
-                          { label: 'Cine argentino de autor', cmd: 'pelicula completa cine argentino clasico' },
-                          { label: 'Documentales de ciencia e historia', cmd: 'DW Documental completo ciencia historia' }
+                          { label: '🎞️ Cine Oro (películas completas)', action: () => void handleLaunchCineOro() },
+                          { label: '🕵️ Cine negro y suspenso clásico', cmd: 'pelicula completa film noir clasico' },
+                          { label: '🇦🇷 Cine argentino de autor', cmd: 'pelicula completa cine argentino clasico' },
+                          { label: '🌍 Documentales de historia y ciencia', cmd: 'DW Documental completo ciencia historia' }
                         ]
                       },
                       {
-                        group: '🎙️ Voz, Rutinas & Viajes',
+                        group: '🎙️ Pedidos inteligentes',
                         items: [
+                          { label: '📰 Noticiero ATLAS de hoy', action: () => void handleLaunchLatestNews() },
                           { label: '🌍 País × Década (Máquina del Tiempo)', action: () => setTimeMachineOpen(true) },
-                          { label: '🎧 Audio 24/7 (pantalla apagada)', action: () => openSpotifyAudioDrawer() },
-                          { label: 'Resumen de noticias de hoy', cmd: 'resumen del dia' },
-                          { label: 'Tango y apagate en 30 min', cmd: 'poneme tango y apagate en 30 minutos' },
-                          { label: 'Seguí donde dejé', cmd: 'segui donde deje' }
+                          { label: '🌙 Tango y apagate en 30 min', cmd: 'poneme tango y apagate en 30 minutos' },
+                          { label: '▶️ Seguí donde dejé', cmd: 'segui donde deje' }
                         ]
                       }
                     ].map((section) => (

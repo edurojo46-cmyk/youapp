@@ -208,7 +208,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   };
   const [knobDragX, setKnobDragX] = useState<number>(0);
   const [isDraggingKnob, setIsDraggingKnob] = useState<boolean>(false);
-  const knobStartRef = useRef<{ x: number; moved: number; pointerId: number } | null>(null);
+  const knobStartRef = useRef<{ x: number; y: number; moved: number; pointerId: number } | null>(null);
 
   useEffect(() => {
     return subscribeAvatarSummary(setAvatarActive);
@@ -280,7 +280,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     } catch {
       // ignore
     }
-    knobStartRef.current = { x: e.clientX, moved: 0, pointerId: e.pointerId };
+    knobStartRef.current = { x: e.clientX, y: e.clientY, moved: 0, pointerId: e.pointerId };
     setIsDraggingKnob(true);
     setKnobDragX(0);
   };
@@ -289,7 +289,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const st = knobStartRef.current;
     if (!st || st.pointerId !== e.pointerId) return;
     const dx = e.clientX - st.x;
-    st.moved = Math.max(st.moved, Math.abs(dx));
+    const dy = e.clientY - st.y;
+    st.moved = Math.max(st.moved, Math.abs(dx), Math.abs(dy));
     const clamped = Math.max(-24, Math.min(24, dx));
     setKnobDragX(clamped);
   };
@@ -297,7 +298,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const finishKnobGesture = (e: React.PointerEvent<HTMLDivElement>) => {
     const st = knobStartRef.current;
     if (!st || st.pointerId !== e.pointerId) return;
-    const finalDx = Math.max(-24, Math.min(24, e.clientX - st.x));
+    const rawDx = e.clientX - st.x;
+    const rawDy = e.clientY - st.y;
+    const finalDx = Math.max(-24, Math.min(24, rawDx));
     const totalMoved = st.moved;
     knobStartRef.current = null;
     setIsDraggingKnob(false);
@@ -308,7 +311,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       // ignore
     }
 
-    if (finalDx <= -14) {
+    // Deslizante vertical en la Perilla YOUAPP: bajar abre toda la consola unificada; subir la pliega
+    if (Math.abs(rawDy) > Math.abs(rawDx) && Math.abs(rawDy) >= 18) {
+      setLeftMenuOpen(false);
+      setRightMenuOpen(false);
+      setIsOpen(rawDy > 0);
+    } else if (finalDx <= -14) {
       setRightMenuOpen(false);
       setLeftMenuOpen((v) => !v);
     } else if (finalDx >= 14) {

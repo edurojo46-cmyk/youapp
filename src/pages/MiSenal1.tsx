@@ -1969,9 +1969,6 @@ export default function MiSenal1() {
   const [swappingBlockId, setSwappingBlockId] = useState<string | null>(null);
   const [activeLinerNote, setActiveLinerNote] = useState<ArtistLinerNote | null>(null);
   const [launchingBridgeArtist, setLaunchingBridgeArtist] = useState<string | null>(null);
-  const [playerDrawerOpen, setPlayerDrawerOpen] = useState(false);
-  const drawerTouchStartYRef = useRef<number | null>(null);
-  const drawerDidDragRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -4800,9 +4797,10 @@ export default function MiSenal1() {
             </div>
           )}
 
-          {/* BARRA EDITORIAL + SMARTBAR DESPLEGABLES CON PUNTO BLANCO */}
+          {/* CONSOLA UNIFICADA DESPLEGABLE DESDE LA PERILLA YOUAPP (x2 + SmartBar + Resonancia + Guardar + Compartir + ATLAS DJ) */}
           <PlayerControlsDrawer
             handleVariant="white-dot"
+            defaultOpenDesktop={false}
             quickSaveItem={
               currentBlock
                 ? {
@@ -5289,25 +5287,8 @@ export default function MiSenal1() {
               }
             />
           </div>
-          </PlayerControlsDrawer>
-          {isStageExpanded && (
-            <button
-              type="button"
-              className="ms-fs-exit-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                setIsStageExpanded(false);
-              }}
-              title="Salir de pantalla ampliada (Esc)"
-              aria-label="Salir de pantalla ampliada"
-            >
-              <Minimize2 size={15} />
-              <span>Salir (Esc)</span>
-            </button>
-          )}
-          </section>
 
-          {/* BARRA SIEMPRE VISIBLE DEBAJO DEL REPRODUCTOR: 🌊 RESONANCIA + GUARDAR SEÑAL + COMPARTIR + FLOTANTE */}
+          {/* HERRAMIENTAS ATLAS DJ UNIFICADAS ADENTRO DE LA PERILLA YOUAPP (Resonancia · Infinita · Guardar · Compartir · Flotante · Puentes) */}
           {currentBlock && (() => {
             const ciNow = currentBlock.contentItem as any;
             const ytNowId =
@@ -5323,23 +5304,20 @@ export default function MiSenal1() {
                 className="ms-atlas-resonancia-strip"
                 style={{
                   margin: '8px 0 4px',
-                  padding: playerDrawerOpen ? '12px 14px 8px' : '6px 14px',
-                  borderRadius: 18,
+                  padding: '10px 14px',
+                  borderRadius: 16,
                   background:
                     'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 41, 59, 0.62))',
                   backdropFilter: 'blur(18px) saturate(165%)',
                   WebkitBackdropFilter: 'blur(18px) saturate(165%)',
                   border: '1px solid rgba(255, 255, 255, 0.16)',
                   boxShadow:
-                    'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 22px rgba(15, 23, 42, 0.2)',
+                    'inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 8px 20px rgba(15, 23, 42, 0.2)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: playerDrawerOpen ? 10 : 0,
-                  transition: 'padding 0.2s ease'
+                  gap: 8
                 }}
               >
-                {playerDrawerOpen && (
-                <>
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9 }}>
                   {ytNowId && nowTitle && (
                     <button
@@ -5805,140 +5783,26 @@ export default function MiSenal1() {
                     </div>
                   );
                 })()}
-                </>
-                )}
-
-                {/* PERILLA ADENTRO DEL BORDE INFERIOR: baja junto con la cortina y sube para plegar */}
-                <button
-                  type="button"
-                  onPointerDown={(e) => {
-                    drawerTouchStartYRef.current = e.clientY;
-                    drawerDidDragRef.current = false;
-                    try {
-                      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                    } catch {
-                      // ignore
-                    }
-                  }}
-                  onPointerMove={(e) => {
-                    const startY = drawerTouchStartYRef.current;
-                    if (startY === null) return;
-                    const dy = e.clientY - startY;
-                    if (dy >= 18) {
-                      drawerDidDragRef.current = true;
-                      drawerTouchStartYRef.current = null;
-                      setPlayerDrawerOpen(true);
-                    } else if (dy <= -18) {
-                      drawerDidDragRef.current = true;
-                      drawerTouchStartYRef.current = null;
-                      setPlayerDrawerOpen(false);
-                    }
-                  }}
-                  onPointerUp={() => {
-                    drawerTouchStartYRef.current = null;
-                  }}
-                  onPointerCancel={() => {
-                    drawerTouchStartYRef.current = null;
-                  }}
-                  onClick={() => {
-                    if (drawerDidDragRef.current) {
-                      drawerDidDragRef.current = false;
-                      return;
-                    }
-                    setPlayerDrawerOpen((prev) => !prev);
-                  }}
-                  aria-expanded={playerDrawerOpen}
-                  aria-label={playerDrawerOpen ? 'Subir perilla y ocultar herramientas' : 'Bajar perilla y mostrar herramientas'}
-                  style={{
-                    width: '100%',
-                    border: 0,
-                    borderTop: playerDrawerOpen ? '1px solid rgba(255, 255, 255, 0.1)' : 0,
-                    background: 'transparent',
-                    padding: playerDrawerOpen ? '7px 0 2px' : '2px 0',
-                    cursor: 'grab',
-                    touchAction: 'none',
-                    userSelect: 'none',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    gap: 5,
-                    color: '#e2e8f0'
-                  }}
-                >
-                  {!playerDrawerOpen && (
-                    <div
-                      style={{
-                        width: '100%',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        fontSize: 12,
-                        color: 'rgba(226, 232, 240, 0.9)'
-                      }}
-                    >
-                      <span
-                        style={{
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                          whiteSpace: 'nowrap',
-                          minWidth: 0,
-                          textAlign: 'left'
-                        }}
-                      >
-                        {ciNow?.djReason ? (
-                          <>
-                            <strong style={{ color: '#38bdf8', fontWeight: 700 }}>🎛️ ATLAS DJ · </strong>
-                            {String(ciNow.djReason)}
-                          </>
-                        ) : (
-                          <>
-                            <strong style={{ color: '#38bdf8', fontWeight: 700 }}>🎛️ Herramientas · </strong>
-                            Resonancia, Guardar, Compartir y Puentes
-                          </>
-                        )}
-                      </span>
-                      <span
-                        style={{
-                          flexShrink: 0,
-                          fontSize: 11,
-                          fontWeight: 700,
-                          color: '#7dd3fc',
-                          letterSpacing: '0.02em'
-                        }}
-                      >
-                        Bajar ▾
-                      </span>
-                    </div>
-                  )}
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 44,
-                      height: 4,
-                      borderRadius: 999,
-                      background: playerDrawerOpen
-                        ? 'rgba(56, 189, 248, 0.85)'
-                        : 'rgba(255, 255, 255, 0.36)',
-                      transition: 'background 0.2s ease'
-                    }}
-                  />
-                  {playerDrawerOpen && (
-                    <span
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        color: 'rgba(125, 211, 252, 0.88)',
-                        letterSpacing: '0.03em'
-                      }}
-                    >
-                      Subir ▴
-                    </span>
-                  )}
-                </button>
               </div>
             );
           })()}
+          </PlayerControlsDrawer>
+          {isStageExpanded && (
+            <button
+              type="button"
+              className="ms-fs-exit-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsStageExpanded(false);
+              }}
+              title="Salir de pantalla ampliada (Esc)"
+              aria-label="Salir de pantalla ampliada"
+            >
+              <Minimize2 size={15} />
+              <span>Salir (Esc)</span>
+            </button>
+          )}
+          </section>
 
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalClipboardBanner

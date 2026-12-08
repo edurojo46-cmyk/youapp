@@ -1969,6 +1969,8 @@ export default function MiSenal1() {
   const [swappingBlockId, setSwappingBlockId] = useState<string | null>(null);
   const [activeLinerNote, setActiveLinerNote] = useState<ArtistLinerNote | null>(null);
   const [launchingBridgeArtist, setLaunchingBridgeArtist] = useState<string | null>(null);
+  const [playerDrawerOpen, setPlayerDrawerOpen] = useState(false);
+  const drawerTouchStartYRef = useRef<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -5318,22 +5320,114 @@ export default function MiSenal1() {
             return (
               <div
                 className="ms-atlas-resonancia-strip"
+                onTouchStart={(e) => {
+                  drawerTouchStartYRef.current = e.touches?.[0]?.clientY ?? null;
+                }}
+                onTouchEnd={(e) => {
+                  const startY = drawerTouchStartYRef.current;
+                  const endY = e.changedTouches?.[0]?.clientY ?? null;
+                  drawerTouchStartYRef.current = null;
+                  if (startY === null || endY === null) return;
+                  const dy = endY - startY;
+                  if (dy > 24 && !playerDrawerOpen) setPlayerDrawerOpen(true);
+                  else if (dy < -24 && playerDrawerOpen) setPlayerDrawerOpen(false);
+                }}
                 style={{
-                  margin: '10px 0 4px',
-                  padding: '10px 14px',
+                  margin: '8px 0 4px',
+                  padding: playerDrawerOpen ? '10px 14px 12px' : '6px 14px',
                   borderRadius: 18,
                   background:
                     'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 41, 59, 0.62))',
                   backdropFilter: 'blur(18px) saturate(165%)',
                   WebkitBackdropFilter: 'blur(18px) saturate(165%)',
-                  border: '1px solid rgba(255, 255, 255, 0.18)',
+                  border: '1px solid rgba(255, 255, 255, 0.16)',
                   boxShadow:
-                    'inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 10px 28px rgba(15, 23, 42, 0.22)',
+                    'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 8px 22px rgba(15, 23, 42, 0.2)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 8
+                  gap: playerDrawerOpen ? 10 : 0,
+                  transition: 'padding 0.2s ease'
                 }}
               >
+                {/* PERILLA DESPLEGABLE DE ARRIBA HACIA ABAJO (tocar o deslizar hacia abajo para abrir herramientas y dejar la grilla libre) */}
+                <button
+                  type="button"
+                  onClick={() => setPlayerDrawerOpen((prev) => !prev)}
+                  aria-expanded={playerDrawerOpen}
+                  aria-label={playerDrawerOpen ? 'Plegar herramientas de señal' : 'Desplegar herramientas de señal'}
+                  style={{
+                    width: '100%',
+                    border: 0,
+                    background: 'transparent',
+                    padding: '2px 0',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 5,
+                    color: '#e2e8f0'
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 38,
+                      height: 4,
+                      borderRadius: 999,
+                      background: playerDrawerOpen
+                        ? 'rgba(56, 189, 248, 0.78)'
+                        : 'rgba(255, 255, 255, 0.34)',
+                      transition: 'background 0.2s ease'
+                    }}
+                  />
+                  <div
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      fontSize: 12,
+                      color: 'rgba(226, 232, 240, 0.9)'
+                    }}
+                  >
+                    <span
+                      style={{
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        whiteSpace: 'nowrap',
+                        minWidth: 0,
+                        textAlign: 'left'
+                      }}
+                    >
+                      {ciNow?.djReason ? (
+                        <>
+                          <strong style={{ color: '#38bdf8', fontWeight: 700 }}>🎛️ ATLAS DJ · </strong>
+                          {String(ciNow.djReason)}
+                        </>
+                      ) : (
+                        <>
+                          <strong style={{ color: '#38bdf8', fontWeight: 700 }}>🎛️ Herramientas · </strong>
+                          Resonancia, Guardar, Compartir y Puentes
+                        </>
+                      )}
+                    </span>
+                    <span
+                      style={{
+                        flexShrink: 0,
+                        fontSize: 11,
+                        fontWeight: 700,
+                        color: '#7dd3fc',
+                        letterSpacing: '0.02em'
+                      }}
+                    >
+                      {playerDrawerOpen ? 'Ocultar ▴' : 'Abrir ▾'}
+                    </span>
+                  </div>
+                </button>
+
+                {playerDrawerOpen && (
+                <>
                 <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 9 }}>
                   {ytNowId && nowTitle && (
                     <button
@@ -5799,6 +5893,8 @@ export default function MiSenal1() {
                     </div>
                   );
                 })()}
+                </>
+                )}
               </div>
             );
           })()}

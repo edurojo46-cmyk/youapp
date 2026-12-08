@@ -934,21 +934,39 @@ export default function Home() {
             style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
           } | null;
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
-            setAtlasTranscript('');
-            setAtlasReplyText(aiJson.reply);
-            pushAtlasVoiceTurn('atlas', aiJson.reply);
-            aiSpokeAlready = true;
-            if (aiJson.action === 'chat') {
-              // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono si estamos en charla o hizo una pregunta
-              await speakPiperHostLine(aiJson.reply, true);
-              if (chatModeRef.current || aiJson.reply.trim().endsWith('?')) {
-                window.setTimeout(() => {
-                  if (chatModeRef.current || !atlasListening) {
-                    toggleAtlasVoiceListener();
-                  }
-                }, 260);
+            // Si el usuario buscó un nombre propio/artista corto en la barra de inicio (ej. "roxana", "adele", "shakira")
+            // y la IA lo confundió con una presentación personal ("¡Hola, Roxana!"), NO frenar en chat: armar la señal.
+            const rawWordCount = cleanRaw.trim().split(/\s+/).filter(Boolean).length;
+            const looksLikeBareSearchName =
+              !chatModeRef.current &&
+              rawWordCount >= 1 &&
+              rawWordCount <= 3 &&
+              !/[?¿]/.test(cleanRaw) &&
+              !/^(hola|buen[oa]s?|chau|adi[oó]s|gracias|si|s[ií]|no|ok|dale|perfecto|genial|ayuda|como\s+estas|que\s+tal)\b/i.test(
+                low
+              );
+            const aiMisreadAsGreeting =
+              looksLikeBareSearchName &&
+              aiJson.action === 'chat' &&
+              /^(¡?hola|buen[oa]s|saludos|un\s+gusto|qu[eé]\s+tal)/i.test(aiJson.reply.trim());
+
+            if (!aiMisreadAsGreeting) {
+              setAtlasTranscript('');
+              setAtlasReplyText(aiJson.reply);
+              pushAtlasVoiceTurn('atlas', aiJson.reply);
+              aiSpokeAlready = true;
+              if (aiJson.action === 'chat') {
+                // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono si estamos en charla o hizo una pregunta
+                await speakPiperHostLine(aiJson.reply, true);
+                if (chatModeRef.current || aiJson.reply.trim().endsWith('?')) {
+                  window.setTimeout(() => {
+                    if (chatModeRef.current || !atlasListening) {
+                      toggleAtlasVoiceListener();
+                    }
+                  }, 260);
+                }
+                return;
               }
-              return;
             }
             // Herramienta unificada: Leer diario o nota completa por contexto
             if (aiJson.action === 'read_news') {
@@ -1021,7 +1039,9 @@ export default function Home() {
             }
             // Si en medio de la charla pidió reproducir algo, salimos del Modo Charla y lanzamos la señal
             if (chatModeRef.current) setChatMode(false);
-            void speakPiperHostLine(aiJson.reply, true);
+            if (!aiMisreadAsGreeting) {
+              void speakPiperHostLine(aiJson.reply, true);
+            }
             if (
               aiJson.action === 'gems' &&
               !/\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|trompeta|pianista|francesa)\b/i.test(low)
@@ -1061,27 +1081,35 @@ export default function Home() {
         .trim();
 
       const rawFinalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
-      const finalTopic = /^(noticias?|ultimas?\s+noticias?|noticias?\s+ultimas?|noticiero|noticias?\s+de\s+hoy|ultimo\s+momento)$/i.test(
+      // Corrección fonética/ortográfica común en español: "roxana" -> "Rosana" (cantautora) salvo que mencione apellido (ej. Kreimer/Carabajal)
+      const normalizedPhoneticTopic = /^\s*(?:grandes\s+[eé]xitos\s+de\s+|canciones\s+de\s+|m[uú]sica\s+de\s+)?roxana\s*$/i.test(
         rawFinalTopic
+      )
+        ? 'Rosana'
+        : rawFinalTopic;
+      const finalTopic = /^(noticias?|ultimas?\s+noticias?|noticias?\s+ultimas?|noticiero|noticias?\s+de\s+hoy|ultimo\s+momento)$/i.test(
+        normalizedPhoneticTopic
           .normalize('NFD')
           .replace(/[\u0300-\u036f]/g, '')
           .trim()
       )
         ? 'noticias argentina hoy'
-        : rawFinalTopic;
+        : normalizedPhoneticTopic;
       const detectedStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
         aiStyle ||
-        (/\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)
-          ? 'pelicula'
-          : /\b(documental|documentales|historia|universo|ciencia|naturaleza|patagonia)\b/.test(low)
-            ? 'documental'
-            : /\b(noticia|noticias|noticiero|actualidad|ultimo momento|ultimas noticias|lo ultimo|novedades|de hoy|economia|politica|deportes hoy)\b/.test(low)
-              ? 'noticias'
-              : /\b(musica|rock|recital|recitales|canciones|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|jazz|blues)\b/.test(
-                    low
-                  )
-                ? 'musica'
-                : 'general');
+        (normalizedPhoneticTopic === 'Rosana'
+          ? 'musica'
+          : /\b(pelicula|peliculas|cine|film|thriller|suspenso|comedia)\b/.test(low)
+            ? 'pelicula'
+            : /\b(documental|documentales|historia|universo|ciencia|naturaleza|patagonia)\b/.test(low)
+              ? 'documental'
+              : /\b(noticia|noticias|noticiero|actualidad|ultimo momento|ultimas noticias|lo ultimo|novedades|de hoy|economia|politica|deportes hoy)\b/.test(low)
+                ? 'noticias'
+                : /\b(musica|rock|recital|recitales|canciones|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|jazz|blues|rosana|roxana)\b/.test(
+                      low
+                    )
+                  ? 'musica'
+                  : 'general');
 
       if (!aiSpokeAlready) {
         const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;

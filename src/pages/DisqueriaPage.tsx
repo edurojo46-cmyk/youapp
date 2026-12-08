@@ -93,6 +93,15 @@ const DAILY_MOMENTS: Array<{
 
 const GOLD_COLLECTIONS: ShelfItem[] = [
   {
+    id: 'oro-platino',
+    title: 'Música Platino',
+    subtitle: 'Top 1.000 de toda la bóveda por Ratio de Amor real (likes/vistas ≥ 3,2% · 0 relleno)',
+    badge: 'PLATINO',
+    themeQuery: 'musica platino',
+    vaultTag: 'musica-platino',
+    accent: '#e2e8f0'
+  },
+  {
     id: 'oro-produccion',
     title: 'Producción',
     subtitle: 'Elegidos por especialistas: Bandcamp Daily, Pitchfork, Aquarium Drunkard, NPR, Strut',
@@ -100,15 +109,6 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
     themeQuery: 'produccion',
     vaultTag: 'especialista-curado',
     accent: '#2dd4bf'
-  },
-  {
-    id: 'oro-ratio-amor',
-    title: 'Ratio de Amor',
-    subtitle: 'Top 50 con mayor porcentaje real de Me Gusta sobre vistas (2,5% a 5,8%)',
-    badge: 'TOP 50',
-    themeQuery: 'ratio de amor',
-    vaultTag: 'ratio-de-amor',
-    accent: '#fb7185'
   },
   {
     id: 'oro-all',

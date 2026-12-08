@@ -1031,6 +1031,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\bexp-cercle\b|\bcercle\b/i, label: '🎙️ Experto · Cercle Live', tags: ['exp-cercle'] },
   { match: /\bexp-boiler-room\b|\bboiler room\b/i, label: '🎙️ Experto · Boiler Room', tags: ['exp-boiler-room'] },
   { match: /\bexp-stones-throw\b|\bstones throw\b/i, label: '🎙️ Experto · Stones Throw', tags: ['exp-stones-throw'] },
+  { match: /\b(musica platino|m[uú]sica platino|musica-platino|platino)\b/i, label: '💎 Música Platino · Top 1.000 Mayor Ratio de Amor', tags: ['musica-platino'] },
   { match: /\b(ratio de amor|ratio-de-amor|love ratio|alta-aprobacion)\b/i, label: '❤️ Ratio de Amor · Top 50 (Mayor % de Me Gusta)', tags: ['ratio-de-amor'] },
   { match: /\b(produccion|producci[oó]n|especialista-curado|especialistas)\b/i, label: '🧭 Producción · Elegidos por Especialistas', tags: ['especialista-curado'] },
   { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
@@ -1205,7 +1206,9 @@ async function fetchHiddenGemsFromVault(params: {
     // Separación Canciones vs Conciertos largos (>= 15 min):
     // En señales normales de canciones evitamos sets de 45 min en el medio; en modo Conciertos los mostramos completos.
     const isConcertMode = Boolean(
-      resolvedTheme?.tags.includes('concierto-vivo') || resolvedTheme?.tags.includes('ratio-de-amor')
+      resolvedTheme?.tags.includes('concierto-vivo') ||
+        resolvedTheme?.tags.includes('ratio-de-amor') ||
+        resolvedTheme?.tags.includes('musica-platino')
     );
     const formatFiltered = isConcertMode
       ? rawData

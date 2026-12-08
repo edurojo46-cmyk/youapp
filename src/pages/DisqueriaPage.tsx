@@ -359,6 +359,22 @@ const CULT_GENRES: ShelfItem[] = [
   }
 ];
 
+const AGE_BANDS_LATAM: Array<{
+  id: string;
+  range: string;
+  vibe: string;
+  themeQuery: string;
+  accent: string;
+}> = [
+  { id: 'age-16-20', range: '16–20', vibe: 'Nueva escena · Neo-Soul · Indie · COLORS · Lo-Fi', themeQuery: 'edad-16-20', accent: '#2dd4bf' },
+  { id: 'age-21-30', range: '21–30', vibe: 'Indie Latino · Groove · KEXP · Sesiones en vivo', themeQuery: 'edad-21-30', accent: '#38bdf8' },
+  { id: 'age-31-40', range: '31–40', vibe: 'Rock 90s–2000s · Trip-Hop · Soul moderno · Cantautores', themeQuery: 'edad-31-40', accent: '#818cf8' },
+  { id: 'age-41-50', range: '41–50', vibe: 'Rock Nacional 80s–90s · Blues · Bossa · Salsa Brava', themeQuery: 'edad-41-50', accent: '#f472b6' },
+  { id: 'age-51-60', range: '51–60', vibe: 'Rock 70s–80s · Funk/Soul · Jazz · Piazzolla', themeQuery: 'edad-51-60', accent: '#fb923c' },
+  { id: 'age-61-70', range: '61–70', vibe: 'Clásicos 60s–70s · Bossa · Bolero · Folklore · Piano', themeQuery: 'edad-61-70', accent: '#fbbf24' },
+  { id: 'age-71-80', range: '71–80', vibe: 'Tango Clásico · Bolero · Folklore de raíz · Clásica', themeQuery: 'edad-71-80', accent: '#cbd5e1' }
+];
+
 const DECADES: Array<{ id: string; label: string; vibe: string; accent: string }> = [
   { id: '1950s', label: '1950s', vibe: 'Jazz fundacional · Tango · Rock & Roll', accent: '#cbd5e1' },
   { id: '1960s', label: '1960s', vibe: 'Bossa Nova · Motown · Soul · Beat', accent: '#fbbf24' },
@@ -1409,6 +1425,50 @@ export default function DisqueriaPage() {
             </div>
           </section>
         )}
+
+        <section className="disq-section" aria-label="Por tu Edad en Latinoamérica">
+          <div className="disq-section-head">
+            <Sparkles size={16} color="#f472b6" />
+            <h2>Por tu Edad · Latinoamérica (16 a 80 años)</h2>
+          </div>
+          <div className="disq-decades-grid">
+            {AGE_BANDS_LATAM.map((a) => {
+              const isBusy = launchingId === a.id;
+              const pickedCount = rockolaCountByKey[a.id] || 0;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={`disq-decade-tile ${pickedCount > 0 ? 'is-picked' : ''}`}
+                  disabled={Boolean(launchingId || buildingRockola)}
+                  onClick={() =>
+                    handleSelectShelf({
+                      key: a.id,
+                      themeQuery: a.themeQuery,
+                      label: `${a.range} años`,
+                      accent: a.accent
+                    })
+                  }
+                >
+                  <div className="disq-decade-top">
+                    <strong style={{ color: a.accent }}>{a.range} años</strong>
+                    {isBusy ? (
+                      <Loader2 size={14} className="disq-spin" />
+                    ) : rockolaMode ? (
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                        {pickedCount > 0 && <span className="disq-picked-mini">×{pickedCount}</span>}
+                        <Plus size={14} color={a.accent} />
+                      </span>
+                    ) : (
+                      <Play size={13} color={a.accent} />
+                    )}
+                  </div>
+                  <span>{a.vibe}</span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
 
         <section className="disq-section">
           <div className="disq-section-head">

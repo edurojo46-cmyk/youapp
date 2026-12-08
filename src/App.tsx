@@ -223,6 +223,7 @@ function App() {
         <Route path="/publicador" element={<Navigate to="/" replace />} />
         <Route path="/redes/acceso" element={<Login social />} />
         <Route path="/login" element={<Login />} />
+        <Route path="/registro" element={<Login />} />
         {/* Rutas públicas para espectadores, control remoto y sitios web incrustados */}
         <Route path="/c/:idOrSlug" element={<PublicChannel />} />
         <Route path="/embed/:idOrSlug" element={<EmbedChannel />} />

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
-import { Mail, Lock, User as UserIcon, ArrowRight, ShieldCheck, KeyRound, ArrowLeft } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, ArrowRight, ShieldCheck, KeyRound, ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useStore } from '../store/useStore';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
@@ -23,8 +23,32 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
   const [name, setName] = useState('');
   
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
+
+  const translateAuthError = (rawMsg?: string): string => {
+    const m = String(rawMsg || '').toLowerCase();
+    if (m.includes('user already registered') || m.includes('already been registered')) {
+      return 'Ese correo ya tiene cuenta en YOUAPP. Tocá «Iniciar sesión» o «¿Olvidaste tu contraseña?».';
+    }
+    if (m.includes('invalid login credentials')) {
+      return 'Correo o contraseña incorrectos. Verificá los datos o tocá «¿Olvidaste tu contraseña?».';
+    }
+    if (m.includes('email not confirmed')) {
+      return 'Tu correo todavía no está confirmado. Revisá tu bandeja de entrada o spam.';
+    }
+    if (m.includes('invalid format') || m.includes('unable to validate email')) {
+      return 'El formato del correo no es válido. Revisá que no tenga espacios ni errores.';
+    }
+    if (m.includes('rate limit') || m.includes('too many requests')) {
+      return 'Demasiados intentos seguidos. Esperá 1 minuto y volvé a intentar.';
+    }
+    if (m.includes('password should be at least')) {
+      return 'La contraseña debe tener al menos 6 caracteres.';
+    }
+    return rawMsg || 'Error en la autenticación. Probá de nuevo.';
+  };
 
   useEffect(() => {
     if (location.pathname === '/registro') {
@@ -45,22 +69,25 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
     setError(null);
     setSuccess(null);
 
+    const cleanEmail = email.trim().toLowerCase();
+    const cleanName = name.trim();
+
     // Validation
-    if (!email) {
-      setError('Por favor, ingresa tu correo electrónico.');
+    if (!cleanEmail) {
+      setError('Por favor, ingresá tu correo electrónico.');
       return;
     }
 
     if (mode === 'forgot') {
       try {
         setLoading(true);
-        const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
           redirectTo: `${window.location.origin}/login`
         });
         if (error) throw error;
         setSuccess('Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.');
       } catch (err: any) {
-        setError(err.message || 'Error al solicitar recuperación de contraseña');
+        setError(translateAuthError(err?.message));
       } finally {
         setLoading(false);
       }
@@ -68,7 +95,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
     }
 
     if (!password) {
-      setError('Por favor, ingresa tu contraseña.');
+      setError('Por favor, ingresá tu contraseña.');
       return;
     }
 
@@ -87,18 +114,18 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
       setLoading(true);
       
       if (mode === 'login') {
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
         if (error) throw error;
         if (data?.user) {
           navigate(destination);
         }
       } else if (mode === 'register') {
         const { data, error } = await supabase.auth.signUp({ 
-          email, 
+          email: cleanEmail, 
           password,
           options: {
             data: {
-              full_name: name
+              full_name: cleanName || cleanEmail.split('@')[0]
             }
           }
         });
@@ -113,7 +140,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
         }
       }
     } catch (err: any) {
-      setError(err.message || 'Error en la autenticación');
+      setError(translateAuthError(err?.message));
     } finally {
       setLoading(false);
     }
@@ -182,9 +209,14 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
               <div className="input-wrapper">
                 <Mail size={20} className="input-icon" />
                 <input 
+                  id="auth-email"
                   type="email" 
                   name="email"
                   autoComplete="email"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  inputMode="email"
                   placeholder="Correo electrónico" 
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
@@ -197,15 +229,37 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                 <div className="input-wrapper">
                   <Lock size={20} className="input-icon" />
                   <input 
-                    type="password" 
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
                     name="password"
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                     placeholder="Contraseña" 
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="premium-input"
+                    style={{ paddingRight: '44px' }}
                     required
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    aria-label={showPassword ? 'Ocultar contraseña' : 'Ver contraseña'}
+                    style={{
+                      position: 'absolute',
+                      right: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      background: 'transparent',
+                      border: 'none',
+                      color: 'rgba(226, 232, 240, 0.72)',
+                      cursor: 'pointer',
+                      padding: 4,
+                      display: 'inline-flex',
+                      alignItems: 'center'
+                    }}
+                  >
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
               )}
 
@@ -213,7 +267,10 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                 <div className="input-wrapper">
                   <Lock size={20} className="input-icon" />
                   <input 
-                    type="password" 
+                    id="auth-confirm-password"
+                    type={showPassword ? 'text' : 'password'}
+                    name="confirmPassword"
+                    autoComplete="new-password"
                     placeholder="Confirmar contraseña" 
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}

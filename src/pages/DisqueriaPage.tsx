@@ -93,6 +93,15 @@ const DAILY_MOMENTS: Array<{
 
 const GOLD_COLLECTIONS: ShelfItem[] = [
   {
+    id: 'oro-diamante',
+    title: 'Diamante',
+    subtitle: 'Lo mejor de lo mejor · Índice 75–100 pts (HD + Ratio de Amor + Conversación + Prueba del tiempo)',
+    badge: 'DIAMANTE',
+    themeQuery: 'diamante',
+    vaultTag: 'indice:diamante',
+    accent: '#38bdf8'
+  },
+  {
     id: 'oro-platino',
     title: 'Música Platino',
     subtitle: 'Top 1.000 de toda la bóveda por Ratio de Amor real (likes/vistas ≥ 3,2% · 0 relleno)',

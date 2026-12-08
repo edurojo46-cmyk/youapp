@@ -632,7 +632,11 @@ export default function Home() {
         void speakPiperHostLine(timeText, true);
         return;
       }
-      if (localIntent?.type === 'vault') {
+      const hasSpecificCulturalQualifier =
+        /\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|divas|trompeta|trompetista|piano|pianista|guitarra|guitarrista|francesa)\b/i.test(
+          low
+        );
+      if (localIntent?.type === 'vault' && !hasSpecificCulturalQualifier) {
         if (localIntent.theme === 'correr') {
           try {
             if ('wakeLock' in navigator && typeof (navigator as any).wakeLock?.request === 'function') {
@@ -703,6 +707,7 @@ export default function Home() {
         return;
       }
       const vaultDirectGenreMatch =
+        !hasSpecificCulturalQualifier &&
         !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia)\b/.test(low) &&
         low.split(/\s+/).length <= 5
           ? low.match(

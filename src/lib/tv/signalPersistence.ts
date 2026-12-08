@@ -71,7 +71,10 @@ export async function persistSignal(signal: CustomSignal): Promise<boolean> {
   }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function persistScheduleMutation(clientSignalId: string, orderedBlockIds: string[]): Promise<boolean> {
+  if (!UUID_RE.test(String(clientSignalId || ''))) return false;
   try {
     const { data: dbSignal, error: fetchError } = await supabase
       .from('custom_signals')
@@ -95,6 +98,7 @@ export async function persistScheduleMutation(clientSignalId: string, orderedBlo
 }
 
 export async function logSignalEvent(clientSignalId: string, blockId: string | null, eventType: string, eventData?: any): Promise<void> {
+  if (!UUID_RE.test(String(clientSignalId || ''))) return;
   try {
     const { data: dbSignal } = await supabase
       .from('custom_signals')

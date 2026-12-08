@@ -129,7 +129,12 @@ export function recordAtlasEarFeedback(
 
 function getAtlasEarBonus(row: { title?: string | null; creator_name?: string | null; tags?: string[] | null }, taste: AtlasEarTasteState): number {
   const profile = classifyTrackFipProfile(row);
-  return (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
+  let bonus = (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  if (tags.includes('calidad:spam') || tags.includes('autenticidad:1')) bonus -= 12;
+  if (tags.includes('calidad:oro')) bonus += 2.2;
+  if (tags.includes('autenticidad:5')) bonus += 1.2;
+  return bonus;
 }
 
 function classifyTrackFipProfile(row: {

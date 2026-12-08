@@ -1,0 +1,30 @@
+name: ATLAS Deep Semantic Curator 18D (Daily · US$ 0)
+
+on:
+  schedule:
+    # Todos los días a las 05:30 UTC (02:30 AR)
+    - cron: '30 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  curate-semantic-18d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run ATLAS Deep Semantic Curator 18D (1,000 videos/day · US$ 0)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/index/atlas-semantic-18d-curator.mjs --limit=1000 --batchSize=25

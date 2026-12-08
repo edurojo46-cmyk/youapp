@@ -152,6 +152,22 @@ function scoreEditorialCandidate(
   if (views >= 50000) score += 5;
   if (views >= 500000) score += 4;
 
+  // 6. Cerebro Editorial 18D (tags semánticos curados por ATLAS/Gemini en youapp_index)
+  const semTags: string[] = Array.isArray(v.tags) ? v.tags : [];
+  if (semTags.length > 0) {
+    if (semTags.includes('calidad:spam') || semTags.includes('autenticidad:1')) score -= 60;
+    else if (semTags.includes('autenticidad:2')) score -= 22;
+    if (semTags.includes('calidad:oro')) score += 18;
+    else if (semTags.includes('calidad:plata')) score += 8;
+    if (semTags.includes('autenticidad:5')) score += 10;
+    if (semTags.includes('evergreen')) score += 5;
+    const hr = new Date().getHours();
+    const activeMoment = hr >= 6 && hr < 12 ? 'momento:manana' : hr >= 12 && hr < 20 ? 'momento:tarde' : 'momento:noche';
+    if (semTags.includes(activeMoment) || (activeMoment === 'momento:noche' && semTags.includes('momento:relax'))) {
+      score += 8;
+    }
+  }
+
   return score;
 }
 
@@ -230,31 +246,47 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   const mainPool = topSlice.slice(0, Math.min(opts.targetCount, topSlice.length));
   const reserveRest = topSlice.slice(mainPool.length);
 
-  // Acto 1 (Gancho #1): mejor puntaje con duración limpia de apertura (2.5 a 22 min si hay)
+  // Acto 1 (Gancho #1): priorizar rol:apertura del Cerebro 18D, o duración limpia de apertura (2.5 a 22 min)
   let openerIdx = 0;
   if (opts.style !== 'pelicula') {
-    const idealOpenerIdx = mainPool.findIndex((it) => {
-      const d = Number(it.video.durationSec || 0);
-      return !CLICKBAIT_OR_NOISE_RE.test(it.video.title || '') && (d === 0 || (d >= 150 && d <= 1320));
+    const semOpenerIdx = mainPool.findIndex((it) => {
+      const t: string[] = Array.isArray(it.video.tags) ? it.video.tags : [];
+      return t.includes('rol:apertura') && !t.includes('calidad:spam');
     });
-    if (idealOpenerIdx >= 0) openerIdx = idealOpenerIdx;
+    if (semOpenerIdx >= 0) {
+      openerIdx = semOpenerIdx;
+    } else {
+      const idealOpenerIdx = mainPool.findIndex((it) => {
+        const d = Number(it.video.durationSec || 0);
+        return !CLICKBAIT_OR_NOISE_RE.test(it.video.title || '') && (d === 0 || (d >= 150 && d <= 1320));
+      });
+      if (idealOpenerIdx >= 0) openerIdx = idealOpenerIdx;
+    }
   }
   const [opener] = mainPool.splice(openerIdx, 1);
 
-  // Acto 4 (Cierre memorable): si hay un especial largo (>= 18 min), reservarlo para el cierre
+  // Acto 4 (Cierre memorable): priorizar rol:cierre 18D o un especial largo (>= 18 min)
   let closer: (typeof mainPool)[number] | null = null;
   if (mainPool.length >= 3 && opts.style !== 'pelicula') {
-    let bestLongIdx = -1;
-    let bestLongDur = 0;
-    mainPool.forEach((it, idx) => {
-      const d = Number(it.video.durationSec || 0);
-      if (d >= 1080 && d > bestLongDur) {
-        bestLongDur = d;
-        bestLongIdx = idx;
-      }
+    const semCloserIdx = mainPool.findIndex((it) => {
+      const t: string[] = Array.isArray(it.video.tags) ? it.video.tags : [];
+      return t.includes('rol:cierre') && !t.includes('calidad:spam');
     });
-    if (bestLongIdx >= 0) {
-      [closer] = mainPool.splice(bestLongIdx, 1);
+    if (semCloserIdx >= 0) {
+      [closer] = mainPool.splice(semCloserIdx, 1);
+    } else {
+      let bestLongIdx = -1;
+      let bestLongDur = 0;
+      mainPool.forEach((it, idx) => {
+        const d = Number(it.video.durationSec || 0);
+        if (d >= 1080 && d > bestLongDur) {
+          bestLongDur = d;
+          bestLongIdx = idx;
+        }
+      });
+      if (bestLongIdx >= 0) {
+        [closer] = mainPool.splice(bestLongIdx, 1);
+      }
     }
   }
 

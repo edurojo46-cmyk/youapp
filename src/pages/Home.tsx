@@ -17,7 +17,12 @@ import {
   Sparkles,
   Star,
   User,
-  Waves
+  Waves,
+  Disc3,
+  Globe,
+  Gem,
+  Headphones,
+  Newspaper
 } from 'lucide-react';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
@@ -2471,7 +2476,7 @@ export default function Home() {
               </div>
             )}
 
-            {/* 7 MÓDULOS CUADRADOS EN CRISTAL TRANSPARENTE GLASEADO (ESTILO LIQUID GLASS) CON MÚSICA ORO EN EL CENTRO */}
+            {/* 7 MÓDULOS CUADRADOS EN CRISTAL NEUTRO LIQUID GLASS (ESTILO APPLE) CON MÚSICA ORO EN EL CENTRO */}
             <div className="home-briefing-row home-crystal-tiles">
               <button
                 type="button"
@@ -2480,10 +2485,7 @@ export default function Home() {
                 title="Explorar Disquería YOUAPP · 20.800+ joyas curadas, 2.569 Música Oro y 32 países"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#2dd4bf', boxShadow: '0 0 12px rgba(45, 212, 191, 0.95)' }}
-                  />
+                  <Disc3 size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">Disquería</span>
               </button>
@@ -2496,10 +2498,7 @@ export default function Home() {
                 title="Máquina del Tiempo Musical · Elegí país y década"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#38bdf8', boxShadow: '0 0 12px rgba(56, 189, 248, 0.9)' }}
-                  />
+                  <Globe size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">País × Década</span>
               </button>
@@ -2512,10 +2511,7 @@ export default function Home() {
                 title="ATLAS Cinéfilo · 250+ películas y documentales completos verificados (sin tráilers)"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#a78bfa', boxShadow: '0 0 12px rgba(167, 139, 250, 0.9)' }}
-                  />
+                  <Film size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">{buildingCineOro ? 'Abriendo…' : 'Cine Oro'}</span>
               </button>
@@ -2525,13 +2521,10 @@ export default function Home() {
                 className="home-crystal-tile is-center-gold"
                 disabled={buildingGems || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="1.000+ obras maestras curadas · cero repeticiones en el día"
+                title="1.068 joyas HD curadas · cero repeticiones en el día"
               >
                 <span className="home-crystal-dot-ring is-gold" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#fbbf24', boxShadow: '0 0 14px rgba(251, 191, 36, 0.95)' }}
-                  />
+                  <Gem size={19} strokeWidth={1.6} color="#fde68a" />
                 </span>
                 <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
               </button>
@@ -2544,10 +2537,7 @@ export default function Home() {
                 title="ATLAS arma al instante una señal curada para vos"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#fb7185', boxShadow: '0 0 12px rgba(251, 113, 133, 0.9)' }}
-                  />
+                  <Sparkles size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">
                   {buildingSurprise
@@ -2565,10 +2555,7 @@ export default function Home() {
                 title="Música en audio directo que sigue sonando con la pantalla apagada"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#34d399', boxShadow: '0 0 12px rgba(52, 211, 153, 0.9)' }}
-                  />
+                  <Headphones size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">Audio 24/7</span>
               </button>
@@ -2581,10 +2568,7 @@ export default function Home() {
                 title="Noticiero en vivo con las últimas noticias de hoy"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <span
-                    className="home-crystal-dot"
-                    style={{ background: '#ef4444', boxShadow: '0 0 12px rgba(239, 68, 68, 0.95)' }}
-                  />
+                  <Newspaper size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">
                   {buildingLatestNews ? 'Armando…' : 'Últimas noticias'}
@@ -3687,16 +3671,16 @@ export default function Home() {
           align-items: center;
           gap: 10px;
           width: 100%;
-          max-width: 460px;
-          margin-top: 8px;
-          padding: 9px 12px 9px 15px;
+          max-width: 472px;
+          margin-top: 14px;
+          padding: 10px 14px 10px 16px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.16);
-          background: rgba(15, 23, 42, 0.56);
-          backdrop-filter: blur(22px) saturate(150%);
-          -webkit-backdrop-filter: blur(22px) saturate(150%);
-          box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-          transition: border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          background: rgba(15, 23, 42, 0.54);
+          backdrop-filter: blur(24px) saturate(155%);
+          -webkit-backdrop-filter: blur(24px) saturate(155%);
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
         }
         .home-spotlight-bar:focus-within {
           border-color: rgba(125, 211, 252, 0.55);
@@ -3740,100 +3724,111 @@ export default function Home() {
           gap: 10px;
         }
         .home-crystal-tiles {
-          margin-top: 10px;
+          margin-top: 18px;
           display: flex;
           flex-wrap: wrap;
           justify-content: center;
           align-items: center;
-          gap: 11px;
+          gap: 12px;
         }
         .home-crystal-tile {
           width: 96px;
           height: 82px;
           padding: 10px 8px;
           border-radius: 20px;
-          border: 1px solid rgba(255, 255, 255, 0.24);
+          border: 1px solid rgba(255, 255, 255, 0.13);
           background: linear-gradient(
-            155deg,
-            rgba(255, 255, 255, 0.16) 0%,
-            rgba(255, 255, 255, 0.05) 55%,
-            rgba(255, 255, 255, 0.1) 100%
+            160deg,
+            rgba(255, 255, 255, 0.1) 0%,
+            rgba(255, 255, 255, 0.03) 58%,
+            rgba(255, 255, 255, 0.06) 100%
           );
-          backdrop-filter: blur(22px) saturate(180%);
-          -webkit-backdrop-filter: blur(22px) saturate(180%);
+          backdrop-filter: blur(24px) saturate(165%);
+          -webkit-backdrop-filter: blur(24px) saturate(165%);
           box-shadow:
-            inset 0 1px 1px rgba(255, 255, 255, 0.42),
-            inset 0 -1px 1px rgba(255, 255, 255, 0.08),
-            0 10px 26px rgba(0, 0, 0, 0.26);
-          color: rgba(248, 250, 252, 0.94);
+            inset 0 1px 0 rgba(255, 255, 255, 0.24),
+            inset 0 -1px 0 rgba(255, 255, 255, 0.05),
+            0 8px 22px rgba(0, 0, 0, 0.22);
+          color: rgba(248, 250, 252, 0.92);
           display: inline-flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          gap: 9px;
+          gap: 8px;
           cursor: pointer;
-          transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+          transition:
+            transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 0.2s ease,
+            background 0.2s ease,
+            box-shadow 0.2s ease;
         }
         .home-crystal-tile:hover:not(:disabled) {
-          transform: translateY(-2px);
-          border-color: rgba(255, 255, 255, 0.42);
+          transform: translateY(-1.5px);
+          border-color: rgba(255, 255, 255, 0.26);
           background: linear-gradient(
-            155deg,
-            rgba(255, 255, 255, 0.24) 0%,
-            rgba(255, 255, 255, 0.08) 55%,
-            rgba(255, 255, 255, 0.15) 100%
+            160deg,
+            rgba(255, 255, 255, 0.16) 0%,
+            rgba(255, 255, 255, 0.05) 58%,
+            rgba(255, 255, 255, 0.1) 100%
           );
           box-shadow:
-            inset 0 1px 1.5px rgba(255, 255, 255, 0.55),
-            0 14px 32px rgba(0, 0, 0, 0.34);
+            inset 0 1px 0 rgba(255, 255, 255, 0.42),
+            0 12px 26px rgba(0, 0, 0, 0.28);
+        }
+        .home-crystal-tile:active:not(:disabled) {
+          transform: scale(0.965);
+          transition-duration: 0.08s;
         }
         .home-crystal-tile:disabled {
           opacity: 0.65;
           cursor: wait;
         }
         .home-crystal-tile.is-center-gold {
-          width: 104px;
-          height: 88px;
-          border-color: rgba(251, 191, 36, 0.48);
+          width: 102px;
+          height: 86px;
+          border-color: rgba(251, 191, 36, 0.32);
           background: linear-gradient(
-            155deg,
-            rgba(251, 191, 36, 0.22) 0%,
-            rgba(255, 255, 255, 0.07) 55%,
-            rgba(251, 191, 36, 0.12) 100%
+            160deg,
+            rgba(251, 191, 36, 0.14) 0%,
+            rgba(255, 255, 255, 0.04) 58%,
+            rgba(251, 191, 36, 0.07) 100%
           );
           box-shadow:
-            inset 0 1px 1.5px rgba(254, 243, 199, 0.55),
-            0 12px 30px rgba(251, 191, 36, 0.16),
-            0 10px 26px rgba(0, 0, 0, 0.28);
+            inset 0 1px 0 rgba(254, 243, 199, 0.4),
+            0 10px 24px rgba(0, 0, 0, 0.24);
           color: #fef3c7;
         }
+        .home-crystal-tile.is-center-gold:hover:not(:disabled) {
+          border-color: rgba(251, 191, 36, 0.48);
+          box-shadow:
+            inset 0 1px 0 rgba(254, 243, 199, 0.55),
+            0 12px 28px rgba(251, 191, 36, 0.12),
+            0 10px 24px rgba(0, 0, 0, 0.28);
+        }
         .home-crystal-dot-ring {
-          width: 28px;
-          height: 28px;
+          width: 32px;
+          height: 32px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.22);
-          background: rgba(255, 255, 255, 0.08);
-          box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.32);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.05);
+          box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+          color: rgba(248, 250, 252, 0.92);
           display: inline-flex;
           align-items: center;
           justify-content: center;
         }
         .home-crystal-dot-ring.is-gold {
-          width: 30px;
-          height: 30px;
-          border-color: rgba(251, 191, 36, 0.42);
-          background: rgba(251, 191, 36, 0.14);
-        }
-        .home-crystal-dot {
-          width: 10px;
-          height: 10px;
-          border-radius: 999px;
+          width: 34px;
+          height: 34px;
+          border-color: rgba(251, 191, 36, 0.28);
+          background: rgba(251, 191, 36, 0.1);
+          box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.34);
         }
         .home-crystal-label {
           font-size: 10.5px;
-          font-weight: 620;
-          letter-spacing: -0.01em;
-          line-height: 1.12;
+          font-weight: 580;
+          letter-spacing: -0.015em;
+          line-height: 1.15;
           text-align: center;
           white-space: normal;
         }
@@ -3955,25 +3950,30 @@ export default function Home() {
           text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
         }
         .home-hero-voice-suggestion {
-          margin: 0;
-          padding: 5px 14px;
+          margin: 8px 0 0;
+          padding: 4px 12px;
           border-radius: 999px;
-          border: 1px solid rgba(125, 211, 252, 0.22);
-          background: rgba(15, 23, 42, 0.34);
-          color: #bae6fd;
-          font-size: 13px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: rgba(226, 232, 240, 0.68);
+          font-size: 12.5px;
+          font-weight: 500;
+          letter-spacing: -0.01em;
           line-height: 1.35;
           cursor: pointer;
-          transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+          transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, transform 0.14s ease;
         }
         .home-hero-voice-suggestion strong {
           color: #ffffff;
-          font-weight: 700;
+          font-weight: 650;
         }
         .home-hero-voice-suggestion:hover {
-          background: rgba(14, 116, 144, 0.32);
-          border-color: rgba(125, 211, 252, 0.55);
-          transform: translateY(-1px);
+          color: rgba(248, 250, 252, 0.94);
+          background: rgba(255, 255, 255, 0.06);
+          border-color: rgba(255, 255, 255, 0.12);
+        }
+        .home-hero-voice-suggestion:active {
+          transform: scale(0.97);
         }
         .home-quick-chips {
           margin-top: 8px;

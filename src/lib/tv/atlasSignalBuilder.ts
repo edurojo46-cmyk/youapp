@@ -1676,6 +1676,192 @@ export async function buildAtlasDraftSignal(opts: {
   }
   const keywords = extractKeywords(cleanTopic);
 
+  // 0.2 Traductor de Intención Cultural a Artistas Reales (ej. "blues solista negra", "trompeta jazz triste")
+  // Evita búsquedas literales que devuelven 0 resultados porque ningún título dice "solista negra".
+  const culturalPreset = (() => {
+    const q = normSemantic(rawClean);
+    const asksFemaleVoice = /\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|divas|voz femenina)\b/i.test(q);
+    if (/\bblues\b/i.test(q) && asksFemaleVoice) {
+      return {
+        label: 'Blues · Voces Femeninas Negras',
+        artists: [
+          'Etta James',
+          'Bessie Smith',
+          'Big Mama Thornton',
+          'Koko Taylor',
+          'Nina Simone',
+          'Sister Rosetta Tharpe',
+          'Billie Holiday',
+          'Ruth Brown',
+          'Ma Rainey',
+          'Irma Thomas',
+          'Bettye LaVette',
+          'Aretha Franklin'
+        ]
+      };
+    }
+    if (/\bsoul\b/i.test(q) && asksFemaleVoice) {
+      return {
+        label: 'Soul · Grandes Voces Femeninas',
+        artists: [
+          'Aretha Franklin',
+          'Etta James',
+          'Sharon Jones',
+          'Mavis Staples',
+          'Irma Thomas',
+          'Roberta Flack',
+          'Minnie Riperton',
+          'Patti LaBelle',
+          'Gladys Knight',
+          'Nina Simone'
+        ]
+      };
+    }
+    if (/\bjazz\b/i.test(q) && asksFemaleVoice) {
+      return {
+        label: 'Jazz · Grandes Voces Femeninas',
+        artists: [
+          'Billie Holiday',
+          'Ella Fitzgerald',
+          'Sarah Vaughan',
+          'Nina Simone',
+          'Dinah Washington',
+          'Carmen McRae',
+          'Abbey Lincoln',
+          'Betty Carter'
+        ]
+      };
+    }
+    if (/\bblues\b/i.test(q) && /\b(guitarra|guitarrista|electrico|clasico)\b/i.test(q)) {
+      return {
+        label: 'Blues · Maestros de la Guitarra',
+        artists: [
+          'B.B. King',
+          'Albert King',
+          'Freddie King',
+          'Stevie Ray Vaughan',
+          'Muddy Waters',
+          'John Lee Hooker',
+          'Buddy Guy',
+          'T-Bone Walker'
+        ]
+      };
+    }
+    if (/\bjazz\b/i.test(q) && /\b(trompeta|trompetista|triste|nocturn)\b/i.test(q)) {
+      return {
+        label: 'Jazz · Trompeta Nocturna',
+        artists: ['Chet Baker', 'Miles Davis', 'Lee Morgan', 'Clifford Brown', 'Freddie Hubbard', 'Roy Hargrove']
+      };
+    }
+    if (/\bjazz\b/i.test(q) && /\b(piano|pianista)\b/i.test(q)) {
+      return {
+        label: 'Jazz · Maestros del Piano',
+        artists: ['Bill Evans', 'Ahmad Jamal', 'Thelonious Monk', 'Oscar Peterson', 'Keith Jarrett', 'McCoy Tyner']
+      };
+    }
+    if (/\b(francesa|francia|chanson)\b/i.test(q) && asksFemaleVoice) {
+      return {
+        label: 'Chanson · Voces Femeninas de Francia',
+        artists: ['Françoise Hardy', 'Édith Piaf', 'Jane Birkin', 'France Gall', 'Brigitte Bardot', 'Carla Bruni']
+      };
+    }
+    if (/\b(folklore|folclore)\b/i.test(q) && asksFemaleVoice) {
+      return {
+        label: 'Folklore · Grandes Voces Femeninas',
+        artists: ['Mercedes Sosa', 'Teresa Parodi', 'Liliana Herrero', 'Chabuca Granda', 'Violeta Parra', 'Soledad Pastorutti']
+      };
+    }
+    return null;
+  })();
+
+  if (culturalPreset && supabaseUrl && supabaseAnonKey) {
+    opts.onProgress?.(1, `Buscando ${culturalPreset.label} en tu bóveda ATLAS…`);
+    try {
+      const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+      const orClause = culturalPreset.artists
+        .map((a) => `title.ilike.*${a.replace(/[,()*]/g, '')}*,creator_name.ilike.*${a.replace(/[,()*]/g, '')}*`)
+        .join(',');
+      const res = await fetch(
+        `${base}/rest/v1/youapp_index?select=video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags&provider=eq.youtube&embeddable=eq.true&or=(${encodeURIComponent(orClause)})&limit=60`,
+        {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`
+          }
+        }
+      );
+      let rows: any[] = res.ok ? await res.json() : [];
+      rows = rows.filter(
+        (r) =>
+          r?.video_id &&
+          isCleanCandidate(r.video_id, r.title) &&
+          (!r.duration_seconds || (r.duration_seconds >= 90 && r.duration_seconds <= 3600))
+      );
+
+      // Si en youapp_index hay pocos, complementar con YouTube para los primeros artistas reales
+      if (rows.length < targetCount) {
+        const extra = await Promise.all(
+          culturalPreset.artists.slice(0, 4).map((artist) =>
+            searchYouTubeVideos(`${artist} live blues soul`, 4).catch(() => [])
+          )
+        );
+        const seen = new Set(rows.map((r) => r.video_id));
+        for (const group of extra) {
+          for (const v of group) {
+            if (!v?.videoId || seen.has(v.videoId) || !isCleanCandidate(v.videoId, v.title)) continue;
+            seen.add(v.videoId);
+            rows.push({
+              video_id: v.videoId,
+              title: v.title,
+              creator_name: v.channelTitle,
+              thumbnail_url: v.thumbnail,
+              duration_seconds: parseDurationString(v.durationText),
+              views: parseViewsCount(v.viewsText)
+            });
+          }
+        }
+      }
+
+      if (rows.length >= 4) {
+        const mapped: AtlasDraftVideo[] = rows.map((r) => ({
+          videoId: r.video_id,
+          title: String(r.title || 'Tema').trim().slice(0, 115),
+          channelName: String(r.creator_name || culturalPreset.label).trim().slice(0, 60),
+          thumbnailUrl: r.thumbnail_url || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+          durationSec: Number(r.duration_seconds || 240),
+          viewsCount: Number(r.views || 0),
+          likesCount: Number(r.likes || 0),
+          tags: Array.isArray(r.tags) ? r.tags : [],
+          isVerified: true,
+          role: 'explainer'
+        }));
+        const sequenced = await curateAndSequenceEditorialSignal(mapped, {
+          topic: culturalPreset.label,
+          style: 'musica',
+          targetCount,
+          maxPerChannel: 2
+        });
+        const finalVideos = sequenced.slice(0, targetCount);
+        const reservePool = sequenced.slice(targetCount, targetCount + 12);
+        const draftCultural: AtlasDraftSignal = {
+          id: `atlas-cult-${Date.now().toString(36)}`,
+          title: culturalPreset.label,
+          subtitle: `Curaduría cultural ATLAS (${finalVideos.length} joyas verificadas)`,
+          topic: cleanTopic,
+          style: 'musica',
+          coverVideoId: finalVideos[0]?.videoId || '',
+          videos: finalVideos,
+          reservePool
+        };
+        writeCachedDraft(draftCacheKey, draftCultural);
+        opts.onProgress?.(3, `¡${culturalPreset.label} lista al aire!`);
+        return draftCultural;
+      }
+    } catch {
+      // continuar con pipeline estándar
+    }
+  }
+
   // 0. Detección multi-canal (ej. "destape c5n", "tn y c5n", "destape c5n peronismo"):
   // buscar cada medio por separado ordenado por fecha de subida e intercalarlos en la grilla.
   const multiOutletReq = extractRequestedOutlets(rawClean);

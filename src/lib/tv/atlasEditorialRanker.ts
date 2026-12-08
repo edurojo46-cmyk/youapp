@@ -159,11 +159,14 @@ function scoreEditorialCandidate(
     else if (views >= 2000 && loveRatio < 0.008) score -= 14;
   }
 
-  // 6. Cerebro Editorial 18D (tags semánticos curados por ATLAS/Gemini en youapp_index)
+  // 6. Cerebro Editorial 18D + Índice Platino (0–100)
   const semTags: string[] = Array.isArray(v.tags) ? v.tags : [];
   if (semTags.length > 0) {
     if (semTags.includes('calidad:spam') || semTags.includes('autenticidad:1')) score -= 60;
     else if (semTags.includes('autenticidad:2')) score -= 22;
+    if (semTags.includes('indice:bajo') || semTags.includes('version-duplicada')) score -= 25;
+    if (semTags.includes('indice:diamante')) score += 22;
+    else if (semTags.includes('indice:platino')) score += 12;
     if (semTags.includes('calidad:oro')) score += 18;
     else if (semTags.includes('calidad:plata')) score += 8;
     if (semTags.includes('alta-aprobacion')) score += 10;

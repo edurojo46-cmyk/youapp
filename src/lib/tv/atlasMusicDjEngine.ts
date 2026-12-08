@@ -135,6 +135,9 @@ function getAtlasEarBonus(
   let bonus = (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
   const tags = Array.isArray(row.tags) ? row.tags : [];
   if (tags.includes('calidad:spam') || tags.includes('autenticidad:1')) bonus -= 12;
+  if (tags.includes('indice:bajo') || tags.includes('version-duplicada')) bonus -= 4;
+  if (tags.includes('indice:diamante')) bonus += 3.5;
+  else if (tags.includes('indice:platino')) bonus += 2.0;
   if (tags.includes('calidad:oro')) bonus += 2.2;
   if (tags.includes('alta-aprobacion')) bonus += 1.8;
   if (tags.includes('autenticidad:5')) bonus += 1.2;

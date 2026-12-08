@@ -1971,6 +1971,7 @@ export default function MiSenal1() {
   const [launchingBridgeArtist, setLaunchingBridgeArtist] = useState<string | null>(null);
   const [playerDrawerOpen, setPlayerDrawerOpen] = useState(false);
   const drawerTouchStartYRef = useRef<number | null>(null);
+  const drawerDidDragRef = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -5320,18 +5321,6 @@ export default function MiSenal1() {
             return (
               <div
                 className="ms-atlas-resonancia-strip"
-                onTouchStart={(e) => {
-                  drawerTouchStartYRef.current = e.touches?.[0]?.clientY ?? null;
-                }}
-                onTouchEnd={(e) => {
-                  const startY = drawerTouchStartYRef.current;
-                  const endY = e.changedTouches?.[0]?.clientY ?? null;
-                  drawerTouchStartYRef.current = null;
-                  if (startY === null || endY === null) return;
-                  const dy = endY - startY;
-                  if (dy > 24 && !playerDrawerOpen) setPlayerDrawerOpen(true);
-                  else if (dy < -24 && playerDrawerOpen) setPlayerDrawerOpen(false);
-                }}
                 style={{
                   margin: '8px 0 4px',
                   padding: playerDrawerOpen ? '10px 14px 12px' : '6px 14px',
@@ -5349,18 +5338,55 @@ export default function MiSenal1() {
                   transition: 'padding 0.2s ease'
                 }}
               >
-                {/* PERILLA DESPLEGABLE DE ARRIBA HACIA ABAJO (tocar o deslizar hacia abajo para abrir herramientas y dejar la grilla libre) */}
+                {/* PERILLA DESPLEGABLE DE ARRIBA HACIA ABAJO (tocar o arrastrar hacia abajo/arriba con dedo o mouse) */}
                 <button
                   type="button"
-                  onClick={() => setPlayerDrawerOpen((prev) => !prev)}
+                  onPointerDown={(e) => {
+                    drawerTouchStartYRef.current = e.clientY;
+                    drawerDidDragRef.current = false;
+                    try {
+                      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  onPointerMove={(e) => {
+                    const startY = drawerTouchStartYRef.current;
+                    if (startY === null) return;
+                    const dy = e.clientY - startY;
+                    if (dy >= 18) {
+                      drawerDidDragRef.current = true;
+                      drawerTouchStartYRef.current = null;
+                      setPlayerDrawerOpen(true);
+                    } else if (dy <= -18) {
+                      drawerDidDragRef.current = true;
+                      drawerTouchStartYRef.current = null;
+                      setPlayerDrawerOpen(false);
+                    }
+                  }}
+                  onPointerUp={() => {
+                    drawerTouchStartYRef.current = null;
+                  }}
+                  onPointerCancel={() => {
+                    drawerTouchStartYRef.current = null;
+                  }}
+                  onClick={() => {
+                    if (drawerDidDragRef.current) {
+                      drawerDidDragRef.current = false;
+                      return;
+                    }
+                    setPlayerDrawerOpen((prev) => !prev);
+                  }}
                   aria-expanded={playerDrawerOpen}
                   aria-label={playerDrawerOpen ? 'Plegar herramientas de señal' : 'Desplegar herramientas de señal'}
                   style={{
                     width: '100%',
                     border: 0,
                     background: 'transparent',
-                    padding: '2px 0',
-                    cursor: 'pointer',
+                    padding: '4px 0',
+                    cursor: 'grab',
+                    touchAction: 'none',
+                    userSelect: 'none',
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',

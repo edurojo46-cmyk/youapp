@@ -621,6 +621,7 @@ function sequenceTracksFipKexp<
     tags?: string[] | null;
     views?: number | null;
     likes?: number | null;
+    duration_seconds?: number | null;
     language?: string | null;
     isPersonalWink?: boolean;
   }
@@ -700,9 +701,24 @@ function sequenceTracksFipKexp<
       let penalty = Math.abs(cand.energy - targetE) * 1.65;
 
       // COREOGRAFÍA EMOCIONAL DE LOS 12 PUESTOS:
-      // #1 y #2: Confianza inmediata (Reconocido con buen Ratio de Amor; prohibidas sorpresas)
-      if (slot === 0 || slot === 1) {
-        if (item.tier === 'reconocido') penalty -= slot === 0 ? 3.0 : 1.8;
+      // #1 (Gancho Llamador Obligatorio): tema redondo (2:30–5:30), arranque directo de estudio (- Topic/oficial),
+      // muy querido (>= 150k vistas) y energía 2–3. Nunca abrir con temas largos (> 5:40), nicho (< 100k) ni vivos con silencio inicial.
+      if (slot === 0) {
+        const dur = Number(item.track.duration_seconds || 0);
+        const views = Number(item.track.views || 0);
+        const isStudioTopic = /\s*-\s*topic$/i.test(String(item.track.creator_name || ''));
+        if (item.tier === 'reconocido') penalty -= 2.4;
+        else if (item.tier === 'sorpresa') penalty += 5.0;
+        if (views >= 200_000) penalty -= 2.8;
+        else if (views >= 80_000) penalty -= 1.2;
+        else if (views > 0 && views < 50_000) penalty += 3.2;
+        if (dur > 0 && dur >= 150 && dur <= 330) penalty -= 1.8;
+        else if (dur > 340) penalty += 4.2;
+        if (isStudioTopic && !item.isLiveHuman) penalty -= 1.6;
+        if (item.isLiveHuman) penalty += 3.2;
+        if (item.loveRatio >= 0.03) penalty -= 0.8;
+      } else if (slot === 1) {
+        if (item.tier === 'reconocido') penalty -= 1.8;
         else if (item.tier === 'sorpresa') penalty += 4.2;
         if (item.loveRatio >= 0.03) penalty -= 0.8;
       }

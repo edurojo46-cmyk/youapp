@@ -228,7 +228,7 @@ export default function MyLists() {
     readLocalSignalBranding()
   );
 
-  const { savedContent, unsaveContent } = useStore();
+  const { savedContent, unsaveContent, user } = useStore();
   const activeSignal = useSignalStore((s) => s.activeSignal);
   const savedSignalsById = useSignalStore((s) => s.savedSignalsById);
   const userSignals = useMemo<UserSignalSummary[]>(() => {
@@ -312,7 +312,7 @@ export default function MyLists() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [user?.id]);
   const [musicWorkspace, setMusicWorkspace] = useState<YouMusicWorkspace>(() => loadYouMusicWorkspace());
 
   // Sincronizar playlists de YouMusic desde la nube para que aparezcan entre celular y PC
@@ -329,7 +329,7 @@ export default function MyLists() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [user?.id]);
   const [lecturasWorkspace, setLecturasWorkspace] = useState<LecturasWorkspace>(() => loadLecturasWorkspace());
   const [mitvWorkspace, setMitvWorkspace] = useState<MiTvWorkspace>(() => loadMiTvWorkspace());
   const [socialGraph, setSocialGraph] = useState<YouAppSocialGraph>(() => loadSocialGraph());
@@ -414,7 +414,7 @@ export default function MyLists() {
     void loadSavedContentFromCloud().catch(() => {});
     void loadMiTvWorkspaceFromCloud()
       .then((ws) => {
-        if (active && ws) setMiTvWs(ws);
+        if (active && ws) setMitvWorkspace(ws);
       })
       .catch(() => {});
     void listSwitchableSignals()
@@ -433,7 +433,7 @@ export default function MyLists() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [user?.id]);
 
   // Resolver miniaturas reales (US$ 0) para señales propias que no tienen portada subida manualmente
   const getLocalSignalThumb = (sig: UserSignalSummary): string => {

@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { reclaimSafeLocalStorageSpace } from '../../lib/tv/watchContinuityStore';
 
 // Helper de sincronización a la nube para YOUAPP
 const syncToCloud = async (table: string, payload: any) => {
@@ -349,7 +350,12 @@ export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null
     try {
       localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged.slice(0, 150)));
     } catch {
-      // ignore quota
+      reclaimSafeLocalStorageSpace(false);
+      try {
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged.slice(0, 150)));
+      } catch {
+        // ignore quota
+      }
     }
     useYouAppStreamingStore.setState({ savedContent: merged });
 
@@ -443,10 +449,16 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
       try {
         localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next));
       } catch {
+        // Liberar solo cachés descartables y reintentar antes de recortar
+        reclaimSafeLocalStorageSpace(false);
         try {
-          localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next.slice(0, 60)));
+          localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next));
         } catch {
-          // ignore quota errors
+          try {
+            localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next.slice(0, 60)));
+          } catch {
+            // ignore quota errors
+          }
         }
       }
       void syncSavedContentToCloud(next);

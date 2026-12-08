@@ -4075,6 +4075,7 @@ export default function MiSenal1() {
             signalId={activeSignal?.id || activeSignalKey}
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
             isSharedView={isSharedSignalView}
+            hideIdleButtons
             incomingSyncRoomId={searchParams.get('sync')}
             incomingWaveId={incomingWaveParam || null}
             onSaveToMySignals={() => {

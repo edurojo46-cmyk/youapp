@@ -31,6 +31,7 @@ interface LiveSyncStationBarProps {
   onRemoteSync: (state: LiveSyncPayload & { compensatedTime: number }) => void;
   onListeningChange?: (listening: boolean, mode?: 'live-host' | 'virtual-247') => void;
   onToast?: (msg: string) => void;
+  hideIdleButtons?: boolean;
 }
 
 function generateCleanRoomId(): string {
@@ -54,7 +55,8 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   buildBaseShareUrl,
   onSaveToMySignals,
   onAddVideoUrl,
-  onToast
+  onToast,
+  hideIdleButtons = false
 }) => {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -504,64 +506,66 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
         </div>
       )}
 
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'flex-end',
-          alignItems: 'center',
-          gap: '8px',
-          flexWrap: 'wrap',
-          marginBottom: '8px'
-        }}
-      >
-        <button
-          type="button"
-          onClick={openSpotifyAudioDrawer}
+      {!hideIdleButtons && (
+        <div
           style={{
-            display: 'inline-flex',
+            display: 'flex',
+            justifyContent: 'flex-end',
             alignItems: 'center',
-            gap: '6px',
-            padding: '7px 13px',
-            borderRadius: '999px',
-            border: '1px solid rgba(52, 211, 153, 0.4)',
-            background: 'rgba(15, 23, 42, 0.62)',
-            backdropFilter: 'blur(14px)',
-            color: '#a7f3d0',
-            fontSize: '12px',
-            fontWeight: 600,
-            cursor: 'pointer'
+            gap: '8px',
+            flexWrap: 'wrap',
+            marginBottom: '8px'
           }}
-          title="Audio en segundo plano 24/7 (sigue sonando con la pantalla apagada)"
         >
-          <Headphones size={13} color="#34d399" />
-          <span>Audio 24/7</span>
-        </button>
+          <button
+            type="button"
+            onClick={openSpotifyAudioDrawer}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: '7px 13px',
+              borderRadius: '999px',
+              border: '1px solid rgba(52, 211, 153, 0.4)',
+              background: 'rgba(15, 23, 42, 0.62)',
+              backdropFilter: 'blur(14px)',
+              color: '#a7f3d0',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer'
+            }}
+            title="Audio en segundo plano 24/7 (sigue sonando con la pantalla apagada)"
+          >
+            <Headphones size={13} color="#34d399" />
+            <span>Audio 24/7</span>
+          </button>
 
-        <button
-          type="button"
-          disabled={creating}
-          onClick={() => setWaveModalOpen(true)}
-          style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '7px',
-            padding: '7px 15px',
-            borderRadius: '999px',
-            border: '1px solid rgba(56, 189, 248, 0.55)',
-            background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(15, 23, 42, 0.78))',
-            backdropFilter: 'blur(14px)',
-            color: '#e0f2fe',
-            fontSize: '12px',
-            fontWeight: 700,
-            cursor: creating ? 'wait' : 'pointer',
-            opacity: creating ? 0.75 : 1
-          }}
-          title="Lanzá tu Onda por WhatsApp, Instagram o en vivo para difundir esta señal"
-        >
-          {creating ? <Loader2 size={13} color="#38bdf8" /> : <Waves size={13} color="#38bdf8" />}
-          <span>{creating ? 'Abriendo Onda…' : 'Lanzar tu Onda'}</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            disabled={creating}
+            onClick={() => setWaveModalOpen(true)}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '7px',
+              padding: '7px 15px',
+              borderRadius: '999px',
+              border: '1px solid rgba(56, 189, 248, 0.55)',
+              background: 'linear-gradient(135deg, rgba(14, 165, 233, 0.28), rgba(15, 23, 42, 0.78))',
+              backdropFilter: 'blur(14px)',
+              color: '#e0f2fe',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: creating ? 'wait' : 'pointer',
+              opacity: creating ? 0.75 : 1
+            }}
+            title="Lanzá tu Onda por WhatsApp, Instagram o en vivo para difundir esta señal"
+          >
+            {creating ? <Loader2 size={13} color="#38bdf8" /> : <Waves size={13} color="#38bdf8" />}
+            <span>{creating ? 'Abriendo Onda…' : 'Lanzar tu Onda'}</span>
+          </button>
+        </div>
+      )}
 
       <LaunchWaveModal
         isOpen={waveModalOpen}

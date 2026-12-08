@@ -1038,6 +1038,9 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(musica platino|m[uú]sica platino|musica-platino|platino)\b/i, label: '💎 Música Platino · Top 1.000 Mayor Ratio de Amor', tags: ['musica-platino'] },
   { match: /\b(ratio de amor|ratio-de-amor|love ratio|alta-aprobacion)\b/i, label: '❤️ Ratio de Amor · Top 50 (Mayor % de Me Gusta)', tags: ['ratio-de-amor'] },
   { match: /\b(produccion|producci[oó]n|especialista-curado|especialistas)\b/i, label: '🧭 Producción · Elegidos por Especialistas', tags: ['especialista-curado'] },
+  { match: /\b(solo-piano|solo piano|piano acustico|piano jazz|piano)\b/i, label: '🎹 Solo Piano & Acústico', tags: ['solo-piano', 'clasica-intima'] },
+  { match: /\b(vinilo-puro|vinilo puro|vinilo|vinyl rip|vinyl mix|vinyl set|rare groove)\b/i, label: '💿 Vinilo Puro · Rips & Sets', tags: ['vinilo-puro'] },
+  { match: /\b(voces-femeninas|voces femeninas|cantantes mujeres|divas)\b/i, label: '🎤 Voces Femeninas · Blues, Jazz & Soul', tags: ['voces-femeninas'] },
   { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
   { match: /\b(expertos 2|expertos-2|encuentro en el estudio|blue note|daptone|analog africa|soundway|mr bongo|numero group|ninja tune|warp records|ecm records|radio 3)\b/i, label: '🎙️ Expertos 2 · Sellos de Culto & Sesiones Latinas', tags: ['expertos-2'] },
   { match: /\b(expertos 3|expertos-3|bbc radio|live lounge|triple j|like a version|arte concert|mahogany|dekmantel|jazz night|paste studio|kcrw)\b/i, label: '🎙️ Expertos 3 · BBC, Triple J, ARTE & Festivales', tags: ['expertos-3'] },
@@ -1230,6 +1233,7 @@ async function fetchHiddenGemsFromVault(params: {
     // En señales normales de canciones evitamos sets de 45 min en el medio; en modo Conciertos los mostramos completos.
     const isConcertMode = Boolean(
       resolvedTheme?.tags.includes('concierto-vivo') ||
+        resolvedTheme?.tags.includes('vinilo-puro') ||
         resolvedTheme?.tags.includes('ratio-de-amor') ||
         resolvedTheme?.tags.includes('musica-platino') ||
         resolvedTheme?.tags.includes('indice:diamante')

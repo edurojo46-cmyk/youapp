@@ -182,10 +182,10 @@ const CLIMA_TEXTURA_SHELVES: ShelfItem[] = [
   {
     id: 'clima-voces',
     title: 'Voces Femeninas',
-    subtitle: 'Etta James, Nina Simone, Billie Holiday, Amy Winehouse, Elis Regina',
+    subtitle: 'Etta James, Nina Simone, Billie Holiday, Amy Winehouse, Elis Regina, Mercedes Sosa',
     badge: 'VOCES',
-    themeQuery: 'jazz y soul femenino',
-    vaultTag: 'blues-archivo',
+    themeQuery: 'voces-femeninas',
+    vaultTag: 'voces-femeninas',
     accent: '#f472b6'
   },
   {
@@ -199,20 +199,20 @@ const CLIMA_TEXTURA_SHELVES: ShelfItem[] = [
   },
   {
     id: 'clima-acustico',
-    title: 'Solo Piano & Acústico',
-    subtitle: 'Bill Evans, Satie, Chopin, guitarra limpia y calidez de madera',
-    badge: 'ACÚSTICO',
-    themeQuery: 'piano jazz acustico',
-    vaultTag: 'textura:acustico',
+    title: 'Solo Piano & Clásica',
+    subtitle: 'Bill Evans, Thelonious Monk, Ahmad Jamal, Ryo Fukui, Satie, Chopin',
+    badge: 'PIANO',
+    themeQuery: 'solo-piano',
+    vaultTag: 'solo-piano',
     accent: '#93c5fd'
   },
   {
     id: 'clima-vinilo',
-    title: 'Vinilo Puro & Rare Groove',
-    subtitle: 'Rips de vinilo, funk analógico de los 70 y joyas de coleccionistas',
+    title: 'Vinilo Puro & Sets',
+    subtitle: 'Rips y mezclas 100% en vinilo real: Jazz, Funk, Soul, Bossa y Rare Groove',
     badge: 'VINILO',
-    themeQuery: 'rare groove',
-    vaultTag: 'textura:analogico',
+    themeQuery: 'vinilo-puro',
+    vaultTag: 'vinilo-puro',
     accent: '#fbbf24'
   },
   {
@@ -221,7 +221,7 @@ const CLIMA_TEXTURA_SHELVES: ShelfItem[] = [
     subtitle: 'Jazz nocturno, Downtempo, Trip-Hop y atmósferas de medianoche',
     badge: 'NOCHE',
     themeQuery: 'tranquilo',
-    vaultTag: 'momento:noche',
+    vaultTag: 'downtempo',
     accent: '#a78bfa'
   },
   {
@@ -230,7 +230,7 @@ const CLIMA_TEXTURA_SHELVES: ShelfItem[] = [
     subtitle: 'Funk arriba, Afrobeat, Samba Rock y groove para moverse',
     badge: 'ENERGÍA',
     themeQuery: 'correr',
-    vaultTag: 'momento:entrenar',
+    vaultTag: 'deep-funk',
     accent: '#fb923c'
   }
 ];
@@ -298,7 +298,7 @@ const CULT_GENRES: ShelfItem[] = [
     title: 'Krautrock Alemania 70s',
     subtitle: 'Kraftwerk, Can, Neu!, Tangerine Dream, Harmonia',
     badge: 'ALEMANIA',
-    themeQuery: 'alemania',
+    themeQuery: 'top100-alemania',
     decade: '1970s',
     vaultTag: 'top100-alemania',
     accent: '#a78bfa'
@@ -308,7 +308,7 @@ const CULT_GENRES: ShelfItem[] = [
     title: 'Habibi Funk & Medio Oriente',
     subtitle: 'Fairuz, Ziad Rahbani, Roger Fakhr, Nass El Ghiwane',
     badge: 'LÍBANO',
-    themeQuery: 'libano',
+    themeQuery: 'vault-libano',
     vaultTag: 'vault-libano',
     accent: '#fbbf24'
   },
@@ -371,38 +371,38 @@ const DECADES: Array<{ id: string; label: string; vibe: string; accent: string }
 ];
 
 const COUNTRIES_32: Array<{ flag: string; name: string; query: string }> = [
-  { flag: '🇦🇷', name: 'Argentina', query: 'argentina' },
-  { flag: '🇧🇷', name: 'Brasil', query: 'brasil' },
-  { flag: '🇺🇸', name: 'Estados Unidos', query: 'estados unidos' },
-  { flag: '🇬🇧', name: 'Reino Unido', query: 'reino unido' },
-  { flag: '🇪🇸', name: 'España', query: 'españa' },
-  { flag: '🇲🇽', name: 'México', query: 'mexico' },
-  { flag: '🇨🇴', name: 'Colombia', query: 'colombia' },
-  { flag: '🇺🇾', name: 'Uruguay', query: 'uruguay' },
-  { flag: '🇨🇱', name: 'Chile', query: 'chile' },
-  { flag: '🇵🇪', name: 'Perú', query: 'peru' },
-  { flag: '🇨🇺', name: 'Cuba', query: 'cuba' },
-  { flag: '🇵🇷', name: 'Puerto Rico', query: 'puerto rico' },
-  { flag: '🇻🇪', name: 'Venezuela', query: 'venezuela' },
-  { flag: '🇫🇷', name: 'Francia', query: 'francia' },
-  { flag: '🇮🇹', name: 'Italia', query: 'italia' },
-  { flag: '🇩🇪', name: 'Alemania', query: 'alemania' },
-  { flag: '🇮🇪', name: 'Irlanda', query: 'irlanda' },
-  { flag: '🇵🇹', name: 'Portugal', query: 'portugal' },
-  { flag: '🇸🇪', name: 'Suecia', query: 'suecia' },
-  { flag: '🇯🇵', name: 'Japón', query: 'japon' },
-  { flag: '🇰🇷', name: 'Corea del Sur', query: 'corea' },
-  { flag: '🇮🇳', name: 'India', query: 'india' },
-  { flag: '🇹🇷', name: 'Turquía', query: 'turquia' },
-  { flag: '🇱🇧', name: 'Líbano', query: 'libano' },
-  { flag: '🇯🇲', name: 'Jamaica', query: 'jamaica' },
-  { flag: '🇳🇬', name: 'Nigeria', query: 'nigeria' },
-  { flag: '🇸🇳', name: 'Senegal', query: 'senegal' },
-  { flag: '🇬🇭', name: 'Ghana', query: 'ghana' },
-  { flag: '🇿🇦', name: 'Sudáfrica', query: 'sudafrica' },
-  { flag: '🇲🇦', name: 'Marruecos', query: 'marruecos' },
-  { flag: '🇦🇺', name: 'Australia', query: 'australia' },
-  { flag: '🇨🇦', name: 'Canadá', query: 'canada' }
+  { flag: '🇦🇷', name: 'Argentina', query: 'top100-argentina' },
+  { flag: '🇧🇷', name: 'Brasil', query: 'top100-brasil' },
+  { flag: '🇺🇸', name: 'Estados Unidos', query: 'top100-usa' },
+  { flag: '🇬🇧', name: 'Reino Unido', query: 'top100-uk' },
+  { flag: '🇪🇸', name: 'España', query: 'top100-espana' },
+  { flag: '🇲🇽', name: 'México', query: 'top100-mexico' },
+  { flag: '🇨🇴', name: 'Colombia', query: 'top100-colombia' },
+  { flag: '🇺🇾', name: 'Uruguay', query: 'top100-uruguay' },
+  { flag: '🇨🇱', name: 'Chile', query: 'top100-chile' },
+  { flag: '🇵🇪', name: 'Perú', query: 'top100-peru' },
+  { flag: '🇨🇺', name: 'Cuba', query: 'top100-cuba' },
+  { flag: '🇵🇷', name: 'Puerto Rico', query: 'top100-puerto-rico' },
+  { flag: '🇻🇪', name: 'Venezuela', query: 'top100-venezuela' },
+  { flag: '🇫🇷', name: 'Francia', query: 'top100-francia' },
+  { flag: '🇮🇹', name: 'Italia', query: 'top100-italia' },
+  { flag: '🇩🇪', name: 'Alemania', query: 'top100-alemania' },
+  { flag: '🇮🇪', name: 'Irlanda', query: 'top100-irlanda' },
+  { flag: '🇵🇹', name: 'Portugal', query: 'top100-portugal' },
+  { flag: '🇸🇪', name: 'Suecia', query: 'vault-suecia' },
+  { flag: '🇯🇵', name: 'Japón', query: 'top100-japon' },
+  { flag: '🇰🇷', name: 'Corea del Sur', query: 'top100-corea' },
+  { flag: '🇮🇳', name: 'India', query: 'top100-india' },
+  { flag: '🇹🇷', name: 'Turquía', query: 'top100-turquia' },
+  { flag: '🇱🇧', name: 'Líbano', query: 'vault-libano' },
+  { flag: '🇯🇲', name: 'Jamaica', query: 'top100-jamaica' },
+  { flag: '🇳🇬', name: 'Nigeria', query: 'afrobeat' },
+  { flag: '🇸🇳', name: 'Senegal', query: 'vault-senegal' },
+  { flag: '🇬🇭', name: 'Ghana', query: 'vault-ghana' },
+  { flag: '🇿🇦', name: 'Sudáfrica', query: 'vault-sudafrica' },
+  { flag: '🇲🇦', name: 'Marruecos', query: 'vault-marruecos' },
+  { flag: '🇦🇺', name: 'Australia', query: 'top100-australia' },
+  { flag: '🇨🇦', name: 'Canadá', query: 'top100-canada' }
 ];
 
 interface SpotlightGem {

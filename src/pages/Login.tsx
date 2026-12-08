@@ -4,6 +4,7 @@ import { Mail, Lock, User as UserIcon, ArrowRight, ShieldCheck, KeyRound, ArrowL
 import { supabase } from '../lib/supabase';
 import { useStore } from '../store/useStore';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
+import { reclaimSafeLocalStorageSpace } from '../lib/tv/watchContinuityStore';
 
 export default function Login({ social = false }: { social?: boolean } = {}) {
   const location = useLocation();
@@ -153,11 +154,17 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
 
     try {
       setLoading(true);
-      
+      // Liberar solo cachés descartables antes de escribir la sesión en móviles con localStorage al límite
+      reclaimSafeLocalStorageSpace(false);
+
       if (mode === 'login') {
-        const { data, error } = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
-        if (error) throw error;
-        if (data?.user) {
+        let loginRes = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        if (loginRes.error && /quota|setItem|storage/i.test(loginRes.error.message || '')) {
+          reclaimSafeLocalStorageSpace(true);
+          loginRes = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+        }
+        if (loginRes.error) throw loginRes.error;
+        if (loginRes.data?.user) {
           navigate(destination);
         }
       } else if (mode === 'register') {
@@ -181,6 +188,20 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
         }
       }
     } catch (err: any) {
+      if (mode === 'login' && /quota|setItem|storage/i.test(err?.message || '')) {
+        try {
+          reclaimSafeLocalStorageSpace(true);
+          const retry = await supabase.auth.signInWithPassword({ email: cleanEmail, password });
+          if (!retry.error && retry.data?.user) {
+            navigate(destination);
+            return;
+          }
+          if (retry.error) throw retry.error;
+        } catch (retryErr: any) {
+          setError(translateAuthError(retryErr?.message));
+          return;
+        }
+      }
       setError(translateAuthError(err?.message));
     } finally {
       setLoading(false);

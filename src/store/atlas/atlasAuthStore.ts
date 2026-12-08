@@ -157,8 +157,12 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
         if (session?.user) {
           const nextUser = mapSupabaseSessionUser(session.user);
           if (prevUser && (prevUser.isAnonymous || !prevUser.email) && !nextUser.isAnonymous && nextUser.email) {
-            // Transición Invitado -> Cuenta Registrada: conservar continuidad
-            useWatchContinuityStore.getState().migrateGuestScope(prevUser.id, nextUser.id);
+            // Transición Invitado -> Cuenta Registrada: conservar continuidad sin bloquear el login si localStorage está lleno
+            try {
+              useWatchContinuityStore.getState().migrateGuestScope(prevUser.id, nextUser.id);
+            } catch {
+              // noop
+            }
           } else if (
             prevUser &&
             !prevUser.isAnonymous &&

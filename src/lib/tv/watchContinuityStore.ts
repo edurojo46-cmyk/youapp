@@ -1,5 +1,82 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
+import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
+
+const DISPOSABLE_CACHE_KEYS = [
+  'youapp_atlas_liner_notes_wiki_v1',
+  'youapp_dj_seen_48h_v1',
+  'youapp_dj_seen_videos_v1',
+  'youapp_daily_served_tracks_v1',
+  'youapp_watched_videos_v1',
+  'youapp_search_likes_v1',
+  'youapp_atlas_voice_memory_v1'
+] as const;
+
+/**
+ * Libera únicamente cachés descartables de localStorage cuando el navegador
+ * móvil alcanza la cuota (5 MB). NUNCA borra listas guardadas, playlists,
+ * canales MiTV, Lecturas, YouReels ni señales del usuario.
+ */
+export function reclaimSafeLocalStorageSpace(includeContinuity = false): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    for (const key of DISPOSABLE_CACHE_KEYS) {
+      try {
+        window.localStorage.removeItem(key);
+      } catch {
+        // noop
+      }
+    }
+    if (includeContinuity) {
+      try {
+        window.localStorage.removeItem('youapp_tv_watch_continuity_v1');
+      } catch {
+        // noop
+      }
+    }
+    // Si hay portadas/avatares base64 sobredimensionados (>200 KB) en branding cache, liberarlos
+    try {
+      const branding = window.localStorage.getItem('youapp_signal_branding_v1');
+      if (branding && branding.length > 200_000) {
+        window.localStorage.removeItem('youapp_signal_branding_v1');
+      }
+    } catch {
+      // noop
+    }
+  } catch {
+    // noop
+  }
+}
+
+const safeContinuityStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return typeof window !== 'undefined' ? window.localStorage.getItem(name) : null;
+    } catch {
+      return null;
+    }
+  },
+  setItem: (name, value) => {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem(name, value);
+    } catch {
+      // Cuota llena en móvil: liberar solo cachés descartables y reintentar 1 vez
+      reclaimSafeLocalStorageSpace(false);
+      try {
+        window.localStorage.setItem(name, value);
+      } catch {
+        // Si sigue llena, no romper login ni reproducción
+      }
+    }
+  },
+  removeItem: (name) => {
+    try {
+      if (typeof window !== 'undefined') window.localStorage.removeItem(name);
+    } catch {
+      // noop
+    }
+  }
+};
 
 export interface WatchCheckpoint {
   key: string;
@@ -202,7 +279,7 @@ export const useWatchContinuityStore = create<WatchContinuityState>()(
     }),
     {
       name: 'youapp_tv_watch_continuity_v1',
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeContinuityStorage),
       partialize: (state) => ({ entriesByScope: state.entriesByScope })
     }
   )

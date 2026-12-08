@@ -9,6 +9,7 @@ import {
   Loader2,
   Play,
   Plus,
+  RefreshCw,
   Search,
   Sparkles,
   Trash2,
@@ -17,6 +18,8 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { buildExquisiteHiddenGemsSignal } from '../lib/tv/atlasMusicDjEngine';
+import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
+import { resolveArtistLinerNote } from '../lib/tv/atlasArtistLinerNotes';
 import { useSignalStore } from '../lib/tv/signalStore';
 import type { CustomSignal, ScheduleBlock } from '../lib/tv/signalTypes';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
@@ -104,7 +107,7 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
   {
     id: 'oro-platino',
     title: 'Música Platino',
-    subtitle: 'Top 1.000 de toda la bóveda por Ratio de Amor real (likes/vistas ≥ 3,2% · 0 relleno)',
+    subtitle: '865 temas puros por Ratio de Amor real (likes/vistas ≥ 3,2% · 0 charlas, 0 relleno)',
     badge: 'PLATINO',
     themeQuery: 'musica platino',
     vaultTag: 'musica-platino',
@@ -122,7 +125,7 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
   {
     id: 'oro-all',
     title: 'Música Oro',
-    subtitle: '2.569 obras maestras · cero repeticiones en el día',
+    subtitle: '3.840+ obras maestras · cero repeticiones en el día',
     badge: 'ORO',
     themeQuery: 'musica oro',
     vaultTag: 'musica-oro',
@@ -175,6 +178,63 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
   }
 ];
 
+const CLIMA_TEXTURA_SHELVES: ShelfItem[] = [
+  {
+    id: 'clima-voces',
+    title: 'Voces Femeninas',
+    subtitle: 'Etta James, Nina Simone, Billie Holiday, Amy Winehouse, Elis Regina',
+    badge: 'VOCES',
+    themeQuery: 'jazz y soul femenino',
+    vaultTag: 'blues-archivo',
+    accent: '#f472b6'
+  },
+  {
+    id: 'clima-intimo',
+    title: 'Íntimo en Vivo',
+    subtitle: 'Tiny Desk, KEXP, COLORS, La Blogothèque y sesiones sin artificios',
+    badge: 'SESIÓN',
+    themeQuery: 'expertos 1',
+    vaultTag: 'sesiones-expertos',
+    accent: '#2dd4bf'
+  },
+  {
+    id: 'clima-acustico',
+    title: 'Solo Piano & Acústico',
+    subtitle: 'Bill Evans, Satie, Chopin, guitarra limpia y calidez de madera',
+    badge: 'ACÚSTICO',
+    themeQuery: 'piano jazz acustico',
+    vaultTag: 'textura:acustico',
+    accent: '#93c5fd'
+  },
+  {
+    id: 'clima-vinilo',
+    title: 'Vinilo Puro & Rare Groove',
+    subtitle: 'Rips de vinilo, funk analógico de los 70 y joyas de coleccionistas',
+    badge: 'VINILO',
+    themeQuery: 'rare groove',
+    vaultTag: 'textura:analogico',
+    accent: '#fbbf24'
+  },
+  {
+    id: 'clima-noche',
+    title: 'Noche & Copa',
+    subtitle: 'Jazz nocturno, Downtempo, Trip-Hop y atmósferas de medianoche',
+    badge: 'NOCHE',
+    themeQuery: 'tranquilo',
+    vaultTag: 'momento:noche',
+    accent: '#a78bfa'
+  },
+  {
+    id: 'clima-energia',
+    title: 'Energía & Ruta',
+    subtitle: 'Funk arriba, Afrobeat, Samba Rock y groove para moverse',
+    badge: 'ENERGÍA',
+    themeQuery: 'correr',
+    vaultTag: 'momento:entrenar',
+    accent: '#fb923c'
+  }
+];
+
 const EXPERT_CURATORS: ShelfItem[] = [
   {
     id: 'exp-1',
@@ -206,7 +266,7 @@ const EXPERT_CURATORS: ShelfItem[] = [
   {
     id: 'exp-conciertos',
     title: 'Conciertos & Sets',
-    subtitle: '928 shows y sets completos en vivo (> 15 min) separados de las señales de canciones',
+    subtitle: '1.291 shows y sets completos en vivo (> 15 min) separados de las señales de canciones',
     badge: 'EN VIVO',
     themeQuery: 'conciertos',
     vaultTag: 'concierto-vivo',
@@ -345,12 +405,44 @@ const COUNTRIES_32: Array<{ flag: string; name: string; query: string }> = [
   { flag: '🇨🇦', name: 'Canadá', query: 'canada' }
 ];
 
-async function fetchCoverForTag(vaultTag: string): Promise<string | null> {
-  if (!supabaseUrl || !supabaseAnonKey) return null;
+interface SpotlightGem {
+  videoId: string;
+  title: string;
+  channel: string;
+  thumbnailUrl: string;
+  durationSec: number;
+  countryLabel: string;
+  decadeLabel: string;
+  moodLabel: string;
+  isDiamante: boolean;
+  linerNote: string | null;
+}
+
+const NON_MUSIC_FILTER_TAGS = new Set([
+  'charla-musica',
+  'documental',
+  'cine-oro',
+  'modo:charla',
+  'formato:charla',
+  'formato:entrevista',
+  'formato:documental'
+]);
+
+function extractTagValue(tags: string[], prefix: string): string {
+  const found = tags.find((t) => t.startsWith(prefix));
+  if (!found) return '';
+  return found
+    .slice(prefix.length)
+    .replace(/-/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+async function fetchCoversForTag(vaultTag: string): Promise<string[]> {
+  if (!supabaseUrl || !supabaseAnonKey) return [];
   try {
     const base = String(supabaseUrl).trim().replace(/\/+$/, '');
     const res = await fetch(
-      `${base}/rest/v1/youapp_index?select=video_id,thumbnail_url&embeddable=eq.true&tags=cs.%7B${encodeURIComponent(vaultTag)}%7D&limit=12`,
+      `${base}/rest/v1/youapp_index?select=video_id,thumbnail_url,tags&embeddable=eq.true&tags=cs.%7B${encodeURIComponent(vaultTag)}%7D&limit=18`,
       {
         headers: {
           apikey: supabaseAnonKey,
@@ -359,13 +451,92 @@ async function fetchCoverForTag(vaultTag: string): Promise<string | null> {
         }
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const rows = await res.json();
-    if (!Array.isArray(rows) || rows.length === 0) return null;
-    const pick = rows[Math.floor(Math.random() * rows.length)];
-    return pick?.thumbnail_url || (pick?.video_id ? `https://i.ytimg.com/vi/${pick.video_id}/hqdefault.jpg` : null);
+    if (!Array.isArray(rows) || rows.length === 0) return [];
+    const pure = rows.filter((r: any) => {
+      const tags = Array.isArray(r?.tags) ? r.tags : [];
+      return !tags.some((t: string) => NON_MUSIC_FILTER_TAGS.has(t));
+    });
+    const pool = (pure.length >= 3 ? pure : rows).sort(() => Math.random() - 0.5);
+    const urls: string[] = [];
+    const seen = new Set<string>();
+    for (const r of pool) {
+      const u = r?.thumbnail_url || (r?.video_id ? `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg` : '');
+      if (u && !seen.has(u)) {
+        seen.add(u);
+        urls.push(u);
+        if (urls.length >= 3) break;
+      }
+    }
+    return urls;
   } catch {
-    return null;
+    return [];
+  }
+}
+
+async function fetchDailySpotlightGems(): Promise<SpotlightGem[]> {
+  if (!supabaseUrl || !supabaseAnonKey) return [];
+  try {
+    const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+    const res = await fetch(
+      `${base}/rest/v1/youapp_index?select=video_id,title,creator_name,thumbnail_url,duration_seconds,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.%7Bmusica-platino%7D&order=views.desc.nullslast&limit=60`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        }
+      }
+    );
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) return [];
+    const h = new Date().getHours();
+    const targetMoment = h >= 6 && h < 13 ? 'momento:manana' : h >= 13 && h < 20 ? 'momento:tarde' : 'momento:noche';
+    const clean = rows.filter((r: any) => {
+      const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+      const dur = Number(r?.duration_seconds || 0);
+      return (
+        r?.video_id &&
+        !tags.some((t) => NON_MUSIC_FILTER_TAGS.has(t)) &&
+        (dur === 0 || (dur >= 120 && dur <= 900))
+      );
+    });
+    const scored = clean
+      .map((r: any) => {
+        const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+        let score = Math.random() * 2;
+        if (tags.includes('indice:diamante')) score += 4;
+        if (tags.includes(targetMoment)) score += 3;
+        return { r, score };
+      })
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 12);
+
+    const gems: SpotlightGem[] = await Promise.all(
+      scored.map(async ({ r }) => {
+        const tags: string[] = Array.isArray(r.tags) ? r.tags : [];
+        const title = String(r.title || 'Joya Platino').trim();
+        const channel = String(r.creator_name || 'ATLAS Platino').trim();
+        const noteObj = await resolveArtistLinerNote(title, channel).catch(() => null);
+        return {
+          videoId: String(r.video_id),
+          title,
+          channel,
+          thumbnailUrl: r.thumbnail_url || `https://i.ytimg.com/vi/${r.video_id}/hqdefault.jpg`,
+          durationSec: Number(r.duration_seconds) || 260,
+          countryLabel: extractTagValue(tags, 'pais:'),
+          decadeLabel: extractTagValue(tags, 'decada:'),
+          moodLabel: extractTagValue(tags, 'mood:') || extractTagValue(tags, 'textura:'),
+          isDiamante: tags.includes('indice:diamante'),
+          linerNote: noteObj ? `${noteObj.artist}: ${noteObj.note}` : null
+        };
+      })
+    );
+    return gems;
+  } catch {
+    return [];
   }
 }
 
@@ -373,11 +544,29 @@ export default function DisqueriaPage() {
   const navigate = useNavigate();
   const [filterText, setFilterText] = useState('');
   const [launchingId, setLaunchingId] = useState<string | null>(null);
-  const [coversByTag, setCoversByTag] = useState<Record<string, string>>({});
+  const [coversByTag, setCoversByTag] = useState<Record<string, string[]>>({});
+  const [spotlights, setSpotlights] = useState<SpotlightGem[]>([]);
+  const [spotlightIdx, setSpotlightIdx] = useState(0);
+  const [launchingSpotlight, setLaunchingSpotlight] = useState(false);
   const [errorToast, setErrorToast] = useState<string | null>(null);
   const [rockolaMode, setRockolaMode] = useState(false);
   const [rockolaQueue, setRockolaQueue] = useState<RockolaToken[]>([]);
   const [buildingRockola, setBuildingRockola] = useState(false);
+
+  const currentMomentId = useMemo(() => {
+    const h = new Date().getHours();
+    if (h >= 6 && h < 12) return 'mom-cafe';
+    if (h >= 12 && h < 16) return 'mom-ruta';
+    if (h >= 16 && h < 20) return 'mom-energia';
+    if (h >= 20 && h < 23) return 'mom-cena';
+    return 'mom-noche';
+  }, []);
+
+  const orderedMoments = useMemo(() => {
+    const nowItem = DAILY_MOMENTS.find((m) => m.id === currentMomentId);
+    const rest = DAILY_MOMENTS.filter((m) => m.id !== currentMomentId);
+    return nowItem ? [nowItem, ...rest] : DAILY_MOMENTS;
+  }, [currentMomentId]);
 
   const momentLabel = useMemo(() => {
     const h = new Date().getHours();
@@ -389,25 +578,89 @@ export default function DisqueriaPage() {
   useEffect(() => {
     let alive = true;
     const uniqueTags = Array.from(
-      new Set([...GOLD_COLLECTIONS, ...EXPERT_CURATORS, ...CULT_GENRES].map((item) => item.vaultTag))
+      new Set(
+        [...GOLD_COLLECTIONS, ...CLIMA_TEXTURA_SHELVES, ...EXPERT_CURATORS, ...CULT_GENRES].map(
+          (item) => item.vaultTag
+        )
+      )
     );
     void Promise.all(
       uniqueTags.map(async (tag) => {
-        const url = await fetchCoverForTag(tag);
-        return [tag, url] as const;
+        const urls = await fetchCoversForTag(tag);
+        return [tag, urls] as const;
       })
     ).then((entries) => {
       if (!alive) return;
-      const next: Record<string, string> = {};
-      for (const [tag, url] of entries) {
-        if (url) next[tag] = url;
+      const next: Record<string, string[]> = {};
+      for (const [tag, urls] of entries) {
+        if (urls.length > 0) next[tag] = urls;
       }
       setCoversByTag(next);
+    });
+    void fetchDailySpotlightGems().then((gems) => {
+      if (alive && gems.length > 0) {
+        setSpotlights(gems);
+        setSpotlightIdx(0);
+      }
     });
     return () => {
       alive = false;
     };
   }, []);
+
+  const activeSpotlight = spotlights.length > 0 ? spotlights[spotlightIdx % spotlights.length] : null;
+
+  const handleLaunchSpotlight = async () => {
+    if (!activeSpotlight || launchingSpotlight) return;
+    setLaunchingSpotlight(true);
+    setErrorToast(null);
+    try {
+      const res = await buildAtlasResonanciaSignal({
+        videoId: activeSpotlight.videoId,
+        title: activeSpotlight.title,
+        channelTitle: activeSpotlight.channel
+      });
+      if (res?.signal && Array.isArray(res.signal.schedule) && res.signal.schedule.length > 0) {
+        const leadBlock: ScheduleBlock = {
+          id: `spot-lead-${Date.now().toString(36)}`,
+          position: 0,
+          topic: 'Vidriera del Día',
+          role: 'opener',
+          contentItem: {
+            id: activeSpotlight.videoId,
+            providerId: activeSpotlight.videoId,
+            provider: 'youtube',
+            title: activeSpotlight.title,
+            channelTitle: activeSpotlight.channel,
+            thumbnailUrl: activeSpotlight.thumbnailUrl,
+            durationSec: activeSpotlight.durationSec
+          }
+        } as ScheduleBlock;
+        const rest = res.signal.schedule
+          .filter((b) => String(b.contentItem?.providerId || b.contentItem?.id || '') !== activeSpotlight.videoId)
+          .slice(0, 11)
+          .map((b, i) => ({ ...b, position: i + 1 }));
+        const combined: CustomSignal = {
+          ...res.signal,
+          name: `💎 Vidriera · ${activeSpotlight.title.slice(0, 38)}`,
+          subtitle: `Joya del día + ${rest.length} afinidades por ATLAS Resonancia`,
+          schedule: [leadBlock, ...rest]
+        };
+        useSignalStore.getState().setSignal(combined, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(combined.id)}&autoplay=1`);
+        return;
+      }
+      const fallback = await buildExquisiteHiddenGemsSignal(12, 'musica platino');
+      if (fallback?.signal) {
+        useSignalStore.getState().setSignal(fallback.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(fallback.signal.id)}&autoplay=1`);
+      }
+    } catch {
+      setErrorToast('No se pudo cargar esa joya ahora. Probá con otra de la vidriera.');
+    } finally {
+      setLaunchingSpotlight(false);
+    }
+  };
 
   const rockolaCountByKey = useMemo(() => {
     const map: Record<string, number> = {};
@@ -596,6 +849,15 @@ export default function DisqueriaPage() {
         : GOLD_COLLECTIONS,
     [q]
   );
+  const filteredClima = useMemo(
+    () =>
+      q
+        ? CLIMA_TEXTURA_SHELVES.filter((i) =>
+            `${i.title} ${i.subtitle} ${i.badge}`.toLowerCase().includes(q)
+          )
+        : CLIMA_TEXTURA_SHELVES,
+    [q]
+  );
   const filteredExperts = useMemo(
     () =>
       q
@@ -643,9 +905,9 @@ export default function DisqueriaPage() {
           </div>
           <h1>Tu bóveda musical curada</h1>
           <p>
-            <strong>18.480+ joyas verificadas</strong> · <strong>2.569 Música Oro</strong> ·{' '}
-            <strong>32 países</strong> · <strong>8 décadas</strong>. Tocá cualquier estantería y
-            ATLAS arma tu señal de 12 canciones al instante.
+            <strong>21.160+ joyas verificadas</strong> · <strong>3.840+ Música Oro</strong> ·{' '}
+            <strong>865 Platino</strong> · <strong>441 Diamante</strong> ·{' '}
+            <strong>32 países</strong>. Tocá cualquier estantería y ATLAS arma tu señal al instante.
           </p>
 
           <div className="disq-hero-controls">
@@ -686,22 +948,77 @@ export default function DisqueriaPage() {
           )}
 
           {errorToast && <div className="disq-toast">{errorToast}</div>}
+
+          {activeSpotlight && !q && (
+            <div className="disq-spotlight" aria-label="Vidriera del Día">
+              <div className="disq-spotlight-cover-wrap">
+                <img
+                  src={activeSpotlight.thumbnailUrl}
+                  alt={activeSpotlight.title}
+                  className="disq-spotlight-img"
+                  loading="eager"
+                />
+                <span className="disq-spotlight-tag">
+                  {activeSpotlight.isDiamante ? '💎 DIAMANTE · VIDRIERA DE HOY' : '💿 PLATINO · VIDRIERA DE HOY'}
+                </span>
+              </div>
+              <div className="disq-spotlight-info">
+                <div className="disq-spotlight-meta">
+                  {activeSpotlight.countryLabel && <span>{activeSpotlight.countryLabel}</span>}
+                  {activeSpotlight.decadeLabel && <span>{activeSpotlight.decadeLabel}</span>}
+                  {activeSpotlight.moodLabel && <span>{activeSpotlight.moodLabel}</span>}
+                </div>
+                <h2 className="disq-spotlight-title">{activeSpotlight.title}</h2>
+                <div className="disq-spotlight-artist">{activeSpotlight.channel}</div>
+                {activeSpotlight.linerNote && (
+                  <p className="disq-spotlight-note">🎙️ {activeSpotlight.linerNote}</p>
+                )}
+                <div className="disq-spotlight-actions">
+                  <button
+                    type="button"
+                    className="disq-spotlight-play"
+                    disabled={launchingSpotlight || Boolean(launchingId)}
+                    onClick={() => void handleLaunchSpotlight()}
+                  >
+                    {launchingSpotlight ? (
+                      <Loader2 size={15} className="disq-spin" />
+                    ) : (
+                      <Play size={15} fill="#08101c" color="#08101c" />
+                    )}
+                    <span>{launchingSpotlight ? 'Preparando tocadiscos…' : 'Poner en el tocadiscos'}</span>
+                  </button>
+                  {spotlights.length > 1 && (
+                    <button
+                      type="button"
+                      className="disq-spotlight-next"
+                      onClick={() => setSpotlightIdx((i) => (i + 1) % spotlights.length)}
+                      title="Ver otra joya de hoy"
+                    >
+                      <RefreshCw size={14} />
+                      <span>Otra joya</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
-        <section className="disq-section" aria-label="Momentos del día">
+        <section className="disq-section" aria-label="Para esta hora">
           <div className="disq-section-head">
             <Clock size={16} color="#fbbf24" />
-            <h2>Elegí tu momento de hoy (1 toque)</h2>
+            <h2>Para esta hora (1 toque)</h2>
           </div>
           <div className="disq-moments-row">
-            {DAILY_MOMENTS.map((m) => {
+            {orderedMoments.map((m) => {
               const isBusy = launchingId === m.id;
+              const isNow = m.id === currentMomentId;
               const pickedCount = rockolaCountByKey[m.id] || 0;
               return (
                 <button
                   key={m.id}
                   type="button"
-                  className={`disq-moment-pill ${pickedCount > 0 ? 'is-picked' : ''}`}
+                  className={`disq-moment-pill ${isNow ? 'is-now' : ''} ${pickedCount > 0 ? 'is-picked' : ''}`}
                   disabled={Boolean(launchingId || buildingRockola)}
                   onClick={() =>
                     handleSelectShelf({
@@ -716,7 +1033,10 @@ export default function DisqueriaPage() {
                     {m.emoji}
                   </span>
                   <span className="disq-moment-copy">
-                    <strong>{m.label}</strong>
+                    <strong>
+                      {m.label}
+                      {isNow && <em className="disq-moment-now-tag">AHORA</em>}
+                    </strong>
                     <span>{m.sub}</span>
                   </span>
                   {pickedCount > 0 ? (
@@ -738,11 +1058,12 @@ export default function DisqueriaPage() {
           <section className="disq-section">
             <div className="disq-section-head">
               <Sparkles size={16} color="#fbbf24" />
-              <h2>Colecciones Oro</h2>
+              <h2>Bóvedas de Autor · Diamante, Platino & Oro</h2>
             </div>
             <div className="disq-grid-gold">
               {filteredGold.map((item) => {
-                const cover = coversByTag[item.vaultTag];
+                const covers = coversByTag[item.vaultTag] || [];
+                const cover = covers[0];
                 const isBusy = launchingId === item.id;
                 const pickedCount = rockolaCountByKey[item.id] || 0;
                 return (
@@ -773,15 +1094,30 @@ export default function DisqueriaPage() {
                     />
                     <div className="disq-card-scrim" />
                     <div className="disq-card-body">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span
-                          className="disq-badge"
-                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
-                        >
-                          {item.badge}
-                        </span>
-                        {pickedCount > 0 && (
-                          <span className="disq-picked-pill">×{pickedCount} en Rockola</span>
+                      <div className="disq-card-top">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span
+                            className="disq-badge"
+                            style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                          >
+                            {item.badge}
+                          </span>
+                          {pickedCount > 0 && (
+                            <span className="disq-picked-pill">×{pickedCount} en Rockola</span>
+                          )}
+                        </div>
+                        {covers.length > 0 && (
+                          <div className="disq-fan" aria-hidden="true">
+                            {covers.slice(0, 3).map((u, idx) => (
+                              <img
+                                key={`${item.id}-fan-${idx}`}
+                                src={u}
+                                alt=""
+                                className={`disq-fan-img disq-fan-${idx}`}
+                                loading="lazy"
+                              />
+                            ))}
+                          </div>
                         )}
                       </div>
                       <div className="disq-card-foot">
@@ -807,15 +1143,16 @@ export default function DisqueriaPage() {
           </section>
         )}
 
-        {filteredExperts.length > 0 && (
-          <section className="disq-section disq-experts-band">
+        {filteredClima.length > 0 && (
+          <section className="disq-section">
             <div className="disq-section-head">
-              <Sparkles size={16} color="#2dd4bf" />
-              <h2>Expertos · Curadores del Mundo</h2>
+              <Disc3 size={16} color="#f472b6" />
+              <h2>Clima, Voces & Textura</h2>
             </div>
             <div className="disq-grid-gold">
-              {filteredExperts.map((item) => {
-                const cover = coversByTag[item.vaultTag];
+              {filteredClima.map((item) => {
+                const covers = coversByTag[item.vaultTag] || [];
+                const cover = covers[0];
                 const isBusy = launchingId === item.id;
                 const pickedCount = rockolaCountByKey[item.id] || 0;
                 return (
@@ -846,15 +1183,119 @@ export default function DisqueriaPage() {
                     />
                     <div className="disq-card-scrim" />
                     <div className="disq-card-body">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span
-                          className="disq-badge"
-                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
-                        >
-                          {item.badge}
+                      <div className="disq-card-top">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            className="disq-badge"
+                            style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                          >
+                            {item.badge}
+                          </span>
+                          {pickedCount > 0 && (
+                            <span className="disq-picked-pill">×{pickedCount}</span>
+                          )}
+                        </div>
+                        {covers.length > 0 && (
+                          <div className="disq-fan is-sm" aria-hidden="true">
+                            {covers.slice(0, 3).map((u, idx) => (
+                              <img
+                                key={`${item.id}-fan-${idx}`}
+                                src={u}
+                                alt=""
+                                className={`disq-fan-img disq-fan-${idx}`}
+                                loading="lazy"
+                              />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="disq-card-foot">
+                        <div>
+                          <strong>{item.title}</strong>
+                          <span>{item.subtitle}</span>
+                        </div>
+                        <span className="disq-play-circle" style={{ background: item.accent }}>
+                          {isBusy ? (
+                            <Loader2 size={14} className="disq-spin" color="#0b0f19" />
+                          ) : rockolaMode ? (
+                            <Plus size={15} color="#0b0f19" strokeWidth={2.8} />
+                          ) : (
+                            <Play size={14} fill="#0b0f19" color="#0b0f19" />
+                          )}
                         </span>
-                        {pickedCount > 0 && (
-                          <span className="disq-picked-pill">×{pickedCount}</span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {filteredExperts.length > 0 && (
+          <section className="disq-section disq-experts-band">
+            <div className="disq-section-head">
+              <Sparkles size={16} color="#2dd4bf" />
+              <h2>Expertos · Curadores del Mundo</h2>
+            </div>
+            <div className="disq-grid-gold">
+              {filteredExperts.map((item) => {
+                const covers = coversByTag[item.vaultTag] || [];
+                const cover = covers[0];
+                const isBusy = launchingId === item.id;
+                const pickedCount = rockolaCountByKey[item.id] || 0;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`disq-card is-compact ${pickedCount > 0 ? 'is-picked' : ''}`}
+                    disabled={Boolean(launchingId || buildingRockola)}
+                    onClick={() =>
+                      handleSelectShelf({
+                        key: item.id,
+                        themeQuery: item.themeQuery,
+                        decade: item.decade,
+                        label: item.title,
+                        accent: item.accent
+                      })
+                    }
+                  >
+                    <div
+                      className="disq-card-bg"
+                      style={
+                        cover
+                          ? { backgroundImage: `url(${cover})` }
+                          : {
+                              background: `radial-gradient(circle at 20% 20%, ${item.accent}44, rgba(15,23,42,0.95))`
+                            }
+                      }
+                    />
+                    <div className="disq-card-scrim" />
+                    <div className="disq-card-body">
+                      <div className="disq-card-top">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            className="disq-badge"
+                            style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                          >
+                            {item.badge}
+                          </span>
+                          {pickedCount > 0 && (
+                            <span className="disq-picked-pill">×{pickedCount}</span>
+                          )}
+                        </div>
+                        {covers.length > 0 && (
+                          <div className="disq-fan is-sm" aria-hidden="true">
+                            {covers.slice(0, 3).map((u, idx) => (
+                              <img
+                                key={`${item.id}-fan-${idx}`}
+                                src={u}
+                                alt=""
+                                className={`disq-fan-img disq-fan-${idx}`}
+                                loading="lazy"
+                              />
+                            ))}
+                          </div>
                         )}
                       </div>
                       <div className="disq-card-foot">
@@ -888,7 +1329,8 @@ export default function DisqueriaPage() {
             </div>
             <div className="disq-grid-cult">
               {filteredCult.map((item) => {
-                const cover = coversByTag[item.vaultTag];
+                const covers = coversByTag[item.vaultTag] || [];
+                const cover = covers[0];
                 const isBusy = launchingId === item.id;
                 const pickedCount = rockolaCountByKey[item.id] || 0;
                 return (
@@ -919,15 +1361,30 @@ export default function DisqueriaPage() {
                     />
                     <div className="disq-card-scrim" />
                     <div className="disq-card-body">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <span
-                          className="disq-badge"
-                          style={{ borderColor: `${item.accent}88`, color: item.accent }}
-                        >
-                          {item.badge}
-                        </span>
-                        {pickedCount > 0 && (
-                          <span className="disq-picked-pill">×{pickedCount}</span>
+                      <div className="disq-card-top">
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span
+                            className="disq-badge"
+                            style={{ borderColor: `${item.accent}88`, color: item.accent }}
+                          >
+                            {item.badge}
+                          </span>
+                          {pickedCount > 0 && (
+                            <span className="disq-picked-pill">×{pickedCount}</span>
+                          )}
+                        </div>
+                        {covers.length > 0 && (
+                          <div className="disq-fan is-sm" aria-hidden="true">
+                            {covers.slice(0, 3).map((u, idx) => (
+                              <img
+                                key={`${item.id}-fan-${idx}`}
+                                src={u}
+                                alt=""
+                                className={`disq-fan-img disq-fan-${idx}`}
+                                loading="lazy"
+                              />
+                            ))}
+                          </div>
                         )}
                       </div>
                       <div className="disq-card-foot">
@@ -1632,6 +2089,195 @@ export default function DisqueriaPage() {
           font-size: 15px;
           line-height: 1;
         }
+        .disq-spotlight {
+          margin-top: 20px;
+          display: grid;
+          grid-template-columns: minmax(220px, 320px) 1fr;
+          gap: 18px;
+          padding: 16px;
+          border-radius: 22px;
+          background: linear-gradient(135deg, rgba(15, 23, 42, 0.78), rgba(30, 41, 59, 0.56));
+          border: 1px solid rgba(56, 189, 248, 0.34);
+          backdrop-filter: blur(18px);
+          -webkit-backdrop-filter: blur(18px);
+          box-shadow: 0 22px 50px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+          text-align: left;
+        }
+        @media (max-width: 720px) {
+          .disq-spotlight {
+            grid-template-columns: 1fr;
+          }
+        }
+        .disq-spotlight-cover-wrap {
+          position: relative;
+          border-radius: 14px;
+          overflow: hidden;
+          aspect-ratio: 16 / 9;
+          background: #0b1120;
+          box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+        }
+        .disq-spotlight-img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          display: block;
+        }
+        .disq-spotlight-tag {
+          position: absolute;
+          top: 9px;
+          left: 9px;
+          padding: 4px 9px;
+          border-radius: 999px;
+          background: rgba(6, 10, 20, 0.78);
+          border: 1px solid rgba(56, 189, 248, 0.55);
+          color: #7dd3fc;
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.05em;
+          backdrop-filter: blur(8px);
+        }
+        .disq-spotlight-info {
+          display: flex;
+          flex-direction: column;
+          justify-content: center;
+          gap: 7px;
+          min-width: 0;
+        }
+        .disq-spotlight-meta {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px;
+        }
+        .disq-spotlight-meta span {
+          padding: 2px 9px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          color: rgba(226, 232, 240, 0.88);
+          font-size: 11px;
+          font-weight: 600;
+        }
+        .disq-spotlight-title {
+          margin: 0;
+          font-size: clamp(18px, 2.3vw, 23px);
+          font-weight: 850;
+          color: #ffffff;
+          line-height: 1.2;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .disq-spotlight-artist {
+          font-size: 13px;
+          font-weight: 600;
+          color: #93c5fd;
+        }
+        .disq-spotlight-note {
+          margin: 2px 0 0;
+          font-size: 12.5px;
+          line-height: 1.45;
+          color: rgba(226, 232, 240, 0.84);
+        }
+        .disq-spotlight-actions {
+          margin-top: 6px;
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
+          align-items: center;
+        }
+        .disq-spotlight-play {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 18px;
+          border-radius: 999px;
+          border: 0;
+          background: linear-gradient(135deg, #38bdf8 0%, #34d399 100%);
+          color: #08101c;
+          font-size: 13.5px;
+          font-weight: 800;
+          cursor: pointer;
+          box-shadow: 0 8px 24px rgba(56, 189, 248, 0.35);
+          transition: transform 0.16s ease, filter 0.16s ease;
+        }
+        .disq-spotlight-play:hover:not(:disabled) {
+          transform: translateY(-1px);
+          filter: brightness(1.06);
+        }
+        .disq-spotlight-next {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          padding: 9px 14px;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          background: rgba(255, 255, 255, 0.06);
+          color: #e2e8f0;
+          font-size: 12.5px;
+          font-weight: 650;
+          cursor: pointer;
+          transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .disq-spotlight-next:hover {
+          background: rgba(255, 255, 255, 0.14);
+          border-color: rgba(255, 255, 255, 0.34);
+        }
+        .disq-moment-pill.is-now {
+          border-color: rgba(251, 191, 36, 0.62);
+          background: linear-gradient(135deg, rgba(251, 191, 36, 0.16), rgba(255, 255, 255, 0.06));
+          box-shadow: 0 0 22px rgba(251, 191, 36, 0.16);
+        }
+        .disq-moment-now-tag {
+          margin-left: 6px;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(251, 191, 36, 0.24);
+          color: #fde68a;
+          font-style: normal;
+          font-size: 9.5px;
+          font-weight: 800;
+          letter-spacing: 0.06em;
+          vertical-align: middle;
+        }
+        .disq-card-top {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          gap: 8px;
+        }
+        .disq-fan {
+          position: relative;
+          width: 96px;
+          height: 54px;
+          flex-shrink: 0;
+          pointer-events: none;
+        }
+        .disq-fan.is-sm {
+          width: 82px;
+          height: 46px;
+        }
+        .disq-fan-img {
+          position: absolute;
+          top: 2px;
+          width: 56px;
+          height: 42px;
+          object-fit: cover;
+          border-radius: 7px;
+          border: 1.5px solid rgba(255, 255, 255, 0.34);
+          box-shadow: 0 6px 14px rgba(0, 0, 0, 0.52);
+          transition: transform 0.24s ease;
+        }
+        .disq-fan.is-sm .disq-fan-img {
+          width: 48px;
+          height: 36px;
+        }
+        .disq-fan-0 { right: 0; z-index: 3; transform: rotate(4deg); }
+        .disq-fan-1 { right: 19px; z-index: 2; transform: rotate(-3deg) translateY(2px); }
+        .disq-fan-2 { right: 36px; z-index: 1; transform: rotate(-9deg) translateY(5px); opacity: 0.88; }
+        .disq-card:hover .disq-fan-0 { transform: rotate(7deg) translateY(-2px); }
+        .disq-card:hover .disq-fan-1 { transform: rotate(-2deg) translateY(-1px); }
+        .disq-card:hover .disq-fan-2 { transform: rotate(-12deg) translateY(3px); }
         .disq-spin {
           animation: disqSpin 0.9s linear infinite;
         }

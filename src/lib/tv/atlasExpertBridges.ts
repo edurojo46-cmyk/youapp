@@ -122,6 +122,47 @@ const EXPERT_BRIDGES: ExpertBridgeNode[] = [
     re: /\bpink\s+floyd|dire\s+straits|fleetwood\s+mac|david\s+bowie|supertramp\b/i,
     label: 'Rock Clásico Audiófilo',
     bridges: ['Steely Dan', 'Talking Heads', 'Supertramp', 'Alan Parsons Project', 'Santana']
+  },
+  // Puentes por escena / sello / género (cuando el artista específico no está arriba)
+  {
+    re: /\btiny\s+desk|kexp|colors|audiotree|blogoth[eè]que|sofar\b/i,
+    label: 'Sesiones Íntimas en Vivo',
+    bridges: ['Khruangbin', 'Tom Misch', 'Yussef Dayes', 'Nubya Garcia', 'Alfa Mist']
+  },
+  {
+    re: /\bblues|b\.?\s*b\.?\s*king|muddy\s+waters|howlin|john\s+lee\s+hooker|albert\s+king|stevie\s+ray\b/i,
+    label: 'Blues de Raíz & Guitarra',
+    bridges: ['B.B. King', 'Etta James', 'Albert King', 'Buddy Guy', 'Stevie Ray Vaughan']
+  },
+  {
+    re: /\bjazz|blue\s+note|quartet|quintet|trio|saxophone|trumpet\b/i,
+    label: 'Jazz de Colección',
+    bridges: ['Bill Evans', 'Chet Baker', 'Grant Green', 'Ahmad Jamal', 'Ryo Fukui']
+  },
+  {
+    re: /\bsoul|funk|groove|motown|stax|daptone|rare\s+groove\b/i,
+    label: 'Soul & Funk Analógico',
+    bridges: ['Curtis Mayfield', 'Sharon Jones & The Dap-Kings', 'Marvin Gaye', 'Bill Withers', 'Cymande']
+  },
+  {
+    re: /\bbossa|samba|mpb|jobim|elis\s+regina|jo[aã]o\s+gilberto|caetano|chico\s+buarque\b/i,
+    label: 'Brasil Eterno',
+    bridges: ['Elis Regina', 'Antônio Carlos Jobim', 'Tim Maia', 'Arthur Verocai', 'Jorge Ben Jor']
+  },
+  {
+    re: /\btango|bandone[oó]n|milonga|gardel|pugliese|troilo|goyeneche\b/i,
+    label: 'Tango & Buenos Aires',
+    bridges: ['Astor Piazzolla', 'Osvaldo Pugliese', 'Aníbal Troilo', 'Roberto Goyeneche', 'Dino Saluzzi']
+  },
+  {
+    re: /\bfolklore|zamba|chacarera|chamam[eé]|le[oó]n\s+gieco|rosana|sabina|serrat|drexler\b/i,
+    label: 'Canción de Autor & Raíz',
+    bridges: ['Mercedes Sosa', 'León Gieco', 'Jorge Drexler', 'Silvio Rodríguez', 'Natalia Lafourcade']
+  },
+  {
+    re: /\bpiano|chopin|satie|debussy|bach|beethoven|cl[aá]sica|classical|nocturne\b/i,
+    label: 'Piano & Clásica Íntima',
+    bridges: ['Erik Satie', 'Claude Debussy', 'Ryuichi Sakamoto', 'Bill Evans', 'Nils Frahm']
   }
 ];
 

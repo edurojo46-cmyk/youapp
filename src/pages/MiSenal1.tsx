@@ -5722,6 +5722,67 @@ export default function MiSenal1() {
                     </div>
                   )}
                 </div>
+
+                {(() => {
+                  const bridgeHit = findExpertBridgesForTrack(nowTitle, nowAuthor);
+                  const bridges = (bridgeHit?.bridges || []).slice(0, 3);
+                  if (bridges.length === 0) return null;
+                  return (
+                    <div
+                      className="ms-atlas-bridges-row"
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flexWrap: 'wrap',
+                        gap: 6,
+                        marginTop: 6,
+                        paddingTop: 6,
+                        borderTop: '1px solid rgba(255, 255, 255, 0.08)'
+                      }}
+                    >
+                      <span
+                        style={{
+                          fontSize: 11,
+                          fontWeight: 700,
+                          color: 'rgba(148, 163, 184, 0.92)',
+                          letterSpacing: '0.02em',
+                          marginRight: 2
+                        }}
+                      >
+                        Si te gustó esto, seguí por:
+                      </span>
+                      {bridges.map((artist) => {
+                        const isBusy = launchingBridgeArtist === artist;
+                        return (
+                          <button
+                            key={artist}
+                            type="button"
+                            disabled={Boolean(launchingBridgeArtist)}
+                            onClick={() => void handleLaunchExpertBridge(artist)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: 5,
+                              padding: '4px 10px',
+                              borderRadius: 999,
+                              border: '1px solid rgba(56, 189, 248, 0.34)',
+                              background: isBusy
+                                ? 'rgba(56, 189, 248, 0.24)'
+                                : 'rgba(255, 255, 255, 0.06)',
+                              color: '#e0f2fe',
+                              fontSize: 11.5,
+                              fontWeight: 650,
+                              cursor: launchingBridgeArtist ? 'wait' : 'pointer',
+                              transition: 'background 0.15s ease, border-color 0.15s ease'
+                            }}
+                          >
+                            <span>{isBusy ? 'Armando…' : `→ ${artist}`}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
             );
           })()}

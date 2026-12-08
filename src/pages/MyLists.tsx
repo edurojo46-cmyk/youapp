@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { type UniversalChannel } from '../lib/universalChannels';
 import { useStore } from '../store/useStore';
+import { loadSavedContentFromCloud } from '../store/youapp/youappStreamingStore';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
@@ -73,6 +74,7 @@ import {
 import { loadCloudBranding, loadPublicSignalById, persistSignal } from '../lib/tv/signalPersistence';
 import {
   loadMiTvWorkspace,
+  loadMiTvWorkspaceFromCloud,
   saveMiTvWorkspace,
   OFFICIAL_LIVE_TV_CHANNEL_ID,
   type MiTvWorkspace
@@ -409,6 +411,12 @@ export default function MyLists() {
     }
 
     let active = true;
+    void loadSavedContentFromCloud().catch(() => {});
+    void loadMiTvWorkspaceFromCloud()
+      .then((ws) => {
+        if (active && ws) setMiTvWs(ws);
+      })
+      .catch(() => {});
     void listSwitchableSignals()
       .then((list) => {
         if (active && Array.isArray(list)) setCloudUserSignals(list);

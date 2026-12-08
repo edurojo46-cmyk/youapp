@@ -282,6 +282,86 @@ export interface YouAppStreamingState {
   isFollowing: (creatorId: string) => boolean;
 }
 
+const SAVED_CONTENT_STORAGE_KEY = 'youapp_saved_content_v1';
+
+async function syncSavedContentToCloud(items: SavedContent[]): Promise<void> {
+  if (!isSupabaseConfigured()) return;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const user = data.session?.user;
+    if (!user || user.is_anonymous) return;
+    const compact = items.slice(0, 120).map((it) => ({
+      id: it.id,
+      type: it.type || 'video',
+      title: String(it.title || '').slice(0, 110),
+      provider: it.provider || 'youtube',
+      thumbnailUrl: it.thumbnailUrl || undefined,
+      savedAt: (it as any).savedAt || new Date().toISOString()
+    }));
+    await supabase.auth.updateUser({
+      data: { youapp_saved_content_v1: compact }
+    });
+  } catch {
+    // fallback silencioso a localStorage
+  }
+}
+
+export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null> {
+  if (!isSupabaseConfigured()) return null;
+  try {
+    const { data } = await supabase.auth.getUser();
+    const user = data.user;
+    if (!user || user.is_anonymous) return null;
+    const cloudRaw = (user.user_metadata as any)?.youapp_saved_content_v1;
+    const cloudList: SavedContent[] = Array.isArray(cloudRaw) ? cloudRaw : [];
+    const localList: SavedContent[] = useYouAppStreamingStore.getState().savedContent || [];
+
+    if (cloudList.length === 0 && localList.length === 0) return [];
+
+    const byId = new Map<string, SavedContent>();
+    for (const item of cloudList) {
+      if (item?.id) byId.set(String(item.id), item);
+    }
+    let localHadNewer = false;
+    for (const item of localList) {
+      if (!item?.id) continue;
+      const key = String(item.id);
+      const existing = byId.get(key);
+      if (!existing) {
+        byId.set(key, item);
+        localHadNewer = true;
+      } else {
+        const localTs = Date.parse((item as any).savedAt || '') || 0;
+        const cloudTs = Date.parse((existing as any).savedAt || '') || 0;
+        if (localTs > cloudTs) {
+          byId.set(key, item);
+          localHadNewer = true;
+        }
+      }
+    }
+
+    const merged = Array.from(byId.values()).sort((a, b) => {
+      const ta = Date.parse((a as any).savedAt || '') || 0;
+      const tb = Date.parse((b as any).savedAt || '') || 0;
+      return tb - ta;
+    });
+
+    try {
+      localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged.slice(0, 150)));
+    } catch {
+      // ignore quota
+    }
+    useYouAppStreamingStore.setState({ savedContent: merged });
+
+    if (localHadNewer) {
+      void syncSavedContentToCloud(merged);
+    }
+    return merged;
+  } catch {
+    return null;
+  }
+}
+
 export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) => {
   let initialAlgos = defaultAlgorithms;
   let initialActiveAlgo = defaultAlgorithms[0].id;
@@ -359,22 +439,28 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
         ...content,
         savedAt: (content as any).savedAt || new Date().toISOString()
       } as SavedContent;
-      const next = [stamped, ...state.savedContent.filter(c => c.id !== content.id)];
+      const next = [stamped, ...state.savedContent.filter(c => c.id !== content.id)].slice(0, 150);
       try {
-        localStorage.setItem('youapp_saved_content_v1', JSON.stringify(next));
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // ignore quota errors
+        try {
+          localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next.slice(0, 60)));
+        } catch {
+          // ignore quota errors
+        }
       }
+      void syncSavedContentToCloud(next);
       return { savedContent: next };
     }),
 
     unsaveContent: (id) => set(state => {
       const next = state.savedContent.filter(c => c.id !== id);
       try {
-        localStorage.setItem('youapp_saved_content_v1', JSON.stringify(next));
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore quota errors
       }
+      void syncSavedContentToCloud(next);
       return { savedContent: next };
     }),
 

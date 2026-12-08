@@ -190,21 +190,24 @@ async function syncYouMusicWorkspaceToCloud(ws: YouMusicWorkspace): Promise<void
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.is_anonymous) return;
-    // Guardamos solo punteros compactos (máximo 150 canciones en metadata)
+    // Guardamos punteros compactos (hasta 120 canciones más recientes por playlist)
     const compact = ws.playlists.slice(0, 12).map((pl) => ({
       id: pl.id,
       name: pl.name,
       savedInMusicalSignal: Boolean(pl.savedInMusicalSignal),
       updatedAt: pl.updatedAt,
-      items: pl.items.slice(0, 50).map((it) => ({
-        id: it.id,
-        videoId: it.videoId,
-        title: it.title.slice(0, 100),
-        author: it.author.slice(0, 60),
-        thumbnailUrl: it.thumbnailUrl,
-        sourceUrl: it.sourceUrl,
-        addedAt: it.addedAt
-      }))
+      items: [...pl.items]
+        .sort((a, b) => (Date.parse(b.addedAt || '') || 0) - (Date.parse(a.addedAt || '') || 0))
+        .slice(0, 120)
+        .map((it) => ({
+          id: it.id,
+          videoId: it.videoId,
+          title: it.title.slice(0, 100),
+          author: it.author.slice(0, 60),
+          thumbnailUrl: it.thumbnailUrl,
+          sourceUrl: it.sourceUrl,
+          addedAt: it.addedAt
+        }))
     }));
     await supabase.auth.updateUser({
       data: { youapp_music_playlists_v1: compact }

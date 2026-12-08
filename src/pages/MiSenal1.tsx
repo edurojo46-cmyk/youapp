@@ -2986,7 +2986,23 @@ export default function MiSenal1() {
     return () => window.clearTimeout(timer);
   }, [repeaterHandoff, executeRepeaterHandoff]);
 
+  const lastAutoAdvanceAtRef = useRef<number>(0);
+  const lastErrorSkippedBlockRef = useRef<string>('');
+
+  // Resetear el contador de auto-skip SOLO cuando el video reprodujo realmente >= 2.5 s (nunca en onReady)
+  useEffect(() => {
+    if (isPlaying && currentTime >= 2.5) {
+      resetAutoSkip('MiSenal1');
+    }
+  }, [isPlaying, currentTime]);
+
   const handleVideoEndedWithContinuousMode = useCallback(() => {
+    // Anti-salto en cascada: nunca avanzar 2 videos en menos de 1.6 segundos
+    const nowMs = Date.now();
+    if (nowMs - lastAutoAdvanceAtRef.current < 1600) {
+      return;
+    }
+    lastAutoAdvanceAtRef.current = nowMs;
     // Oído editorial: canción escuchada completa refuerza ese clima/pilar en ATLAS
     if (isMusicInfiniteEligible && currentBlock) {
       recordAtlasEarFeedback(
@@ -4611,15 +4627,26 @@ export default function MiSenal1() {
                           return;
                         }
                         if (isUnplayableYouTubeError(err)) {
+                          const failedBlockId = currentBlock.id;
+                          if (lastErrorSkippedBlockRef.current === failedBlockId) return;
+                          lastErrorSkippedBlockRef.current = failedBlockId;
                           const ytId = currentBlock.contentItem.providerId || currentBlock.contentItem.id;
                           void reportUnplayableYouTubeVideo(ytId, err, 'MiSenal1');
-                          if (canAutoSkip('MiSenal1')) {
-                            handleVideoEndedWithContinuousMode();
+                          if (canAutoSkip('MiSenal1', 3)) {
+                            window.setTimeout(() => {
+                              const liveBlockId = useSignalStore.getState().currentBlockId;
+                              if (liveBlockId === failedBlockId) {
+                                handleVideoEndedWithContinuousMode();
+                              }
+                            }, 1200);
+                          } else {
+                            setCuratedToast(
+                              'Varios videos consecutivos no pudieron reproducirse en este navegador. Tocá Play o elegí otro tema.'
+                            );
                           }
                         }
                       }}
                       onReady={(duration) => {
-                        resetAutoSkip('MiSenal1');
                         if (
                           !currentBlock?.durationSec ||
                           currentBlock.durationSec <= 0 ||

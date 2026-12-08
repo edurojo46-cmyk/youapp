@@ -1667,7 +1667,7 @@ export async function buildAtlasDraftSignal(opts: {
 
   const targetCount = opts.count ?? 10;
   const isEnglishMarket = activeCountry.regionGroup === 'us';
-  const draftCacheKey = `v8|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v9|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1779,10 +1779,13 @@ export async function buildAtlasDraftSignal(opts: {
     try {
       const base = String(supabaseUrl).trim().replace(/\/+$/, '');
       const orClause = culturalPreset.artists
-        .map((a) => `title.ilike.*${a.replace(/[,()*]/g, '')}*,creator_name.ilike.*${a.replace(/[,()*]/g, '')}*`)
+        .map((a) => {
+          const cleanA = encodeURIComponent(a.replace(/[,()*]/g, '').trim());
+          return `title.ilike.*${cleanA}*,creator_name.ilike.*${cleanA}*`;
+        })
         .join(',');
       const res = await fetch(
-        `${base}/rest/v1/youapp_index?select=video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags&provider=eq.youtube&embeddable=eq.true&or=(${encodeURIComponent(orClause)})&limit=60`,
+        `${base}/rest/v1/youapp_index?select=video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.%7Bjoya-oculta%7D&or=(${orClause})&limit=120`,
         {
           headers: {
             apikey: supabaseAnonKey,
@@ -1797,6 +1800,19 @@ export async function buildAtlasDraftSignal(opts: {
           isCleanCandidate(r.video_id, r.title) &&
           (!r.duration_seconds || (r.duration_seconds >= 90 && r.duration_seconds <= 3600))
       );
+
+      // Diversificar por artista (máximo 2 temas por artista para no repetir 10 veces a Nina Simone)
+      const byArtistCount = new Map<string, number>();
+      const diverseRows: any[] = [];
+      for (const r of rows) {
+        const hay = `${r.title || ''} ${r.creator_name || ''}`.toLowerCase();
+        const matchedArtist = culturalPreset.artists.find((a) => hay.includes(a.toLowerCase())) || 'other';
+        const cnt = byArtistCount.get(matchedArtist) || 0;
+        if (cnt >= 2) continue;
+        byArtistCount.set(matchedArtist, cnt + 1);
+        diverseRows.push(r);
+      }
+      rows = diverseRows;
 
       // Si en youapp_index hay pocos, complementar con YouTube para los primeros artistas reales
       if (rows.length < targetCount) {

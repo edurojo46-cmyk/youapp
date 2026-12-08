@@ -1017,7 +1017,10 @@ export default function Home() {
             // Si en medio de la charla pidió reproducir algo, salimos del Modo Charla y lanzamos la señal
             if (chatModeRef.current) setChatMode(false);
             void speakPiperHostLine(aiJson.reply, true);
-            if (aiJson.action === 'gems') {
+            if (
+              aiJson.action === 'gems' &&
+              !/\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|trompeta|pianista|francesa)\b/i.test(low)
+            ) {
               await handleLaunchHiddenGems(aiJson.theme || aiJson.topic || low);
               return;
             }

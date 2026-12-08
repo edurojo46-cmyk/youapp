@@ -234,9 +234,6 @@ export default function MyLists() {
   const userSignals = useMemo<UserSignalSummary[]>(() => {
     const candidates: Array<{ sig: UserSignalSummary; ts: number; isCurated: boolean }> = [];
     const localRawList: any[] = [];
-    if (activeSignal && activeSignal.id && Array.isArray(activeSignal.schedule) && activeSignal.schedule.length > 0) {
-      localRawList.push(activeSignal);
-    }
     for (const s of Object.values(savedSignalsById || {})) {
       if (s && s.id && Array.isArray(s.schedule) && s.schedule.length > 0) {
         localRawList.push(s);

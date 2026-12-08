@@ -60,6 +60,15 @@ function recalculateOffsets(schedule: ScheduleBlock[]): ScheduleBlock[] {
   return validSchedule;
 }
 
+const syncSavedIfAlreadySaved = (
+  saved: Record<string, CustomSignal> | undefined,
+  updated: CustomSignal
+): Record<string, CustomSignal> => {
+  const map = saved || {};
+  if (!map[updated.id]) return map;
+  return { ...map, [updated.id]: updated };
+};
+
 export const useSignalStore = create<SignalState>()(
   persist(
     (set, get) => ({
@@ -285,10 +294,7 @@ export const useSignalStore = create<SignalState>()(
         const updatedSignal = { ...activeSignal, schedule: newSchedule, updated_at: new Date().toISOString() };
         set((state) => ({
           activeSignal: updatedSignal,
-          savedSignalsById: {
-            ...(state.savedSignalsById || {}),
-            [updatedSignal.id]: updatedSignal
-          },
+          savedSignalsById: syncSavedIfAlreadySaved(state.savedSignalsById, updatedSignal),
           currentBlockIndex: newIndex,
           currentBlockId: newBlockId
         }));
@@ -341,10 +347,7 @@ export const useSignalStore = create<SignalState>()(
         const updatedSignal = { ...activeSignal, schedule: newSchedule, updated_at: new Date().toISOString() };
         set((state) => ({
           activeSignal: updatedSignal,
-          savedSignalsById: {
-            ...(state.savedSignalsById || {}),
-            [updatedSignal.id]: updatedSignal
-          },
+          savedSignalsById: syncSavedIfAlreadySaved(state.savedSignalsById, updatedSignal),
           currentBlockIndex: newIndex,
           currentBlockId: newBlockId
         }));
@@ -376,10 +379,7 @@ export const useSignalStore = create<SignalState>()(
         const updatedSignal = { ...activeSignal, schedule: newSchedule, updated_at: new Date().toISOString() };
         set((state) => ({
           activeSignal: updatedSignal,
-          savedSignalsById: {
-            ...(state.savedSignalsById || {}),
-            [updatedSignal.id]: updatedSignal
-          },
+          savedSignalsById: syncSavedIfAlreadySaved(state.savedSignalsById, updatedSignal),
           currentBlockIndex: Math.max(0, newIndex),
           currentBlockId: newBlockId
         }));
@@ -408,10 +408,7 @@ export const useSignalStore = create<SignalState>()(
         const updatedSignal = { ...activeSignal, schedule: newSchedule, updated_at: new Date().toISOString() };
         set((state) => ({
           activeSignal: updatedSignal,
-          savedSignalsById: {
-            ...(state.savedSignalsById || {}),
-            [updatedSignal.id]: updatedSignal
-          },
+          savedSignalsById: syncSavedIfAlreadySaved(state.savedSignalsById, updatedSignal),
           currentBlockIndex: Math.max(0, newIndex),
           currentBlockId: newBlockId
         }));
@@ -470,10 +467,7 @@ export const useSignalStore = create<SignalState>()(
         const updatedSignal = { ...activeSignal, schedule: newSchedule, updated_at: new Date().toISOString() };
         set((state) => ({
           activeSignal: updatedSignal,
-          savedSignalsById: {
-            ...(state.savedSignalsById || {}),
-            [updatedSignal.id]: updatedSignal
-          },
+          savedSignalsById: syncSavedIfAlreadySaved(state.savedSignalsById, updatedSignal),
           currentBlockIndex: newIndex,
           currentBlockId: newBlockId
         }));

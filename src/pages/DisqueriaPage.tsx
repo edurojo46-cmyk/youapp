@@ -98,7 +98,7 @@ const GOLD_COLLECTIONS: ShelfItem[] = [
   {
     id: 'oro-diamante',
     title: 'Diamante',
-    subtitle: 'Lo mejor de lo mejor · Índice 75–100 pts (HD + Ratio de Amor + Conversación + Prueba del tiempo)',
+    subtitle: 'Calidad de sonido audiófila + artistas de culto melómano + Ratio de Amor (sin mainstream comercial)',
     badge: 'DIAMANTE',
     themeQuery: 'diamante',
     vaultTag: 'indice:diamante',

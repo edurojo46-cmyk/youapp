@@ -41,10 +41,30 @@ if (!SUPABASE_URL || !SUPABASE_KEY || !YT_KEY) {
 }
 
 const OFFICIAL_SOURCE_RE =
-  /(-\s*topic$|vevo$|oficial$|official$|records$|music$|npr music|kexp|audiotree|sofar|colors|blogoth[eè]que|paste|mahogany|arte concert|fania|big crown|daptone|blue note|ecm|analog africa|habibi funk|stones throw|ninja tune|strut|dw documental|dw documentary|free documentary|real stories|timeline|spark|mosfilm|cult cinema|pizzaflix|film&clips|popcornflix|encuentro|rtve)/i;
+  /(-\s*topic$|vevo$|oficial$|official$|records$|music$|npr music|kexp|audiotree|sofar|colors|blogoth[eè]que|paste|mahogany|arte concert|fania|big crown|daptone|blue note|ecm|impulse|three blind mice|analog africa|habibi funk|stones throw|ninja tune|warp|far out|mr bongo|numero group|colemine|strut|cercle|bbc radio|dw documental|dw documentary|free documentary|real stories|timeline|spark|mosfilm|cult cinema|pizzaflix|film&clips|popcornflix|encuentro|rtve)/i;
+
+const AUDIOPHILE_SOUND_RE =
+  /(npr music|tiny desk|kexp|a colors show|colorsxstudios|blogoth[eè]que|audiotree|bbc radio 6|maida vale|arte concert|encuentro en el estudio|cercle|blue note|ecm records|impulse!|three blind mice|daptone|stones throw|ninja tune|warp records|analog africa|mr bongo|far out recordings|strut records|numero group|big crown|colemine|habibi funk|fania|-\s*topic$|\bremaster(ed)?\b|\b24[\s-]?bit\b|\bhi[\s-]?res\b|\bvinyl\s+rip\b|\bhq\s+audio\b|\bstudio\s+session\b|\bmaster\s+tape\b|\baudiophile\b)/i;
+
+const MELOMANO_PANTHEON_RE = new RegExp(
+  [
+    // Jazz & Spiritual
+    '\\b(miles davis|john coltrane|alice coltrane|bill evans|chet baker|thelonious monk|ahmad jamal|grant green|kenny burrell|hank mobley|wayne shorter|herbie hancock|pharoah sanders|dorothy ashby|yusef lateef|sun ra|keith jarrett|chick corea|oscar peterson|wes montgomery|stan getz|ryo fukui|hiroshi suzuki|casiopea|yussef dayes|alfa mist|nubya garcia|kamasi washington|ezra collective|badbadnotgood|robert glasper|hiromi|brad mehldau|esbj[oö]rn svensson|jan garbarek|bohren)\\b',
+    // Soul, Funk & Rare Groove
+    '\\b(etta james|nina simone|billie holiday|ella fitzgerald|sarah vaughan|aretha franklin|otis redding|curtis mayfield|donny hathaway|marvin gaye|bill withers|al green|sam cooke|gil scott-heron|terry callier|roberta flack|minnie riperton|shuggie otis|labi siffre|darondo|cymande|roy ayers|donald byrd|erykah badu|d\'angelo|sade|sharon jones|charles bradley|lee fields|leon bridges|khruangbin|michael kiwanuka|cleo sol|sault|thee sacred souls|tom misch|anderson \\.paak|thundercat|flying lotus|hiatus kaiyote|j dilla|madlib|nujabes)\\b',
+    // Brasil & Latam de Culto
+    '\\b(arthur verocai|milton nascimento|l[oô] borges|tim maia|jorge ben|elis regina|gal costa|caetano veloso|chico buarque|ant[oô]nio carlos jobim|tom jobim|jo[aã]o gilberto|marcos valle|azymuth|banda black rio|novos baianos|cartola|hermeto pascoal|baden powell|spinetta|charly garc[ií]a|ser[uú] gir[aá]n|invisible|pescado rabioso|eduardo mateo|hugo fattoruso|piazzolla|dino saluzzi|osvaldo pugliese|an[ií]bal troilo|roberto goyeneche|mercedes sosa|atahualpa yupanqui|chango spasiuk|aca seca|gustavo cerati|juana molina|buena vista social club|omara portuondo|compay segundo|bola de nieve|chavela vargas|natalia lafourcade|rub[eé]n blades|h[eé]ctor lavoe|los mirlos)\\b',
+    // Mundo, City Pop, Psicodelia & Vanguardia
+    '\\b(tatsuro yamashita|mariya takeuchi|taeko onuki|anri|ryuichi sakamoto|hiroshi yoshimura|midori takada|haruomi hosono|fishmans|fela kuti|mulatu astatke|hailu mergia|ali farka tour[eé]|tinariwen|mdou moctar|ebo taylor|orchestra baobab|fairuz|ziad rahbani|roger fakhr|alt[ıi]n g[uü]n|erkin koray|selda ba[gğ]can|neu!|kraftwerk|harmonia|tangerine dream|ennio morricone|piero umiliani|lucio battisti|franco battiato|pino daniele|serge gainsbourg|fran[çc]oise hardy|cortex|portishead|massive attack|bonobo|four tet|boards of canada|aphex twin|brian eno|nick drake|elliott smith|jeff buckley|leonard cohen|tom waits|talk talk|steely dan|joni mitchell|paco de luc[ií]a|camar[oó]n de la isla|nils frahm|erik satie|claude debussy)\\b'
+  ].join('|'),
+  'i'
+);
+
+const STADIUM_MAINSTREAM_RE =
+  /\b(rolling stones|metallica|ac\/dc|acdc|guns n'? roses|bon jovi|aerosmith|iron maiden|maroon 5|coldplay|imagine dragons|ed sheeran|taylor swift|justin bieber|katy perry|bad bunny|maluma|daddy yankee|ozuna|linkin park|nickelback|foo fighters)\b/i;
 
 const AMATEUR_OR_FANCAM_RE =
-  /\b(fancam|fan cam|shot on phone|iphone|from the crowd|crowd view|camrip|ts rip|bad audio|bootleg|karaoke|lyric video|slowed \+ reverb|8d audio|nightcore|cover by)\b/i;
+  /\b(fancam|fan cam|shot on phone|iphone|from the crowd|crowd view|camrip|ts rip|bad audio|audio malo|grabado con celular|bootleg|karaoke|lyric video|slowed \+ reverb|8d audio|nightcore|sped up|cover by)\b/i;
 
 function normWorkKey(title) {
   return String(title || '')
@@ -70,36 +90,48 @@ function computePlatinumIndex(v, row) {
 
   let score = 0;
 
-  // 1. Ratio de Amor (35 pts)
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const isDocOrFilm = tags.includes('documental') || tags.includes('cine-oro');
+  const hay = `${title} ${ch}`;
+
+  // 1. Ratio de Amor (28 pts)
   const loveRatio = views >= 300 ? likes / views : 0;
-  if (loveRatio >= 0.05) score += 35;
-  else if (loveRatio >= 0.035) score += 28;
-  else if (loveRatio >= 0.022) score += 20;
-  else if (loveRatio >= 0.012) score += 12;
+  if (loveRatio >= 0.05) score += 28;
+  else if (loveRatio >= 0.035) score += 22;
+  else if (loveRatio >= 0.022) score += 16;
+  else if (loveRatio >= 0.012) score += 10;
   else if (views >= 2000 && loveRatio < 0.006) score -= 12;
 
-  // 2. Tasa de Conversación Real (20 pts)
+  // 2. Tasa de Conversación Real (14 pts)
   const talkRatio = views >= 300 ? comments / views : 0;
-  if (talkRatio >= 0.004) score += 20;
-  else if (talkRatio >= 0.002) score += 14;
-  else if (talkRatio >= 0.0008) score += 9;
-  else if (talkRatio >= 0.0003) score += 4;
+  if (talkRatio >= 0.004) score += 14;
+  else if (talkRatio >= 0.002) score += 10;
+  else if (talkRatio >= 0.0008) score += 6;
+  else if (talkRatio >= 0.0003) score += 3;
 
-  // 3. Pureza Técnica & Fuente Oficial (20 pts)
-  if (isHd) score += 10;
-  if (OFFICIAL_SOURCE_RE.test(ch)) score += 10;
-  if (AMATEUR_OR_FANCAM_RE.test(`${title} ${ch}`)) score -= 35;
+  // 3. Calidad de Sonido Audiófila & Pureza Técnica (26 pts)
+  const isAudiophile = AUDIOPHILE_SOUND_RE.test(hay);
+  if (isHd) score += 8;
+  if (OFFICIAL_SOURCE_RE.test(ch)) score += 8;
+  if (!isDocOrFilm && isAudiophile) score += 10;
+  if (AMATEUR_OR_FANCAM_RE.test(hay)) score -= 35;
 
-  // 4. Prueba del Tiempo (15 pts)
-  if (ageDays >= 365 && views >= 5000) score += 15;
-  else if (ageDays >= 180 && views >= 1500) score += 10;
-  else if (ageDays >= 30 && views >= 500) score += 5;
+  // 4. Panteón Melómano (artistas de culto reconocidos, SIN mainstream de estadios) (+15 / -30 pts)
+  const isMelomanoLegend = !isDocOrFilm && MELOMANO_PANTHEON_RE.test(hay);
+  const isStadiumMainstream = !isDocOrFilm && STADIUM_MAINSTREAM_RE.test(hay);
+  if (isMelomanoLegend) score += 15;
+  if (isStadiumMainstream) score -= 30;
 
-  // 5. Limpieza editorial (10 pts)
+  // 5. Prueba del Tiempo (10 pts)
+  if (ageDays >= 365 && views >= 5000) score += 10;
+  else if (ageDays >= 180 && views >= 1500) score += 7;
+  else if (ageDays >= 30 && views >= 500) score += 4;
+
+  // 6. Limpieza editorial (7 pts)
   const letters = title.replace(/[^a-zA-ZÁÉÍÓÚÑáéíóúñ]/g, '');
   const upperRatio = letters.length >= 12 ? title.replace(/[^A-ZÁÉÍÓÚÑ]/g, '').length / letters.length : 0;
-  if (upperRatio <= 0.65 && title.length >= 6) score += 10;
-  else if (upperRatio <= 0.85) score += 5;
+  if (upperRatio <= 0.65 && title.length >= 6) score += 7;
+  else if (upperRatio <= 0.85) score += 4;
 
   return {
     score: Math.max(0, Math.min(100, Math.round(score))),
@@ -107,6 +139,9 @@ function computePlatinumIndex(v, row) {
     likes,
     comments,
     isHd,
+    isAudiophile,
+    isMelomanoLegend,
+    isStadiumMainstream,
     loveRatio,
     talkRatio
   };
@@ -139,18 +174,23 @@ async function main() {
   const start = Date.now();
   console.log(`\n💎 ATLAS ÍNDICE PLATINO (0–100) — EVALUACIÓN DETALLISTA DE 3 BÓVEDAS (US$ 0)`);
 
-  const [platinoRows, cineRows, docRows] = await Promise.all([
+  const [platinoRows, espRows, maestrosRows, soulRows, cineRows, docRows] = await Promise.all([
     fetchVault('musica-platino'),
+    fetchVault('especialista-curado'),
+    fetchVault('oro-maestros'),
+    fetchVault('oro-soul'),
     fetchVault('cine-oro'),
     fetchVault('documental')
   ]);
 
   const byVid = new Map();
-  for (const r of [...platinoRows, ...cineRows, ...docRows]) {
+  for (const r of [...platinoRows, ...espRows, ...maestrosRows, ...soulRows, ...cineRows, ...docRows]) {
+    const t = Array.isArray(r?.tags) ? r.tags : [];
+    if (t.includes('charla-musica')) continue;
     if (r?.video_id && !byVid.has(r.video_id)) byVid.set(r.video_id, r);
   }
   const allRows = Array.from(byVid.values());
-  console.log(`📦 Videos únicos a evaluar: ${allRows.length} (Música Platino: ${platinoRows.length}, Cine Oro: ${cineRows.length}, Documentales: ${docRows.length})`);
+  console.log(`📦 Videos únicos a evaluar: ${allRows.length} (Platino: ${platinoRows.length}, Producción: ${espRows.length}, Maestros: ${maestrosRows.length}, Soul: ${soulRows.length}, Cine: ${cineRows.length}, Docs: ${docRows.length})`);
 
   let ytUnits = 0;
   const evaluated = [];
@@ -203,7 +243,10 @@ async function main() {
         if (isDuplicate) {
           tagSet.add('version-duplicada');
         }
-        if (effectiveScore >= 75) {
+        if (item.isAudiophile) tagSet.add('audio-audiophile');
+        if (item.isMelomanoLegend) tagSet.add('melomano-culto');
+        if (item.isStadiumMainstream) tagSet.delete('indice:diamante');
+        if (effectiveScore >= 75 && !item.isStadiumMainstream) {
           tagSet.add('indice:diamante');
           stats.diamante++;
         } else if (effectiveScore >= 60) {

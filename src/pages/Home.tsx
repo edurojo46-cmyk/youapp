@@ -633,7 +633,7 @@ export default function Home() {
         return;
       }
       const hasSpecificCulturalQualifier =
-        /\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|divas|trompeta|trompetista|piano|pianista|guitarra|guitarrista|francesa)\b/i.test(
+        /\b(solista|mujer|mujeres|hombre|hombres|femenin[ao]s?|masculin[ao]s?|cantante|cantor|negra|negras|negro|negros|diva|divas|trompeta|trompetista|piano|pianista|guitarra|guitarrista|francesa)\b/i.test(
           low
         );
       if (localIntent?.type === 'vault' && !hasSpecificCulturalQualifier) {

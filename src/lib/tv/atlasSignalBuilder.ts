@@ -1667,7 +1667,7 @@ export async function buildAtlasDraftSignal(opts: {
 
   const targetCount = opts.count ?? 10;
   const isEnglishMarket = activeCountry.regionGroup === 'us';
-  const draftCacheKey = `v9|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
+  const draftCacheKey = `v10|${activeCountry.code}|${effectiveStyle}|${targetCount}|${normSemantic(cleanTopic)}`;
   if (!opts.bypassCache) {
     const cached = readCachedDraft(draftCacheKey, effectiveStyle);
     if (cached) {
@@ -1680,7 +1680,61 @@ export async function buildAtlasDraftSignal(opts: {
   // Evita búsquedas literales que devuelven 0 resultados porque ningún título dice "solista negra".
   const culturalPreset = (() => {
     const q = normSemantic(rawClean);
-    const asksFemaleVoice = /\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|divas|voz femenina)\b/i.test(q);
+    const asksMaleVoice = /\b(hombre|hombres|masculin[ao]s?|negro|negros|cantor|crooner|varon|varones)\b/i.test(q);
+    const asksFemaleVoice =
+      !asksMaleVoice &&
+      /\b(solista|mujer|mujeres|femenin[ao]s?|cantante|negra|negras|diva|divas|voz femenina)\b/i.test(q);
+    if (/\bjazz\b/i.test(q) && asksMaleVoice) {
+      return {
+        label: 'Jazz · Grandes Voces Masculinas',
+        artists: [
+          'Nat King Cole',
+          'Louis Armstrong',
+          'Johnny Hartman',
+          'Lou Rawls',
+          'Gregory Porter',
+          'Ray Charles',
+          'Al Jarreau',
+          'Gil Scott-Heron',
+          'Billy Eckstine',
+          'Joe Williams'
+        ]
+      };
+    }
+    if (/\bblues\b/i.test(q) && asksMaleVoice) {
+      return {
+        label: 'Blues · Voces y Maestros Masculinos',
+        artists: [
+          'B.B. King',
+          'Muddy Waters',
+          'Howlin Wolf',
+          'John Lee Hooker',
+          'Albert King',
+          'Freddie King',
+          'Buddy Guy',
+          'Lightnin Hopkins',
+          'Taj Mahal',
+          'Otis Rush'
+        ]
+      };
+    }
+    if (/\bsoul\b/i.test(q) && asksMaleVoice) {
+      return {
+        label: 'Soul · Grandes Voces Masculinas',
+        artists: [
+          'Marvin Gaye',
+          'Otis Redding',
+          'Sam Cooke',
+          'Al Green',
+          'Stevie Wonder',
+          'Bill Withers',
+          'Donny Hathaway',
+          'Curtis Mayfield',
+          'Isaac Hayes',
+          'James Brown'
+        ]
+      };
+    }
     if (/\bblues\b/i.test(q) && asksFemaleVoice) {
       return {
         label: 'Blues · Voces Femeninas Negras',

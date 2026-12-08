@@ -77,31 +77,126 @@ const INSTRUMENTAL_TRACK_RE =
 type SonicTexture = 'acustico' | 'nocturno' | 'groove' | 'guitarrero' | 'intimo' | 'electronico';
 
 const ATLAS_EAR_TASTE_KEY = 'youapp_atlas_ear_taste_v1';
+const DJ_SEEN_ARTISTS_72H_KEY = 'youapp_dj_seen_artists_72h_v1';
+const ARTIST_COOLDOWN_MS = 72 * 60 * 60 * 1000;
 
-interface AtlasEarTasteState {
+type EarTimeSlot = 'manana' | 'tarde' | 'noche';
+
+function getCurrentEarTimeSlot(): EarTimeSlot {
+  const h = new Date().getHours();
+  if (h >= 6 && h < 13) return 'manana';
+  if (h >= 13 && h < 20) return 'tarde';
+  return 'noche';
+}
+
+function normArtistKey(rawTitle?: string | null, rawChannel?: string | null): string {
+  const ch = String(rawChannel || '')
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/(VEVO|Official|Oficial|Records|Music)$/i, '')
+    .trim();
+  const t = String(rawTitle || '').trim();
+  const split = t.split(/\s+[-–—|]\s+/);
+  const cand =
+    split.length >= 2 && split[0].trim().length >= 2 && split[0].trim().length <= 38
+      ? split[0].trim()
+      : ch;
+  return cand
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .slice(0, 36);
+}
+
+function readSeenArtists72hMap(): Record<string, number> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = localStorage.getItem(DJ_SEEN_ARTISTS_72H_KEY);
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (!parsed || typeof parsed !== 'object') return {};
+    const cutoff = Date.now() - ARTIST_COOLDOWN_MS;
+    const clean: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      const ts = Number(v || 0);
+      if (k && ts >= cutoff) clean[k] = ts;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function recordSeenArtists72h(tracks: Array<{ title?: string | null; channelName?: string | null }>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = readSeenArtists72hMap();
+    const now = Date.now();
+    for (const tr of tracks) {
+      const key = normArtistKey(tr.title, tr.channelName);
+      if (key && key.length >= 2) map[key] = now;
+    }
+    const entries = Object.entries(map)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 320);
+    localStorage.setItem(DJ_SEEN_ARTISTS_72H_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    // ignore storage quota
+  }
+}
+
+interface EarSlotBucket {
   textures: Record<string, number>;
   pillars: Record<string, number>;
 }
 
+interface AtlasEarTasteState {
+  textures: Record<string, number>;
+  pillars: Record<string, number>;
+  byTimeSlot: Record<EarTimeSlot, EarSlotBucket>;
+  /** Aprendizaje real de transiciones ganadoras A -> B (textura y artista) */
+  transitions: Record<string, number>;
+  lastCompleted?: { texture: string; artist: string; ts: number } | null;
+}
+
+function emptySlotBucket(): EarSlotBucket {
+  return { textures: {}, pillars: {} };
+}
+
 function readAtlasEarTaste(): AtlasEarTasteState {
-  if (typeof window === 'undefined') return { textures: {}, pillars: {} };
+  const empty: AtlasEarTasteState = {
+    textures: {},
+    pillars: {},
+    byTimeSlot: { manana: emptySlotBucket(), tarde: emptySlotBucket(), noche: emptySlotBucket() },
+    transitions: {},
+    lastCompleted: null
+  };
+  if (typeof window === 'undefined') return empty;
   try {
     const raw = localStorage.getItem(ATLAS_EAR_TASTE_KEY);
-    if (!raw) return { textures: {}, pillars: {} };
+    if (!raw) return empty;
     const parsed = JSON.parse(raw);
     return {
       textures: parsed?.textures && typeof parsed.textures === 'object' ? parsed.textures : {},
-      pillars: parsed?.pillars && typeof parsed.pillars === 'object' ? parsed.pillars : {}
+      pillars: parsed?.pillars && typeof parsed.pillars === 'object' ? parsed.pillars : {},
+      byTimeSlot: {
+        manana: parsed?.byTimeSlot?.manana?.textures ? parsed.byTimeSlot.manana : emptySlotBucket(),
+        tarde: parsed?.byTimeSlot?.tarde?.textures ? parsed.byTimeSlot.tarde : emptySlotBucket(),
+        noche: parsed?.byTimeSlot?.noche?.textures ? parsed.byTimeSlot.noche : emptySlotBucket()
+      },
+      transitions: parsed?.transitions && typeof parsed.transitions === 'object' ? parsed.transitions : {},
+      lastCompleted: parsed?.lastCompleted && typeof parsed.lastCompleted === 'object' ? parsed.lastCompleted : null
     };
   } catch {
-    return { textures: {}, pillars: {} };
+    return empty;
   }
 }
 
 /**
  * Aprendizaje real del oído editorial de ATLAS:
- * - 'like' / 'complete' -> refuerza textura y pilar (+2 / +1.2)
- * - 'fast_skip' (< 15s o botón «Otro») -> atenúa esa textura/pilar (-1.5)
+ * - Separa gusto por franja horaria (Mañana / Tarde / Noche) + perfil global.
+ * - Aprende transiciones ganadoras A -> B (textura y artista) cuando completás 2 temas seguidos.
+ * - 'like' / 'complete' -> refuerza (+2 / +1.2); 'fast_skip' (< 15s o «Otro») -> atenúa (-1.5).
  */
 export function recordAtlasEarFeedback(
   track: { title?: string | null; channelName?: string | null; creator_name?: string | null; tags?: string[] | null },
@@ -109,18 +204,51 @@ export function recordAtlasEarFeedback(
 ): void {
   if (typeof window === 'undefined') return;
   try {
+    const creator = track.creator_name || track.channelName;
     const profile = classifyTrackFipProfile({
       title: track.title,
-      creator_name: track.creator_name || track.channelName,
+      creator_name: creator,
       tags: track.tags
     });
+    const artistKey = normArtistKey(track.title, creator);
     const delta = signal === 'like' ? 2 : signal === 'complete' ? 1.2 : -1.5;
     const state = readAtlasEarTaste();
+    const slotKey = getCurrentEarTimeSlot();
+    const slotBucket = state.byTimeSlot[slotKey] || emptySlotBucket();
     const clamp = (v: number) => Math.max(-10, Math.min(18, Number(v.toFixed(2))));
+
+    // 1. Perfil global + perfil de la franja horaria actual
     state.textures[profile.texture] = clamp((state.textures[profile.texture] || 0) + delta);
+    slotBucket.textures[profile.texture] = clamp((slotBucket.textures[profile.texture] || 0) + delta);
     if (profile.pillar && profile.pillar !== 'general') {
       state.pillars[profile.pillar] = clamp((state.pillars[profile.pillar] || 0) + delta * 0.8);
+      slotBucket.pillars[profile.pillar] = clamp((slotBucket.pillars[profile.pillar] || 0) + delta * 0.8);
     }
+    state.byTimeSlot[slotKey] = slotBucket;
+
+    // 2. Aprendizaje de transiciones ganadoras A -> B (ventana de 12 min desde el tema anterior completado)
+    const now = Date.now();
+    if (state.lastCompleted && now - state.lastCompleted.ts <= 12 * 60 * 1000) {
+      const trDelta = signal === 'like' ? 1.6 : signal === 'complete' ? 1.2 : -1.3;
+      const texPair = `tex:${state.lastCompleted.texture}->${profile.texture}`;
+      state.transitions[texPair] = clamp((state.transitions[texPair] || 0) + trDelta);
+      if (state.lastCompleted.artist && artistKey && state.lastCompleted.artist !== artistKey) {
+        const artPair = `art:${state.lastCompleted.artist}->${artistKey}`;
+        state.transitions[artPair] = clamp((state.transitions[artPair] || 0) + trDelta * 1.2);
+      }
+      // Mantener el mapa de transiciones acotado a las 160 más fuertes
+      const trEntries = Object.entries(state.transitions);
+      if (trEntries.length > 180) {
+        state.transitions = Object.fromEntries(
+          trEntries.sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 160)
+        );
+      }
+    }
+
+    if (signal === 'complete') {
+      state.lastCompleted = { texture: profile.texture, artist: artistKey, ts: now };
+    }
+
     localStorage.setItem(ATLAS_EAR_TASTE_KEY, JSON.stringify(state));
   } catch {
     // ignore storage quota
@@ -129,10 +257,22 @@ export function recordAtlasEarFeedback(
 
 function getAtlasEarBonus(
   row: { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null; likes?: number | null },
-  taste: AtlasEarTasteState
+  taste: AtlasEarTasteState,
+  seenArtists72h?: Record<string, number>
 ): number {
   const profile = classifyTrackFipProfile(row);
-  let bonus = (taste.textures[profile.texture] || 0) * 0.6 + (taste.pillars[profile.pillar] || 0) * 0.4;
+  const slotBucket = taste.byTimeSlot[getCurrentEarTimeSlot()] || emptySlotBucket();
+  // 70% oído de esta franja horaria (Mañana/Tarde/Noche) + 30% oído global
+  const texScore = (slotBucket.textures[profile.texture] || 0) * 0.7 + (taste.textures[profile.texture] || 0) * 0.3;
+  const pilScore = (slotBucket.pillars[profile.pillar] || 0) * 0.7 + (taste.pillars[profile.pillar] || 0) * 0.3;
+  let bonus = texScore * 0.65 + pilScore * 0.4;
+  // Anti-fatiga de artista (48–72h): priorizar artistas frescos que no escuchaste recientemente
+  if (seenArtists72h) {
+    const artKey = normArtistKey(row.title, row.creator_name);
+    if (artKey && seenArtists72h[artKey]) {
+      bonus -= 3.2;
+    }
+  }
   const tags = Array.isArray(row.tags) ? row.tags : [];
   if (tags.includes('calidad:spam') || tags.includes('autenticidad:1')) bonus -= 12;
   if (tags.includes('indice:bajo') || tags.includes('version-duplicada')) bonus -= 4;
@@ -341,14 +481,64 @@ function buildDjSlotReason(params: {
     : `Conexión · Giro ${textureEs[texture]} equilibrado respecto al tema anterior.`;
 }
 
+const FEMALE_VOCAL_HINT_RE =
+  /\b(aretha franklin|etta james|nina simone|billie holiday|ella fitzgerald|sarah vaughan|amy winehouse|dinah washington|elis regina|gal costa|maria beth[aâ]nia|marisa monte|sade|erykah badu|lauryn hill|chavela vargas|mercedes sosa|mariya takeuchi|taeko onuki|anri|norah jones|sharon jones|roberta flack|minnie riperton|cleo sol|natalia lafourcade|silvana estrada|leyla mccalla|laurie android|laurie anderson|lady wray|omara portuondo|edith piaf|fran[çc]oise hardy|rosana|joni mitchell|juana molina|mina)\b/i;
+
+const ANALOG_REVIVAL_LABEL_RE =
+  /\b(daptone|big crown|colemine|stones throw|analog africa|habibi funk|thee sacred souls|sharon jones|charles bradley|lee fields|khruangbin|leon bridges|michael kiwanuka|cleo sol|sault|lady wray)\b/i;
+
+function inferTrackEraYear(row: { title?: string | null; creator_name?: string | null; tags?: string[] | null }): number | null {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const hay = `${row.title || ''} ${row.creator_name || ''}`;
+  // Sellos de revival analógico grabado en cinta: puente natural con los 60s/70s
+  if (ANALOG_REVIVAL_LABEL_RE.test(hay)) return 1972;
+  for (const t of tags) {
+    const m = String(t).match(/^(?:decada:|decade-)?(19[4-9]0|20[0-2]0)s$/i);
+    if (m) return Number(m[1]) + 5;
+  }
+  const ym = hay.match(/\b(19[4-9]\d|20[0-2]\d)\b/);
+  if (ym) return Number(ym[1]);
+  return null;
+}
+
+function inferTrackLangAndRegister(
+  row: { title?: string | null; creator_name?: string | null; tags?: string[] | null; language?: string | null },
+  isInstrumental: boolean
+): { lang: string; register: 'instrumental' | 'femenina' | 'masculina' } {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const hay = `${row.title || ''} ${row.creator_name || ''}`;
+  let lang = String(row.language || '').toLowerCase().slice(0, 2);
+  if (!lang || lang === 'un' || lang === 'xx') {
+    if (tags.some((t) => /argentina|espana|mexico|colombia|uruguay|chile|peru|cuba|tango|folklore|bolero|flamenco/i.test(t)) || /[ñ¿¡áéíóú]/i.test(hay)) {
+      lang = 'es';
+    } else if (tags.some((t) => /brasil|portugal|bossa|mpb/i.test(t)) || /[ãõçê]/i.test(hay)) {
+      lang = 'pt';
+    } else if (tags.some((t) => /francia|chanson/i.test(t))) {
+      lang = 'fr';
+    } else if (tags.some((t) => /japon|city-pop/i.test(t)) || /[\u3040-\u30ff\u4e00-\u9faf]/.test(hay)) {
+      lang = 'ja';
+    } else if (tags.some((t) => /italia/i.test(t))) {
+      lang = 'it';
+    } else {
+      lang = 'en';
+    }
+  }
+  const register: 'instrumental' | 'femenina' | 'masculina' = isInstrumental
+    ? 'instrumental'
+    : tags.includes('voces-femeninas') || FEMALE_VOCAL_HINT_RE.test(hay)
+      ? 'femenina'
+      : 'masculina';
+  return { lang, register };
+}
+
 /**
  * ATLAS DJ MASTER CURATOR — Secuenciador de 4 Actos + Transiciones T(a,b):
  * - Curva de energía adaptada al modo (arc / relax / energy).
- * - Optimiza cada transición por Energía + Textura + Variedad de pilar + Vocal/Instrumental + Novedad (no 2 sorpresas pegadas).
+ * - Optimiza cada transición por Energía + Textura + Época + Idioma/Registro (FIP) + Transiciones aprendidas A->B + Variedad + Novedad.
  * - Genera explicación editorial (`djReason`) por cada ubicación.
  */
 function sequenceTracksFipKexp<
-  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null }
+  T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null; language?: string | null }
 >(tracks: T[], isNight: boolean, curveMode: DjCurveMode = isNight ? 'relax' : 'arc'): Array<T & { djReason?: string }> {
   if (tracks.length <= 3) {
     return tracks.map((t, idx) => ({
@@ -357,12 +547,22 @@ function sequenceTracksFipKexp<
     }));
   }
 
-  const pool = tracks.map((track) => ({
-    track,
-    profile: classifyTrackFipProfile(track),
-    tier: classifyDjTier(track)
-  }));
+  const earTaste = readAtlasEarTaste();
+  const pool = tracks.map((track) => {
+    const profile = classifyTrackFipProfile(track);
+    const { lang, register } = inferTrackLangAndRegister(track, profile.isInstrumental);
+    return {
+      track,
+      profile,
+      tier: classifyDjTier(track),
+      eraYear: inferTrackEraYear(track),
+      lang,
+      register,
+      artistKey: normArtistKey(track.title, track.creator_name)
+    };
+  });
 
+  const distinctLangsInPool = new Set(pool.map((p) => p.lang)).size;
   const n = pool.length;
   const targetEnergyForSlot = (idx: number): number => {
     const ratio = idx / Math.max(1, n - 1);
@@ -388,8 +588,9 @@ function sequenceTracksFipKexp<
   for (let slot = 0; slot < n; slot += 1) {
     const targetE = targetEnergyForSlot(slot);
     const prevEntry = ordered[ordered.length - 1];
+    const prev2Entry = ordered[ordered.length - 2];
     const prev = prevEntry?.profile;
-    const prev2 = ordered[ordered.length - 2]?.profile;
+    const prev2 = prev2Entry?.profile;
 
     let bestIdx = 0;
     let bestPenalty = Infinity;
@@ -418,10 +619,40 @@ function sequenceTracksFipKexp<
       if (prev && cand.pillar === prev.pillar) penalty += 2.2;
       // C — Continuidad de textura sonora (evita saltos bruscos íntimo -> guitarrero)
       if (prev) penalty += textureJumpPenalty(prev.texture, cand.texture);
+
+      // #1 Puentes graduales de Época y Sonido (no chocar 1958 directo con 2024)
+      if (prevEntry?.eraYear && item.eraYear) {
+        const eraDiff = Math.abs(item.eraYear - prevEntry.eraYear);
+        if (eraDiff >= 40) penalty += 2.4;
+        else if (eraDiff >= 30) penalty += 1.4;
+        else if (eraDiff <= 15) penalty -= 0.4;
+      }
+
+      // #2 Alternancia inteligente de Idioma y Registro (estilo FIP Radio)
+      if (distinctLangsInPool >= 2 && prevEntry && prev2Entry && item.lang === prevEntry.lang && item.lang === prev2Entry.lang) {
+        penalty += 1.6;
+      }
+      if (prevEntry && item.register !== prevEntry.register) {
+        penalty -= 0.45;
+      }
+      if (prevEntry && prev2Entry && item.register === prevEntry.register && item.register === prev2Entry.register) {
+        penalty += 0.9;
+      }
+
+      // #4 Aprendizaje real de transiciones ganadoras A -> B (textura y artista)
+      if (prevEntry && earTaste.transitions) {
+        const texWeight = earTaste.transitions[`tex:${prevEntry.profile.texture}->${cand.texture}`] || 0;
+        const artWeight =
+          prevEntry.artistKey && item.artistKey
+            ? earTaste.transitions[`art:${prevEntry.artistKey}->${item.artistKey}`] || 0
+            : 0;
+        penalty -= Math.max(-2.5, Math.min(2.5, texWeight * 0.25 + artWeight * 0.4));
+      }
+
       // Alternancia vocal / instrumental
-      if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 2.8;
+      if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 2.6;
       if (prev && prev2 && !cand.isInstrumental && !prev.isInstrumental && !prev2.isInstrumental) {
-        penalty += 0.6;
+        penalty += 0.5;
       }
 
       if (penalty < bestPenalty) {
@@ -1376,6 +1607,7 @@ async function fetchHiddenGemsFromVault(params: {
 
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
+    const seenArtists72h = readSeenArtists72hMap();
     const todayServed = getTodayServedMusicState();
 
     // En Modo Oro: mezclar los 6 pilares clásicos + la colección de 36 géneros de culto
@@ -1426,10 +1658,10 @@ async function fetchHiddenGemsFromVault(params: {
     const freshTodayAnd48h = notServedToday
       .filter((r) => !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id)))
       .sort((a, b) => {
-        if (!hasEarTaste) return 0;
-        // Impulso editorial suave según el oído aprendido del usuario (con ruido aleatorio para mantener descubrimiento)
-        const sa = getAtlasEarBonus(a, earTaste) + (Math.random() - 0.5) * 4;
-        const sb = getAtlasEarBonus(b, earTaste) + (Math.random() - 0.5) * 4;
+        if (!hasEarTaste && Object.keys(seenArtists72h).length === 0) return 0;
+        // Impulso editorial por franja horaria + anti-fatiga de artista 72h (con ruido suave para descubrimiento)
+        const sa = getAtlasEarBonus(a, earTaste, seenArtists72h) + (Math.random() - 0.5) * 4;
+        const sb = getAtlasEarBonus(b, earTaste, seenArtists72h) + (Math.random() - 0.5) * 4;
         return sb - sa;
       });
     const freshTodayOnly = notServedToday
@@ -1527,6 +1759,7 @@ async function fetchHiddenGemsFromVault(params: {
       180
     );
     recordSeen48hVideos(playedIds);
+    recordSeenArtists72h(finalVideos);
     recordTodayServedTracks(finalVideos);
 
     const artists = Array.from(

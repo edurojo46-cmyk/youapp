@@ -1706,13 +1706,13 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(solo-piano|solo piano|piano acustico|piano jazz|piano)\b/i, label: '🎹 Solo Piano & Acústico', tags: ['solo-piano', 'clasica-intima'] },
   { match: /\b(vinilo-puro|vinilo puro|vinilo|vinyl rip|vinyl mix|vinyl set|rare groove)\b/i, label: '💿 Vinilo Puro · Rips & Sets', tags: ['vinilo-puro'] },
   { match: /\b(voces-femeninas|voces femeninas|cantantes mujeres|divas)\b/i, label: '🎤 Voces Femeninas · Blues, Jazz & Soul', tags: ['voces-femeninas'] },
-  { match: /\bedad-16-20\b/i, label: '🎧 16–20 años · Nueva Escena, Neo-Soul, Indie & COLORS', tags: ['exp-colors', 'exp-stones-throw', 'neo-soul', 'uk-jazz', 'downtempo'] },
-  { match: /\bedad-21-30\b/i, label: '🎧 21–30 años · Indie Latino, Groove Moderno & En Vivo', tags: ['sesiones-expertos', 'neo-soul', 'latin-groove', 'uk-jazz', 'exp-kexp'] },
-  { match: /\bedad-31-40\b/i, label: '🎧 31–40 años · Rock Latino 90s–2000s, Trip-Hop & Soul', tags: ['top100-argentina', 'downtempo', 'neo-soul', 'latin-culto', 'expertos-2'] },
-  { match: /\bedad-41-50\b/i, label: '🎧 41–50 años · Rock Nacional 80s–90s, Blues, Bossa & Salsa', tags: ['rioplatense-culto', 'blues-archivo', 'brasil-culto', 'latin-groove', 'oro-clasicos'] },
-  { match: /\bedad-51-60\b/i, label: '🎧 51–60 años · Rock 70s–80s, Disco/Soul, Jazz & Piazzolla', tags: ['oro-clasicos', 'oro-soul', 'oro-maestros', 'top100-argentina', 'tango'] },
-  { match: /\bedad-61-70\b/i, label: '🎧 61–70 años · Clásicos 60s–70s, Bossa, Bolero, Folklore & Piano', tags: ['bolero-culto', 'folklore-culto', 'brasil-culto', 'voces-femeninas', 'solo-piano'] },
-  { match: /\bedad-71-80\b/i, label: '🎧 71–80 años · Tango Clásico, Bolero, Folklore & Clásica', tags: ['tango', 'tango-culto', 'bolero-culto', 'folklore-culto', 'clasica-intima', 'solo-piano'] },
+  { match: /\bedad-16-20\b/i, label: '🎧 16–20 años · Trap, Rap, Reggaetón, Corridos & Pop Urbano', tags: ['latam-trap', 'latam-urbano', 'latam-corridos', 'latam-brasil-fiesta', 'latam-pop'] },
+  { match: /\bedad-21-30\b/i, label: '🎧 21–30 años · Rap/Trap, Urbano, Cumbia, Cuarteto & Pop Latino', tags: ['latam-trap', 'latam-urbano', 'latam-cumbia', 'latam-cuarteto', 'latam-pop', 'latam-bachata'] },
+  { match: /\bedad-31-40\b/i, label: '🎧 31–40 años · Rock Latino, Cumbia, Pop, Urbano & Salsa', tags: ['latam-rock-es', 'latam-cumbia', 'latam-pop', 'latam-urbano', 'latam-salsa', 'latam-bachata'] },
+  { match: /\bedad-41-50\b/i, label: '🎧 41–50 años · Rock Nacional, Salsa Brava, Cumbia, Baladas & Folklore', tags: ['latam-rock-es', 'latam-salsa', 'latam-cumbia', 'latam-pop', 'latam-baladas', 'latam-folklore'] },
+  { match: /\bedad-51-60\b/i, label: '🎧 51–60 años · Rock Fundacional, Baladas, Salsa, MPB & Folklore', tags: ['latam-rock-es', 'latam-baladas', 'latam-salsa', 'latam-brasil-mpb', 'latam-folklore', 'oro-soul'] },
+  { match: /\bedad-61-70\b/i, label: '🎧 61–70 años · Baladas, Boleros, Tango, Folklore, MPB & Rancheras', tags: ['latam-baladas', 'latam-boleros', 'latam-tango', 'latam-folklore', 'latam-brasil-mpb', 'latam-regional-clasico'] },
+  { match: /\bedad-71-80\b/i, label: '🎧 71–80 años · Tango Clásico, Boleros, Folklore, Rancheras & Clásica', tags: ['latam-tango', 'latam-boleros', 'latam-folklore', 'latam-regional-clasico', 'latam-baladas', 'clasica-intima'] },
   { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
   { match: /\b(expertos 2|expertos-2|encuentro en el estudio|blue note|daptone|analog africa|soundway|mr bongo|numero group|ninja tune|warp records|ecm records|radio 3)\b/i, label: '🎙️ Expertos 2 · Sellos de Culto & Sesiones Latinas', tags: ['expertos-2'] },
   { match: /\b(expertos 3|expertos-3|bbc radio|live lounge|triple j|like a version|arte concert|mahogany|dekmantel|jazz night|paste studio|kcrw)\b/i, label: '🎙️ Expertos 3 · BBC, Triple J, ARTE & Festivales', tags: ['expertos-3'] },
@@ -1810,9 +1810,9 @@ async function fetchPublicVaultRows(params: {
   try {
     const base = String(supabaseUrl).trim().replace(/\/+$/, '');
     const qs = new URLSearchParams({
-      select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views',
+      select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views,likes',
       embeddable: 'eq.true',
-      tags: 'cs.{joya-oculta}'
+      ...(params.overlapsTags?.length ? {} : { tags: 'cs.{joya-oculta}' })
     });
     const extra = params.overlapsTags?.length
       ? `&tags=ov.{${params.overlapsTags.map((t) => encodeURIComponent(t)).join(',')}}`

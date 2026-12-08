@@ -366,13 +366,13 @@ const AGE_BANDS_LATAM: Array<{
   themeQuery: string;
   accent: string;
 }> = [
-  { id: 'age-16-20', range: '16–20', vibe: 'Nueva escena · Neo-Soul · Indie · COLORS · Lo-Fi', themeQuery: 'edad-16-20', accent: '#2dd4bf' },
-  { id: 'age-21-30', range: '21–30', vibe: 'Indie Latino · Groove · KEXP · Sesiones en vivo', themeQuery: 'edad-21-30', accent: '#38bdf8' },
-  { id: 'age-31-40', range: '31–40', vibe: 'Rock 90s–2000s · Trip-Hop · Soul moderno · Cantautores', themeQuery: 'edad-31-40', accent: '#818cf8' },
-  { id: 'age-41-50', range: '41–50', vibe: 'Rock Nacional 80s–90s · Blues · Bossa · Salsa Brava', themeQuery: 'edad-41-50', accent: '#f472b6' },
-  { id: 'age-51-60', range: '51–60', vibe: 'Rock 70s–80s · Funk/Soul · Jazz · Piazzolla', themeQuery: 'edad-51-60', accent: '#fb923c' },
-  { id: 'age-61-70', range: '61–70', vibe: 'Clásicos 60s–70s · Bossa · Bolero · Folklore · Piano', themeQuery: 'edad-61-70', accent: '#fbbf24' },
-  { id: 'age-71-80', range: '71–80', vibe: 'Tango Clásico · Bolero · Folklore de raíz · Clásica', themeQuery: 'edad-71-80', accent: '#cbd5e1' }
+  { id: 'age-16-20', range: '16–20', vibe: 'Trap · Rap · Reggaetón · Corridos · Pop urbano', themeQuery: 'edad-16-20', accent: '#2dd4bf' },
+  { id: 'age-21-30', range: '21–30', vibe: 'Rap/Trap · Urbano · Cumbia · Cuarteto · Pop latino', themeQuery: 'edad-21-30', accent: '#38bdf8' },
+  { id: 'age-31-40', range: '31–40', vibe: 'Rock latino · Cumbia · Pop · Reggaetón · Salsa', themeQuery: 'edad-31-40', accent: '#818cf8' },
+  { id: 'age-41-50', range: '41–50', vibe: 'Rock Nacional · Salsa Brava · Cumbia · Baladas · Folklore', themeQuery: 'edad-41-50', accent: '#f472b6' },
+  { id: 'age-51-60', range: '51–60', vibe: 'Rock 70s–80s · Baladas · Salsa · MPB · Soul', themeQuery: 'edad-51-60', accent: '#fb923c' },
+  { id: 'age-61-70', range: '61–70', vibe: 'Baladas · Boleros · Tango · Folklore · MPB · Rancheras', themeQuery: 'edad-61-70', accent: '#fbbf24' },
+  { id: 'age-71-80', range: '71–80', vibe: 'Tango Clásico · Boleros · Folklore · Rancheras · Clásica', themeQuery: 'edad-71-80', accent: '#cbd5e1' }
 ];
 
 const DECADES: Array<{ id: string; label: string; vibe: string; accent: string }> = [

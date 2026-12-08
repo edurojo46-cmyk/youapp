@@ -37,6 +37,16 @@ const TARGET_TOP = Number(process.argv.find((a) => a.startsWith('--top='))?.spli
 const MAX_PER_CHANNEL = Number(process.argv.find((a) => a.startsWith('--maxPerChannel='))?.split('=')[1] || 8);
 const MIN_RATIO = 0.032; // >= 3.2% likes/views
 
+const TALK_ABOUT_MUSIC_RE = new RegExp(
+  [
+    '\\b(la historia de|historia del|historia de la|mi banda favorita|rese[ñn]a|reediciones|recomendaciones|top \\d+|mejores discos|mejores canciones|an[aá]lisis|explicado|explicaci[oó]n|entrevista|documental|curiosidades|por qu[eé]|c[oó]mo tocar|como tocar|tutorial|reacci[oó]n|reaccionando|escuchando por primera vez|unboxing|colecci[oó]n de vinilos|mi colecci[oó]n|charla|podcast|ranking|tier list|detr[aá]s de c[aá]maras|episodio|discos que debes|conoce a|qui[eé]n fue|biograf[ií]a|significado de)\\b',
+    '\\b(a hist[oó]ria d[eo]|hist[oó]ria d[eo]|para conhecer|recomenda[çc][õo]es|meus discos|cole[çc][ãa]o|document[aá]rio|an[aá]lise|reagindo|react|melhores discos|melhores m[uú]sicas|resenha|falando sobre|conhe[çc]a|guia de|tudo sobre|lado a/lado b)\\b',
+    '\\b(the story of|history of|explained|top \\d+|best albums|album review|track review|record collection|vinyl haul|vinyl collection|vinyl tour|reaction|reacts to|first time hearing|breakdown|deep dive|documentary|interview|making of|behind the scenes|shoot sketch|mv shoot|episode|lesson|how to play|gear review|rig rundown|ranked|discography|essential albums|\\d+ artists|talking about|listening to|why .+ is|guide to|what happened to|the genius of|how .+ made|inside the|unpacking|dissecting|chopping up a|teaser|trailer|promo|vlog|q&a)\\b',
+    '\\b(surcos de jazz|som de peso|garimpo sonoro|rad luza|theneedledrop|fantano|jaime altozano|shauntrack|alvinsch|rick beato|polyphonic|middle 8|trash theory|mic the snare|deep cuts|vinyl rewind|too many records|ten-minute record reviews|alta fidelidade)\\b'
+  ].join('|'),
+  'i'
+);
+
 function parseIsoDuration(iso) {
   const m = String(iso || '').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
   if (!m) return 0;
@@ -117,6 +127,7 @@ async function main() {
             }
             const cat = String(v.snippet?.categoryId || '');
             if (cat !== '10') continue; // SOLO Música oficial
+            if (TALK_ABOUT_MUSIC_RE.test(`${v.snippet?.title || row.title} ${v.snippet?.channelTitle || row.creator_name}`)) continue;
             const dur = parseIsoDuration(v.contentDetails?.duration);
             if (dur < 90 || dur > 2400) continue; // 1:30 a 40 min
             const views = Number(v.statistics?.viewCount || 0) || 0;

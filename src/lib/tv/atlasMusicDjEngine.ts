@@ -1019,6 +1019,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\bexp-cercle\b|\bcercle\b/i, label: '🎙️ Experto · Cercle Live', tags: ['exp-cercle'] },
   { match: /\bexp-boiler-room\b|\bboiler room\b/i, label: '🎙️ Experto · Boiler Room', tags: ['exp-boiler-room'] },
   { match: /\bexp-stones-throw\b|\bstones throw\b/i, label: '🎙️ Experto · Stones Throw', tags: ['exp-stones-throw'] },
+  { match: /\b(produccion|producci[oó]n|especialista-curado|especialistas)\b/i, label: '🧭 Producción · Elegidos por Especialistas', tags: ['especialista-curado'] },
   { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
   { match: /\b(expertos 2|expertos-2|encuentro en el estudio|blue note|daptone|analog africa|soundway|mr bongo|numero group|ninja tune|warp records|ecm records|radio 3)\b/i, label: '🎙️ Expertos 2 · Sellos de Culto & Sesiones Latinas', tags: ['expertos-2'] },
   { match: /\b(expertos 3|expertos-3|bbc radio|live lounge|triple j|like a version|arte concert|mahogany|dekmantel|jazz night|paste studio|kcrw)\b/i, label: '🎙️ Expertos 3 · BBC, Triple J, ARTE & Festivales', tags: ['expertos-3'] },

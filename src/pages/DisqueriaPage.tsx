@@ -93,6 +93,15 @@ const DAILY_MOMENTS: Array<{
 
 const GOLD_COLLECTIONS: ShelfItem[] = [
   {
+    id: 'oro-produccion',
+    title: 'Producción',
+    subtitle: 'Elegidos por especialistas: Bandcamp Daily, Pitchfork, Aquarium Drunkard, NPR, Strut',
+    badge: 'NUEVO',
+    themeQuery: 'produccion',
+    vaultTag: 'especialista-curado',
+    accent: '#2dd4bf'
+  },
+  {
     id: 'oro-all',
     title: 'Música Oro',
     subtitle: '2.569 obras maestras · cero repeticiones en el día',

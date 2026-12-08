@@ -428,6 +428,62 @@ function resolveDjCurveMode(themeLabel?: string, isNight?: boolean): DjCurveMode
 }
 
 type DiamanteTrinityGenre = 'blues' | 'soul' | 'jazz';
+type DiamanteClockSlot = 'blues' | 'soul' | 'jazz' | 'mundo-jfi' | 'argentina' | 'brasil';
+
+function classifyDiamanteClockBucket(row: {
+  title?: string | null;
+  creator_name?: string | null;
+  tags?: string[] | null;
+}): DiamanteClockSlot | null {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const hay = `${row.title || ''} ${row.creator_name || ''}`;
+  if (
+    tags.some((t) => ['top100-brasil', 'brasil-culto', 'far-out', 'mr-bongo'].includes(t)) ||
+    /\b(elis regina|tom jobim|ant[oô]nio carlos jobim|jo[aã]o gilberto|milton nascimento|chico buarque|caetano veloso|gilberto gil|gal costa|maria beth[aâ]nia|tim maia|jorge ben|arthur verocai|marcos valle|azymuth|baden powell|hermeto pascoal|l[oô] borges|novos baianos|djavan|marisa monte|cartola|paulinho da viola|toquinho|vinicius de moraes|astrud gilberto|banda black rio|bossa|samba|mpb)\b/i.test(
+      hay
+    )
+  ) {
+    return 'brasil';
+  }
+  if (
+    tags.some((t) => ['top100-argentina', 'rioplatense-culto', 'tango', 'tango-culto', 'folklore-culto'].includes(t)) ||
+    /\b(spinetta|charly garc[ií]a|ser[uú] gir[aá]n|pescado rabioso|invisible|gustavo cerati|soda stereo|piazzolla|gardel|troilo|pugliese|goyeneche|mercedes sosa|atahualpa yupanqui|le[oó]n gieco|fito p[aá]ez|juana molina|litto nebbia|crucis|gato barbieri|amelita baltar|tango)\b/i.test(
+      hay
+    )
+  ) {
+    return 'argentina';
+  }
+  if (
+    tags.some((t) => ['city-pop', 'japan-jazz', 'japan-ambient', 'top100-japon', 'top100-francia', 'top100-italia', 'chanson-cine', 'italian-library', 'italian-groove', 'french-groove'].includes(t)) ||
+    /\b(tatsuro yamashita|mariya takeuchi|taeko onuki|anri|miki matsubara|junko ohashi|casiopea|t-square|masayoshi takanaka|ryo fukui|hiroshi suzuki|ryuichi sakamoto|haruomi hosono|hiroshi yoshimura|midori takada|joe hisaishi|nujabes|ichiko aoba|hiromi|fran[çc]oise hardy|serge gainsbourg|edith piaf|cortex|ennio morricone|piero umiliani|alessandro alessandroni|lucio battisti|franco battiato|pino daniele|nino rota)\b/i.test(
+      hay
+    )
+  ) {
+    return 'mundo-jfi';
+  }
+  return classifyDiamanteTrinity(row);
+}
+
+function buildDiamanteRadioClock12(): DiamanteClockSlot[] {
+  const openTrinity = (['blues', 'soul', 'jazz'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5);
+  const closeTrinity = (['jazz', 'soul', 'blues'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5);
+  const finalCloser = closeTrinity[Math.floor(Math.random() * closeTrinity.length)];
+  // #1-#3: Blues/Soul/Jazz (rotativo) · #4: Japón/Francia/Italia · #5: Argentina · #6-#8: Brasil (3) · #9-#12: Jazz/Soul/Blues (4)
+  return [
+    openTrinity[0],
+    openTrinity[1],
+    openTrinity[2],
+    'mundo-jfi',
+    'argentina',
+    'brasil',
+    'brasil',
+    'brasil',
+    closeTrinity[0],
+    closeTrinity[1],
+    closeTrinity[2],
+    finalCloser
+  ];
+}
 
 function classifyDiamanteTrinity(row: {
   title?: string | null;
@@ -500,7 +556,7 @@ function buildDjSlotReason(params: {
   isBreathBeforeClimax?: boolean;
   isGoosebumpPeak?: boolean;
   isBridgedSurprise?: boolean;
-  trinityGenre?: DiamanteTrinityGenre | null;
+  trinityGenre?: DiamanteClockSlot | null;
   tags: string[];
   prevTexture?: SonicTexture;
   prevEnergy?: number;
@@ -537,15 +593,23 @@ function buildDjSlotReason(params: {
     electronico: 'atmosférica'
   };
 
-  if (trinityGenre && slot <= 2) {
-    const labelMap: Record<DiamanteTrinityGenre, string> = {
+  if (trinityGenre) {
+    const labelMap: Record<DiamanteClockSlot, string> = {
       blues: 'Blues',
       soul: 'Soul',
-      jazz: 'Jazz'
+      jazz: 'Jazz',
+      'mundo-jfi': 'Japón · Francia · Italia',
+      argentina: 'Argentina',
+      brasil: 'Brasil'
     };
     if (slot === 0) return `Apertura Diamante · ${labelMap[trinityGenre]} de excelencia para atrapar desde el primer acorde.`;
     if (slot === 1) return `Tridente Diamante · ${labelMap[trinityGenre]} audiófilo que eleva el pulso inicial.`;
-    return `Tridente Diamante · ${labelMap[trinityGenre]} de culto para completar el trío de apertura.`;
+    if (slot === 2) return `Tridente Diamante · ${labelMap[trinityGenre]} de culto para completar el trío de apertura.`;
+    if (slot === 3) return `Escala Mundo · Joya de ${labelMap[trinityGenre]} para abrir el horizonte.`;
+    if (slot === 4) return `Escala Argentina · Obra esencial de nuestra música en el corazón del set.`;
+    if (slot >= 5 && slot <= 7) return `Bloque Brasil (${slot - 4}/3) · Calidez y groove brasileño en secuencia.`;
+    if (slot === total - 1) return `Cierre Diamante · ${labelMap[trinityGenre]} inolvidable para despedir la señal.`;
+    return `Vuelta al Tridente · ${labelMap[trinityGenre]} de alta fidelidad hacia el cierre.`;
   }
 
   if (slot === 0) {
@@ -686,7 +750,7 @@ function sequenceTracksFipKexp<
   tracks: T[],
   isNight: boolean,
   curveMode: DjCurveMode = isNight ? 'relax' : 'arc',
-  trinityOrder?: DiamanteTrinityGenre[]
+  trinityOrder?: DiamanteClockSlot[]
 ): Array<T & { djReason?: string }> {
   if (tracks.length <= 3) {
     return tracks.map((t, idx) => ({
@@ -710,7 +774,7 @@ function sequenceTracksFipKexp<
       lang,
       register,
       loveRatio,
-      trinityGenre: classifyDiamanteTrinity(track),
+      trinityGenre: classifyDiamanteClockBucket(track),
       isLiveHuman: isLiveHumanSessionTrack(track),
       isPersonalWink: Boolean(track.isPersonalWink),
       artistKey: normArtistKey(track.title, track.creator_name)
@@ -763,13 +827,13 @@ function sequenceTracksFipKexp<
       // E — Energía objetivo del acto (peso principal)
       let penalty = Math.abs(cand.energy - targetE) * 1.65;
 
-      // TRIDENTE DIAMANTE EN PUESTOS #1, #2 y #3 (Blues + Soul + Jazz en orden rotativo)
+      // RELOJ DIAMANTE 12 PUESTOS: #1-3 Blues/Soul/Jazz · #4 Japón/Francia/Italia · #5 Argentina · #6-8 Brasil · #9-12 Jazz/Soul/Blues
       if (trinityOrder && slot < trinityOrder.length) {
-        const expectedGenre = trinityOrder[slot];
-        if (item.trinityGenre === expectedGenre) {
-          penalty -= 11.0;
+        const expectedSlot = trinityOrder[slot];
+        if (item.trinityGenre === expectedSlot) {
+          penalty -= 14.0;
         } else {
-          penalty += 6.0;
+          penalty += 8.0;
         }
       }
 
@@ -1973,13 +2037,14 @@ async function fetchHiddenGemsFromVault(params: {
       }
     };
 
-    // 0) En Diamante: asegurar el Tridente de Apertura de excelencia (1 Blues + 1 Soul + 1 Jazz, calidad HD/estudio/alto atractivo)
+    // 0) En Diamante: Reloj de Radio de 12 puestos exacto
+    //    #1-#3: Blues/Soul/Jazz (rotativo) · #4: Japón/Francia/Italia · #5: Argentina · #6-#8: Brasil (3) · #9-#12: Jazz/Soul/Blues (4)
     const isDiamanteMode = Boolean(resolvedTheme?.tags.includes('indice:diamante'));
-    const trinityOrder: DiamanteTrinityGenre[] | undefined = isDiamanteMode
-      ? (['blues', 'soul', 'jazz'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5)
+    const trinityOrder: DiamanteClockSlot[] | undefined = isDiamanteMode
+      ? buildDiamanteRadioClock12().slice(0, targetCount)
       : undefined;
     if (isDiamanteMode && trinityOrder && targetCount >= 6) {
-      const scoreTrinityOpener = (r: (typeof dedupedByTrack)[number]) => {
+      const scoreClockPick = (r: (typeof dedupedByTrack)[number], isOpenerSlot: boolean) => {
         const dur = Number(r.duration_seconds || 0);
         const views = Number(r.views || 0);
         const likes = Number(r.likes || 0);
@@ -1987,19 +2052,20 @@ async function fetchHiddenGemsFromVault(params: {
         const isTopic = /\s*-\s*topic$/i.test(String(r.creator_name || ''));
         const isLive = isLiveHumanSessionTrack(r);
         let sc = Math.min(30, ratio * 600) + Math.log10(Math.max(10, views)) * 4;
-        if (dur >= 140 && dur <= 340) sc += 12;
-        else if (dur > 360) sc -= 12;
-        if (isTopic && !isLive) sc += 10;
-        if (isLive) sc -= 8;
+        if (dur >= 140 && dur <= 340) sc += isOpenerSlot ? 12 : 6;
+        else if (dur > 360) sc -= isOpenerSlot ? 12 : 4;
+        if (isTopic && !isLive) sc += isOpenerSlot ? 10 : 5;
+        if (isLive && isOpenerSlot) sc -= 8;
         return sc;
       };
-      for (const g of trinityOrder) {
+      for (let idxSlot = 0; idxSlot < trinityOrder.length; idxSlot++) {
+        const bucket = trinityOrder[idxSlot];
+        const isOpener = idxSlot < 3;
         const matching = dedupedByTrack
-          .filter((r) => classifyDiamanteTrinity(r) === g)
-          .sort((a, b) => scoreTrinityOpener(b) - scoreTrinityOpener(a));
+          .filter((r) => !seenIds.has(r.videoId) && classifyDiamanteClockBucket(r) === bucket)
+          .sort((a, b) => scoreClockPick(b, isOpener) - scoreClockPick(a, isOpener));
         if (matching.length > 0) {
-          // Elegir entre el top 12 de ese género para variar cada sesión sin bajar la calidad
-          const topSlice = matching.slice(0, Math.min(12, matching.length)).sort(() => Math.random() - 0.5);
+          const topSlice = matching.slice(0, Math.min(18, matching.length)).sort(() => Math.random() - 0.5);
           pushUniqueFrom(topSlice, 1, true);
         }
       }

@@ -2023,18 +2023,30 @@ async function fetchHiddenGemsFromVault(params: {
     const freshFirst = [...freshTodayAnd48h, ...freshTodayOnly, ...servedTodayFallback];
 
     // Regla general: 100 % SOLO MÚSICA (cero entrevistas/charlas/documentales/reviews),
-    // cero videos ya marcados con Error 100/101/150 y cero temas repetidos
-    const musicOnlyRows = freshFirst.filter(
-      (row) =>
-        !isVideoMarkedUnplayable(String(row.video_id || '')) &&
-        !isNonMusicTalkOrInterview(String(row.title || ''), String(row.creator_name || ''))
+    // cero videos ya marcados con Error 100/101/150 y cero temas repetidos.
+    // BLINDAJE ESTRICTO ANTI-REPETICIÓN DIARIA:
+    // Si existen suficientes temas NO servidos hoy (>= targetCount), excluir por completo
+    // `servedTodayFallback` del pool de selección para que ni Diamante, ni Guiño Personal,
+    // ni Tomas En Vivo, ni tierBuckets puedan re-introducir un tema ya servido hoy.
+    const filterPlayableMusic = (rows: typeof data) =>
+      rows
+        .filter(
+          (row) =>
+            !isVideoMarkedUnplayable(String(row.video_id || '')) &&
+            !isNonMusicTalkOrInterview(String(row.title || ''), String(row.creator_name || ''))
+        )
+        .map((row) => ({
+          ...row,
+          videoId: String(row.video_id || '').trim()
+        }));
+
+    const freshTodayPool = dedupeSignalVideosByTrack(
+      filterPlayableMusic([...freshTodayAnd48h, ...freshTodayOnly])
     );
-    const dedupedByTrack = dedupeSignalVideosByTrack(
-      musicOnlyRows.map((row) => ({
-        ...row,
-        videoId: String(row.video_id || '').trim()
-      }))
-    );
+    const dedupedByTrack =
+      freshTodayPool.length >= targetCount
+        ? freshTodayPool
+        : dedupeSignalVideosByTrack(filterPlayableMusic(freshFirst));
 
     const pickedRows: Array<(typeof dedupedByTrack)[number] & { isPersonalWink?: boolean }> = [];
     const seenIds = new Set<string>();
@@ -2097,7 +2109,15 @@ async function fetchHiddenGemsFromVault(params: {
         const isOpener = idxSlot < 3;
         const matching = dedupedByTrack
           .filter((r) => !seenIds.has(r.videoId) && classifyDiamanteClockBucket(r) === bucket)
-          .sort((a, b) => scoreClockPick(b, isOpener) - scoreClockPick(a, isOpener));
+          .sort((a, b) => {
+            const aServed = isTrackServedToday(a.videoId, a.title, todayServed) ? 1 : 0;
+            const bServed = isTrackServedToday(b.videoId, b.title, todayServed) ? 1 : 0;
+            if (aServed !== bServed) return aServed - bServed;
+            const a48 = seen48hMap[a.videoId] ? 1 : 0;
+            const b48 = seen48hMap[b.videoId] ? 1 : 0;
+            if (a48 !== b48) return a48 - b48;
+            return scoreClockPick(b, isOpener) - scoreClockPick(a, isOpener);
+          });
         if (matching.length > 0) {
           const topSlice = matching.slice(0, Math.min(18, matching.length)).sort(() => Math.random() - 0.5);
           pushUniqueFrom(topSlice, 1, true);

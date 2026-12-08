@@ -33,6 +33,7 @@ function loadEnv() {
 const ENV = loadEnv();
 const SUPABASE_URL = (ENV.VITE_SUPABASE_URL || ENV.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = ENV.SUPABASE_SERVICE_ROLE_KEY || ENV.SUPABASE_SERVICE_KEY;
+const YT_KEY = ENV.YOUTUBE_API_KEY || ENV.VITE_YOUTUBE_API_KEY || '';
 
 if (!SUPABASE_URL || !SUPABASE_KEY) {
   console.error('❌ Faltan SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY');
@@ -132,7 +133,51 @@ const ARCHAEOLOGIST_LABELS = [
   { slug: 'strut-records', name: 'Strut Records', handle: 'StrutRecords', tags: ['afrobeat', 'disco', 'jazz', 'soul'] }
 ];
 
-const BAD_TITLE_RE = /\b(trailer|teaser|unboxing|merch|vinyl tour|announcement|interview|podcast|review|reaction|karaoke|tutorial|lesson|how to|top 10|news|premiere announcement)\b/i;
+const BAD_TITLE_RE = /\b(trailer|teaser|unboxing|merch|vinyl tour|announcement|interview|podcast|review|reaction|karaoke|tutorial|lesson|how to|top 10|news|premiere announcement|asmr|ableton|mixingtips|ted talk|vs\.?\s|partido|goles|highlights|full album 202\d)\b/i;
+
+function parseIsoDuration(iso) {
+  const m = String(iso || '').match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/i);
+  if (!m) return 0;
+  return (Number(m[1] || 0) * 3600) + (Number(m[2] || 0) * 60) + Number(m[3] || 0);
+}
+
+/**
+ * Filtro estricto con YouTube videos.list (1 unidad cada 50 videos):
+ * exige categoryId === '10' (Music), embeddable === true, y duración 90s..3600s.
+ */
+async function filterStrictMusicOnly(rows) {
+  if (!YT_KEY || rows.length === 0) return rows;
+  const kept = [];
+  for (let i = 0; i < rows.length; i += 50) {
+    const slice = rows.slice(i, i + 50);
+    const ids = slice.map((r) => r.video_id).join(',');
+    try {
+      const res = await fetch(
+        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails,status&id=${ids}&key=${encodeURIComponent(YT_KEY)}`,
+        { signal: AbortSignal.timeout(12000) }
+      );
+      if (!res.ok) {
+        kept.push(...slice);
+        continue;
+      }
+      const data = await res.json();
+      const map = new Map((data.items || []).map((v) => [v.id, v]));
+      for (const row of slice) {
+        const v = map.get(row.video_id);
+        if (!v) continue;
+        const dur = parseIsoDuration(v.contentDetails?.duration);
+        const cat = String(v.snippet?.categoryId || '');
+        if (v.status?.embeddable !== true) continue;
+        if (cat !== '10') continue; // SOLO Música oficial (categoryId 10)
+        if (dur < 90 || dur > 3600) continue; // Sin Shorts (<90s) ni compilaciones gigantes (>60m)
+        kept.push({ ...row, duration_seconds: dur });
+      }
+    } catch {
+      kept.push(...slice);
+    }
+  }
+  return kept;
+}
 
 function decodeHtmlEntities(str) {
   return String(str || '')
@@ -446,7 +491,8 @@ async function main() {
     );
   }
 
-  const rows = Array.from(collected.values());
+  const rawRows = Array.from(collected.values());
+  const rows = await filterStrictMusicOnly(rawRows);
   const { inserted, promoted } = await saveCuratedTracks(rows);
   const elapsed = ((Date.now() - start) / 1000).toFixed(1);
 

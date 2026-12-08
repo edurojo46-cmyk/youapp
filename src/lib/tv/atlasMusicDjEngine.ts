@@ -427,6 +427,50 @@ function resolveDjCurveMode(themeLabel?: string, isNight?: boolean): DjCurveMode
   return 'arc';
 }
 
+type DiamanteTrinityGenre = 'blues' | 'soul' | 'jazz';
+
+function classifyDiamanteTrinity(row: {
+  title?: string | null;
+  creator_name?: string | null;
+  tags?: string[] | null;
+}): DiamanteTrinityGenre | null {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const hay = `${row.title || ''} ${row.creator_name || ''}`;
+  if (
+    tags.includes('blues-archivo') ||
+    /\b(blues|b\.?\s*b\.?\s*king|muddy waters|howlin'? wolf|albert king|freddie king|buddy guy|john lee hooker|stevie ray vaughan|otis rush|junior wells|albert collins|mississippi john hurt|t-bone walker|robert johnson|magic sam|koko taylor|big mama thornton|taj mahal|derek trucks|susan tedeschi)\b/i.test(
+      hay
+    )
+  ) {
+    return 'blues';
+  }
+  if (
+    tags.some((t) =>
+      ['oro-soul', 'rare-soul', 'southern-soul', 'northern-soul', 'sweet-soul', 'modern-soul', 'neo-soul', 'deep-funk', 'boogie-funk', 'daptone', 'big-crown', 'colemine', 'numero-group'].includes(
+        t
+      )
+    ) ||
+    /\b(aretha franklin|etta james|otis redding|marvin gaye|bill withers|al green|sam cooke|curtis mayfield|donny hathaway|roberta flack|minnie riperton|charles bradley|sharon jones|lee fields|thee sacred souls|lady wray|cleo sol|sade|erykah badu|cymande|shuggie otis|terry callier|roy ayers|soul|funk)\b/i.test(
+      hay
+    )
+  ) {
+    return 'soul';
+  }
+  if (
+    tags.some((t) =>
+      ['oro-maestros', 'oro-jazz', 'spiritual-jazz', 'uk-jazz', 'jazz-funk', 'japan-jazz', 'black-jazz', 'blue-note', 'ecm-records', 'impulse-records', 'cti-records'].includes(
+        t
+      )
+    ) ||
+    /\b(miles davis|john coltrane|alice coltrane|bill evans|chet baker|thelonious monk|ahmad jamal|grant green|kenny burrell|wayne shorter|herbie hancock|keith jarrett|oscar peterson|stan getz|ryo fukui|hiroshi suzuki|kamasi washington|yussef dayes|tigran hamasyan|gogo penguin|nina simone|billie holiday|ella fitzgerald|sarah vaughan|yusef lateef|wes montgomery|jazz)\b/i.test(
+      hay
+    )
+  ) {
+    return 'jazz';
+  }
+  return null;
+}
+
 const LIVE_HUMAN_SESSION_RE =
   /\b(tiny desk|live on kexp|kexp|a colors show|colorsxstudios|blogoth[eè]que|take away show|audiotree|encuentro en el estudio|unplugged|ac[uú]stico|acoustic session|live at|live in|en vivo|live session|npr music|bbc radio 6|maida vale|arte concert)\b/i;
 
@@ -456,6 +500,7 @@ function buildDjSlotReason(params: {
   isBreathBeforeClimax?: boolean;
   isGoosebumpPeak?: boolean;
   isBridgedSurprise?: boolean;
+  trinityGenre?: DiamanteTrinityGenre | null;
   tags: string[];
   prevTexture?: SonicTexture;
   prevEnergy?: number;
@@ -472,6 +517,7 @@ function buildDjSlotReason(params: {
     isBreathBeforeClimax,
     isGoosebumpPeak,
     isBridgedSurprise,
+    trinityGenre,
     tags,
     prevTexture,
     prevEnergy
@@ -490,6 +536,17 @@ function buildDjSlotReason(params: {
     guitarrero: 'eléctrica',
     electronico: 'atmosférica'
   };
+
+  if (trinityGenre && slot <= 2) {
+    const labelMap: Record<DiamanteTrinityGenre, string> = {
+      blues: 'Blues',
+      soul: 'Soul',
+      jazz: 'Jazz'
+    };
+    if (slot === 0) return `Apertura Diamante · ${labelMap[trinityGenre]} de excelencia para atrapar desde el primer acorde.`;
+    if (slot === 1) return `Tridente Diamante · ${labelMap[trinityGenre]} audiófilo que eleva el pulso inicial.`;
+    return `Tridente Diamante · ${labelMap[trinityGenre]} de culto para completar el trío de apertura.`;
+  }
 
   if (slot === 0) {
     if (isDiamante) return 'Apertura · Joya Diamante audiófila elegida para abrir con autoridad.';
@@ -625,7 +682,12 @@ function sequenceTracksFipKexp<
     language?: string | null;
     isPersonalWink?: boolean;
   }
->(tracks: T[], isNight: boolean, curveMode: DjCurveMode = isNight ? 'relax' : 'arc'): Array<T & { djReason?: string }> {
+>(
+  tracks: T[],
+  isNight: boolean,
+  curveMode: DjCurveMode = isNight ? 'relax' : 'arc',
+  trinityOrder?: DiamanteTrinityGenre[]
+): Array<T & { djReason?: string }> {
   if (tracks.length <= 3) {
     return tracks.map((t, idx) => ({
       ...t,
@@ -648,6 +710,7 @@ function sequenceTracksFipKexp<
       lang,
       register,
       loveRatio,
+      trinityGenre: classifyDiamanteTrinity(track),
       isLiveHuman: isLiveHumanSessionTrack(track),
       isPersonalWink: Boolean(track.isPersonalWink),
       artistKey: normArtistKey(track.title, track.creator_name)
@@ -699,6 +762,16 @@ function sequenceTracksFipKexp<
       const cand = item.profile;
       // E — Energía objetivo del acto (peso principal)
       let penalty = Math.abs(cand.energy - targetE) * 1.65;
+
+      // TRIDENTE DIAMANTE EN PUESTOS #1, #2 y #3 (Blues + Soul + Jazz en orden rotativo)
+      if (trinityOrder && slot < trinityOrder.length) {
+        const expectedGenre = trinityOrder[slot];
+        if (item.trinityGenre === expectedGenre) {
+          penalty -= 11.0;
+        } else {
+          penalty += 6.0;
+        }
+      }
 
       // COREOGRAFÍA EMOCIONAL DE LOS 12 PUESTOS:
       // #1 (Gancho Llamador Obligatorio): tema redondo (2:30–5:30), arranque directo de estudio (- Topic/oficial),
@@ -842,6 +915,7 @@ function sequenceTracksFipKexp<
       isBreathBeforeClimax: slot === breathSlot,
       isGoosebumpPeak: slot === peakSlot,
       isBridgedSurprise: bestBridgedSurprise,
+      trinityGenre: trinityOrder && slot < trinityOrder.length ? chosen.trinityGenre : null,
       tags: Array.isArray(chosen.track.tags) ? chosen.track.tags : [],
       prevTexture: prev?.texture,
       prevEnergy: prev?.energy
@@ -1899,6 +1973,38 @@ async function fetchHiddenGemsFromVault(params: {
       }
     };
 
+    // 0) En Diamante: asegurar el Tridente de Apertura de excelencia (1 Blues + 1 Soul + 1 Jazz, calidad HD/estudio/alto atractivo)
+    const isDiamanteMode = Boolean(resolvedTheme?.tags.includes('indice:diamante'));
+    const trinityOrder: DiamanteTrinityGenre[] | undefined = isDiamanteMode
+      ? (['blues', 'soul', 'jazz'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5)
+      : undefined;
+    if (isDiamanteMode && trinityOrder && targetCount >= 6) {
+      const scoreTrinityOpener = (r: (typeof dedupedByTrack)[number]) => {
+        const dur = Number(r.duration_seconds || 0);
+        const views = Number(r.views || 0);
+        const likes = Number(r.likes || 0);
+        const ratio = views >= 300 ? likes / views : 0;
+        const isTopic = /\s*-\s*topic$/i.test(String(r.creator_name || ''));
+        const isLive = isLiveHumanSessionTrack(r);
+        let sc = Math.min(30, ratio * 600) + Math.log10(Math.max(10, views)) * 4;
+        if (dur >= 140 && dur <= 340) sc += 12;
+        else if (dur > 360) sc -= 12;
+        if (isTopic && !isLive) sc += 10;
+        if (isLive) sc -= 8;
+        return sc;
+      };
+      for (const g of trinityOrder) {
+        const matching = dedupedByTrack
+          .filter((r) => classifyDiamanteTrinity(r) === g)
+          .sort((a, b) => scoreTrinityOpener(b) - scoreTrinityOpener(a));
+        if (matching.length > 0) {
+          // Elegir entre el top 12 de ese género para variar cada sesión sin bajar la calidad
+          const topSlice = matching.slice(0, Math.min(12, matching.length)).sort(() => Math.random() - 0.5);
+          pushUniqueFrom(topSlice, 1, true);
+        }
+      }
+    }
+
     // 1) Guiño Personal silencioso: 1 tema fresco de un artista que ya emocionó al usuario (si existe en la bóveda)
     const lovedMap = earTaste.lovedArtists || {};
     const lovedCandidates = dedupedByTrack.filter((r) => {
@@ -1940,9 +2046,9 @@ async function fetchHiddenGemsFromVault(params: {
 
     if (pickedRows.length < 4) return null;
 
-    // ATLAS DJ MASTER CURATOR: Arco de 4 actos + Transiciones T(a,b) + Explicación editorial por tema
+    // ATLAS DJ MASTER CURATOR: Arco de 4 actos + Transiciones T(a,b) + Tridente Diamante #1-#3 + Explicación editorial
     const curveMode = resolveDjCurveMode(resolvedTheme?.label, isNight);
-    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight, curveMode);
+    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight, curveMode, trinityOrder);
 
     const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => {
       const vid = row.videoId;

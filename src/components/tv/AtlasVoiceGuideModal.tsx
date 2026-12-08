@@ -15,6 +15,16 @@ interface GuideGroup {
 
 const VOICE_GUIDE_GROUPS: GuideGroup[] = [
   {
+    title: '✨ Pedidos directos (voz o texto)',
+    items: [
+      { say: '«Música oro» / «Joyas Diamante»', does: '1.068 joyas HD curadas sin charlas y sin repeticiones en el día.' },
+      { say: '«Poneme Soda Stereo» / «Rosana» / «Nina Simone»', does: 'Basta decir o escribir cualquier artista para armar su señal.' },
+      { say: '«Cine oro» / «Cine negro clásico» / «Cine argentino»', does: 'Películas y documentales completos verificados (sin tráilers).' },
+      { say: '«Música cálida para tomar un vino»', does: 'Clima musical curado según la hora y el ambiente.' },
+      { say: '«País × Década» (Máquina del Tiempo)', does: 'Viajá a la música real de cualquier país y década.' }
+    ]
+  },
+  {
     title: '🧠 Inteligencia Personal de ATLAS',
     items: [
       { say: '«Charlamos» / «Charlemos» / «Hablamos»', does: 'Conversación fluida ida y vuelta (12 turnos, sin eco). Decí «chau» para salir.' },
@@ -127,10 +137,10 @@ export const AtlasVoiceGuideModal: React.FC<AtlasVoiceGuideModalProps> = ({
             </span>
             <div>
               <strong style={{ fontSize: 15.5, display: 'block', lineHeight: 1.2 }}>
-                Funcionalidades de ATLAS Voz
+                ¿Qué puedo pedirle a ATLAS?
               </strong>
               <span style={{ fontSize: 11.5, color: '#94a3b8' }}>
-                Tocá la señal con micrófono y hablá natural
+                Hablá con el micrófono o escribí natural en la barra
               </span>
             </div>
           </div>

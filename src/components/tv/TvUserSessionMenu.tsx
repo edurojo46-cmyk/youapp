@@ -1106,7 +1106,7 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                 />
                 <MenuRow
                   icon={<Mic size={15} />}
-                  label="Funcionalidades de ATLAS Voz"
+                  label="¿Qué puedo pedirle a ATLAS?"
                   onClick={() => {
                     setOpen(false);
                     setVoiceGuideOpen(true);

@@ -428,7 +428,7 @@ function resolveDjCurveMode(themeLabel?: string, isNight?: boolean): DjCurveMode
 }
 
 type DiamanteTrinityGenre = 'blues' | 'soul' | 'jazz';
-type DiamanteClockSlot = 'blues' | 'soul' | 'jazz' | 'mundo-jfi' | 'argentina' | 'brasil';
+type DiamanteClockSlot = 'blues' | 'soul' | 'jazz' | 'mundo-jfi' | 'mundo-culto' | 'argentina' | 'brasil';
 
 function classifyDiamanteClockBucket(row: {
   title?: string | null;
@@ -461,23 +461,26 @@ function classifyDiamanteClockBucket(row: {
   ) {
     return 'mundo-jfi';
   }
-  return classifyDiamanteTrinity(row);
+  return classifyDiamanteTrinity(row) || 'mundo-culto';
 }
 
 function buildDiamanteRadioClock12(): DiamanteClockSlot[] {
   const openTrinity = (['blues', 'soul', 'jazz'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5);
   const closeTrinity = (['jazz', 'soul', 'blues'] as DiamanteTrinityGenre[]).sort(() => Math.random() - 0.5);
   const finalCloser = closeTrinity[Math.floor(Math.random() * closeTrinity.length)];
-  // #1-#3: Blues/Soul/Jazz (rotativo) · #4: Japón/Francia/Italia · #5: Argentina · #6-#8: Brasil (3) · #9-#12: Jazz/Soul/Blues (4)
+  const worldPair: [DiamanteClockSlot, DiamanteClockSlot] =
+    Math.random() < 0.5 ? ['mundo-jfi', 'mundo-culto'] : ['mundo-culto', 'mundo-jfi'];
+  // #1-#3: Blues/Soul/Jazz (rotativo) · #4: Japón/Francia/Italia o África/Salsa/Piano/Culto
+  // #5: Argentina · #6-#7: Brasil (2) · #8: la otra escala Mundo/Culto · #9-#12: Jazz/Soul/Blues (4)
   return [
     openTrinity[0],
     openTrinity[1],
     openTrinity[2],
-    'mundo-jfi',
+    worldPair[0],
     'argentina',
     'brasil',
     'brasil',
-    'brasil',
+    worldPair[1],
     closeTrinity[0],
     closeTrinity[1],
     closeTrinity[2],
@@ -599,15 +602,17 @@ function buildDjSlotReason(params: {
       soul: 'Soul',
       jazz: 'Jazz',
       'mundo-jfi': 'Japón · Francia · Italia',
+      'mundo-culto': 'Mundo · Salsa · África · Piano & Culto',
       argentina: 'Argentina',
       brasil: 'Brasil'
     };
     if (slot === 0) return `Apertura Diamante · ${labelMap[trinityGenre]} de excelencia para atrapar desde el primer acorde.`;
     if (slot === 1) return `Tridente Diamante · ${labelMap[trinityGenre]} audiófilo que eleva el pulso inicial.`;
     if (slot === 2) return `Tridente Diamante · ${labelMap[trinityGenre]} de culto para completar el trío de apertura.`;
-    if (slot === 3) return `Escala Mundo · Joya de ${labelMap[trinityGenre]} para abrir el horizonte.`;
+    if (slot === 3) return `Escala #4 · Joya de ${labelMap[trinityGenre]} para abrir el horizonte.`;
     if (slot === 4) return `Escala Argentina · Obra esencial de nuestra música en el corazón del set.`;
-    if (slot >= 5 && slot <= 7) return `Bloque Brasil (${slot - 4}/3) · Calidez y groove brasileño en secuencia.`;
+    if (slot === 5 || slot === 6) return `Bloque Brasil (${slot - 4}/2) · Calidez y groove brasileño en secuencia.`;
+    if (slot === 7) return `Escala #8 · Joya de ${labelMap[trinityGenre]} antes del regreso al tridente.`;
     if (slot === total - 1) return `Cierre Diamante · ${labelMap[trinityGenre]} inolvidable para despedir la señal.`;
     return `Vuelta al Tridente · ${labelMap[trinityGenre]} de alta fidelidad hacia el cierre.`;
   }

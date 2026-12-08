@@ -5706,6 +5706,22 @@ export default function MiSenal1() {
                     <span>{isFloatingMini ? 'Volver' : 'Flotante'}</span>
                   </button>
 
+                  {Boolean(ciNow?.djReason) && (
+                    <div
+                      className="ms-atlas-dj-reason"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                        color: 'rgba(224, 242, 254, 0.94)',
+                        flex: '1 1 240px',
+                        minWidth: 0
+                      }}
+                    >
+                      <strong style={{ color: '#38bdf8', fontWeight: 700 }}>🎛️ ATLAS DJ: </strong>
+                      <span>{String(ciNow.djReason)}</span>
+                    </div>
+                  )}
+
                   {activeLinerNote && (
                     <div
                       className="ms-atlas-liner-note"

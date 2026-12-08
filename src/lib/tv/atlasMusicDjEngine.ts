@@ -246,41 +246,149 @@ function textureJumpPenalty(a: SonicTexture, b: SonicTexture): number {
   return harshPairs[pair] ?? 0.4;
 }
 
+type DjCuratorTier = 'reconocido' | 'joya' | 'sorpresa';
+type DjCurveMode = 'arc' | 'relax' | 'energy';
+
+function classifyDjTier(row: { tags?: string[] | null; views?: number | null }): DjCuratorTier {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const views = Number(row.views || 0);
+  const isRecognized =
+    tags.includes('artista-verificado') ||
+    tags.includes('melomano-culto') ||
+    tags.includes('musica-oro') ||
+    tags.some((t) => t.startsWith('top100-')) ||
+    views >= 250_000;
+  if (isRecognized) return 'reconocido';
+  const isCultGem =
+    tags.includes('indice:diamante') ||
+    tags.includes('musica-platino') ||
+    tags.includes('especialista-curado') ||
+    tags.includes('audio-audiophile') ||
+    tags.includes('sesiones-expertos');
+  if (isCultGem) return 'joya';
+  return 'sorpresa';
+}
+
+function resolveDjCurveMode(themeLabel?: string, isNight?: boolean): DjCurveMode {
+  const low = String(themeLabel || '').toLowerCase();
+  if (/\b(correr|energ[ií]a|afrobeat|funk|samba|salsa|disco)\b/i.test(low)) return 'energy';
+  if (isNight || /\b(tranquilo|downtempo|ambient|piano|cl[aá]sica|noche|relax|bolero)\b/i.test(low)) return 'relax';
+  return 'arc';
+}
+
+function buildDjSlotReason(params: {
+  slot: number;
+  total: number;
+  tier: DjCuratorTier;
+  energy: 1 | 2 | 3 | 4;
+  texture: SonicTexture;
+  isInstrumental: boolean;
+  tags: string[];
+  prevTexture?: SonicTexture;
+  prevEnergy?: number;
+}): string {
+  const { slot, total, tier, energy, texture, isInstrumental, tags, prevTexture, prevEnergy } = params;
+  const ratio = slot / Math.max(1, total - 1);
+  const isDiamante = tags.includes('indice:diamante');
+  const isAudiophile = tags.includes('audio-audiophile');
+  const countryTag = tags.find((t) => t.startsWith('pais:'));
+  const country = countryTag
+    ? countryTag.slice(5).replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+    : '';
+  const textureEs: Record<SonicTexture, string> = {
+    acustico: 'acústica',
+    intimo: 'íntima',
+    groove: 'con groove',
+    guitarrero: 'eléctrica',
+    electronico: 'atmosférica'
+  };
+
+  if (slot === 0) {
+    if (isDiamante) return 'Apertura · Joya Diamante audiófila elegida para abrir con autoridad.';
+    if (tier === 'reconocido') return 'Apertura · Clásico reconocido para entrar en clima desde el primer acorde.';
+    return `Apertura · Entrada ${textureEs[texture]} para marcar el pulso de la señal.`;
+  }
+
+  if (ratio >= 0.8) {
+    return isInstrumental
+      ? 'Cierre · Pasaje instrumental cálido para despedir el recorrido sin apuro.'
+      : 'Cierre · Bajada emocional y final memorable para cerrar la señal.';
+  }
+
+  if (tier === 'sorpresa') {
+    return country
+      ? `Sorpresa · Descubrimiento poco conocido de ${country} afín a tu oído.`
+      : `Sorpresa · Joya poco conocida que suma frescura manteniendo la textura ${textureEs[texture]}.`;
+  }
+
+  if (ratio >= 0.55 && ratio < 0.8) {
+    if (prevEnergy && energy > prevEnergy) {
+      return isAudiophile
+        ? 'Clímax · Subida de energía con grabación de referencia para el punto alto.'
+        : 'Clímax · Subida intencional de energía para levantar el pulso de la lista.';
+    }
+    return 'Clímax · Punto central de la señal con interpretación de alto impacto.';
+  }
+
+  if (prevTexture && prevTexture === texture) {
+    return tier === 'joya'
+      ? `Conexión · Joya de culto que sostiene la textura ${textureEs[texture]} con otro color.`
+      : `Conexión · Transición suave en textura ${textureEs[texture]} para consolidar el clima.`;
+  }
+
+  return country
+    ? `Conexión · Contraste elegante hacia ${country} para mantener viva la escucha.`
+    : `Conexión · Giro ${textureEs[texture]} equilibrado respecto al tema anterior.`;
+}
+
 /**
- * Leyes de programación FIP / KEXP:
- * - Arco de energía en 4 actos: Apertura magnética (2-3) -> Desarrollo (3) -> Pico/Clímax (4, o 3 de noche) -> Bajada íntima (1-2).
- * - Alternancia vocal / instrumental y diversidad de pilares (evita 2 instrumentales o 2 del mismo pilar pegados).
+ * ATLAS DJ MASTER CURATOR — Secuenciador de 4 Actos + Transiciones T(a,b):
+ * - Curva de energía adaptada al modo (arc / relax / energy).
+ * - Optimiza cada transición por Energía + Textura + Variedad de pilar + Vocal/Instrumental + Novedad (no 2 sorpresas pegadas).
+ * - Genera explicación editorial (`djReason`) por cada ubicación.
  */
 function sequenceTracksFipKexp<
   T extends { title?: string | null; creator_name?: string | null; tags?: string[] | null; views?: number | null }
->(tracks: T[], isNight: boolean): T[] {
-  if (tracks.length <= 3) return tracks;
+>(tracks: T[], isNight: boolean, curveMode: DjCurveMode = isNight ? 'relax' : 'arc'): Array<T & { djReason?: string }> {
+  if (tracks.length <= 3) {
+    return tracks.map((t, idx) => ({
+      ...t,
+      djReason: idx === 0 ? 'Apertura · Selección directa de ATLAS DJ.' : 'Conexión · Continuidad musical curada.'
+    }));
+  }
 
   const pool = tracks.map((track) => ({
     track,
-    profile: classifyTrackFipProfile(track)
+    profile: classifyTrackFipProfile(track),
+    tier: classifyDjTier(track)
   }));
 
   const n = pool.length;
   const targetEnergyForSlot = (idx: number): number => {
     const ratio = idx / Math.max(1, n - 1);
-    if (isNight) {
+    if (curveMode === 'relax') {
       if (ratio < 0.25) return 2;
-      if (ratio < 0.65) return 3;
+      if (ratio < 0.65) return 1.8;
       return 1;
     }
-    if (ratio < 0.2) return 2.5; // Acto 1: Apertura magnética
-    if (ratio < 0.5) return 3;   // Acto 2: Desarrollo con groove
-    if (ratio < 0.75) return 4;  // Acto 3: Pico / Clímax
-    return 1.5;                  // Acto 4: Bajada cálida / cierre
+    if (curveMode === 'energy') {
+      if (ratio < 0.2) return 3;
+      if (ratio < 0.75) return 4;
+      return 3.2;
+    }
+    if (ratio < 0.22) return 2.5; // Acto 1: Apertura magnética
+    if (ratio < 0.55) return 3;   // Acto 2: Conexión y clima
+    if (ratio < 0.8) return 4;    // Acto 3: Clímax
+    return 1.6;                   // Acto 4: Cierre memorable
   };
 
-  const ordered: typeof pool = [];
+  const ordered: Array<(typeof pool)[number] & { djReason: string }> = [];
   const remaining = [...pool];
 
   for (let slot = 0; slot < n; slot += 1) {
     const targetE = targetEnergyForSlot(slot);
-    const prev = ordered[ordered.length - 1]?.profile;
+    const prevEntry = ordered[ordered.length - 1];
+    const prev = prevEntry?.profile;
     const prev2 = ordered[ordered.length - 2]?.profile;
 
     let bestIdx = 0;
@@ -289,33 +397,31 @@ function sequenceTracksFipKexp<
     for (let i = 0; i < remaining.length; i += 1) {
       const item = remaining[i];
       const cand = item.profile;
-      let penalty = Math.abs(cand.energy - targetE) * 1.6;
+      // E — Energía objetivo del acto (peso principal)
+      let penalty = Math.abs(cand.energy - targetE) * 1.7;
 
-      // Regla DJ #1 — Apertura con Gancho Infalible:
-      // El tema #1 debe enganchar en los primeros 10 segundos (clásico muy querido / Música Oro / top100);
-      // las joyas más ocultas entran a partir del #2 y #3.
+      // Regla DJ #1 — Apertura con Gancho Infalible (nunca abrir con sorpresa desconocida)
       if (slot === 0) {
-        const tags = Array.isArray(item.track.tags) ? item.track.tags : [];
-        const views = Number(item.track.views || 0);
-        const isHighAppeal =
-          views >= 250_000 ||
-          tags.includes('musica-oro') ||
-          tags.some((t) => t.startsWith('top100-'));
-        if (isHighAppeal && (cand.energy === 2 || cand.energy === 3)) {
-          penalty -= 2.4;
-        } else if (!isHighAppeal) {
-          penalty += 1.2;
+        if (item.tier === 'reconocido' && (cand.energy === 2 || cand.energy === 3)) {
+          penalty -= 2.6;
+        } else if (item.tier === 'sorpresa') {
+          penalty += 3.2;
         }
       }
 
-      // Regla FIP: evitar 2 del mismo pilar seguidos
+      // N — Novedad dosificada: nunca 2 sorpresas pegadas
+      if (prevEntry && item.tier === 'sorpresa' && prevEntry.tier === 'sorpresa') {
+        penalty += 3.4;
+      }
+
+      // V — Variedad: evitar 2 del mismo pilar seguidos
       if (prev && cand.pillar === prev.pillar) penalty += 2.2;
-      // Regla Oído Editorial: suavizar saltos bruscos de textura sonora (evita íntimo -> guitarrero duro)
+      // C — Continuidad de textura sonora (evita saltos bruscos íntimo -> guitarrero)
       if (prev) penalty += textureJumpPenalty(prev.texture, cand.texture);
-      // Regla FIP: alternar vocal / instrumental (nunca 2 instrumentales pegados ni 3 vocales idénticos)
-      if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 3.0;
+      // Alternancia vocal / instrumental
+      if (prev && cand.isInstrumental && prev.isInstrumental) penalty += 2.8;
       if (prev && prev2 && !cand.isInstrumental && !prev.isInstrumental && !prev2.isInstrumental) {
-        penalty += 0.7;
+        penalty += 0.6;
       }
 
       if (penalty < bestPenalty) {
@@ -324,10 +430,22 @@ function sequenceTracksFipKexp<
       }
     }
 
-    ordered.push(remaining.splice(bestIdx, 1)[0]);
+    const chosen = remaining.splice(bestIdx, 1)[0];
+    const djReason = buildDjSlotReason({
+      slot,
+      total: n,
+      tier: chosen.tier,
+      energy: chosen.profile.energy,
+      texture: chosen.profile.texture,
+      isInstrumental: chosen.profile.isInstrumental,
+      tags: Array.isArray(chosen.track.tags) ? chosen.track.tags : [],
+      prevTexture: prev?.texture,
+      prevEnergy: prev?.energy
+    });
+    ordered.push({ ...chosen, djReason });
   }
 
-  return ordered.map((x) => x.track);
+  return ordered.map((x) => ({ ...x.track, djReason: x.djReason }));
 }
 
 interface DjBrainState {
@@ -1338,32 +1456,54 @@ async function fetchHiddenGemsFromVault(params: {
     const seenIds = new Set<string>();
     const seenCreators = new Set<string>();
 
+    // Mezcla profesional ATLAS DJ MASTER CURATOR: 60% Reconocidos · 25% Joyas de Culto · 15% Sorpresas
+    const tierBuckets: Record<DjCuratorTier, typeof dedupedByTrack> = {
+      reconocido: [],
+      joya: [],
+      sorpresa: []
+    };
     for (const row of dedupedByTrack) {
-      const vid = row.videoId;
-      const creatorKey = String(row.creator_name || '').trim().toLowerCase();
-      if (!vid || seenIds.has(vid)) continue;
-      if (creatorKey && seenCreators.has(creatorKey) && pickedRows.length < targetCount) continue;
-      seenIds.add(vid);
-      if (creatorKey) seenCreators.add(creatorKey);
-      pickedRows.push(row);
-      if (pickedRows.length >= targetCount) break;
+      tierBuckets[classifyDjTier(row)].push(row);
     }
 
-    // Si faltan pocos para completar targetCount, relajamos solo creador único (NUNCA tema repetido)
-    if (pickedRows.length < targetCount) {
-      for (const row of dedupedByTrack) {
+    const quotas: Array<[DjCuratorTier, number]> = [
+      ['reconocido', Math.round(targetCount * 0.6)],
+      ['joya', Math.round(targetCount * 0.25)],
+      ['sorpresa', Math.max(1, targetCount - Math.round(targetCount * 0.6) - Math.round(targetCount * 0.25))]
+    ];
+
+    const pushUniqueFrom = (list: typeof dedupedByTrack, limit: number, enforceUniqueCreator: boolean) => {
+      let added = 0;
+      for (const row of list) {
+        if (pickedRows.length >= targetCount || added >= limit) break;
         const vid = row.videoId;
+        const creatorKey = String(row.creator_name || '').trim().toLowerCase();
         if (!vid || seenIds.has(vid)) continue;
+        if (enforceUniqueCreator && creatorKey && seenCreators.has(creatorKey)) continue;
         seenIds.add(vid);
+        if (creatorKey) seenCreators.add(creatorKey);
         pickedRows.push(row);
-        if (pickedRows.length >= targetCount) break;
+        added++;
       }
+    };
+
+    for (const [tier, quota] of quotas) {
+      pushUniqueFrom(tierBuckets[tier], quota, true);
+    }
+    // Completar si algún bucket tenía menos del cupo (siempre sin repetir creador ni tema)
+    if (pickedRows.length < targetCount) {
+      pushUniqueFrom(dedupedByTrack, targetCount - pickedRows.length, true);
+    }
+    // Si aún faltan pocos para completar targetCount, relajamos solo creador único (NUNCA tema repetido)
+    if (pickedRows.length < targetCount) {
+      pushUniqueFrom(dedupedByTrack, targetCount - pickedRows.length, false);
     }
 
     if (pickedRows.length < 4) return null;
 
-    // Ley FIP / KEXP #2 y #3: Arco de energía en 4 actos + alternancia vocal / instrumental y pilares
-    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight);
+    // ATLAS DJ MASTER CURATOR: Arco de 4 actos + Transiciones T(a,b) + Explicación editorial por tema
+    const curveMode = resolveDjCurveMode(resolvedTheme?.label, isNight);
+    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight, curveMode);
 
     const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => {
       const vid = row.videoId;
@@ -1375,7 +1515,8 @@ async function fetchHiddenGemsFromVault(params: {
         channelName: sanitizeVaultChannelName(row.creator_name, cleanTitle),
         thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
         durationSec: Number(row.duration_seconds || 260),
-        role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo'
+        role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo',
+        djReason: row.djReason
       } as AtlasDraftSignal['videos'][number];
     });
 

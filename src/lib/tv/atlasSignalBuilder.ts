@@ -3236,6 +3236,7 @@ export function convertAtlasDraftToCustomSignal(
         viewCount: v.viewsCount && v.viewsCount > 0 ? v.viewsCount : undefined,
         publishedAt: v.publishedTs && v.publishedTs > 0 ? new Date(v.publishedTs).toISOString() : undefined,
         publishedLabel: v.publishedLabel || undefined,
+        djReason: (v as any).djReason || undefined,
         isLive: false,
         isVerified: true
       } as any

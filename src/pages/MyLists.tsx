@@ -693,16 +693,14 @@ export default function MyLists() {
       });
     }
 
-    // 6. Todos los videos dentro de tus señales propias (savedSignalsById + activeSignal)
+    // 6. Todos los videos dentro de tus señales guardadas explícitamente (savedSignalsById)
+    // Nunca volcar activeSignal temporal (Música Oro, Cine Oro, etc.) si el usuario no la guardó.
     const seenSignalVideoIds = new Set<string>();
     for (const existing of out) {
       const m = existing.shareUrl.match(/(?:[?&]v=|youtu\.be\/|shorts\/)([A-Za-z0-9_-]{11})/);
       if (m?.[1]) seenSignalVideoIds.add(m[1]);
     }
-    const ownSignalsList = [
-      ...Object.values(savedSignalsById || {}),
-      ...(activeSignal ? [activeSignal] : [])
-    ];
+    const ownSignalsList = Object.values(savedSignalsById || {});
     const visitedSignalIds = new Set<string>();
     for (const sig of ownSignalsList) {
       if (!sig || !sig.id || visitedSignalIds.has(sig.id)) continue;

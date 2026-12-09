@@ -5555,56 +5555,6 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  {activeSignal && (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        const res = await copySignalToClipboard(
-                          activeSignal.id,
-                          activeSignal.name,
-                          activeSignal as any
-                        );
-                        if (res.ok) {
-                          setCuratedToast(
-                            `📋 Señal copiada: «${res.clip.sourceName}» (${res.clip.blocks.length} videos). Abrí otra señal o tu Perfil para pegar.`
-                          );
-                        } else {
-                          setCuratedToast(res.error);
-                        }
-                      }}
-                      title="Copiar todos los videos de esta señal para pegarlos en otra"
-                      aria-label="Copiar señal"
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        height: 32,
-                        padding: '0 12px',
-                        borderRadius: 999,
-                        border:
-                          signalClipboard?.sourceId === activeSignal.id
-                            ? '1px solid rgba(56, 189, 248, 0.78)'
-                            : '1px solid rgba(255, 255, 255, 0.24)',
-                        background:
-                          signalClipboard?.sourceId === activeSignal.id
-                            ? 'rgba(14, 165, 233, 0.34)'
-                            : 'rgba(255, 255, 255, 0.08)',
-                        backdropFilter: 'blur(14px)',
-                        WebkitBackdropFilter: 'blur(14px)',
-                        color: '#f1f5f9',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        letterSpacing: '-0.01em',
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
-                      }}
-                    >
-                      <Copy size={13} strokeWidth={2.2} color="#7dd3fc" />
-                      <span>{signalClipboard?.sourceId === activeSignal.id ? 'Copiada ✓' : 'Copiar'}</span>
-                    </button>
-                  )}
-
                   {activeSignal && signalClipboard && signalClipboard.sourceId !== activeSignal.id && (
                     <button
                       type="button"
@@ -5650,46 +5600,6 @@ export default function MiSenal1() {
                       <span>Pegar aquí</span>
                     </button>
                   )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsStageExpanded(false);
-                      setIsFloatingMini((v) => !v);
-                    }}
-                    title={
-                      isFloatingMini
-                        ? 'Volver el video a su tamaño normal'
-                        : 'Ventana flotante · seguí viendo el video mientras recorrés la grilla'
-                    }
-                    aria-label={isFloatingMini ? 'Desactivar ventana flotante' : 'Activar ventana flotante'}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      height: 32,
-                      padding: '0 12px',
-                      borderRadius: 999,
-                      border: isFloatingMini
-                        ? '1px solid rgba(56, 189, 248, 0.75)'
-                        : '1px solid rgba(255, 255, 255, 0.24)',
-                      background: isFloatingMini
-                        ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(59, 130, 246, 0.28))'
-                        : 'rgba(255, 255, 255, 0.08)',
-                      backdropFilter: 'blur(14px)',
-                      WebkitBackdropFilter: 'blur(14px)',
-                      color: '#f1f5f9',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      letterSpacing: '-0.01em',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.24)'
-                    }}
-                  >
-                    <PictureInPicture2 size={13} strokeWidth={2.2} color="#38bdf8" />
-                    <span>{isFloatingMini ? 'Volver' : 'Flotante'}</span>
-                  </button>
 
                   {Boolean(ciNow?.djReason) && (
                     <div

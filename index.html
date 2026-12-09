@@ -73,27 +73,13 @@
                 return;
               }
               if (prev !== data.version) {
-                var lastReload = 0;
-                try { lastReload = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || '0'); } catch (e) {}
                 try { localStorage.setItem(VERSION_KEY, data.version); } catch (e) {}
-                if (Date.now() - lastReload > 10000) {
-                  try { sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now())); } catch (e) {}
-                  forceFreshReload(data.version);
-                }
+                // Limpiar solo cachés viejas del shell en segundo plano SIN recargar a la fuerza
+                // (evita cortar la rotación de refresh_token de Supabase ni interrumpir reproducción en móvil).
+                purgeShellCaches();
               }
             })
             .catch(function() {});
-        }
-
-        // Proteger la rotación de refresh_token de Supabase al despertar el celular:
-        // esperar 4.5 s antes de verificar/recargar para no cortar un refresh en vuelo.
-        var deferredCheckTimer = null;
-        function scheduleSafeVersionCheck(delayMs) {
-          if (deferredCheckTimer) window.clearTimeout(deferredCheckTimer);
-          deferredCheckTimer = window.setTimeout(function() {
-            deferredCheckTimer = null;
-            checkLiveVersion();
-          }, delayMs);
         }
 
         // Si el navegador tenía un index.html viejo cacheado y /assets/*.js da 404,
@@ -112,17 +98,8 @@
           } catch (e) {}
         }, true);
 
-        scheduleSafeVersionCheck(4500);
-        document.addEventListener('visibilitychange', function() {
-          if (document.visibilityState === 'visible') scheduleSafeVersionCheck(4500);
-        });
-        window.addEventListener('focus', function() {
-          scheduleSafeVersionCheck(4500);
-        });
-        window.addEventListener('pageshow', function(ev) {
-          if (ev && ev.persisted) scheduleSafeVersionCheck(4500);
-        });
-        window.setInterval(checkLiveVersion, 45000);
+        // Solo verificar versión nueva en silencio al cargar para purgar caché del shell
+        window.setTimeout(checkLiveVersion, 6000);
       })();
     </script>
     <script>

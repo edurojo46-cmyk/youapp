@@ -88,16 +88,72 @@ async function idbRemove(key: string): Promise<void> {
   });
 }
 
+let explicitSignOutActive = false;
+
+/** Marca que el usuario tocó explícitamente «Cerrar sesión» para permitir borrar el espejo IndexedDB */
+export function markExplicitSignOut(active: boolean): void {
+  explicitSignOutActive = active;
+}
+
+export const SUPABASE_AUTH_STORAGE_KEY = (() => {
+  try {
+    const ref = new URL(supabaseUrl).hostname.split('.')[0];
+    return `sb-${ref}-auth-token`;
+  } catch {
+    return 'sb-youapp-auth-token';
+  }
+})();
+
+export async function hasStoredAuthSession(): Promise<boolean> {
+  if (typeof window === 'undefined') return false;
+  try {
+    const localVal = window.localStorage.getItem(SUPABASE_AUTH_STORAGE_KEY);
+    if (localVal && localVal.includes('refresh_token')) return true;
+  } catch {
+    // noop
+  }
+  const mirrorVal = await idbGet(SUPABASE_AUTH_STORAGE_KEY);
+  return Boolean(mirrorVal && mirrorVal.includes('refresh_token'));
+}
+
+function parseExpiresAt(raw: string | null): number {
+  if (!raw) return 0;
+  try {
+    const parsed = JSON.parse(raw);
+    return Number(parsed?.expires_at || 0);
+  } catch {
+    return 0;
+  }
+}
+
 const safeAuthStorage = {
   getItem: async (key: string): Promise<string | null> => {
     if (typeof window === 'undefined') return null;
+    let localVal: string | null = null;
     try {
-      const localVal = window.localStorage.getItem(key);
-      if (localVal) return localVal;
+      localVal = window.localStorage.getItem(key);
     } catch {
-      // fallback a IndexedDB
+      localVal = null;
     }
     const mirrorVal = await idbGet(key);
+
+    // Si existen ambos, elegir SIEMPRE el más fresco (evita que una pestaña vieja pise un token recién rotado)
+    if (localVal && mirrorVal) {
+      const localExp = parseExpiresAt(localVal);
+      const mirrorExp = parseExpiresAt(mirrorVal);
+      if (mirrorExp > localExp) {
+        try {
+          window.localStorage.setItem(key, mirrorVal);
+        } catch {
+          // sigue en IndexedDB
+        }
+        return mirrorVal;
+      }
+      return localVal;
+    }
+
+    if (localVal) return localVal;
+
     if (mirrorVal) {
       try {
         window.localStorage.setItem(key, mirrorVal);
@@ -130,6 +186,21 @@ const safeAuthStorage = {
   },
   removeItem: async (key: string): Promise<void> => {
     if (typeof window === 'undefined') return;
+    // Protección multi-pestaña en móvil: si NO fue un cierre explícito del usuario
+    // y otra pestaña acaba de guardar una sesión fresca (expires_at en el futuro),
+    // NO destruir la sesión válida por un error de pestaña rezagada.
+    if (!explicitSignOutActive && key === SUPABASE_AUTH_STORAGE_KEY) {
+      const mirrorVal = await idbGet(key);
+      const mirrorExp = parseExpiresAt(mirrorVal);
+      if (mirrorExp * 1000 > Date.now() + 60_000) {
+        try {
+          if (mirrorVal) window.localStorage.setItem(key, mirrorVal);
+        } catch {
+          // noop
+        }
+        return;
+      }
+    }
     try {
       window.localStorage.removeItem(key);
     } catch {
@@ -139,35 +210,14 @@ const safeAuthStorage = {
   }
 };
 
-// Mutex en memoria sin navigator.locks (evita LockAcquireTimeoutError al despertar Chrome Android / Safari iOS)
-const inMemoryLocks = new Map<string, Promise<unknown>>();
-async function safeInMemoryLock<R>(name: string, _acquireTimeout: number, fn: () => Promise<R>): Promise<R> {
-  const prev = inMemoryLocks.get(name) ?? Promise.resolve();
-  let release!: () => void;
-  const current = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const chained = prev.then(() => current);
-  inMemoryLocks.set(name, chained);
-  await prev;
-  try {
-    return await fn();
-  } finally {
-    release();
-    if (inMemoryLocks.get(name) === chained) {
-      inMemoryLocks.delete(name);
-    }
-  }
-}
-
-// Creamos el cliente de Supabase con persistencia blindada para móvil y desktop
+// Creamos el cliente de Supabase con persistencia blindada (lockless nativo v2.112+ + espejo IndexedDB)
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    storage: safeAuthStorage,
-    lock: safeInMemoryLock
+    storageKey: SUPABASE_AUTH_STORAGE_KEY,
+    storage: safeAuthStorage
   },
   realtime: {
     params: {

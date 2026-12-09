@@ -1,5 +1,10 @@
 import { create } from 'zustand';
-import { supabase } from '../../lib/supabase';
+import {
+  supabase,
+  hasStoredAuthSession,
+  markExplicitSignOut,
+  SUPABASE_AUTH_STORAGE_KEY
+} from '../../lib/supabase';
 import { useWatchContinuityStore } from '../../lib/tv/watchContinuityStore';
 
 export interface User {
@@ -20,8 +25,60 @@ export interface AtlasAuthState {
 }
 
 let authSubscriptionInitialized = false;
+let authLifecycleListenersInitialized = false;
 const LOCAL_GUEST_STORAGE_KEY = 'youapp_guest_session_id_v1';
 const LOCAL_PROFILE_OVERRIDE_PREFIX = 'youapp_profile_override_v1:';
+const LAST_REGISTERED_USER_KEY = 'youapp_last_registered_user_v1';
+const AUTH_DIAG_KEY = 'youapp_auth_last_event_v1';
+
+function recordAuthDiag(reason: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(AUTH_DIAG_KEY, JSON.stringify({ at: new Date().toISOString(), reason }));
+  } catch {
+    // noop
+  }
+}
+
+function readCachedRegisteredUser(): User | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(LAST_REGISTERED_USER_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<User> | null;
+    if (!parsed?.id || !parsed?.email) return null;
+    return {
+      id: String(parsed.id),
+      email: String(parsed.email),
+      name: parsed.name ? String(parsed.name) : String(parsed.email).split('@')[0],
+      isAnonymous: false,
+      avatarUrl: isValidAvatarSource(parsed.avatarUrl) ? parsed.avatarUrl : undefined
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRegisteredUser(u: User | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (!u || u.isAnonymous || !u.email) {
+      localStorage.removeItem(LAST_REGISTERED_USER_KEY);
+      return;
+    }
+    localStorage.setItem(
+      LAST_REGISTERED_USER_KEY,
+      JSON.stringify({
+        id: u.id,
+        email: u.email,
+        name: u.name,
+        avatarUrl: u.avatarUrl
+      })
+    );
+  } catch {
+    // noop
+  }
+}
 const USER_SCOPED_LOCAL_KEYS = [
   'youapp_mitv_channels_v1',
   'youapp_youmusic_playlists_v1',
@@ -139,30 +196,89 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
   setUser: (user) => set({ user }),
 
   initAuth: () => {
-    const resolveInitialSession = async () => {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user) {
-          set({ user: mapSupabaseSessionUser(session.user), loading: false });
-          return;
+    const recoverSessionWithRetry = async (source: string) => {
+      const delays = [0, 1200, 3000, 6000];
+      let lastErrMsg = '';
+      for (let attempt = 0; attempt < delays.length; attempt += 1) {
+        if (delays[attempt] > 0) {
+          await new Promise((r) => setTimeout(r, delays[attempt]));
         }
-      } catch {
-        // En móvil (lock/red al despertar) reintentar una vez antes de caer a Invitado TV
-        await new Promise((r) => setTimeout(r, 600));
         try {
-          const { data: { session } } = await supabase.auth.getSession();
+          const { data: { session }, error } = await supabase.auth.getSession();
           if (session?.user) {
-            set({ user: mapSupabaseSessionUser(session.user), loading: false });
+            const mapped = mapSupabaseSessionUser(session.user);
+            if (!mapped.isAnonymous && mapped.email) writeCachedRegisteredUser(mapped);
+            recordAuthDiag(`${source}:session_ok_attempt_${attempt}`);
+            set({ user: mapped, loading: false });
             return;
           }
-        } catch {
-          // fallback a Invitado TV abajo
+          if (error) {
+            lastErrMsg = String((error as any)?.message || (error as any)?.name || 'auth_error');
+          }
+          // Si todavía hay token persistido (p. ej. el celular recién despertó sin red),
+          // mantener el perfil registrado en pantalla y reintentar en vez de patear a Invitado TV.
+          const stillHasToken = await hasStoredAuthSession();
+          if (stillHasToken) {
+            const cached = readCachedRegisteredUser();
+            if (cached) {
+              set({ user: cached, loading: false });
+            }
+            // En el penúltimo intento forzar refreshSession explícito
+            if (attempt >= 1) {
+              try {
+                const refreshed = await supabase.auth.refreshSession();
+                if (refreshed.data?.session?.user) {
+                  const mapped = mapSupabaseSessionUser(refreshed.data.session.user);
+                  if (!mapped.isAnonymous && mapped.email) writeCachedRegisteredUser(mapped);
+                  recordAuthDiag(`${source}:refresh_recovered_attempt_${attempt}`);
+                  set({ user: mapped, loading: false });
+                  return;
+                }
+              } catch {
+                // seguirá al siguiente intento
+              }
+            }
+            continue;
+          }
+          break;
+        } catch (err: any) {
+          lastErrMsg = String(err?.message || 'exception');
         }
       }
-      // Invitado local determinístico (<1 ms, 0 filas anónimas huérfanas en Supabase Auth)
+
+      // Solo caer a Invitado TV si realmente ya no existe sesión guardada en localStorage ni IndexedDB
+      const stillHasToken = await hasStoredAuthSession();
+      if (stillHasToken) {
+        const cached = readCachedRegisteredUser();
+        if (cached) {
+          recordAuthDiag(`${source}:offline_preserved_cached_user:${lastErrMsg.slice(0, 60)}`);
+          set({ user: cached, loading: false });
+          return;
+        }
+      }
+      recordAuthDiag(`${source}:guest_fallback:${lastErrMsg.slice(0, 60) || 'no_token'}`);
       set({ user: getOrCreateLocalGuestUser(), loading: false });
     };
-    void resolveInitialSession();
+
+    void recoverSessionWithRetry('init');
+
+    if (!authLifecycleListenersInitialized && typeof window !== 'undefined') {
+      authLifecycleListenersInitialized = true;
+      // Al volver la red o despertar el celular tras dormir toda la noche, re-sincronizar sesión automáticamente
+      window.addEventListener('online', () => {
+        void recoverSessionWithRetry('online');
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          void recoverSessionWithRetry('wake');
+        }
+      });
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === SUPABASE_AUTH_STORAGE_KEY && ev.newValue) {
+          void recoverSessionWithRetry('storage_sync');
+        }
+      });
+    }
 
     if (!authSubscriptionInitialized) {
       authSubscriptionInitialized = true;
@@ -170,6 +286,9 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
         const prevUser = get().user;
         if (session?.user) {
           const nextUser = mapSupabaseSessionUser(session.user);
+          if (!nextUser.isAnonymous && nextUser.email) {
+            writeCachedRegisteredUser(nextUser);
+          }
           if (prevUser && (prevUser.isAnonymous || !prevUser.email) && !nextUser.isAnonymous && nextUser.email) {
             // Transición Invitado -> Cuenta Registrada: conservar continuidad sin bloquear el login si localStorage está lleno
             try {
@@ -187,8 +306,20 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
             // Cambio directo entre dos cuentas registradas distintas: aislar datos locales
             clearUserScopedLocalStorage();
           }
+          recordAuthDiag(`event:${event}`);
           set({ user: nextUser, loading: false });
-        } else if (event === 'SIGNED_OUT' || !prevUser || prevUser.isAnonymous) {
+        } else if (event === 'SIGNED_OUT') {
+          // Verificar si otra pestaña conservó una sesión válida antes de pasar a Invitado TV
+          void hasStoredAuthSession().then((stillValid) => {
+            if (stillValid) {
+              void recoverSessionWithRetry('signed_out_check');
+              return;
+            }
+            writeCachedRegisteredUser(null);
+            recordAuthDiag('event:SIGNED_OUT_confirmed');
+            set({ user: getOrCreateLocalGuestUser(), loading: false });
+          });
+        } else if (!prevUser || prevUser.isAnonymous) {
           set({ user: getOrCreateLocalGuestUser(), loading: false });
         }
       });
@@ -256,7 +387,14 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
 
   signOut: async () => {
     const prev = get().user;
-    await supabase.auth.signOut();
+    markExplicitSignOut(true);
+    try {
+      await supabase.auth.signOut();
+    } finally {
+      markExplicitSignOut(false);
+    }
+    writeCachedRegisteredUser(null);
+    recordAuthDiag('explicit_sign_out');
     if (prev && !prev.isAnonymous && prev.email) {
       clearUserScopedLocalStorage();
     }

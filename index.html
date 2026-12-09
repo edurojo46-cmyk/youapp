@@ -96,6 +96,22 @@
           }, delayMs);
         }
 
+        // Si el navegador tenía un index.html viejo cacheado y /assets/*.js da 404,
+        // recargar limpio de inmediato (con guard de 10s, nunca toca sesiones porque React aún no cargó).
+        window.addEventListener('error', function(ev) {
+          try {
+            var target = ev && ev.target;
+            var src = target && (target.src || target.href);
+            if (typeof src === 'string' && src.indexOf('/assets/') !== -1) {
+              var lastReload = Number(sessionStorage.getItem(RELOAD_GUARD_KEY) || '0');
+              if (Date.now() - lastReload > 10000) {
+                sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()));
+                forceFreshReload(Date.now());
+              }
+            }
+          } catch (e) {}
+        }, true);
+
         scheduleSafeVersionCheck(4500);
         document.addEventListener('visibilitychange', function() {
           if (document.visibilityState === 'visible') scheduleSafeVersionCheck(4500);

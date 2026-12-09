@@ -5738,20 +5738,92 @@ export default function MiSenal1() {
                   {currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal'}
                 </h2>
               </div>
-              <button
-                type="button"
-                className={`ms-signal-display-chev-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
-                onClick={() => setSignalToolsHubOpen((v) => !v)}
-                aria-expanded={signalToolsHubOpen}
-                aria-label={
-                  signalToolsHubOpen
-                    ? 'Ocultar funciones de la señal'
-                    : 'Desplegar funciones de la señal'
-                }
-                title={signalToolsHubOpen ? 'Ocultar funciones' : 'Desplegar funciones'}
-              >
-                <ChevronDown size={18} strokeWidth={2.4} />
-              </button>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                {activeSignal && (() => {
+                  const isAlreadySaved = Boolean(activeSignal?.id && savedSignalsById?.[activeSignal.id]);
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nowIso = new Date().toISOString();
+                        const toSave = {
+                          ...activeSignal,
+                          updated_at: nowIso,
+                          updatedAt: nowIso
+                        };
+                        saveSignalToOwn(toSave as any);
+                        void persistSignal(toSave as any);
+                        const firstThumb =
+                          effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
+                          (effectiveSchedule[0]?.contentItem?.providerId
+                            ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
+                            : undefined);
+                        setSocialGraph((prev) =>
+                          prev.followedSignalIds.includes(toSave.id)
+                            ? prev
+                            : toggleFollowSignalWithMeta(prev, {
+                                id: toSave.id,
+                                name: toSave.name || 'Mi Señal',
+                                route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
+                                thumbnailUrl: firstThumb,
+                                videoCount: effectiveSchedule.length
+                              }).graph
+                        );
+                        setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
+                      }}
+                      title={
+                        isAlreadySaved
+                          ? 'Toda esta señal ya está guardada en Señales y Mis Listas'
+                          : 'Guardar toda esta señal en Señales y Mis Listas'
+                      }
+                      aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar toda la señal'}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        height: 26,
+                        padding: '0 9px',
+                        borderRadius: 999,
+                        border: isAlreadySaved
+                          ? '1px solid rgba(52, 211, 153, 0.38)'
+                          : '1px solid rgba(255, 255, 255, 0.14)',
+                        background: isAlreadySaved
+                          ? 'rgba(16, 185, 129, 0.14)'
+                          : 'rgba(255, 255, 255, 0.05)',
+                        color: isAlreadySaved ? 'rgba(167, 243, 208, 0.92)' : 'rgba(226, 232, 240, 0.78)',
+                        fontSize: 11,
+                        fontWeight: 600,
+                        letterSpacing: '-0.01em',
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap',
+                        transition: 'background 0.16s ease, border-color 0.16s ease, color 0.16s ease'
+                      }}
+                    >
+                      <Bookmark
+                        size={11}
+                        strokeWidth={2.1}
+                        color={isAlreadySaved ? '#34d399' : 'rgba(148, 163, 184, 0.9)'}
+                        fill={isAlreadySaved ? '#34d399' : 'none'}
+                      />
+                      <span>{isAlreadySaved ? 'Señal ✓' : 'Señal'}</span>
+                    </button>
+                  );
+                })()}
+                <button
+                  type="button"
+                  className={`ms-signal-display-chev-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
+                  onClick={() => setSignalToolsHubOpen((v) => !v)}
+                  aria-expanded={signalToolsHubOpen}
+                  aria-label={
+                    signalToolsHubOpen
+                      ? 'Ocultar funciones de la señal'
+                      : 'Desplegar funciones de la señal'
+                  }
+                  title={signalToolsHubOpen ? 'Ocultar funciones' : 'Desplegar funciones'}
+                >
+                  <ChevronDown size={18} strokeWidth={2.4} />
+                </button>
+              </div>
             </div>
 
             {signalToolsHubOpen && (
@@ -5818,70 +5890,6 @@ export default function MiSenal1() {
                 >
                   <Share2 size={13} />
                 </button>
-
-                {(() => {
-                  const isAlreadySaved = Boolean(activeSignal?.id && savedSignalsById?.[activeSignal.id]);
-                  return (
-                    <button
-                      type="button"
-                      className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
-                      style={{
-                        background: isAlreadySaved
-                          ? 'rgba(16, 185, 129, 0.28)'
-                          : 'rgba(0, 113, 227, 0.28)',
-                        borderColor: isAlreadySaved
-                          ? 'rgba(52, 211, 153, 0.6)'
-                          : 'rgba(100, 210, 255, 0.6)',
-                        color: isAlreadySaved ? '#d1fae5' : '#e0f2fe',
-                        padding: '0 10px',
-                        gap: 5,
-                        justifyContent: 'center'
-                      }}
-                      onClick={() => {
-                        if (!activeSignal) return;
-                        const nowIso = new Date().toISOString();
-                        const toSave = {
-                          ...activeSignal,
-                          updated_at: nowIso,
-                          updatedAt: nowIso
-                        };
-                        saveSignalToOwn(toSave as any);
-                        void persistSignal(toSave as any);
-                        const firstThumb =
-                          effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
-                          (effectiveSchedule[0]?.contentItem?.providerId
-                            ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
-                            : undefined);
-                        setSocialGraph((prev) =>
-                          prev.followedSignalIds.includes(toSave.id)
-                            ? prev
-                            : toggleFollowSignalWithMeta(prev, {
-                                id: toSave.id,
-                                name: toSave.name || 'Mi Señal',
-                                route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
-                                thumbnailUrl: firstThumb,
-                                videoCount: effectiveSchedule.length
-                              }).graph
-                        );
-                        setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
-                      }}
-                      title={
-                        isAlreadySaved
-                          ? 'Esta señal ya está guardada en Señales y Mis Listas'
-                          : 'Guardar esta señal en Señales y Mis Listas'
-                      }
-                      aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar señal'}
-                    >
-                      <Bookmark
-                        size={13}
-                        strokeWidth={2.2}
-                        color={isAlreadySaved ? '#34d399' : '#64d2ff'}
-                        fill={isAlreadySaved ? '#34d399' : 'none'}
-                      />
-                      <span>{isAlreadySaved ? 'Señal ✓' : 'Señal'}</span>
-                    </button>
-                  );
-                })()}
 
                 <button
                   type="button"

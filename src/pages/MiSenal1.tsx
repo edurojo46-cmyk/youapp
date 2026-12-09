@@ -9021,31 +9021,35 @@ export default function MiSenal1() {
         }
         @media (max-width: 640px) {
           .ms-schedule-panel.is-pro-grid .ms-timeline-track {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 12px 9px;
+            grid-template-columns: 1fr;
+            gap: 18px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-thumb-wrap {
-            border-radius: 12px;
+            border-radius: 14px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-info {
+            padding: 2px 4px 2px;
+            gap: 4px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-info h4 {
-            font-size: 12.5px;
-            line-height: 1.26;
+            font-size: 14.5px;
+            line-height: 1.3;
             -webkit-line-clamp: 2;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-stats {
-            font-size: 10.5px;
+            font-size: 12px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-topic {
-            font-size: 10px;
+            font-size: 11.5px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-swap-btn {
-            height: 20px;
-            padding: 0 5px;
-            font-size: 9.5px;
+            height: 24px;
+            padding: 0 8px;
+            font-size: 11px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-remove-btn {
-            width: 20px;
-            height: 20px;
+            width: 24px;
+            height: 24px;
           }
         }
         .ms-timeline-track::-webkit-scrollbar { width: 4px; }

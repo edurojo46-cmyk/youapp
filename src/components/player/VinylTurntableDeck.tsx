@@ -33,6 +33,18 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
   const playerApi = usePlayerStore((s) => s.playerApi);
 
   const [crackleOn, setCrackleOn] = useState(false);
+  const [scrubPreviewSec, setScrubPreviewSec] = useState<number | null>(null);
+  const [scrubDeltaSec, setScrubDeltaSec] = useState<number>(0);
+
+  const discElRef = useRef<HTMLDivElement | null>(null);
+  const discAngleRef = useRef<number>(0);
+  const draggingRef = useRef<boolean>(false);
+  const movedDegRef = useRef<number>(0);
+  const lastPointerAngleRef = useRef<number>(0);
+  const scrubStartTimeRef = useRef<number>(0);
+  const scrubTargetSecRef = useRef<number>(0);
+  const lastSeekSentAtRef = useRef<number>(0);
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const crackleGainRef = useRef<GainNode | null>(null);
   const crackleTimerRef = useRef<number | null>(null);
@@ -126,10 +138,104 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
     }
   };
 
-  const progressPct =
-    duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+  // Giro suave real a 33⅓ RPM (200°/s) controlado por rAF para permitir frenar y girar con el dedo 1:1
+  useEffect(() => {
+    let rafId = 0;
+    let lastTs = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min(0.1, (now - lastTs) / 1000);
+      lastTs = now;
+      if (isPlaying && !draggingRef.current) {
+        discAngleRef.current = (discAngleRef.current + 150 * dt) % 360;
+        if (discElRef.current) {
+          discElRef.current.style.transform = `rotate(${discAngleRef.current.toFixed(2)}deg)`;
+        }
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying]);
 
-  const tonearmDeg = isPlaying ? 22 + (progressPct / 100) * 14 : 0;
+  const getPointerAngleDeg = (clientX: number, clientY: number): number => {
+    const el = discElRef.current;
+    if (!el) return 0;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    return (Math.atan2(clientY - cy, clientX - cx) * 180) / Math.PI;
+  };
+
+  const handleDiscPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    draggingRef.current = true;
+    movedDegRef.current = 0;
+    lastPointerAngleRef.current = getPointerAngleDeg(e.clientX, e.clientY);
+    scrubStartTimeRef.current = currentTime || 0;
+    scrubTargetSecRef.current = currentTime || 0;
+    setScrubDeltaSec(0);
+  };
+
+  const handleDiscPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    const nextAngle = getPointerAngleDeg(e.clientX, e.clientY);
+    let delta = nextAngle - lastPointerAngleRef.current;
+    if (delta > 180) delta -= 360;
+    if (delta < -180) delta += 360;
+    lastPointerAngleRef.current = nextAngle;
+
+    movedDegRef.current += Math.abs(delta);
+    discAngleRef.current = (discAngleRef.current + delta) % 360;
+    if (discElRef.current) {
+      discElRef.current.style.transform = `rotate(${discAngleRef.current.toFixed(2)}deg)`;
+    }
+
+    // 1 vuelta completa (360°) = 24 s (horario adelanta, antihorario retrocede)
+    const secPerDeg = duration > 1800 ? 60 / 360 : 24 / 360;
+    const rawTarget = scrubTargetSecRef.current + delta * secPerDeg;
+    const clampedTarget = Math.max(0, duration > 0 ? Math.min(duration - 1, rawTarget) : rawTarget);
+    scrubTargetSecRef.current = clampedTarget;
+
+    if (movedDegRef.current >= 8) {
+      setScrubPreviewSec(clampedTarget);
+      setScrubDeltaSec(Math.round(clampedTarget - scrubStartTimeRef.current));
+      const now = performance.now();
+      if (now - lastSeekSentAtRef.current > 240) {
+        lastSeekSentAtRef.current = now;
+        handleSeekTo(clampedTarget);
+      }
+    }
+  };
+
+  const handleDiscPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!draggingRef.current) return;
+    draggingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    if (movedDegRef.current < 8) {
+      // Toque corto sin girar → Play / Pausa
+      handleTogglePlay();
+    } else {
+      // Al soltar tras girar el disco → aplicar seek final exacto
+      handleSeekTo(scrubTargetSecRef.current);
+    }
+    setScrubPreviewSec(null);
+    setScrubDeltaSec(0);
+  };
+
+  const displayTime = scrubPreviewSec !== null ? scrubPreviewSec : currentTime;
+  const progressPct =
+    duration > 0 ? Math.min(100, Math.max(0, (displayTime / duration) * 100)) : 0;
+
+  const tonearmDeg = isPlaying || scrubPreviewSec !== null ? 22 + (progressPct / 100) * 14 : 0;
 
   const fmtTime = (sec: number) => {
     const s = Math.max(0, Math.floor(sec || 0));
@@ -168,14 +274,22 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
         </div>
       </div>
 
-      {/* BANDEJA TOCADISCOS */}
+      {/* BANDEJA TOCADISCOS — GIRÁ EL DISCO CON EL DEDO O MOUSE PARA ADELANTAR / RETROCEDER */}
       <div className="yv-platter-stage">
-        <button
-          type="button"
-          className={`yv-vinyl-disc ${isPlaying ? 'is-spinning' : 'is-paused'}`}
-          onClick={handleTogglePlay}
-          aria-label={isPlaying ? 'Pausar vinilo' : 'Reproducir vinilo'}
-          title={isPlaying ? 'Tocá el disco para pausar' : 'Tocá el disco para reproducir'}
+        <div
+          ref={discElRef}
+          role="slider"
+          tabIndex={0}
+          aria-label="Girar disco de vinilo para adelantar o retroceder"
+          aria-valuemin={0}
+          aria-valuemax={Math.max(1, Math.floor(duration || 100))}
+          aria-valuenow={Math.floor(displayTime || 0)}
+          className={`yv-vinyl-disc ${scrubPreviewSec !== null ? 'is-scrubbing' : ''}`}
+          onPointerDown={handleDiscPointerDown}
+          onPointerMove={handleDiscPointerMove}
+          onPointerUp={handleDiscPointerUp}
+          onPointerCancel={handleDiscPointerUp}
+          title="Girá el disco en círculo para adelantar o retroceder · Tocá para pausar"
         >
           {/* Surcos realistas + brillo diagonal */}
           <span className="yv-vinyl-grooves" aria-hidden="true" />
@@ -184,13 +298,19 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           {/* Etiqueta central con portada del tema */}
           <span className="yv-vinyl-label">
             {thumbnailUrl ? (
-              <img src={thumbnailUrl} alt="" className="yv-vinyl-label-img" />
+              <img src={thumbnailUrl} alt="" className="yv-vinyl-label-img" draggable={false} />
             ) : (
               <span className="yv-vinyl-label-fallback">YOUAPP</span>
             )}
             <span className="yv-vinyl-spindle" aria-hidden="true" />
           </span>
-        </button>
+        </div>
+
+        {scrubPreviewSec !== null && (
+          <div className="yv-scrub-hud" aria-live="polite">
+            {scrubDeltaSec >= 0 ? `+${scrubDeltaSec}s` : `${scrubDeltaSec}s`} · {fmtTime(scrubPreviewSec)}
+          </div>
+        )}
 
         {/* Brazo / púa metálica sincronizada con Play / Pausa y avance del disco */}
         <div
@@ -213,7 +333,7 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
         </div>
 
         <div className="yv-progress-row">
-          <span className="yv-time-mono">{fmtTime(currentTime)}</span>
+          <span className="yv-time-mono">{fmtTime(displayTime)}</span>
           <div className="yv-progress-wrap">
             <div className="yv-progress-track" aria-hidden="true">
               <div className="yv-progress-fill" style={{ width: `${progressPct}%` }} />
@@ -224,7 +344,7 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
               min={0}
               max={duration > 0 ? Math.floor(duration) : 100}
               step={1}
-              value={duration > 0 ? Math.min(Math.floor(duration), Math.floor(currentTime || 0)) : 0}
+              value={duration > 0 ? Math.min(Math.floor(duration), Math.floor(displayTime || 0)) : 0}
               disabled={duration <= 0}
               onChange={(e) => handleSeekTo(Number(e.target.value))}
               aria-label="Adelantar o retroceder en el tema"
@@ -371,7 +491,10 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           border-radius: 50%;
           border: 2px solid rgba(255, 255, 255, 0.12);
           padding: 0;
-          cursor: pointer;
+          cursor: grab;
+          touch-action: none;
+          user-select: none;
+          -webkit-user-select: none;
           background:
             radial-gradient(circle at center, #090b10 0%, #11141c 38%, #07090d 100%);
           box-shadow:
@@ -381,11 +504,31 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           display: flex;
           align-items: center;
           justify-content: center;
-          animation: yvSpin33 2.4s linear infinite;
           will-change: transform;
         }
-        .yv-vinyl-disc.is-paused {
-          animation-play-state: paused;
+        .yv-vinyl-disc.is-scrubbing {
+          cursor: grabbing;
+          box-shadow:
+            0 18px 36px rgba(0, 0, 0, 0.72),
+            0 0 0 4px rgba(56, 189, 248, 0.35),
+            inset 0 0 24px rgba(0, 0, 0, 0.9);
+        }
+        .yv-scrub-hud {
+          position: absolute;
+          bottom: 4px;
+          left: 50%;
+          transform: translateX(-50%);
+          padding: 3px 10px;
+          border-radius: 999px;
+          background: rgba(2, 6, 23, 0.88);
+          border: 1px solid rgba(56, 189, 248, 0.5);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 800;
+          font-variant-numeric: tabular-nums;
+          pointer-events: none;
+          z-index: 6;
+          white-space: nowrap;
         }
         .yv-vinyl-grooves {
           position: absolute;

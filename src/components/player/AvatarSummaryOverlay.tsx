@@ -29,6 +29,7 @@ interface SummaryBeat {
 }
 
 let avatarIsActive = false;
+const SMART_SUMMARY_RAM_CACHE = new Map<string, SummaryBeat[]>();
 
 export function isAvatarSummaryActive(): boolean {
   return avatarIsActive;
@@ -356,6 +357,16 @@ export const AvatarSummaryOverlay: React.FC = () => {
     let dbTags: string[] = [];
     let semanticMoments: Array<{ startSec: number; title: string; summary?: string }> = [];
 
+    // 0-cache. Si ya se generó el resumen inteligente para este video en esta sesión, abrirlo en 0 ms
+    if (vid && SMART_SUMMARY_RAM_CACHE.has(vid)) {
+      const cachedBeats = SMART_SUMMARY_RAM_CACHE.get(vid)!;
+      setBeats(cachedBeats);
+      beatsRef.current = cachedBeats;
+      setLoading(false);
+      playBeat(0);
+      return;
+    }
+
     // 0. Modo Locutor ATLAS (US$ 0 · 0 IA): si es música curada de Joyas/Oro/Platino/Diamante
     // (tema suelto, recital o álbum completo de cualquier duración), presentar la ficha radial
     // real en < 0,3 s usando los metadatos curados de `youapp_index`.
@@ -370,7 +381,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
               Authorization: `Bearer ${supabaseAnonKey}`,
               Accept: 'application/json'
             },
-            signal: AbortSignal.timeout(1800)
+            signal: AbortSignal.timeout(4500)
           }
         );
         const rows = idxRes.ok ? await idxRes.json() : [];
@@ -467,6 +478,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
           const musicBeats: SummaryBeat[] = [
             { label: `Ficha ${vaultLabel}`, text: fullRadioText, seekSec: 0 }
           ];
+          SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
           setBeats(musicBeats);
           beatsRef.current = musicBeats;
           setLoading(false);
@@ -479,30 +491,37 @@ export const AvatarSummaryOverlay: React.FC = () => {
     }
 
     // 1. Consultar primero nuestra Edge Function `video-smart-summary` (transcripción real + capítulos + descripción + Wikipedia ES)
+    // Damos 22 s y 1 reintento automático ante arranque en frío (500/502/503/504) para que el PRIMER toque
+    // siempre entregue el resumen inteligente real en lugar de caer al texto genérico.
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
-      try {
-        const smartRes = await fetch(`${supabaseUrl}/functions/v1/video-smart-summary`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${supabaseAnonKey}`
-          },
-          body: JSON.stringify({ videoId: vid, title: rawTitle, durationSec: dur }),
-          signal: AbortSignal.timeout(9000)
-        });
-        if (smartRes.ok) {
-          const smart = await smartRes.json().catch(() => null);
-          if (smart?.ok && Array.isArray(smart.beats) && smart.beats.length >= 2) {
-            setBeats(smart.beats);
-            beatsRef.current = smart.beats;
-            setLoading(false);
-            playBeat(0);
-            return;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const smartRes = await fetch(`${supabaseUrl}/functions/v1/video-smart-summary`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`
+            },
+            body: JSON.stringify({ videoId: vid, title: rawTitle, durationSec: dur }),
+            signal: AbortSignal.timeout(22000)
+          });
+          if (smartRes.ok) {
+            const smart = await smartRes.json().catch(() => null);
+            if (smart?.ok && Array.isArray(smart.beats) && smart.beats.length >= 2) {
+              SMART_SUMMARY_RAM_CACHE.set(vid, smart.beats);
+              setBeats(smart.beats);
+              beatsRef.current = smart.beats;
+              setLoading(false);
+              playBeat(0);
+              return;
+            }
+            break; // respondió ok=false limpiamente, no reintentar
           }
+          if (smartRes.status < 500) break;
+        } catch {
+          if (attempt === 1) break;
         }
-      } catch {
-        // continuar con Supabase local
       }
     }
 

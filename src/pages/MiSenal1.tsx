@@ -5913,7 +5913,7 @@ export default function MiSenal1() {
                   <Radio size={19} color="#7dd3fc" />
                 </span>
                 <h2 className="ms-signal-display-title">
-                  {activeSignal?.name || 'Mi Señal'}
+                  {currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal'}
                 </h2>
               </div>
               <button
@@ -8098,18 +8098,17 @@ export default function MiSenal1() {
         }
         .ms-signal-display-title {
           margin: 0;
-          font-family: 'Fraunces', 'Playfair Display', Georgia, 'Times New Roman', serif;
-          font-size: clamp(20px, 2.5vw, 25px);
+          font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, sans-serif;
+          font-size: clamp(15.5px, 2vw, 20px);
           font-weight: 700;
-          letter-spacing: -0.02em;
-          line-height: 1.15;
-          background: linear-gradient(180deg, #ffffff 15%, #bae6fd 100%);
-          -webkit-background-clip: text;
-          -webkit-text-fill-color: transparent;
-          color: #ffffff;
+          letter-spacing: -0.015em;
+          line-height: 1.25;
+          color: #f8fafc;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
           overflow: hidden;
           text-overflow: ellipsis;
-          white-space: nowrap;
         }
         .ms-rail-head {
           display: flex;

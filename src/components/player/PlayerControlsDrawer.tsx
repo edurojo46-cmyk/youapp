@@ -1558,18 +1558,6 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         )
       );
 
-      // 1. Búsqueda directa y exacta en YouTube (< 1s, cero relleno ajeno al artista)
-      const ytQuery =
-        style === 'musica' && !/\b(en vivo|oficial|song|music|tema|cancion)\b/i.test(finalTopic)
-          ? `${finalTopic} oficial`
-          : finalTopic;
-      const ytHits = await searchYouTubeVideos(ytQuery, 8).catch(() => []);
-      const validYtHits = ytHits.filter(
-        (v) => typeof v?.videoId === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(v.videoId)
-      );
-      const ytMatch =
-        validYtHits.find((v) => !existingIds.has(v.videoId)) || validYtHits[0] || null;
-
       let picked: {
         videoId: string;
         title: string;
@@ -1578,16 +1566,100 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         durationSec: number;
         viewCount?: number;
         publishedAt?: string;
-      } | null = ytMatch
-        ? {
+      } | null = null;
+
+      // 0. Paso 1: Coincidencia EXACTA en nuestra base curada de 1,5M videos (`youapp_index`, ~0.2s, 0 cuota YouTube)
+      try {
+        const normWords = (s: string) =>
+          String(s || '')
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 3 && !/^(tema|cancion|video|oficial|para|con|una|uno|las|los|del|que|por|algo)$/.test(w));
+        const reqWords = normWords(finalTopic);
+        const anchorWord = [...reqWords].sort((a, b) => b.length - a.length)[0] || '';
+        const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+        if (anchorWord && base && supabaseAnonKey) {
+          const enc = encodeURIComponent(anchorWord);
+          const idxRes = await fetch(
+            `${base}/rest/v1/youapp_index?select=video_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&or=(title.ilike.*${enc}*,creator_name.ilike.*${enc}*)&order=views.desc.nullslast&limit=30`,
+            {
+              headers: {
+                apikey: supabaseAnonKey,
+                Authorization: `Bearer ${supabaseAnonKey}`,
+                Accept: 'application/json'
+              },
+              signal: AbortSignal.timeout(2200)
+            }
+          );
+          if (idxRes.ok) {
+            const idxRows: any[] = await idxRes.json();
+            const exactMatches = (Array.isArray(idxRows) ? idxRows : []).filter((r) => {
+              const vid = String(r?.video_id || '').trim();
+              if (!/^[a-zA-Z0-9_-]{11}$/.test(vid) || existingIds.has(vid)) return false;
+              const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+              if (tags.includes('yt-unplayable') || tags.includes('gemini-rechazado-v1')) return false;
+              const hay = `${r?.title || ''} ${r?.creator_name || ''}`
+                .toLowerCase()
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '');
+              return reqWords.every((w) => hay.includes(w));
+            });
+            exactMatches.sort((a, b) => {
+              const tagsA: string[] = Array.isArray(a?.tags) ? a.tags : [];
+              const tagsB: string[] = Array.isArray(b?.tags) ? b.tags : [];
+              const scoreA =
+                (tagsA.includes('indice:diamante') ? 4 : tagsA.includes('musica-oro') ? 3 : tagsA.includes('joya-oculta') ? 2 : 0) +
+                (tagsA.includes('gemini-curado-v1') ? 2 : 0);
+              const scoreB =
+                (tagsB.includes('indice:diamante') ? 4 : tagsB.includes('musica-oro') ? 3 : tagsB.includes('joya-oculta') ? 2 : 0) +
+                (tagsB.includes('gemini-curado-v1') ? 2 : 0);
+              if (scoreB !== scoreA) return scoreB - scoreA;
+              return (Number(b?.views) || 0) - (Number(a?.views) || 0);
+            });
+            const top = exactMatches[0];
+            if (top) {
+              picked = {
+                videoId: String(top.video_id),
+                title: String(top.title || finalTopic),
+                channelTitle: String(top.creator_name || finalTopic),
+                thumbnailUrl: String(top.thumbnail_url || `https://i.ytimg.com/vi/${top.video_id}/hqdefault.jpg`),
+                durationSec: Number(top.duration_seconds) > 0 ? Number(top.duration_seconds) : 240,
+                viewCount: Number(top.views) > 0 ? Number(top.views) : undefined,
+                publishedAt: typeof top.published_at === 'string' ? top.published_at : undefined
+              };
+            }
+          }
+        }
+      } catch {
+        // continuar a YouTube en vivo vía proxy
+      }
+
+      // 1. Paso 2: Búsqueda en vivo en YouTube (proxy propio 0 cuota -> CORS -> API) si no hubo match exacto local
+      if (!picked) {
+        const ytQuery =
+          style === 'musica' && !/\b(en vivo|oficial|song|music|tema|cancion)\b/i.test(finalTopic)
+            ? `${finalTopic} oficial`
+            : finalTopic;
+        const ytHits = await searchYouTubeVideos(ytQuery, 8).catch(() => []);
+        const validYtHits = ytHits.filter(
+          (v) => typeof v?.videoId === 'string' && /^[a-zA-Z0-9_-]{11}$/.test(v.videoId)
+        );
+        const ytMatch =
+          validYtHits.find((v) => !existingIds.has(v.videoId)) || validYtHits[0] || null;
+        if (ytMatch) {
+          picked = {
             videoId: ytMatch.videoId,
             title: ytMatch.title,
             channelTitle: ytMatch.channelTitle || finalTopic,
             thumbnailUrl: ytMatch.thumbnail || `https://i.ytimg.com/vi/${ytMatch.videoId}/hqdefault.jpg`,
             durationSec: 240,
             publishedAt: ytMatch.publishedAt
-          }
-        : null;
+          };
+        }
+      }
 
       // 2. Respaldo con buildAtlasDraftSignal si la búsqueda directa no devolvió resultados
       if (!picked) {

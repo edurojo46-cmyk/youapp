@@ -715,7 +715,16 @@ export async function searchYouTubeVideos(
     if (bestMatchScore === 0) break;
   }
 
-  // 2. TIER API Google (si hay key activa con cuota)
+  // 2. TIER Edge Function Propia en Supabase (Proxy propio 0 cuota YouTube — primero para proteger cuota gratis)
+  try {
+    const edgeVideos = await fetchYouTubeViaOwnEdge(q, limit, sortByDate, duration, gl);
+    if (edgeVideos.length > 0) {
+      saveToCache(cacheKey, edgeVideos, cacheTtlSec);
+      return edgeVideos;
+    }
+  } catch {}
+
+  // 2b. TIER API Google (solo respaldo si el proxy propio no devolvió resultados)
   const apiKey = getActiveApiKey();
   if (apiKey) {
     try {

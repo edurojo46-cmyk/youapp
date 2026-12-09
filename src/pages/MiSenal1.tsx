@@ -5591,28 +5591,6 @@ export default function MiSenal1() {
                   )}
                 </div>
 
-                {vinylModeOpen && (
-                  <VinylTurntableDeck
-                    title={nowTitle || activeSignal?.name || 'Mi Señal'}
-                    artist={nowAuthor || undefined}
-                    thumbnailUrl={
-                      ciNow?.thumbnailUrl ||
-                      ciNow?.thumbnail ||
-                      (ytNowId ? `https://i.ytimg.com/vi/${ytNowId}/hqdefault.jpg` : undefined)
-                    }
-                    vaultLabel={activeSignal?.name || 'Joyas'}
-                    onPrev={() => {
-                      const prevBlk = effectiveSchedule[currentBlockIndex - 1];
-                      if (prevBlk?.id) jumpTo(prevBlk.id);
-                    }}
-                    onNext={() => {
-                      const nextBlk = effectiveSchedule[currentBlockIndex + 1];
-                      if (nextBlk?.id) jumpTo(nextBlk.id);
-                    }}
-                    onClose={() => setVinylModeOpen(false)}
-                  />
-                )}
-
                 {(() => {
                   const bridgeHit = findExpertBridgesForTrack(nowTitle, nowAuthor);
                   const bridges = (bridgeHit?.bridges || []).slice(0, 3);
@@ -5693,6 +5671,36 @@ export default function MiSenal1() {
             </button>
           )}
           </section>
+
+          {/* MODO VINILO AISLADO (afuera de la perilla, debajo del reproductor, 100 % scrolleable sin recortes) */}
+          {vinylModeOpen && currentBlock && (() => {
+            const ciVinyl = currentBlock.contentItem as any;
+            const ytVinylId =
+              (ciVinyl?.providerId && /^[A-Za-z0-9_-]{11}$/.test(String(ciVinyl.providerId)) && String(ciVinyl.providerId)) ||
+              (ciVinyl?.id && /^[A-Za-z0-9_-]{11}$/.test(String(ciVinyl.id)) && String(ciVinyl.id)) ||
+              '';
+            return (
+              <VinylTurntableDeck
+                title={String(ciVinyl?.title || activeSignal?.name || 'Mi Señal').trim()}
+                artist={String(ciVinyl?.channelTitle || ciVinyl?.author || '').trim() || undefined}
+                thumbnailUrl={
+                  ciVinyl?.thumbnailUrl ||
+                  ciVinyl?.thumbnail ||
+                  (ytVinylId ? `https://i.ytimg.com/vi/${ytVinylId}/hqdefault.jpg` : undefined)
+                }
+                vaultLabel={activeSignal?.name || 'Joyas'}
+                onPrev={() => {
+                  const prevBlk = effectiveSchedule[currentBlockIndex - 1];
+                  if (prevBlk?.id) jumpTo(prevBlk.id);
+                }}
+                onNext={() => {
+                  const nextBlk = effectiveSchedule[currentBlockIndex + 1];
+                  if (nextBlk?.id) jumpTo(nextBlk.id);
+                }}
+                onClose={() => setVinylModeOpen(false)}
+              />
+            );
+          })()}
 
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalClipboardBanner

@@ -39,7 +39,6 @@ import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { DailymotionOfficialPlayer } from '../components/player/DailymotionOfficialPlayer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openRemixEditor } from '../components/player/RemixEditorDrawer';
-import { startInstantYouTrailer } from '../components/player/YouTrailerOverlay';
 import { MosaicPlayerGrid } from '../components/player/MosaicPlayerGrid';
 import { XOfficialTweetEmbed } from '../components/player/XOfficialTweetEmbed';
 import { SmartBar } from '../components/smartbar/SmartBar';
@@ -2456,28 +2455,6 @@ export default function ProgramarTV() {
                         </div>
 
                         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginLeft: 'auto' }}>
-                          <button
-                            type="button"
-                            className="mitv-top-icon-btn"
-                            onClick={() =>
-                              startInstantYouTrailer({
-                                videoId: currentItem.providerId || '',
-                                title: currentItem.title,
-                                thumbnailUrl: currentItem.thumbnailUrl,
-                                url:
-                                  currentItem.provider === 'youtube' && currentItem.providerId
-                                    ? `https://youapptv.com/mitv?v=${currentItem.providerId}`
-                                    : window.location.href,
-                                targetSeconds: 120
-                              })
-                            }
-                            title="Ver resumen YOU Trailer de 2 minutos al instante (sin abrir menús)"
-                            aria-label="Ver YOU Trailer de 2 minutos"
-                            style={{ padding: '0 8px', width: 'auto', gap: 4, fontSize: 11, fontWeight: 700 }}
-                          >
-                            <span>🎬</span>
-                            <span>Trailer 2m</span>
-                          </button>
                           <button
                             type="button"
                             className="mitv-top-icon-btn"

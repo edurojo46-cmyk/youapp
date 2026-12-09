@@ -42,7 +42,7 @@ async function fetchCuratedMusicRadioBeats(
   try {
     const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
     const idxRes = await fetch(
-      `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
+      `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&provider=eq.youtube&provider_content_id=eq.${encodeURIComponent(vid)}&limit=1`,
       {
         headers: {
           apikey: supabaseAnonKey,
@@ -587,7 +587,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
           supabase
             .from('youapp_index')
             .select('title,description,creator_name,tags,duration_seconds')
-            .eq('video_id', vid)
+            .eq('provider', 'youtube')
+            .eq('provider_content_id', vid)
             .maybeSingle(),
           getMomentsForVideo({
             blockId: `avatar-${vid}`,

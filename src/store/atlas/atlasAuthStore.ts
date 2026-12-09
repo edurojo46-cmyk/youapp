@@ -90,7 +90,8 @@ function syncPublicProfileDirectory(u: User | null): void {
   lastSyncedProfileKey = key;
   void supabase
     .from('profiles')
-    .upsert({ id: u.id, username: cleanName }, { onConflict: 'id' })
+    .update({ username: cleanName })
+    .eq('id', u.id)
     .then(() => undefined, () => undefined);
 }
 const USER_SCOPED_LOCAL_KEYS = [

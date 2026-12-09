@@ -39,6 +39,12 @@ import {
   X
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import {
+  loadPublicProfileFromCloud,
+  savePublicProfileSnapshotToCloud,
+  uploadProfileMediaToCloud,
+  type LoadedExternalProfile
+} from '../lib/tv/publicProfileCloudSync';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 import { useYouAppStreamingStore } from '../store/youapp/youappStreamingStore';
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
@@ -80,7 +86,6 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { UserSearchBox } from '../components/tv/UserSearchBox';
-import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -292,24 +297,11 @@ export default function ChannelProfile() {
   const viewedUserParam = new URLSearchParams(location.search).get('u')?.trim() || '';
   const viewedUidParam = new URLSearchParams(location.search).get('uid')?.trim() || '';
   const isViewingExternalUser = Boolean(viewedUidParam || viewedUserParam);
-  const [externalProfile, setExternalProfile] = useState<{
-    id: string;
-    username: string;
-    coverThumb?: string;
-    channels: Array<{ id: string; name: string; slug?: string | null; category?: string | null }>;
-    signals: Array<{
-      id: string;
-      dbId: string;
-      name: string;
-      prompt?: string | null;
-      thumb?: string;
-      videoCount?: number;
-      videoIds?: string[];
-    }>;
-    loading: boolean;
-  } | null>(null);
+  const [externalProfile, setExternalProfile] = useState<LoadedExternalProfile | null>(null);
+  const [externalAvatarBroken, setExternalAvatarBroken] = useState(false);
 
   useEffect(() => {
+    setExternalAvatarBroken(false);
     if (!isViewingExternalUser) {
       setExternalProfile(null);
       return;
@@ -322,120 +314,15 @@ export default function ChannelProfile() {
       signals: [],
       loading: true
     });
-    (async () => {
-      try {
-        const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
-        const headers = {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
-          Accept: 'application/json'
-        };
-        let resolvedId = viewedUidParam;
-        let resolvedName = viewedUserParam;
-        if (!resolvedId && viewedUserParam) {
-          const pr = await fetch(
-            `${base}/rest/v1/profiles?select=id,username&username=ilike.${encodeURIComponent(viewedUserParam)}&limit=1`,
-            { headers }
-          );
-          const rows = pr.ok ? await pr.json() : [];
-          if (Array.isArray(rows) && rows[0]) {
-            resolvedId = String(rows[0].id);
-            resolvedName = String(rows[0].username || viewedUserParam);
-          }
-        } else if (resolvedId && !resolvedName) {
-          const pr = await fetch(
-            `${base}/rest/v1/profiles?select=id,username&id=eq.${encodeURIComponent(resolvedId)}&limit=1`,
-            { headers }
-          );
-          const rows = pr.ok ? await pr.json() : [];
-          if (Array.isArray(rows) && rows[0]) {
-            resolvedName = String(rows[0].username || 'Usuario');
-          }
-        }
-        if (!resolvedId) {
-          if (!cancelled) {
-            setExternalProfile({
-              id: '',
-              username: resolvedName || 'Usuario',
-              channels: [],
-              signals: [],
-              loading: false
-            });
-          }
-          return;
-        }
-        const [chRes, sigRes] = await Promise.all([
-          fetch(
-            `${base}/rest/v1/channels?select=id,name,slug,category&is_public=eq.true&user_id=eq.${encodeURIComponent(resolvedId)}&limit=20`,
-            { headers }
-          ),
-          fetch(
-            `${base}/rest/v1/custom_signals?select=id,client_signal_id,name,prompt&user_id=eq.${encodeURIComponent(resolvedId)}&limit=20`,
-            { headers }
-          )
-        ]);
-        const chRows = chRes.ok ? await chRes.json() : [];
-        const sigRows = sigRes.ok ? await sigRes.json() : [];
-        const sigDbIds = Array.isArray(sigRows) ? sigRows.map((s: any) => String(s.id)).filter(Boolean) : [];
-        const itemsBySignal = new Map<string, string[]>();
-        if (sigDbIds.length > 0) {
-          try {
-            const itRes = await fetch(
-              `${base}/rest/v1/signal_schedule_items?select=signal_id,video_id,position&signal_id=in.(${sigDbIds.join(',')})&order=position.asc&limit=80`,
-              { headers }
-            );
-            const itRows = itRes.ok ? await itRes.json() : [];
-            for (const it of Array.isArray(itRows) ? itRows : []) {
-              const sid = String(it?.signal_id || '');
-              const vid = String(it?.video_id || '').trim();
-              if (!sid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
-              const arr = itemsBySignal.get(sid) || [];
-              if (!arr.includes(vid)) arr.push(vid);
-              itemsBySignal.set(sid, arr);
-            }
-          } catch {
-            // noop
-          }
-        }
-        const mappedSignals = Array.isArray(sigRows)
-          ? sigRows.map((s: any) => {
-              const dbId = String(s.id);
-              const vids = itemsBySignal.get(dbId) || [];
-              return {
-                id: String(s.client_signal_id || s.id),
-                dbId,
-                name: String(s.name || 'Señal'),
-                prompt: s.prompt || null,
-                thumb: vids[0] ? `https://i.ytimg.com/vi/${vids[0]}/hqdefault.jpg` : undefined,
-                videoCount: vids.length,
-                videoIds: vids.slice(0, 12)
-              };
-            })
-          : [];
-        const firstThumb = mappedSignals.find((s) => s.thumb)?.thumb;
-        if (!cancelled) {
-          setExternalProfile({
-            id: resolvedId,
-            username: resolvedName || 'Usuario',
-            coverThumb: firstThumb,
-            channels: Array.isArray(chRows)
-              ? chRows.map((c: any) => ({
-                  id: String(c.id),
-                  name: String(c.name || 'Canal'),
-                  slug: c.slug || null,
-                  category: c.category || null
-                }))
-              : [],
-            signals: mappedSignals,
-            loading: false
-          });
-        }
-      } catch {
+    void loadPublicProfileFromCloud(viewedUidParam, viewedUserParam)
+      .then((loaded) => {
+        if (!cancelled) setExternalProfile(loaded);
+      })
+      .catch(() => {
         if (!cancelled) {
           setExternalProfile((prev) => (prev ? { ...prev, loading: false } : null));
         }
-      }
-    })();
+      });
     return () => {
       cancelled = true;
     };
@@ -803,6 +690,31 @@ export default function ChannelProfile() {
       }
     };
     reader.readAsDataURL(file);
+
+    // Subir también a la nube para que cualquier visitante vea la foto/portada
+    if (user?.id && !user.isAnonymous && user.email) {
+      void uploadProfileMediaToCloud(user.id, kind, file).then((cloudUrl) => {
+        if (!cloudUrl) return;
+        if (kind === 'cover') {
+          setProfileCoverUrl(cloudUrl);
+          try {
+            localStorage.setItem('youapp_profile_cover_v1', cloudUrl);
+          } catch {
+            // ignore
+          }
+        } else {
+          setProfileAvatarUrl(cloudUrl);
+          try {
+            localStorage.setItem('youapp_profile_avatar_v1', cloudUrl);
+          } catch {
+            // ignore
+          }
+        }
+        showProfileToast(
+          kind === 'avatar' ? 'Foto de perfil sincronizada en la nube' : 'Portada sincronizada en la nube'
+        );
+      });
+    }
   };
 
   const handleSaveBio = (e: React.FormEvent) => {
@@ -935,6 +847,14 @@ export default function ChannelProfile() {
         .map((it) => it.thumbnailUrl)
         .filter((u): u is string => Boolean(u))
         .slice(0, 3);
+      const mitvIds = ch.items
+        .map((it) => String(it.videoId || '').trim())
+        .filter((vid) => /^[A-Za-z0-9_-]{11}$/.test(vid))
+        .slice(0, 20);
+      const mitvShareUrl =
+        mitvIds.length > 0
+          ? `${window.location.origin}/misenal1?signal=${encodeURIComponent(key)}&sharedSignal=1&ids=${encodeURIComponent(mitvIds.join(','))}&name=${encodeURIComponent(ch.name || 'MiTV')}&autoplay=1`
+          : `${window.location.origin}/mitv`;
       out.push({
         id: key,
         category: 'tv',
@@ -944,7 +864,7 @@ export default function ChannelProfile() {
         thumbs: mitvThumbs,
         isFav: false,
         route: '/mitv',
-        shareUrl: `${window.location.origin}/mitv`
+        shareUrl: mitvShareUrl
       });
     }
 
@@ -959,6 +879,14 @@ export default function ChannelProfile() {
         .map((it) => it.thumbnailUrl)
         .filter((u): u is string => Boolean(u))
         .slice(0, 3);
+      const musicIds = pl.items
+        .map((it) => String(it.videoId || '').trim())
+        .filter((vid) => /^[A-Za-z0-9_-]{11}$/.test(vid))
+        .slice(0, 20);
+      const musicShareUrl =
+        musicIds.length > 0
+          ? `${window.location.origin}/misenal1?signal=${encodeURIComponent(key)}&sharedSignal=1&ids=${encodeURIComponent(musicIds.join(','))}&name=${encodeURIComponent(pl.name || 'Mi playlist musical')}&autoplay=1`
+          : `${window.location.origin}/youmusic`;
       out.push({
         id: key,
         category: 'musica',
@@ -968,7 +896,7 @@ export default function ChannelProfile() {
         thumbs: musicThumbs,
         isFav: Boolean(pl.savedInMusicalSignal),
         route: '/youmusic',
-        shareUrl: `${window.location.origin}/youmusic`
+        shareUrl: musicShareUrl
       });
     }
 
@@ -1045,6 +973,124 @@ export default function ChannelProfile() {
     }
     return profileSignals[0];
   }, [profileSignals, pinnedSignalId]);
+
+  // Hidratar foto/portada/bio desde la nube si el dueño entra desde un segundo dispositivo
+  const hydratedCloudOwnerRef = useRef<string>('');
+  useEffect(() => {
+    if (isViewingExternalUser || !user?.id || user.isAnonymous || !user.email) return;
+    if (hydratedCloudOwnerRef.current === user.id) return;
+    hydratedCloudOwnerRef.current = user.id;
+    let alive = true;
+    void loadPublicProfileFromCloud(user.id, user.name || '')
+      .then((cloud) => {
+        if (!alive || !cloud?.id) return;
+        if (!profileAvatarUrl && cloud.avatarUrl) {
+          setProfileAvatarUrl(cloud.avatarUrl);
+          try {
+            localStorage.setItem('youapp_profile_avatar_v1', cloud.avatarUrl);
+          } catch {
+            // noop
+          }
+        }
+        if (!profileCoverUrl && cloud.coverUrl) {
+          setProfileCoverUrl(cloud.coverUrl);
+          try {
+            localStorage.setItem('youapp_profile_cover_v1', cloud.coverUrl);
+          } catch {
+            // noop
+          }
+        }
+        if (!profileBio && cloud.bio) {
+          setProfileBio(cloud.bio);
+          try {
+            localStorage.setItem('youapp_profile_bio_v1', cloud.bio);
+          } catch {
+            // noop
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isViewingExternalUser, user?.id, user?.isAnonymous, user?.email, user?.name]);
+
+  // Sincronización automática a la nube del perfil público del dueño (foto, portada, bio, estado y señales)
+  const lastSyncedSnapshotSigRef = useRef<string>('');
+  const migratedLocalMediaRef = useRef<Record<string, boolean>>({});
+  useEffect(() => {
+    if (isViewingExternalUser || !user?.id || user.isAnonymous || !user.email) return;
+    const uid = user.id;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (cancelled) return;
+      let resolvedCloudAvatar = profileAvatarUrl || user.avatarUrl || '';
+      let resolvedCloudCover = profileCoverUrl || '';
+
+      // Si el usuario ya tenía foto/portada guardada solo en localStorage (base64), migrarla automáticamente a la nube
+      if (resolvedCloudAvatar.startsWith('data:image/') && !migratedLocalMediaRef.current[`av:${uid}`]) {
+        migratedLocalMediaRef.current[`av:${uid}`] = true;
+        const uploaded = await uploadProfileMediaToCloud(uid, 'avatar', resolvedCloudAvatar);
+        if (uploaded && !cancelled) {
+          resolvedCloudAvatar = uploaded;
+          setProfileAvatarUrl(uploaded);
+          try {
+            localStorage.setItem('youapp_profile_avatar_v1', uploaded);
+          } catch {
+            // noop
+          }
+        }
+      }
+      if (resolvedCloudCover.startsWith('data:image/') && !migratedLocalMediaRef.current[`cv:${uid}`]) {
+        migratedLocalMediaRef.current[`cv:${uid}`] = true;
+        const uploaded = await uploadProfileMediaToCloud(uid, 'cover', resolvedCloudCover);
+        if (uploaded && !cancelled) {
+          resolvedCloudCover = uploaded;
+          setProfileCoverUrl(uploaded);
+          try {
+            localStorage.setItem('youapp_profile_cover_v1', uploaded);
+          } catch {
+            // noop
+          }
+        }
+      }
+
+      if (cancelled) return;
+      const snapshotPayload = {
+        v: 1 as const,
+        bio: profileBio || '',
+        avatarUrl: /^https?:\/\//i.test(resolvedCloudAvatar) ? resolvedCloudAvatar : '',
+        coverUrl: /^https?:\/\//i.test(resolvedCloudCover) ? resolvedCloudCover : '',
+        mood: ownerMood || null,
+        pinnedSignalId: pinnedSignal?.id || pinnedSignalId || null,
+        signals: profileSignals.slice(0, 40)
+      };
+      const sig = JSON.stringify(snapshotPayload);
+      if (lastSyncedSnapshotSigRef.current === sig) return;
+      const ok = await savePublicProfileSnapshotToCloud(uid, snapshotPayload);
+      if (ok && !cancelled) {
+        lastSyncedSnapshotSigRef.current = sig;
+      }
+    }, 900);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    isViewingExternalUser,
+    user?.id,
+    user?.isAnonymous,
+    user?.email,
+    user?.avatarUrl,
+    profileAvatarUrl,
+    profileCoverUrl,
+    profileBio,
+    ownerMood,
+    pinnedSignal?.id,
+    pinnedSignalId,
+    profileSignals
+  ]);
 
   const myListMoodCandidates = useMemo<MyListMoodCandidate[]>(() => {
     const out: MyListMoodCandidate[] = [];
@@ -1242,15 +1288,43 @@ export default function ChannelProfile() {
 
       <main className="fbp-shell">
         <UserSearchBox />
-        {isViewingExternalUser && externalProfile && (
+        {isViewingExternalUser && externalProfile && (() => {
+          const extPinned =
+            (externalProfile.pinnedSignalId
+              ? externalProfile.signals.find((s) => s.id === externalProfile.pinnedSignalId)
+              : null) || externalProfile.signals[0] || null;
+          const openExternalSignal = (sig: { route: string; shareUrl: string; category: string }) => {
+            const rawShare = String(sig.shareUrl || '').trim();
+            if (sig.category === 'lecturas' && /^https?:\/\//i.test(rawShare) && !rawShare.includes(window.location.origin)) {
+              window.open(rawShare, '_blank', 'noopener,noreferrer');
+              return;
+            }
+            if (rawShare.includes('/misenal1')) {
+              try {
+                const u = new URL(rawShare, window.location.origin);
+                navigate(`${u.pathname}${u.search}`);
+                return;
+              } catch {
+                // fallback
+              }
+            }
+            navigate(sig.route || '/misenal1');
+          };
+          const extGroups: Array<{ key: 'tv' | 'musica' | 'reels' | 'lecturas'; label: string }> = [
+            { key: 'tv', label: '📺 TV y Señales' },
+            { key: 'musica', label: '🎵 Música' },
+            { key: 'reels', label: '🎬 Reels' },
+            { key: 'lecturas', label: '📖 Lecturas' }
+          ];
+          return (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* PORTADA COMPLETA DEL PERFIL PÚBLICO (ESTILO FACEBOOK / APPLE) */}
+            {/* PORTADA COMPLETA DEL PERFIL PÚBLICO (IDÉNTICA A "VER COMO VISITANTE") */}
             <section className="fbp-hero-card" aria-label={`Perfil público de ${externalProfile.username}`}>
               <div
                 className="fbp-cover"
                 style={
-                  externalProfile.coverThumb
-                    ? { backgroundImage: `url(${externalProfile.coverThumb})` }
+                  externalProfile.coverUrl
+                    ? { backgroundImage: `url(${externalProfile.coverUrl})` }
                     : { background: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 50%, #4338ca 100%)' }
                 }
               >
@@ -1260,24 +1334,37 @@ export default function ChannelProfile() {
               <div className="fbp-header-body">
                 <div className="fbp-identity-top">
                   <div className="fbp-avatar-wrap">
-                    <div className="fbp-avatar fbp-avatar-initials">
-                      {externalProfile.username.slice(0, 2).toUpperCase()}
-                    </div>
+                    {externalProfile.avatarUrl && !externalAvatarBroken ? (
+                      <img
+                        src={externalProfile.avatarUrl}
+                        alt={externalProfile.username}
+                        className="fbp-avatar"
+                        onError={() => setExternalAvatarBroken(true)}
+                      />
+                    ) : (
+                      <div className="fbp-avatar fbp-avatar-initials">
+                        {externalProfile.username.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                   </div>
 
                   <div className="fbp-name-block">
                     <div className="fbp-name-row">
-                      <h1>@{externalProfile.username}</h1>
-                      <span className="fbp-role-badge">Creador YOUAPP</span>
+                      <h1>{externalProfile.username}</h1>
+                      <span className="fbp-role-badge">@{externalProfile.username}</span>
                     </div>
                     <div className="fbp-bio-row">
                       <p>
-                        Perfil público en YOUAPP TV · {externalProfile.signals.length}{' '}
-                        {externalProfile.signals.length === 1 ? 'señal pública' : 'señales públicas'} ·{' '}
-                        {externalProfile.channels.length}{' '}
-                        {externalProfile.channels.length === 1 ? 'canal público' : 'canales públicos'}
+                        {externalProfile.bio ||
+                          `Perfil público en YOUAPP TV · ${externalProfile.signals.length} ${externalProfile.signals.length === 1 ? 'señal pública' : 'señales públicas'}`}
                       </p>
                     </div>
+                    {externalProfile.mood?.text && (
+                      <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 11px', borderRadius: '999px', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.14)', fontSize: '12px', color: '#e2e8f0' }}>
+                        <span>{externalProfile.mood.kind === 'escuchando' ? '🎧' : externalProfile.mood.kind === 'leyendo' ? '📖' : externalProfile.mood.kind === 'pensando' ? '💭' : '📺'}</span>
+                        <span>{externalProfile.mood.text}</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="fbp-actions-row">
@@ -1287,10 +1374,10 @@ export default function ChannelProfile() {
                       onClick={() => {
                         const profileUrl = `${window.location.origin}/perfil?u=${encodeURIComponent(externalProfile.username)}&uid=${encodeURIComponent(externalProfile.id)}`;
                         void shareContentUniversal({
-                          title: `Perfil de @${externalProfile.username} en YOUAPP TV`,
-                          text: `Mirá las señales y canales de @${externalProfile.username} en YOUAPP TV`,
+                          title: `Perfil de ${externalProfile.username} en YOUAPP TV`,
+                          text: `Mirá las señales y canales de ${externalProfile.username} en YOUAPP TV`,
                           url: profileUrl,
-                          thumbnailUrl: externalProfile.coverThumb
+                          thumbnailUrl: externalProfile.coverUrl || externalProfile.avatarUrl
                         });
                       }}
                     >
@@ -1309,7 +1396,85 @@ export default function ChannelProfile() {
               </div>
             </section>
 
-            {/* GRILLA DE SEÑALES Y CANALES PÚBLICOS CON PORTADA HD */}
+            {/* SEÑAL DESTACADA (SI TIENE) */}
+            {!externalProfile.loading && extPinned && (
+              <section
+                style={{
+                  padding: '16px',
+                  borderRadius: '22px',
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  background: 'rgba(15, 23, 42, 0.68)',
+                  backdropFilter: 'blur(20px)',
+                  WebkitBackdropFilter: 'blur(20px)',
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: '16px',
+                  color: '#f8fafc'
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => openExternalSignal(extPinned)}
+                  style={{
+                    width: '220px',
+                    maxWidth: '100%',
+                    aspectRatio: '16 / 9',
+                    borderRadius: '14px',
+                    overflow: 'hidden',
+                    border: '1px solid rgba(255,255,255,0.16)',
+                    padding: 0,
+                    cursor: 'pointer',
+                    background: 'linear-gradient(135deg, #1e293b, #312e81)',
+                    flexShrink: 0
+                  }}
+                >
+                  {extPinned.thumb && (
+                    <img
+                      src={extPinned.thumb}
+                      alt={extPinned.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  )}
+                </button>
+                <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#38bdf8' }}>
+                    ★ Señal destacada de {externalProfile.username}
+                  </span>
+                  <strong style={{ fontSize: '18px', color: '#ffffff' }}>{extPinned.name}</strong>
+                  {extPinned.subtitle && (
+                    <span style={{ fontSize: '13px', color: '#cbd5e1' }}>{extPinned.subtitle}</span>
+                  )}
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
+                    <button
+                      type="button"
+                      className="fbp-btn-primary"
+                      onClick={() => openExternalSignal(extPinned)}
+                    >
+                      <Play size={14} />
+                      <span>Ver ahora</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="fbp-btn-secondary"
+                      onClick={() => {
+                        void shareContentUniversal({
+                          title: extPinned.name,
+                          text: `Mirá "${extPinned.name}" en el perfil de ${externalProfile.username}`,
+                          url: extPinned.shareUrl || `${window.location.origin}${extPinned.route}`,
+                          thumbnailUrl: extPinned.thumb
+                        });
+                      }}
+                    >
+                      <Share2 size={14} />
+                      <span>Compartir</span>
+                    </button>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* GRILLA DE SEÑALES Y CANALES PÚBLICOS CON PORTADA HD (POR CATEGORÍA) */}
             <section
               style={{
                 padding: '18px',
@@ -1318,175 +1483,210 @@ export default function ChannelProfile() {
                 background: 'rgba(15, 23, 42, 0.62)',
                 backdropFilter: 'blur(20px)',
                 WebkitBackdropFilter: 'blur(20px)',
-                color: '#f8fafc'
+                color: '#f8fafc',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '20px'
               }}
             >
-              <h2 style={{ margin: '0 0 14px', fontSize: '16px', fontWeight: 700, letterSpacing: '-0.01em' }}>
-                Señales y canales de @{externalProfile.username}
-              </h2>
-
               {externalProfile.loading ? (
-                <p style={{ fontSize: '13.5px', color: '#94a3b8' }}>Cargando señales y canales públicos…</p>
+                <p style={{ fontSize: '13.5px', color: '#94a3b8', margin: 0 }}>Cargando perfil público…</p>
               ) : externalProfile.signals.length === 0 && externalProfile.channels.length === 0 ? (
-                <p style={{ fontSize: '13.5px', color: '#94a3b8' }}>
-                  @{externalProfile.username} todavía no tiene señales ni canales públicos visibles.
+                <p style={{ fontSize: '13.5px', color: '#94a3b8', margin: 0 }}>
+                  {externalProfile.username} todavía no sincronizó señales públicas visibles. Cuando abra su perfil con su sesión iniciada, aparecerán acá automáticamente.
                 </p>
               ) : (
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-                    gap: '14px'
-                  }}
-                >
-                  {externalProfile.signals.map((sig) => {
-                    const idsPart = sig.videoIds?.length ? `&ids=${encodeURIComponent(sig.videoIds.join(','))}` : '';
-                    const playPath = `/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1${idsPart}&name=${encodeURIComponent(sig.name)}&autoplay=1`;
+                <>
+                  {extGroups.map((grp) => {
+                    const items = externalProfile.signals.filter((s) => s.category === grp.key);
+                    if (items.length === 0) return null;
                     return (
-                      <article
-                        key={`sig-${sig.dbId}`}
-                        style={{
-                          borderRadius: '18px',
-                          overflow: 'hidden',
-                          border: '1px solid rgba(255, 255, 255, 0.14)',
-                          background: 'rgba(15, 23, 42, 0.72)',
-                          display: 'flex',
-                          flexDirection: 'column'
-                        }}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => navigate(playPath)}
+                      <div key={grp.key} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                        <h2 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, letterSpacing: '-0.01em' }}>
+                          {grp.label} ({items.length})
+                        </h2>
+                        <div
                           style={{
-                            position: 'relative',
-                            width: '100%',
-                            aspectRatio: '16 / 9',
-                            border: 'none',
-                            padding: 0,
-                            cursor: 'pointer',
-                            background: 'linear-gradient(135deg, #1e293b, #312e81)',
-                            overflow: 'hidden'
+                            display: 'grid',
+                            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                            gap: '14px'
                           }}
                         >
-                          {sig.thumb && (
-                            <img
-                              src={sig.thumb}
-                              alt={sig.name}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                            />
-                          )}
-                          <span
-                            style={{
-                              position: 'absolute',
-                              top: 8,
-                              left: 8,
-                              padding: '3px 8px',
-                              borderRadius: 999,
-                              background: 'rgba(15, 23, 42, 0.82)',
-                              color: '#e0f2fe',
-                              fontSize: '11px',
-                              fontWeight: 700
-                            }}
-                          >
-                            📡 Señal{sig.videoCount ? ` · ${sig.videoCount} videos` : ''}
-                          </span>
-                        </button>
-                        <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                          <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{sig.name}</strong>
-                          <button
-                            type="button"
-                            onClick={() => navigate(playPath)}
-                            style={{
-                              padding: '8px 12px',
-                              borderRadius: '12px',
-                              border: '1px solid rgba(56, 189, 248, 0.45)',
-                              background: 'rgba(14, 165, 233, 0.22)',
-                              color: '#e0f2fe',
-                              fontSize: '12.5px',
-                              fontWeight: 700,
-                              cursor: 'pointer'
-                            }}
-                          >
-                            ▶ Ver señal ahora
-                          </button>
+                          {items.map((sig) => (
+                            <article
+                              key={`ext-sig-${sig.id}`}
+                              style={{
+                                borderRadius: '18px',
+                                overflow: 'hidden',
+                                border: '1px solid rgba(255, 255, 255, 0.14)',
+                                background: 'rgba(15, 23, 42, 0.74)',
+                                display: 'flex',
+                                flexDirection: 'column'
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => openExternalSignal(sig)}
+                                style={{
+                                  position: 'relative',
+                                  width: '100%',
+                                  aspectRatio: '16 / 9',
+                                  border: 'none',
+                                  padding: 0,
+                                  cursor: 'pointer',
+                                  background: 'linear-gradient(135deg, #1e293b, #312e81)',
+                                  overflow: 'hidden'
+                                }}
+                              >
+                                {sig.thumbs && sig.thumbs.length >= 2 ? (
+                                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, sig.thumbs.length)}, 1fr)`, width: '100%', height: '100%', gap: '1px' }}>
+                                    {sig.thumbs.slice(0, 3).map((t, i) => (
+                                      <img
+                                        key={`${sig.id}-t-${i}`}
+                                        src={t}
+                                        alt=""
+                                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                      />
+                                    ))}
+                                  </div>
+                                ) : sig.thumb ? (
+                                  <img
+                                    src={sig.thumb}
+                                    alt={sig.name}
+                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                  />
+                                ) : null}
+                              </button>
+                              <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
+                                <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{sig.name}</strong>
+                                {sig.subtitle && (
+                                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>{sig.subtitle}</span>
+                                )}
+                                <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '4px' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => openExternalSignal(sig)}
+                                    style={{
+                                      flex: 1,
+                                      padding: '8px 12px',
+                                      borderRadius: '12px',
+                                      border: '1px solid rgba(56, 189, 248, 0.45)',
+                                      background: 'rgba(14, 165, 233, 0.22)',
+                                      color: '#e0f2fe',
+                                      fontSize: '12.5px',
+                                      fontWeight: 700,
+                                      cursor: 'pointer'
+                                    }}
+                                  >
+                                    ▶ Ver ahora
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label={`Compartir ${sig.name}`}
+                                    onClick={() => {
+                                      void shareContentUniversal({
+                                        title: sig.name,
+                                        text: `Mirá "${sig.name}" en YOUAPP TV`,
+                                        url: sig.shareUrl || `${window.location.origin}${sig.route}`,
+                                        thumbnailUrl: sig.thumb
+                                      });
+                                    }}
+                                    style={{
+                                      padding: '8px 10px',
+                                      borderRadius: '12px',
+                                      border: '1px solid rgba(255, 255, 255, 0.16)',
+                                      background: 'rgba(255, 255, 255, 0.08)',
+                                      color: '#f8fafc',
+                                      cursor: 'pointer',
+                                      display: 'inline-flex',
+                                      alignItems: 'center'
+                                    }}
+                                  >
+                                    <Share2 size={14} />
+                                  </button>
+                                </div>
+                              </div>
+                            </article>
+                          ))}
                         </div>
-                      </article>
+                      </div>
                     );
                   })}
 
-                  {externalProfile.channels.map((ch) => (
-                    <article
-                      key={`ch-${ch.id}`}
-                      style={{
-                        borderRadius: '18px',
-                        overflow: 'hidden',
-                        border: '1px solid rgba(255, 255, 255, 0.14)',
-                        background: 'rgba(15, 23, 42, 0.72)',
-                        display: 'flex',
-                        flexDirection: 'column'
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
+                  {externalProfile.channels.length > 0 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                      <h2 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, letterSpacing: '-0.01em' }}>
+                        📡 Canales públicos ({externalProfile.channels.length})
+                      </h2>
+                      <div
                         style={{
-                          position: 'relative',
-                          width: '100%',
-                          aspectRatio: '16 / 9',
-                          border: 'none',
-                          padding: 0,
-                          cursor: 'pointer',
-                          background: 'linear-gradient(135deg, #0f172a, #0369a1)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#e0f2fe',
-                          fontSize: '28px'
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
+                          gap: '14px'
                         }}
                       >
-                        📺
-                        <span
-                          style={{
-                            position: 'absolute',
-                            top: 8,
-                            left: 8,
-                            padding: '3px 8px',
-                            borderRadius: 999,
-                            background: 'rgba(15, 23, 42, 0.82)',
-                            color: '#bae6fd',
-                            fontSize: '11px',
-                            fontWeight: 700
-                          }}
-                        >
-                          📺 Canal{ch.category ? ` · ${ch.category}` : ''}
-                        </span>
-                      </button>
-                      <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                        <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{ch.name}</strong>
-                        <button
-                          type="button"
-                          onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
-                          style={{
-                            padding: '8px 12px',
-                            borderRadius: '12px',
-                            border: '1px solid rgba(56, 189, 248, 0.45)',
-                            background: 'rgba(14, 165, 233, 0.22)',
-                            color: '#e0f2fe',
-                            fontSize: '12.5px',
-                            fontWeight: 700,
-                            cursor: 'pointer'
-                          }}
-                        >
-                          📺 Abrir canal
-                        </button>
+                        {externalProfile.channels.map((ch) => (
+                          <article
+                            key={`ch-${ch.id}`}
+                            style={{
+                              borderRadius: '18px',
+                              overflow: 'hidden',
+                              border: '1px solid rgba(255, 255, 255, 0.14)',
+                              background: 'rgba(15, 23, 42, 0.72)',
+                              display: 'flex',
+                              flexDirection: 'column'
+                            }}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
+                              style={{
+                                position: 'relative',
+                                width: '100%',
+                                aspectRatio: '16 / 9',
+                                border: 'none',
+                                padding: 0,
+                                cursor: 'pointer',
+                                background: 'linear-gradient(135deg, #0f172a, #0369a1)',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                color: '#e0f2fe',
+                                fontSize: '28px'
+                              }}
+                            >
+                              📺
+                            </button>
+                            <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{ch.name}</strong>
+                              <button
+                                type="button"
+                                onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
+                                style={{
+                                  padding: '8px 12px',
+                                  borderRadius: '12px',
+                                  border: '1px solid rgba(56, 189, 248, 0.45)',
+                                  background: 'rgba(14, 165, 233, 0.22)',
+                                  color: '#e0f2fe',
+                                  fontSize: '12.5px',
+                                  fontWeight: 700,
+                                  cursor: 'pointer'
+                                }}
+                              >
+                                📺 Abrir canal
+                              </button>
+                            </div>
+                          </article>
+                        ))}
                       </div>
-                    </article>
-                  ))}
-                </div>
+                    </div>
+                  )}
+                </>
               )}
             </section>
           </div>
-        )}
+          );
+        })()}
         {!isViewingExternalUser && (
         <>
         {isVisitorPreview && (

@@ -84,7 +84,7 @@ export const UserSearchBox: React.FC = () => {
             `${base}/rest/v1/channels?select=id,user_id,name,slug&is_public=eq.true&or=(name.ilike.*${enc}*,slug.ilike.*${enc}*)&limit=8`,
             { headers }
           ),
-          fetch(`${base}/rest/v1/custom_signals?select=id,client_signal_id,user_id,name&name=ilike.*${enc}*&limit=8`, {
+          fetch(`${base}/rest/v1/custom_signals?select=id,client_signal_id,user_id,name&name=neq.__youapp_profile_meta__&name=ilike.*${enc}*&limit=8`, {
             headers
           })
         ]);
@@ -109,7 +109,7 @@ export const UserSearchBox: React.FC = () => {
             fetch(`${base}/rest/v1/channels?select=id,user_id,name,slug&is_public=eq.true&user_id=in.(${inClause})&limit=20`, {
               headers
             }).catch(() => null),
-            fetch(`${base}/rest/v1/custom_signals?select=id,client_signal_id,user_id,name&user_id=in.(${inClause})&limit=20`, {
+            fetch(`${base}/rest/v1/custom_signals?select=id,client_signal_id,user_id,name&name=neq.__youapp_profile_meta__&user_id=in.(${inClause})&limit=20`, {
               headers
             }).catch(() => null)
           ]);

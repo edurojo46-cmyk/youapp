@@ -5906,7 +5906,7 @@ export default function MiSenal1() {
           aria-label="Guía de programación de esta señal"
           className={`ms-schedule-rail ${mobileTab === 'schedule' ? 'mobile-show' : 'mobile-hide'}`}
         >
-          <section className="ms-schedule-panel is-list-grid">
+          <section className="ms-schedule-panel is-pro-grid">
             <div className="ms-signal-display-banner">
               <div className="ms-signal-display-left">
                 <span className="ms-signal-display-icon" aria-hidden="true">
@@ -6957,13 +6957,13 @@ export default function MiSenal1() {
                               <h4>{block.contentItem.title}</h4>
 
                               <div className="ms-program-meta-line">
-                                {cardCreatorLabel && (
-                                  <span className="ms-program-topic">{cardCreatorLabel}</span>
-                                )}
                                 {(cardViewsLabel || createdDateLabel) && (
                                   <span className="ms-program-stats">
                                     {[cardViewsLabel, createdDateLabel].filter(Boolean).join(' · ')}
                                   </span>
+                                )}
+                                {cardCreatorLabel && (
+                                  <span className="ms-program-topic">{cardCreatorLabel}</span>
                                 )}
                               </div>
                             </div>
@@ -8900,11 +8900,153 @@ export default function MiSenal1() {
           flex-direction: column;
           gap: 14px;
           width: 100%;
-          max-height: 660px;
-          overflow-y: auto;
+          max-height: none;
+          overflow-y: visible;
           padding: 0;
           box-sizing: border-box;
           -webkit-overflow-scrolling: touch;
+        }
+        /* Grilla cinematográfica profesional y minimalista (2 cols en celular, multi-columna en PC) */
+        .ms-schedule-panel.is-pro-grid .ms-timeline-track {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
+          gap: 16px 12px;
+          align-items: start;
+          width: 100%;
+          max-height: none;
+          overflow: visible;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-channel-group,
+        .ms-schedule-panel.is-pro-grid .ms-channel-videos {
+          display: contents;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-card {
+          flex-direction: column;
+          align-items: stretch;
+          padding: 0;
+          gap: 7px;
+          background: transparent;
+          border: none;
+          border-radius: 14px;
+          box-shadow: none;
+          min-width: 0;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-card:hover {
+          background: transparent;
+          border: none;
+          box-shadow: none;
+          transform: translateY(-2px);
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-card.active {
+          background: transparent;
+          border: none;
+          box-shadow: none;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-card.active .ms-program-thumb-wrap {
+          border-color: #38bdf8;
+          box-shadow: 0 0 0 2px #38bdf8, 0 10px 24px -6px rgba(56, 189, 248, 0.38);
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-thumb-wrap {
+          width: 100%;
+          height: auto;
+          aspect-ratio: 16 / 9;
+          border-radius: 14px;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          background: #0f172a;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-info {
+          padding: 0 2px 2px;
+          gap: 3px;
+          min-width: 0;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-info h4 {
+          margin: 0;
+          font-size: 13px;
+          font-weight: 650;
+          line-height: 1.28;
+          color: #f8fafc;
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          letter-spacing: -0.01em;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-meta-line {
+          display: flex;
+          flex-direction: column;
+          gap: 1px;
+          margin-top: 1px;
+          min-width: 0;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-stats {
+          font-size: 11.5px;
+          font-weight: 500;
+          color: rgba(203, 213, 225, 0.9);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-topic {
+          font-size: 10.5px;
+          font-weight: 500;
+          color: rgba(148, 163, 184, 0.75);
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-status-row {
+          gap: 4px;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-badge {
+          font-size: 10.5px;
+          color: rgba(148, 163, 184, 0.85);
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-badge.live {
+          color: #38bdf8;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-swap-btn {
+          height: 21px;
+          padding: 0 6px;
+          font-size: 10px;
+          background: rgba(255, 255, 255, 0.08);
+          border-color: rgba(255, 255, 255, 0.14);
+          color: #e2e8f0;
+        }
+        .ms-schedule-panel.is-pro-grid .ms-program-remove-btn {
+          width: 21px;
+          height: 21px;
+          background: rgba(255, 255, 255, 0.06);
+          color: rgba(148, 163, 184, 0.85);
+        }
+        @media (max-width: 640px) {
+          .ms-schedule-panel.is-pro-grid .ms-timeline-track {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px 9px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-thumb-wrap {
+            border-radius: 12px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-info h4 {
+            font-size: 12.5px;
+            line-height: 1.26;
+            -webkit-line-clamp: 2;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-stats {
+            font-size: 10.5px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-topic {
+            font-size: 10px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-swap-btn {
+            height: 20px;
+            padding: 0 5px;
+            font-size: 9.5px;
+          }
+          .ms-schedule-panel.is-pro-grid .ms-program-remove-btn {
+            width: 20px;
+            height: 20px;
+          }
         }
         .ms-timeline-track::-webkit-scrollbar { width: 4px; }
         .ms-timeline-track::-webkit-scrollbar-thumb { background: rgba(142, 142, 147, 0.35); border-radius: 999px; }

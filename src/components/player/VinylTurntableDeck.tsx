@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Disc3, Pause, Play, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
+import { Disc3, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react';
 import { usePlayerStore } from '../../store/usePlayerStore';
 
 export interface VinylTurntableDeckProps {
@@ -115,8 +115,21 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
     }
   };
 
+  const handleSeekTo = (targetSec: number) => {
+    try {
+      const safeSec = Math.max(0, duration > 0 ? Math.min(duration - 1, targetSec) : targetSec);
+      const api = playerApi as unknown as { seek?: (t: number) => void; seekTo?: (t: number) => void } | null;
+      if (typeof api?.seek === 'function') api.seek(safeSec);
+      else if (typeof api?.seekTo === 'function') api.seekTo(safeSec);
+    } catch {
+      // ignore
+    }
+  };
+
   const progressPct =
     duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+
+  const tonearmDeg = isPlaying ? 22 + (progressPct / 100) * 14 : 0;
 
   const fmtTime = (sec: number) => {
     const s = Math.max(0, Math.floor(sec || 0));
@@ -179,8 +192,12 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           </span>
         </button>
 
-        {/* Brazo / púa metálica sincronizada con Play / Pausa */}
-        <div className={`yv-tonearm ${isPlaying ? 'is-engaged' : 'is-parked'}`} aria-hidden="true">
+        {/* Brazo / púa metálica sincronizada con Play / Pausa y avance del disco */}
+        <div
+          className={`yv-tonearm ${isPlaying ? 'is-engaged' : 'is-parked'}`}
+          style={{ transform: `rotate(${tonearmDeg.toFixed(1)}deg)` }}
+          aria-hidden="true"
+        >
           <div className="yv-tonearm-base" />
           <div className="yv-tonearm-rod">
             <div className="yv-tonearm-head" />
@@ -188,7 +205,7 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
         </div>
       </div>
 
-      {/* BARRA DE INFO + PROGRESO + CONTROLES */}
+      {/* BARRA DE INFO + PROGRESO INTERACTIVO + CONTROLES */}
       <div className="yv-deck-footer">
         <div className="yv-track-meta">
           <strong className="yv-track-title">{title || 'Reproduciendo en YOUAPP'}</strong>
@@ -197,8 +214,21 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
 
         <div className="yv-progress-row">
           <span className="yv-time-mono">{fmtTime(currentTime)}</span>
-          <div className="yv-progress-track" aria-hidden="true">
-            <div className="yv-progress-fill" style={{ width: `${progressPct}%` }} />
+          <div className="yv-progress-wrap">
+            <div className="yv-progress-track" aria-hidden="true">
+              <div className="yv-progress-fill" style={{ width: `${progressPct}%` }} />
+            </div>
+            <input
+              type="range"
+              className="yv-progress-range"
+              min={0}
+              max={duration > 0 ? Math.floor(duration) : 100}
+              step={1}
+              value={duration > 0 ? Math.min(Math.floor(duration), Math.floor(currentTime || 0)) : 0}
+              disabled={duration <= 0}
+              onChange={(e) => handleSeekTo(Number(e.target.value))}
+              aria-label="Adelantar o retroceder en el tema"
+            />
           </div>
           <span className="yv-time-mono">{duration > 0 ? fmtTime(duration) : '--:--'}</span>
         </div>
@@ -215,12 +245,32 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           </button>
           <button
             type="button"
+            className="yv-ctrl-btn yv-seek-btn"
+            onClick={() => handleSeekTo((currentTime || 0) - 10)}
+            aria-label="Retroceder 10 segundos"
+            title="Retroceder 10 s"
+          >
+            <RotateCcw size={14} />
+            <span>10</span>
+          </button>
+          <button
+            type="button"
             className="yv-ctrl-btn is-primary"
             onClick={handleTogglePlay}
             aria-label={isPlaying ? 'Pausar' : 'Reproducir'}
             title={isPlaying ? 'Pausar' : 'Reproducir'}
           >
             {isPlaying ? <Pause size={18} /> : <Play size={18} style={{ marginLeft: 2 }} />}
+          </button>
+          <button
+            type="button"
+            className="yv-ctrl-btn yv-seek-btn"
+            onClick={() => handleSeekTo((currentTime || 0) + 10)}
+            aria-label="Adelantar 10 segundos"
+            title="Adelantar 10 s"
+          >
+            <RotateCw size={14} />
+            <span>10</span>
           </button>
           <button
             type="button"
@@ -482,24 +532,48 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           min-width: 34px;
           text-align: center;
         }
-        .yv-progress-track {
+        .yv-progress-wrap {
+          position: relative;
           flex: 1;
-          height: 4px;
+          height: 22px;
+          display: flex;
+          align-items: center;
+        }
+        .yv-progress-track {
+          width: 100%;
+          height: 5px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.14);
           overflow: hidden;
+        }
+        .yv-progress-range {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          margin: 0;
+          opacity: 0;
+          cursor: pointer;
         }
         .yv-progress-fill {
           height: 100%;
           border-radius: 999px;
           background: linear-gradient(90deg, #38bdf8 0%, #f59e0b 100%);
-          transition: width 0.4s linear;
+          transition: width 0.25s linear;
         }
         .yv-controls-row {
           display: flex;
           align-items: center;
           justify-content: center;
-          gap: 14px;
+          gap: 10px;
+        }
+        .yv-seek-btn {
+          width: auto;
+          padding: 0 10px;
+          border-radius: 999px;
+          gap: 3px;
+          font-size: 11px;
+          font-weight: 700;
         }
         .yv-ctrl-btn {
           width: 38px;

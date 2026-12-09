@@ -260,13 +260,29 @@ export const AvatarSummaryOverlay: React.FC = () => {
         void ensurePiperVoiceReady();
       }
       setIsSpeaking(true);
+      const prefetchAudioBlob = async (text: string): Promise<string | null> => {
+        const url = await synthesizePiperBlobUrl(text);
+        if (!url) return null;
+        if (url.startsWith('blob:')) return url;
+        try {
+          const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
+          if (r.ok) {
+            const b = await r.blob();
+            if (b.size > 400) return URL.createObjectURL(b);
+          }
+        } catch {
+          // fallback a la URL directa
+        }
+        return url;
+      };
+
       const cachedPromise = piperPrefetchRef.current.get(idx) || synthesizePiperBlobUrl(beat.text);
       piperPrefetchRef.current.delete(idx);
 
-      // Prefetch del siguiente bloque mientras suena este (0 ms de pausa entre actos)
+      // Prefetch REAL del MP3 en RAM del siguiente bloque mientras suena este (0 ms de silencio entre partes)
       const nextBeat = list[idx + 1];
       if (nextBeat && !piperPrefetchRef.current.has(idx + 1)) {
-        piperPrefetchRef.current.set(idx + 1, synthesizePiperBlobUrl(nextBeat.text));
+        piperPrefetchRef.current.set(idx + 1, prefetchAudioBlob(nextBeat.text));
       }
 
       void cachedPromise.then((audioUrl) => {
@@ -284,7 +300,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         piperAudioRef.current = audio;
         audio.onended = () => {
           setIsSpeaking(false);
-          fallbackTimerRef.current = window.setTimeout(advanceNext, 120);
+          advanceNext();
         };
         audio.onerror = () => {
           speakWithBrowserFallback();
@@ -441,10 +457,15 @@ export const AvatarSummaryOverlay: React.FC = () => {
             ? `${extraCredit}. Seguí disfrutando este tema en YOUAPP.`
             : `Curada por ATLAS para sonar con continuidad y sin cortes. Seguí disfrutándola.`;
 
+          const fullRadioText = [beat1Text, beat2Text, beat3Text]
+            .filter(Boolean)
+            .join(' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 620);
+
           const musicBeats: SummaryBeat[] = [
-            { label: `Ficha ${vaultLabel}`, text: beat1Text, seekSec: 0 },
-            { label: 'Escena y recepción', text: beat2Text, seekSec: Math.min(Math.max(15, Math.round(dur * 0.25)), Math.max(15, dur - 20)) },
-            { label: 'Curaduría ATLAS', text: beat3Text, seekSec: Math.min(Math.max(30, Math.round(dur * 0.55)), Math.max(30, dur - 15)) }
+            { label: `Ficha ${vaultLabel}`, text: fullRadioText, seekSec: 0 }
           ];
           setBeats(musicBeats);
           beatsRef.current = musicBeats;

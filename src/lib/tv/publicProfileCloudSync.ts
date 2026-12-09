@@ -170,9 +170,15 @@ export async function uploadProfileMediaToCloud(
 export async function savePublicProfileSnapshotToCloud(
   userId: string,
   snapshot: CloudPublicProfileSnapshot
-): Promise<boolean> {
-  if (!userId) return false;
+): Promise<{ ok: boolean; error?: string }> {
+  if (!userId) return { ok: false, error: 'Sin usuario' };
   try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const activeUid = sessionData.session?.user?.id;
+    if (!activeUid || activeUid !== userId) {
+      return { ok: false, error: 'Sesión aún no activa en Supabase' };
+    }
+
     const cleanSignals = (snapshot.signals || []).slice(0, 40).map((s) => ({
       id: String(s.id || '').slice(0, 120),
       category: s.category,
@@ -223,12 +229,12 @@ export async function savePublicProfileSnapshotToCloud(
     );
     if (error) {
       console.warn('[PublicProfileSync] Snapshot upsert failed:', error.message);
-      return false;
+      return { ok: false, error: error.message };
     }
-    return true;
-  } catch (err) {
+    return { ok: true };
+  } catch (err: any) {
     console.warn('[PublicProfileSync] Snapshot upsert exception:', err);
-    return false;
+    return { ok: false, error: err?.message || 'Error de red' };
   }
 }
 

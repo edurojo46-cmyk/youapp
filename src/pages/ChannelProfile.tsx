@@ -1018,12 +1018,26 @@ export default function ChannelProfile() {
   // Sincronización automática a la nube del perfil público del dueño (foto, portada, bio, estado y señales)
   const lastSyncedSnapshotSigRef = useRef<string>('');
   const migratedLocalMediaRef = useRef<Record<string, boolean>>({});
+  const [cloudSyncState, setCloudSyncState] = useState<'idle' | 'syncing' | 'synced' | 'error'>('idle');
+  const [cloudSyncTick, setCloudSyncTick] = useState(0);
+
+  const handleManualCloudSync = () => {
+    lastSyncedSnapshotSigRef.current = '';
+    if (user?.id) {
+      delete migratedLocalMediaRef.current[`av:${user.id}`];
+      delete migratedLocalMediaRef.current[`cv:${user.id}`];
+    }
+    setCloudSyncState('syncing');
+    setCloudSyncTick((t) => t + 1);
+  };
+
   useEffect(() => {
     if (isViewingExternalUser || !user?.id || user.isAnonymous || !user.email) return;
     const uid = user.id;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       if (cancelled) return;
+      setCloudSyncState('syncing');
       let resolvedCloudAvatar = profileAvatarUrl || user.avatarUrl || '';
       let resolvedCloudCover = profileCoverUrl || '';
 
@@ -1066,10 +1080,21 @@ export default function ChannelProfile() {
         signals: profileSignals.slice(0, 40)
       };
       const sig = JSON.stringify(snapshotPayload);
-      if (lastSyncedSnapshotSigRef.current === sig) return;
-      const ok = await savePublicProfileSnapshotToCloud(uid, snapshotPayload);
-      if (ok && !cancelled) {
-        lastSyncedSnapshotSigRef.current = sig;
+      if (lastSyncedSnapshotSigRef.current === sig) {
+        setCloudSyncState('synced');
+        return;
+      }
+      const res = await savePublicProfileSnapshotToCloud(uid, snapshotPayload);
+      if (!cancelled) {
+        if (res.ok) {
+          lastSyncedSnapshotSigRef.current = sig;
+          setCloudSyncState('synced');
+        } else {
+          setCloudSyncState('error');
+          if (cloudSyncTick > 0) {
+            showProfileToast(`No se pudo sincronizar: ${res.error || 'reintentá'}`);
+          }
+        }
       }
     }, 900);
 
@@ -1089,7 +1114,8 @@ export default function ChannelProfile() {
     ownerMood,
     pinnedSignal?.id,
     pinnedSignalId,
-    profileSignals
+    profileSignals,
+    cloudSyncTick
   ]);
 
   const myListMoodCandidates = useMemo<MyListMoodCandidate[]>(() => {
@@ -1850,6 +1876,25 @@ export default function ChannelProfile() {
                   >
                     {isVisitorPreview ? <EyeOff size={13} /> : <Eye size={13} />}
                     <span>{isVisitorPreview ? 'Vista Dueño' : 'Ver como visitante'}</span>
+                  </button>
+                )}
+                {isOwner && user?.id && !user.isAnonymous && user.email && (
+                  <button
+                    type="button"
+                    className="fbp-btn-secondary"
+                    onClick={handleManualCloudSync}
+                    title="Sincronizar tu foto, portada y señales con tu perfil público"
+                  >
+                    <Check size={13} color={cloudSyncState === 'synced' ? '#4ade80' : '#38bdf8'} />
+                    <span>
+                      {cloudSyncState === 'syncing'
+                        ? 'Sincronizando…'
+                        : cloudSyncState === 'synced'
+                          ? 'En la nube'
+                          : cloudSyncState === 'error'
+                            ? 'Reintentar nube'
+                            : 'Sincronizar'}
+                    </span>
                   </button>
                 )}
                 <button

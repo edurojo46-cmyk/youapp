@@ -93,6 +93,118 @@ import {
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
+
+function formatMiniClock(sec: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(sec) ? sec : 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const rem = s % 60;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  return `${m}:${String(rem).padStart(2, '0')}`;
+}
+
+/** Línea de progreso ultrafina estilo Apple Music pegada debajo del video (cero ruido sobre el iframe) */
+const AppleMiniProgressStrip: React.FC = () => {
+  const currentTime = usePlayerStore((s) => s.currentTime);
+  const duration = usePlayerStore((s) => s.duration);
+  const [draggingSec, setDraggingSec] = useState<number | null>(null);
+
+  const safeDur = Number.isFinite(duration) && duration > 0 ? duration : 0;
+  const shownSec = draggingSec !== null ? draggingSec : Math.min(safeDur || currentTime || 0, Math.max(0, currentTime || 0));
+  const pct = safeDur > 0 ? Math.min(100, Math.max(0, (shownSec / safeDur) * 100)) : 0;
+
+  if (safeDur <= 0) return null;
+
+  const commitSeek = (targetSec: number) => {
+    const clamped = Math.max(0, Math.min(safeDur, targetSec));
+    setDraggingSec(null);
+    const st = usePlayerStore.getState();
+    if (st.playerApi?.seek) {
+      void st.playerApi.seek(clamped);
+    }
+  };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        padding: '2px 12px 0',
+        height: '22px',
+        userSelect: 'none',
+        WebkitUserSelect: 'none'
+      }}
+      aria-label="Barra de progreso del video"
+    >
+      <span
+        style={{
+          fontSize: '10.5px',
+          fontWeight: 500,
+          fontVariantNumeric: 'tabular-nums',
+          color: 'rgba(226, 232, 240, 0.72)',
+          minWidth: '32px',
+          textAlign: 'right'
+        }}
+      >
+        {formatMiniClock(shownSec)}
+      </span>
+      <div style={{ position: 'relative', flex: 1, height: '18px', display: 'flex', alignItems: 'center' }}>
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '3.5px',
+            borderRadius: '999px',
+            background: 'rgba(255, 255, 255, 0.16)',
+            overflow: 'hidden'
+          }}
+        >
+          <div
+            style={{
+              width: `${pct}%`,
+              height: '100%',
+              borderRadius: '999px',
+              background: 'linear-gradient(90deg, rgba(248, 250, 252, 0.92), rgba(125, 211, 252, 0.95))'
+            }}
+          />
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={Math.floor(safeDur)}
+          step={1}
+          value={Math.floor(shownSec)}
+          aria-label="Adelantar o retroceder video"
+          onChange={(e) => setDraggingSec(Number(e.target.value))}
+          onMouseUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+          onTouchEnd={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+          onKeyUp={(e) => commitSeek(Number((e.target as HTMLInputElement).value))}
+          style={{
+            position: 'absolute',
+            inset: 0,
+            width: '100%',
+            height: '100%',
+            margin: 0,
+            opacity: 0,
+            cursor: 'pointer'
+          }}
+        />
+      </div>
+      <span
+        style={{
+          fontSize: '10.5px',
+          fontWeight: 500,
+          fontVariantNumeric: 'tabular-nums',
+          color: 'rgba(226, 232, 240, 0.56)',
+          minWidth: '32px'
+        }}
+      >
+        {formatMiniClock(safeDur)}
+      </span>
+    </div>
+  );
+};
 import { BackgroundAudioInlineBar } from './BackgroundAudioPlayer';
 import {
   isAvatarSummaryActive,
@@ -1983,6 +2095,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           )}
         </div>
       )}
+
+      <AppleMiniProgressStrip />
 
       <div className="yapp-pcd-bar">
         {isOpen && (

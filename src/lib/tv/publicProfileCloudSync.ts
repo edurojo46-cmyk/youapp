@@ -214,21 +214,38 @@ export async function savePublicProfileSnapshotToCloud(
       updatedAt: new Date().toISOString()
     };
 
-    const metaUuid = deterministicUuid(userId, PROFILE_META_TOPIC);
-    const { error } = await supabase.from('custom_signals').upsert(
-      {
-        client_signal_id: metaUuid,
-        user_id: userId,
-        name: PROFILE_META_TOPIC,
-        prompt: JSON.stringify(payload),
-        main_topic: PROFILE_META_TOPIC,
-        visibility: 'public',
-        status: 'ready'
-      },
-      { onConflict: 'client_signal_id', ignoreDuplicates: false }
-    );
+    const serialized = JSON.stringify(payload);
+    const { data: existingRows } = await supabase
+      .from('signal_stories')
+      .select('id')
+      .eq('author_user_id', userId)
+      .eq('signal_id', PROFILE_META_TOPIC)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    const existingId = Array.isArray(existingRows) && existingRows[0]?.id ? String(existingRows[0].id) : '';
+    const { error } = existingId
+      ? await supabase
+          .from('signal_stories')
+          .update({
+            media_url: payload.avatarUrl || null,
+            caption: serialized,
+            is_permanent: true
+          })
+          .eq('id', existingId)
+          .eq('author_user_id', userId)
+      : await supabase.from('signal_stories').insert({
+          author_user_id: userId,
+          author_name: 'Perfil YOUAPP',
+          signal_id: PROFILE_META_TOPIC,
+          signal_name: PROFILE_META_TOPIC,
+          media_type: 'text',
+          media_url: payload.avatarUrl || null,
+          caption: serialized,
+          is_permanent: true
+        });
     if (error) {
-      console.warn('[PublicProfileSync] Snapshot upsert failed:', error.message);
+      console.warn('[PublicProfileSync] Snapshot save failed:', error.message);
       return { ok: false, error: error.message };
     }
     return { ok: true };
@@ -287,7 +304,7 @@ export async function loadPublicProfileFromCloud(
     };
   }
 
-  const [chRes, sigRes] = await Promise.all([
+  const [chRes, sigRes, metaRes] = await Promise.all([
     fetch(
       `${base}/rest/v1/channels?select=id,name,slug,category&is_public=eq.true&user_id=eq.${encodeURIComponent(resolvedId)}&limit=20`,
       { headers }
@@ -295,23 +312,40 @@ export async function loadPublicProfileFromCloud(
     fetch(
       `${base}/rest/v1/custom_signals?select=id,client_signal_id,name,prompt,main_topic&user_id=eq.${encodeURIComponent(resolvedId)}&visibility=eq.public&limit=40`,
       { headers }
+    ),
+    fetch(
+      `${base}/rest/v1/signal_stories?select=id,caption,media_url,created_at&author_user_id=eq.${encodeURIComponent(resolvedId)}&signal_id=eq.${encodeURIComponent(PROFILE_META_TOPIC)}&order=created_at.desc&limit=1`,
+      { headers }
     )
   ]);
 
   const chRows = chRes.ok ? await chRes.json() : [];
   const sigRows = sigRes.ok ? await sigRes.json() : [];
+  const metaRows = metaRes.ok ? await metaRes.json() : [];
 
   let snapshot: CloudPublicProfileSnapshot | null = null;
+  if (Array.isArray(metaRows) && metaRows[0]?.caption) {
+    try {
+      const parsed = JSON.parse(String(metaRows[0].caption));
+      if (parsed && typeof parsed === 'object') {
+        snapshot = parsed as CloudPublicProfileSnapshot;
+      }
+    } catch {
+      // ignore malformed json
+    }
+  }
   const realSignalRows: any[] = [];
   for (const row of Array.isArray(sigRows) ? sigRows : []) {
     if (row?.main_topic === PROFILE_META_TOPIC || row?.name === PROFILE_META_TOPIC) {
-      try {
-        const parsed = JSON.parse(String(row.prompt || '{}'));
-        if (parsed && typeof parsed === 'object') {
-          snapshot = parsed as CloudPublicProfileSnapshot;
+      if (!snapshot) {
+        try {
+          const parsed = JSON.parse(String(row.prompt || '{}'));
+          if (parsed && typeof parsed === 'object') {
+            snapshot = parsed as CloudPublicProfileSnapshot;
+          }
+        } catch {
+          // ignore malformed json
         }
-      } catch {
-        // ignore malformed json
       }
     } else {
       realSignalRows.push(row);

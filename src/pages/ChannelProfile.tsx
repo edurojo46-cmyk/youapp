@@ -35,6 +35,8 @@ import {
   ThumbsUp,
   Trash2,
   Tv,
+  UserCheck,
+  UserPlus,
   Wand2,
   X
 } from 'lucide-react';
@@ -45,6 +47,15 @@ import {
   uploadProfileMediaToCloud,
   type LoadedExternalProfile
 } from '../lib/tv/publicProfileCloudSync';
+import {
+  followUserInCloud,
+  unfollowUserInCloud,
+  loadUserFollowGraphFromCloud,
+  readLocalFollowedUserIds,
+  writeLocalFollowedUserIds,
+  USER_FOLLOWS_CHANGED_EVENT,
+  type CloudFollowRecord
+} from '../lib/tv/userFollowCloudStore';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 import { useYouAppStreamingStore } from '../store/youapp/youappStreamingStore';
 import { useWatchContinuityStore } from '../lib/tv/watchContinuityStore';
@@ -279,7 +290,16 @@ export default function ChannelProfile() {
     const items = Array.isArray(socialGraphState.likedVideosMeta) ? socialGraphState.likedVideosMeta : [];
     return [...items].sort((a, b) => (Date.parse(b.likedAt || '') || 0) - (Date.parse(a.likedAt || '') || 0));
   }, [socialGraphState.likedVideosMeta]);
-  const totalNotifCount = likedNotifItems.length + (myWaveSummary?.totalOpens || 0);
+  const [cloudFollowers, setCloudFollowers] = useState<CloudFollowRecord[]>([]);
+  const [cloudFollowing, setCloudFollowing] = useState<CloudFollowRecord[]>([]);
+  const [followedUserIds, setFollowedUserIds] = useState<Set<string>>(() => readLocalFollowedUserIds());
+  const [followBusy, setFollowBusy] = useState(false);
+
+  const totalNotifCount =
+    likedNotifItems.length +
+    (myWaveSummary?.totalOpens || 0) +
+    cloudFollowers.length +
+    cloudFollowing.length;
 
   const [profileCoverUrl, setProfileCoverUrl] = useState<string>(() => readStorage('youapp_profile_cover_v1'));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>(() => readStorage('youapp_profile_avatar_v1'));
@@ -334,9 +354,124 @@ export default function ChannelProfile() {
     setProfileActionToast(msg);
     window.setTimeout(() => {
       setProfileActionToast((cur) => (cur === msg ? null : cur));
-    }, 3200);
+    }, 3600);
   };
   const isOwner = isRealOwner && !isVisitorPreview;
+
+  // Cargar seguidores y seguidos reales desde la nube y notificar nuevos seguidores al instante
+  useEffect(() => {
+    if (!user?.id || user.isAnonymous || !user.email) return;
+    const uid = user.id;
+    let alive = true;
+    const seenKey = `youapp_seen_follower_ids_v1_${uid}`;
+
+    const refreshFollows = async () => {
+      const { followers, following } = await loadUserFollowGraphFromCloud(uid);
+      if (!alive) return;
+      setCloudFollowers(followers);
+      setCloudFollowing(following);
+
+      // Sincronizar IDs seguidos en localStorage para consistencia entre dispositivos
+      const nextIds = new Set<string>(following.map((f) => f.targetId));
+      setFollowedUserIds(nextIds);
+      try {
+        window.localStorage.setItem('youapp_followed_users_v1', JSON.stringify(Array.from(nextIds)));
+      } catch {
+        // noop
+      }
+
+      // Detectar nuevos seguidores y notificar al usuario seguido
+      try {
+        const rawSeen = window.localStorage.getItem(seenKey);
+        const seenArr: string[] = rawSeen ? JSON.parse(rawSeen) : [];
+        const seenSet = new Set(Array.isArray(seenArr) ? seenArr : []);
+        const fresh = followers.filter((f) => !seenSet.has(f.followerId));
+        if (fresh.length > 0) {
+          for (const f of fresh) seenSet.add(f.followerId);
+          window.localStorage.setItem(seenKey, JSON.stringify(Array.from(seenSet)));
+          const first = fresh[0];
+          const msg =
+            fresh.length === 1
+              ? `🔔 @${first.followerName} empezó a seguirte`
+              : `🔔 @${first.followerName} y ${fresh.length - 1} más empezaron a seguirte`;
+          showProfileToast(msg);
+          if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+            try {
+              new window.Notification('YOUAPP TV · Nuevo seguidor', { body: msg });
+            } catch {
+              // noop
+            }
+          }
+        }
+      } catch {
+        // noop
+      }
+    };
+
+    void refreshFollows();
+    const onChanged = () => {
+      setFollowedUserIds(readLocalFollowedUserIds());
+      void refreshFollows();
+    };
+    const onFocus = () => void refreshFollows();
+    window.addEventListener(USER_FOLLOWS_CHANGED_EVENT, onChanged);
+    window.addEventListener('focus', onFocus);
+    const interval = window.setInterval(() => void refreshFollows(), 25000);
+    return () => {
+      alive = false;
+      window.removeEventListener(USER_FOLLOWS_CHANGED_EVENT, onChanged);
+      window.removeEventListener('focus', onFocus);
+      window.clearInterval(interval);
+    };
+  }, [user?.id, user?.isAnonymous, user?.email]);
+
+  const handleToggleFollowExternal = async (targetId: string, targetName: string) => {
+    if (!targetId) return;
+    if (!user?.id || user.isAnonymous || !user.email) {
+      showProfileToast('Iniciá sesión para seguir usuarios y recibir notificaciones');
+      return;
+    }
+    if (user.id === targetId || followBusy) return;
+    setFollowBusy(true);
+    const already = followedUserIds.has(targetId);
+    const myName = (user.name || user.email.split('@')[0] || 'Usuario').trim();
+    try {
+      if (already) {
+        const res = await unfollowUserInCloud(user.id, targetId);
+        if (res.ok) {
+          setFollowedUserIds(readLocalFollowedUserIds());
+          setCloudFollowing((prev) => prev.filter((f) => f.targetId !== targetId));
+          showProfileToast(`Dejaste de seguir a @${targetName}`);
+        } else {
+          showProfileToast(`No se pudo dejar de seguir: ${res.error || 'reintentá'}`);
+        }
+      } else {
+        const res = await followUserInCloud({ id: user.id, name: myName }, { id: targetId, name: targetName });
+        if (res.ok) {
+          const nextIds = readLocalFollowedUserIds();
+          nextIds.add(targetId);
+          writeLocalFollowedUserIds(nextIds);
+          setFollowedUserIds(nextIds);
+          setCloudFollowing((prev) => [
+            {
+              id: `local-${Date.now()}`,
+              followerId: user.id,
+              followerName: myName,
+              targetId,
+              targetName,
+              createdAt: new Date().toISOString()
+            },
+            ...prev.filter((f) => f.targetId !== targetId)
+          ]);
+          showProfileToast(`🔔 Ahora estás siguiendo a @${targetName} (le avisamos)`);
+        } else {
+          showProfileToast(`No se pudo seguir: ${res.error || 'reintentá'}`);
+        }
+      }
+    } finally {
+      setFollowBusy(false);
+    }
+  };
 
   const [pinnedSignalId, setPinnedSignalId] = useState<string>(() => readStorage(PINNED_SIGNAL_KEY));
   const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
@@ -1535,6 +1670,17 @@ export default function ChannelProfile() {
                   >
                     <Radio size={13} color="#38bdf8" />
                     <span>Editar Piper</span>
+                  </button>
+                )}
+                {isViewingExternalUser && externalProfile?.id && externalProfile.id !== user?.id && (
+                  <button
+                    type="button"
+                    className={followedUserIds.has(externalProfile.id) ? 'fbp-btn-secondary' : 'fbp-btn-primary'}
+                    disabled={followBusy}
+                    onClick={() => void handleToggleFollowExternal(externalProfile.id, externalProfile.username)}
+                  >
+                    {followedUserIds.has(externalProfile.id) ? <UserCheck size={13} color="#4ade80" /> : <UserPlus size={13} />}
+                    <span>{followedUserIds.has(externalProfile.id) ? 'Siguiendo' : 'Seguir'}</span>
                   </button>
                 )}
                 {isRealOwner && (
@@ -2796,6 +2942,98 @@ export default function ChannelProfile() {
 
         {isOwner && activeTab === 'actividad' && (
           <div className="fbp-activity-stack">
+            <section className="fbp-panel">
+              <div className="fbp-panel-head">
+                <div>
+                  <h2>Seguidores y seguidos</h2>
+                  <span>
+                    {cloudFollowers.length} {cloudFollowers.length === 1 ? 'seguidor' : 'seguidores'} ·{' '}
+                    {cloudFollowing.length} siguiendo
+                  </span>
+                </div>
+              </div>
+
+              {cloudFollowers.length === 0 && cloudFollowing.length === 0 ? (
+                <div className="fbp-empty">
+                  <UserPlus size={24} color="#38bdf8" />
+                  <strong>Todavía no hay seguidores registrados</strong>
+                  <p>Cuando alguien te siga o empieces a seguir a otro creador, ambos recibirán la notificación acá.</p>
+                </div>
+              ) : (
+                <div className="fbp-notif-list">
+                  {cloudFollowers.map((f) => {
+                    const when = f.createdAt
+                      ? new Date(f.createdAt).toLocaleDateString('es-AR', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : '';
+                    const iFollowBack = followedUserIds.has(f.followerId);
+                    return (
+                      <div key={`flwr-${f.id}`} className="fbp-notif-row" style={{ alignItems: 'center', gap: '10px' }}>
+                        <div className="fbp-notif-copy" style={{ flex: 1 }}>
+                          <strong>🔔 @{f.followerName} empezó a seguirte</strong>
+                          <span>{when || 'Seguidor en YOUAPP TV'}</span>
+                        </div>
+                        <div style={{ display: 'inline-flex', gap: '6px', flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="fbp-link-pill"
+                            onClick={() =>
+                              navigate(`/perfil?u=${encodeURIComponent(f.followerName)}&uid=${encodeURIComponent(f.followerId)}`)
+                            }
+                          >
+                            Ver perfil
+                          </button>
+                          {!iFollowBack && (
+                            <button
+                              type="button"
+                              className="fbp-btn-primary"
+                              style={{ padding: '6px 11px', fontSize: '12px' }}
+                              onClick={() => void handleToggleFollowExternal(f.followerId, f.followerName)}
+                            >
+                              <UserPlus size={12} />
+                              <span>Seguir</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {cloudFollowing.map((f) => {
+                    const when = f.createdAt
+                      ? new Date(f.createdAt).toLocaleDateString('es-AR', {
+                          day: 'numeric',
+                          month: 'short',
+                          hour: '2-digit',
+                          minute: '2-digit'
+                        })
+                      : '';
+                    return (
+                      <div key={`flwg-${f.id}`} className="fbp-notif-row" style={{ alignItems: 'center', gap: '10px' }}>
+                        <div className="fbp-notif-copy" style={{ flex: 1 }}>
+                          <strong>✓ Estás siguiendo a @{f.targetName}</strong>
+                          <span>{when || 'Siguiendo en YOUAPP TV'}</span>
+                        </div>
+                        <button
+                          type="button"
+                          className="fbp-link-pill"
+                          onClick={() =>
+                            navigate(`/perfil?u=${encodeURIComponent(f.targetName)}&uid=${encodeURIComponent(f.targetId)}`)
+                          }
+                        >
+                          Ver perfil
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
             <section className="fbp-panel">
               <div className="fbp-panel-head">
                 <div>

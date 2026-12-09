@@ -2,6 +2,13 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Radio, Search, Tv, UserCheck, UserPlus, X } from 'lucide-react';
 import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
+import { useAtlasAuthStore } from '../../store/atlas/atlasAuthStore';
+import {
+  followUserInCloud,
+  unfollowUserInCloud,
+  readLocalFollowedUserIds,
+  USER_FOLLOWS_CHANGED_EVENT
+} from '../../lib/tv/userFollowCloudStore';
 
 interface FoundUserRow {
   id: string;
@@ -13,39 +20,43 @@ interface FoundUserRow {
   signalName?: string;
 }
 
-const FOLLOWED_USERS_KEY = 'youapp_followed_users_v1';
-
-function readFollowedUserIds(): Set<string> {
-  if (typeof window === 'undefined') return new Set();
-  try {
-    const raw = window.localStorage.getItem(FOLLOWED_USERS_KEY);
-    const arr = raw ? JSON.parse(raw) : [];
-    return new Set(Array.isArray(arr) ? arr.map(String) : []);
-  } catch {
-    return new Set();
-  }
-}
-
-function toggleFollowedUserId(id: string): Set<string> {
-  const next = readFollowedUserIds();
-  if (next.has(id)) next.delete(id);
-  else next.add(id);
-  try {
-    window.localStorage.setItem(FOLLOWED_USERS_KEY, JSON.stringify(Array.from(next)));
-  } catch {
-    // noop
-  }
-  return next;
-}
-
 export const UserSearchBox: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAtlasAuthStore();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<FoundUserRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
-  const [followedIds, setFollowedIds] = useState<Set<string>>(() => readFollowedUserIds());
+  const [followedIds, setFollowedIds] = useState<Set<string>>(() => readLocalFollowedUserIds());
+  const [followNotice, setFollowNotice] = useState<string | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const sync = () => setFollowedIds(readLocalFollowedUserIds());
+    window.addEventListener(USER_FOLLOWS_CHANGED_EVENT, sync);
+    return () => window.removeEventListener(USER_FOLLOWS_CHANGED_EVENT, sync);
+  }, []);
+
+  const handleToggleFollowFromSearch = async (target: FoundUserRow) => {
+    if (!user?.id || user.isAnonymous || !user.email) {
+      setFollowNotice('Iniciá sesión para seguir usuarios');
+      window.setTimeout(() => setFollowNotice(null), 2600);
+      return;
+    }
+    if (user.id === target.id) return;
+    const isNowFollowed = followedIds.has(target.id);
+    const myName = (user.name || user.email.split('@')[0] || 'Usuario').trim();
+    if (isNowFollowed) {
+      await unfollowUserInCloud(user.id, target.id);
+      setFollowedIds(readLocalFollowedUserIds());
+      setFollowNotice(`Dejaste de seguir a @${target.username}`);
+    } else {
+      await followUserInCloud({ id: user.id, name: myName }, { id: target.id, name: target.username });
+      setFollowedIds(readLocalFollowedUserIds());
+      setFollowNotice(`🔔 Ahora estás siguiendo a @${target.username} (le avisamos)`);
+    }
+    window.setTimeout(() => setFollowNotice(null), 3000);
+  };
 
   useEffect(() => {
     const onDocClick = (ev: MouseEvent) => {
@@ -403,7 +414,7 @@ export const UserSearchBox: React.FC = () => {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setFollowedIds(toggleFollowedUserId(u.id))}
+                      onClick={() => void handleToggleFollowFromSearch(u)}
                       style={{
                         display: 'inline-flex',
                         alignItems: 'center',
@@ -428,6 +439,23 @@ export const UserSearchBox: React.FC = () => {
               );
             })
           )}
+        </div>
+      )}
+      {followNotice && (
+        <div
+          role="status"
+          style={{
+            marginTop: '8px',
+            padding: '8px 14px',
+            borderRadius: '12px',
+            border: '1px solid rgba(56, 189, 248, 0.35)',
+            background: 'rgba(15, 23, 42, 0.85)',
+            color: '#e0f2fe',
+            fontSize: '12.5px',
+            fontWeight: 600
+          }}
+        >
+          {followNotice}
         </div>
       )}
     </div>

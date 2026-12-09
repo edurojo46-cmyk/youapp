@@ -295,6 +295,11 @@ export const UserSearchBox: React.FC = () => {
             results.map((u) => {
               const initials = u.username.slice(0, 2).toUpperCase();
               const isFollowed = followedIds.has(u.id);
+              const openUserProfile = () => {
+                setOpen(false);
+                setQuery('');
+                navigate(`/perfil?u=${encodeURIComponent(u.username)}&uid=${encodeURIComponent(u.id)}`);
+              };
               return (
                 <div
                   key={u.id}
@@ -310,7 +315,22 @@ export const UserSearchBox: React.FC = () => {
                     borderBottom: '1px solid rgba(255, 255, 255, 0.06)'
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
+                  <button
+                    type="button"
+                    onClick={openUserProfile}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '10px',
+                      minWidth: 0,
+                      flex: 1,
+                      background: 'transparent',
+                      border: 'none',
+                      padding: 0,
+                      textAlign: 'left',
+                      cursor: 'pointer'
+                    }}
+                  >
                     <span
                       style={{
                         width: 32,
@@ -342,73 +362,45 @@ export const UserSearchBox: React.FC = () => {
                       >
                         @{u.username}
                       </div>
-                      {(u.channelName || u.signalName) && (
-                        <div
-                          style={{
-                            fontSize: '11px',
-                            color: '#94a3b8',
-                            whiteSpace: 'nowrap',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis'
-                          }}
-                        >
-                          {u.channelName ? `TV: ${u.channelName}` : `Señal: ${u.signalName}`}
-                        </div>
-                      )}
+                      <div
+                        style={{
+                          fontSize: '11px',
+                          color: '#94a3b8',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                      >
+                        {u.channelName
+                          ? `TV: ${u.channelName}`
+                          : u.signalName
+                            ? `Señal: ${u.signalName}`
+                            : 'Perfil público YOUAPP'}
+                      </div>
                     </div>
-                  </div>
+                  </button>
 
                   <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                    {u.channelId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpen(false);
-                          navigate(`/c/${encodeURIComponent(u.channelSlug || u.channelId!)}`);
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '5px 10px',
-                          borderRadius: '999px',
-                          border: '1px solid rgba(56, 189, 248, 0.45)',
-                          background: 'rgba(14, 165, 233, 0.2)',
-                          color: '#e0f2fe',
-                          fontSize: '11.5px',
-                          fontWeight: 650,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Tv size={12} />
-                        <span>Canal</span>
-                      </button>
-                    )}
-                    {!u.channelId && u.signalId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setOpen(false);
-                          navigate(`/misenal1?signal=${encodeURIComponent(u.signalId!)}&sharedSignal=1&autoplay=1`);
-                        }}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          padding: '5px 10px',
-                          borderRadius: '999px',
-                          border: '1px solid rgba(56, 189, 248, 0.45)',
-                          background: 'rgba(14, 165, 233, 0.2)',
-                          color: '#e0f2fe',
-                          fontSize: '11.5px',
-                          fontWeight: 650,
-                          cursor: 'pointer'
-                        }}
-                      >
-                        <Radio size={12} />
-                        <span>Señal</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={openUserProfile}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        padding: '5px 10px',
+                        borderRadius: '999px',
+                        border: '1px solid rgba(56, 189, 248, 0.45)',
+                        background: 'rgba(14, 165, 233, 0.2)',
+                        color: '#e0f2fe',
+                        fontSize: '11.5px',
+                        fontWeight: 650,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {u.channelId ? <Tv size={12} /> : <Radio size={12} />}
+                      <span>Ver perfil</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setFollowedIds(toggleFollowedUserId(u.id))}

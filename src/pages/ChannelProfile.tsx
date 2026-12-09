@@ -80,6 +80,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { UserSearchBox } from '../components/tv/UserSearchBox';
+import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -288,6 +289,119 @@ export default function ChannelProfile() {
 
   // En /perfil el usuario actual es el dueño (si llega con ?view=public queda en modo solo lectura)
   const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
+  const viewedUserParam = new URLSearchParams(location.search).get('u')?.trim() || '';
+  const viewedUidParam = new URLSearchParams(location.search).get('uid')?.trim() || '';
+  const isViewingExternalUser = Boolean(
+    (viewedUidParam && viewedUidParam !== user?.id) ||
+      (viewedUserParam && !viewedUidParam)
+  );
+  const [externalProfile, setExternalProfile] = useState<{
+    id: string;
+    username: string;
+    channels: Array<{ id: string; name: string; slug?: string | null; category?: string | null }>;
+    signals: Array<{ id: string; name: string; prompt?: string | null }>;
+    loading: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!isViewingExternalUser) {
+      setExternalProfile(null);
+      return;
+    }
+    let cancelled = false;
+    setExternalProfile({
+      id: viewedUidParam,
+      username: viewedUserParam || 'Usuario',
+      channels: [],
+      signals: [],
+      loading: true
+    });
+    (async () => {
+      try {
+        const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+        const headers = {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        };
+        let resolvedId = viewedUidParam;
+        let resolvedName = viewedUserParam;
+        if (!resolvedId && viewedUserParam) {
+          const pr = await fetch(
+            `${base}/rest/v1/profiles?select=id,username&username=ilike.${encodeURIComponent(viewedUserParam)}&limit=1`,
+            { headers }
+          );
+          const rows = pr.ok ? await pr.json() : [];
+          if (Array.isArray(rows) && rows[0]) {
+            resolvedId = String(rows[0].id);
+            resolvedName = String(rows[0].username || viewedUserParam);
+          }
+        } else if (resolvedId && !resolvedName) {
+          const pr = await fetch(
+            `${base}/rest/v1/profiles?select=id,username&id=eq.${encodeURIComponent(resolvedId)}&limit=1`,
+            { headers }
+          );
+          const rows = pr.ok ? await pr.json() : [];
+          if (Array.isArray(rows) && rows[0]) {
+            resolvedName = String(rows[0].username || 'Usuario');
+          }
+        }
+        if (!resolvedId) {
+          if (!cancelled) {
+            setExternalProfile({
+              id: '',
+              username: resolvedName || 'Usuario',
+              channels: [],
+              signals: [],
+              loading: false
+            });
+          }
+          return;
+        }
+        const [chRes, sigRes] = await Promise.all([
+          fetch(
+            `${base}/rest/v1/channels?select=id,name,slug,category&is_public=eq.true&user_id=eq.${encodeURIComponent(resolvedId)}&limit=20`,
+            { headers }
+          ),
+          fetch(
+            `${base}/rest/v1/custom_signals?select=id,client_signal_id,name,prompt&user_id=eq.${encodeURIComponent(resolvedId)}&limit=20`,
+            { headers }
+          )
+        ]);
+        const chRows = chRes.ok ? await chRes.json() : [];
+        const sigRows = sigRes.ok ? await sigRes.json() : [];
+        if (!cancelled) {
+          setExternalProfile({
+            id: resolvedId,
+            username: resolvedName || 'Usuario',
+            channels: Array.isArray(chRows)
+              ? chRows.map((c: any) => ({
+                  id: String(c.id),
+                  name: String(c.name || 'Canal'),
+                  slug: c.slug || null,
+                  category: c.category || null
+                }))
+              : [],
+            signals: Array.isArray(sigRows)
+              ? sigRows.map((s: any) => ({
+                  id: String(s.client_signal_id || s.id),
+                  name: String(s.name || 'Señal'),
+                  prompt: s.prompt || null
+                }))
+              : [],
+            loading: false
+          });
+        }
+      } catch {
+        if (!cancelled) {
+          setExternalProfile((prev) => (prev ? { ...prev, loading: false } : null));
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isViewingExternalUser, viewedUidParam, viewedUserParam]);
   const [isVisitorPreview, setIsVisitorPreview] = useState(false);
   const [piperEditorOpen, setPiperEditorOpen] = useState(false);
   const [profileActionToast, setProfileActionToast] = useState<string | null>(null);
@@ -1090,6 +1204,115 @@ export default function ChannelProfile() {
 
       <main className="fbp-shell">
         <UserSearchBox />
+        {isViewingExternalUser && externalProfile && (
+          <section
+            style={{
+              marginBottom: '18px',
+              padding: '20px',
+              borderRadius: '22px',
+              border: '1px solid rgba(255, 255, 255, 0.16)',
+              background: 'linear-gradient(155deg, rgba(15, 23, 42, 0.84), rgba(30, 41, 59, 0.72))',
+              backdropFilter: 'blur(24px) saturate(165%)',
+              WebkitBackdropFilter: 'blur(24px) saturate(165%)',
+              boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 16px 40px rgba(0, 0, 0, 0.35)',
+              color: '#f8fafc'
+            }}
+            aria-label={`Perfil público de ${externalProfile.username}`}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span
+                  style={{
+                    width: 52,
+                    height: 52,
+                    borderRadius: 999,
+                    background: 'linear-gradient(135deg, #0ea5e9, #6366f1)',
+                    color: '#fff',
+                    fontSize: '18px',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    border: '2px solid rgba(255, 255, 255, 0.25)'
+                  }}
+                >
+                  {externalProfile.username.slice(0, 2).toUpperCase()}
+                </span>
+                <div>
+                  <h2 style={{ margin: 0, fontSize: '20px', fontWeight: 750 }}>@{externalProfile.username}</h2>
+                  <span style={{ fontSize: '12.5px', color: '#94a3b8' }}>
+                    Perfil público YOUAPP · {externalProfile.channels.length} canales · {externalProfile.signals.length} señales
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/perfil')}
+                style={{
+                  padding: '7px 14px',
+                  borderRadius: '999px',
+                  border: '1px solid rgba(255, 255, 255, 0.2)',
+                  background: 'rgba(255, 255, 255, 0.08)',
+                  color: '#f1f5f9',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                ← Volver a Mi Perfil
+              </button>
+            </div>
+
+            {externalProfile.loading ? (
+              <p style={{ marginTop: '14px', fontSize: '13px', color: '#94a3b8' }}>Cargando canales y señales públicas…</p>
+            ) : externalProfile.channels.length === 0 && externalProfile.signals.length === 0 ? (
+              <p style={{ marginTop: '14px', fontSize: '13px', color: '#94a3b8' }}>
+                @{externalProfile.username} todavía no publicó canales ni señales públicas.
+              </p>
+            ) : (
+              <div style={{ marginTop: '14px', display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                {externalProfile.channels.map((ch) => (
+                  <button
+                    key={ch.id}
+                    type="button"
+                    onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '14px',
+                      border: '1px solid rgba(56, 189, 248, 0.42)',
+                      background: 'rgba(14, 165, 233, 0.16)',
+                      color: '#e0f2fe',
+                      fontSize: '13px',
+                      fontWeight: 650,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📺 {ch.name}
+                  </button>
+                ))}
+                {externalProfile.signals.map((sig) => (
+                  <button
+                    key={sig.id}
+                    type="button"
+                    onClick={() => navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&sharedSignal=1&autoplay=1`)}
+                    style={{
+                      padding: '8px 14px',
+                      borderRadius: '14px',
+                      border: '1px solid rgba(167, 139, 250, 0.42)',
+                      background: 'rgba(139, 92, 246, 0.16)',
+                      color: '#ede9fe',
+                      fontSize: '13px',
+                      fontWeight: 650,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    📡 {sig.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
         {isVisitorPreview && (
           <div className="fbp-visitor-banner" role="status">
             <div className="fbp-visitor-banner-left">

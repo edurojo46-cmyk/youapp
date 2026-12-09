@@ -43,12 +43,14 @@ import {
   Bell,
   BellRing,
   MapPin,
-  Mic
+  Mic,
+  Disc3
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { generateSurpriseBlock } from '../lib/tv/surpriseGenerator';
 import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouAppPlayer';
+import { VinylTurntableDeck } from '../components/player/VinylTurntableDeck';
 import {
   DailymotionOfficialPlayer,
   extractDailymotionVideoId
@@ -864,6 +866,7 @@ export default function MiSenal1() {
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
+  const [vinylModeOpen, setVinylModeOpen] = useState(false);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -5428,6 +5431,37 @@ export default function MiSenal1() {
                     </button>
                   )}
 
+                  {isMusicInfiniteEligible && (
+                    <button
+                      type="button"
+                      onClick={() => setVinylModeOpen((v) => !v)}
+                      title="Modo Vinilo · Tocadiscos visual interactivo (33⅓ RPM)"
+                      aria-pressed={vinylModeOpen}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 5,
+                        height: 31,
+                        padding: '0 12px',
+                        borderRadius: 999,
+                        border: vinylModeOpen
+                          ? '1px solid rgba(251, 191, 36, 0.65)'
+                          : '1px solid rgba(255, 255, 255, 0.2)',
+                        background: vinylModeOpen
+                          ? 'rgba(251, 191, 36, 0.22)'
+                          : 'rgba(255, 255, 255, 0.08)',
+                        color: vinylModeOpen ? '#fde68a' : '#cbd5e1',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        whiteSpace: 'nowrap'
+                      }}
+                    >
+                      <Disc3 size={13} />
+                      <span>Vinilo</span>
+                    </button>
+                  )}
+
                   {activeSignal && (
                     <button
                       type="button"
@@ -5555,6 +5589,28 @@ export default function MiSenal1() {
                     </div>
                   )}
                 </div>
+
+                {vinylModeOpen && (
+                  <VinylTurntableDeck
+                    title={nowTitle || activeSignal?.name || 'Mi Señal'}
+                    artist={nowAuthor || undefined}
+                    thumbnailUrl={
+                      ciNow?.thumbnailUrl ||
+                      ciNow?.thumbnail ||
+                      (ytNowId ? `https://i.ytimg.com/vi/${ytNowId}/hqdefault.jpg` : undefined)
+                    }
+                    vaultLabel={activeSignal?.name || 'Joyas'}
+                    onPrev={() => {
+                      const prevBlk = effectiveSchedule[currentBlockIndex - 1];
+                      if (prevBlk?.id) jumpTo(prevBlk.id);
+                    }}
+                    onNext={() => {
+                      const nextBlk = effectiveSchedule[currentBlockIndex + 1];
+                      if (nextBlk?.id) jumpTo(nextBlk.id);
+                    }}
+                    onClose={() => setVinylModeOpen(false)}
+                  />
+                )}
 
                 {(() => {
                   const bridgeHit = findExpertBridgesForTrack(nowTitle, nowAuthor);

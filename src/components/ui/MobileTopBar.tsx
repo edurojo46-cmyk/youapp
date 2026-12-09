@@ -124,20 +124,22 @@ export function MobileTopBar() {
           >
             {menuOpen ? <X size={19} strokeWidth={2.2} /> : <Menu size={20} strokeWidth={2.2} />}
           </button>
-          <button
-            type="button"
-            className={`ymtb-atlas-mic ${atlasVoiceState.listening ? 'is-listening' : ''} ${atlasVoiceState.busy ? 'is-busy' : ''}`}
-            onClick={handleMobileAtlasMicClick}
-            disabled={atlasVoiceState.busy}
-            aria-label={atlasVoiceState.listening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS por voz'}
-            title="Hablar con ATLAS"
-          >
-            <svg className="ymtb-atlas-arcs" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M8 10 C4.5 13.5 4.5 18.5 8 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-              <path d="M24 10 C27.5 13.5 27.5 18.5 24 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-            </svg>
-            <Mic size={16} strokeWidth={2.4} />
-          </button>
+          {pathname !== '/' && (
+            <button
+              type="button"
+              className={`ymtb-atlas-mic ${atlasVoiceState.listening ? 'is-listening' : ''} ${atlasVoiceState.busy ? 'is-busy' : ''}`}
+              onClick={handleMobileAtlasMicClick}
+              disabled={atlasVoiceState.busy}
+              aria-label={atlasVoiceState.listening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS por voz'}
+              title="Hablar con ATLAS"
+            >
+              <svg className="ymtb-atlas-arcs" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <path d="M8 10 C4.5 13.5 4.5 18.5 8 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+                <path d="M24 10 C27.5 13.5 27.5 18.5 24 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              </svg>
+              <Mic size={16} strokeWidth={2.4} />
+            </button>
+          )}
           {pathname === '/search' && (
             <button
               type="button"

@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   UserCog,
   KeyRound,
-  Link2,
   Mic,
   Bell,
   FolderOpen,
@@ -1093,15 +1092,6 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                   onClick={() => {
                     setOpen(false);
                     goYouAppRoute(navigate, '/my-algorithm');
-                  }}
-                />
-                <MenuRow
-                  icon={<Link2 size={15} />}
-                  label="Redes conectadas"
-                  badge={connectedSocialCount && connectedSocialCount > 0 ? String(connectedSocialCount) : undefined}
-                  onClick={() => {
-                    setOpen(false);
-                    goYouAppRoute(navigate, '/redes');
                   }}
                 />
                 <MenuRow

@@ -340,9 +340,10 @@ export const AvatarSummaryOverlay: React.FC = () => {
     let dbTags: string[] = [];
     let semanticMoments: Array<{ startSec: number; title: string; summary?: string }> = [];
 
-    // 0. Modo Locutor ATLAS (US$ 0 · 0 IA): si es una canción curada de Joyas/Oro/Platino/Diamante,
-    // presentar la ficha radial real en < 0,3 s usando los metadatos curados de `youapp_index`.
-    if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid) && dur <= 780) {
+    // 0. Modo Locutor ATLAS (US$ 0 · 0 IA): si es música curada de Joyas/Oro/Platino/Diamante
+    // (tema suelto, recital o álbum completo de cualquier duración), presentar la ficha radial
+    // real en < 0,3 s usando los metadatos curados de `youapp_index`.
+    if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
       try {
         const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
         const idxRes = await fetch(
@@ -416,9 +417,10 @@ export const AvatarSummaryOverlay: React.FC = () => {
                 ? `más de ${Math.round(viewsNum / 1000)} mil reproducciones`
                 : '';
 
+          const isLongSession = dur >= 1200;
           const beat1Text = cleanArtist
-            ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP.`
-            : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP.`;
+            ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(dur)})` : ''}.`
+            : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(dur)})` : ''}.`;
 
           const sceneParts: string[] = [];
           if (matchedScenes.length > 0) {
@@ -465,7 +467,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
             apikey: supabaseAnonKey,
             Authorization: `Bearer ${supabaseAnonKey}`
           },
-          body: JSON.stringify({ videoId: vid, title: rawTitle, durationSec: dur })
+          body: JSON.stringify({ videoId: vid, title: rawTitle, durationSec: dur }),
+          signal: AbortSignal.timeout(9000)
         });
         if (smartRes.ok) {
           const smart = await smartRes.json().catch(() => null);

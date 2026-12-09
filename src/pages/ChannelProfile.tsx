@@ -291,10 +291,7 @@ export default function ChannelProfile() {
   const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
   const viewedUserParam = new URLSearchParams(location.search).get('u')?.trim() || '';
   const viewedUidParam = new URLSearchParams(location.search).get('uid')?.trim() || '';
-  const isViewingExternalUser = Boolean(
-    (viewedUidParam && viewedUidParam !== user?.id) ||
-      (viewedUserParam && !viewedUidParam)
-  );
+  const isViewingExternalUser = Boolean(viewedUidParam || viewedUserParam);
   const [externalProfile, setExternalProfile] = useState<{
     id: string;
     username: string;
@@ -1313,6 +1310,8 @@ export default function ChannelProfile() {
             )}
           </section>
         )}
+        {!isViewingExternalUser && (
+        <>
         {isVisitorPreview && (
           <div className="fbp-visitor-banner" role="status">
             <div className="fbp-visitor-banner-left">
@@ -2952,6 +2951,8 @@ export default function ChannelProfile() {
             </section>
           );
         })()}
+        </>
+        )}
       </main>
 
       {profileActionToast && (

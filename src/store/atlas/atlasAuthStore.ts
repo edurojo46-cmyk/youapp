@@ -79,6 +79,20 @@ function writeCachedRegisteredUser(u: User | null): void {
     // noop
   }
 }
+
+let lastSyncedProfileKey = '';
+function syncPublicProfileDirectory(u: User | null): void {
+  if (!u || u.isAnonymous || !u.email || !u.id) return;
+  const cleanName = (u.name || u.email.split('@')[0] || '').trim();
+  if (!cleanName || /^tenant-/i.test(cleanName)) return;
+  const key = `${u.id}:${cleanName}`;
+  if (lastSyncedProfileKey === key) return;
+  lastSyncedProfileKey = key;
+  void supabase
+    .from('profiles')
+    .upsert({ id: u.id, username: cleanName }, { onConflict: 'id' })
+    .then(() => undefined, () => undefined);
+}
 const USER_SCOPED_LOCAL_KEYS = [
   'youapp_mitv_channels_v1',
   'youapp_youmusic_playlists_v1',
@@ -288,6 +302,7 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
           const nextUser = mapSupabaseSessionUser(session.user);
           if (!nextUser.isAnonymous && nextUser.email) {
             writeCachedRegisteredUser(nextUser);
+            syncPublicProfileDirectory(nextUser);
           }
           if (prevUser && (prevUser.isAnonymous || !prevUser.email) && !nextUser.isAnonymous && nextUser.email) {
             // Transición Invitado -> Cuenta Registrada: conservar continuidad sin bloquear el login si localStorage está lleno
@@ -352,6 +367,7 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
     });
 
     if (!current.isAnonymous && current.email) {
+      syncPublicProfileDirectory({ ...current, name: cleanName, avatarUrl: nextAvatar });
       try {
         await supabase.auth.updateUser({
           data: {

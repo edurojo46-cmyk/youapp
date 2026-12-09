@@ -97,7 +97,7 @@ export const UserSearchBox: React.FC = () => {
         for (const p of Array.isArray(profiles) ? profiles : []) {
           const uid = String(p?.id || '').trim();
           const uname = String(p?.username || '').trim();
-          if (!uid || !uname) continue;
+          if (!uid || !uname || /^tenant-/i.test(uname)) continue;
           byUserId.set(uid, { id: uid, username: uname });
         }
 

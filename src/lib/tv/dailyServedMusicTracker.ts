@@ -7,9 +7,15 @@
  * por completo la bóveda disponible del día. Al cambiar de día (00:00 local), se renueva solo.
  */
 
+import { supabase } from '../supabase';
+
 const DAILY_SERVED_MUSIC_KEY = 'youapp_daily_served_tracks_v1';
+export const DAILY_SERVED_SIGNAL_ID = '__youapp_daily_music_seen__';
 const MAX_DAILY_VIDEO_IDS = 1500;
 const MAX_DAILY_TRACK_KEYS = 2000;
+
+let lastCloudHydrateAtMs = 0;
+let cloudPushTimer: number | null = null;
 
 interface DailyServedStorage {
   date: string;
@@ -135,7 +141,141 @@ export function recordTodayServedTracks(
       trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
     };
     window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(next));
+    schedulePushDailyServedToCloud(today);
   } catch {
     // ignore storage quota errors
+  }
+}
+
+async function pushDailyServedToCloud(today: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user?.id || user.is_anonymous || !user.email) return;
+
+    const local = readRawDailyState(today);
+    const { data: existingRows } = await supabase
+      .from('signal_stories')
+      .select('id, caption')
+      .eq('author_user_id', user.id)
+      .eq('signal_id', DAILY_SERVED_SIGNAL_ID)
+      .eq('signal_name', today)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    const existing = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
+    const vidSet = new Set<string>(local.videoIds);
+    const keySet = new Set<string>(local.trackKeys);
+    if (existing?.caption) {
+      try {
+        const remote = JSON.parse(String(existing.caption)) as Partial<DailyServedStorage>;
+        if (remote?.date === today) {
+          for (const v of Array.isArray(remote.videoIds) ? remote.videoIds : []) {
+            if (v) vidSet.add(String(v));
+          }
+          for (const k of Array.isArray(remote.trackKeys) ? remote.trackKeys : []) {
+            if (k) keySet.add(String(k));
+          }
+        }
+      } catch {
+        // ignore malformed json
+      }
+    }
+
+    const merged: DailyServedStorage = {
+      date: today,
+      videoIds: Array.from(vidSet).slice(-MAX_DAILY_VIDEO_IDS),
+      trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
+    };
+    try {
+      window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
+    } catch {
+      // ignore
+    }
+
+    const serialized = JSON.stringify(merged);
+    if (existing?.id) {
+      await supabase
+        .from('signal_stories')
+        .update({ caption: serialized })
+        .eq('id', existing.id)
+        .eq('author_user_id', user.id);
+    } else {
+      const expiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
+      await supabase.from('signal_stories').insert({
+        author_user_id: user.id,
+        author_name: 'ATLAS Daily Music',
+        signal_id: DAILY_SERVED_SIGNAL_ID,
+        signal_name: today,
+        media_type: 'text',
+        caption: serialized,
+        is_permanent: false,
+        expires_at: expiresAt
+      });
+    }
+  } catch {
+    // non-fatal background sync
+  }
+}
+
+function schedulePushDailyServedToCloud(today: string): void {
+  if (typeof window === 'undefined') return;
+  if (cloudPushTimer !== null) {
+    window.clearTimeout(cloudPushTimer);
+  }
+  cloudPushTimer = window.setTimeout(() => {
+    cloudPushTimer = null;
+    void pushDailyServedToCloud(today);
+  }, 650);
+}
+
+/**
+ * Descarga y fusiona el historial diario de canciones servidas hoy desde la nube
+ * para evitar repeticiones incluso cuando el usuario cambia entre celular y PC.
+ */
+export async function syncTodayServedMusicFromCloud(force = false): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const nowMs = Date.now();
+  if (!force && nowMs - lastCloudHydrateAtMs < 15000) return;
+  lastCloudHydrateAtMs = nowMs;
+
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user?.id || user.is_anonymous || !user.email) return;
+
+    const today = getLocalDateKey();
+    const { data: rows } = await supabase
+      .from('signal_stories')
+      .select('caption')
+      .eq('author_user_id', user.id)
+      .eq('signal_id', DAILY_SERVED_SIGNAL_ID)
+      .eq('signal_name', today)
+      .order('created_at', { ascending: false })
+      .limit(1);
+
+    const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    if (!row?.caption) return;
+    const remote = JSON.parse(String(row.caption)) as Partial<DailyServedStorage>;
+    if (!remote || remote.date !== today) return;
+
+    const local = readRawDailyState(today);
+    const vidSet = new Set<string>(local.videoIds);
+    const keySet = new Set<string>(local.trackKeys);
+    for (const v of Array.isArray(remote.videoIds) ? remote.videoIds : []) {
+      if (v) vidSet.add(String(v));
+    }
+    for (const k of Array.isArray(remote.trackKeys) ? remote.trackKeys : []) {
+      if (k) keySet.add(String(k));
+    }
+    const merged: DailyServedStorage = {
+      date: today,
+      videoIds: Array.from(vidSet).slice(-MAX_DAILY_VIDEO_IDS),
+      trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
+    };
+    window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
+  } catch {
+    // non-fatal
   }
 }

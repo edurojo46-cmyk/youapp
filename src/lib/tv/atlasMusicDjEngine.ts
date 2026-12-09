@@ -20,7 +20,8 @@ import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import {
   getTodayServedMusicState,
   isTrackServedToday,
-  recordTodayServedTracks
+  recordTodayServedTracks,
+  syncTodayServedMusicFromCloud
 } from './dailyServedMusicTracker';
 import {
   searchAtlasSemanticVectors,
@@ -1972,6 +1973,12 @@ async function fetchHiddenGemsFromVault(params: {
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
     const seenArtists72h = readSeenArtists72hMap();
+    // Sincronizar historial diario desde la nube (máx 1.2s) para no repetir entre celular y PC
+    await Promise.race([
+      syncTodayServedMusicFromCloud().catch(() => undefined),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1200))
+    ]);
+
     const todayServed = getTodayServedMusicState();
 
     // En Modo Oro: mezclar los 6 pilares clásicos + la colección de 36 géneros de culto

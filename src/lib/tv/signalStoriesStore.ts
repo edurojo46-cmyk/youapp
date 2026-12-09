@@ -97,6 +97,7 @@ export async function listActiveSignalStories(signalId?: string | null): Promise
       .neq('signal_id', '__youapp_user_follow__')
       .neq('signal_id', '__youapp_signal_like__')
       .neq('signal_id', '__youapp_signal_comment__')
+      .neq('signal_id', '__youapp_daily_music_seen__')
       .order('created_at', { ascending: false })
       .limit(30);
 

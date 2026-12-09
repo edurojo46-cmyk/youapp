@@ -651,34 +651,6 @@ export const SmartBar: React.FC<SmartBarProps> = ({
               aria-label="Música en segundo plano"
               aria-pressed={Boolean(bgTrack)}
             />
-            <button
-              type="button"
-              className={`bv-dot bv-dot--avatar ${avatarActive ? 'active' : ''}`}
-              onClick={() => {
-                toggleAvatarSummary({
-                  videoId:
-                    currentBlock.providerContentId ||
-                    backgroundAudioItem?.videoId ||
-                    content.providerId ||
-                    content.id,
-                  title:
-                    backgroundAudioItem?.title ||
-                    currentBlock.title ||
-                    content.title,
-                  channelName:
-                    backgroundAudioItem?.author ||
-                    (currentBlock.providerContentId === content.providerId ? content.channelTitle : ''),
-                  durationSec: effectiveDuration
-                });
-              }}
-              title={
-                avatarActive
-                  ? 'Avatar Resumen 1 min activo (tocar para cerrar)'
-                  : '🔴 Avatar Presentador: te cuenta este video en 1 minuto'
-              }
-              aria-label="Avatar resumen en 1 minuto"
-              aria-pressed={avatarActive}
-            />
           </div>
 
           {/* Centro: solo Anterior · Play/Pausa · Siguiente */}
@@ -749,18 +721,6 @@ export const SmartBar: React.FC<SmartBarProps> = ({
                 )}
               </button>
             )}
-            <button
-              type="button"
-              className={`bv-apple-ext-icon bv-apple-more ${showMoreMenu ? 'active' : ''}`}
-              onClick={() => {
-                setShowShareMenu(false);
-                setShowMoreMenu((v) => !v);
-              }}
-              title="Más opciones (Compartir, Resumen IA, Momentos)"
-              aria-label="Más opciones"
-            >
-              <MoreHorizontal size={15} />
-            </button>
           </div>
         </div>
       ) : (
@@ -802,35 +762,6 @@ export const SmartBar: React.FC<SmartBarProps> = ({
             }
             aria-label="Música en segundo plano"
             aria-pressed={Boolean(bgTrack)}
-          />
-          <button
-            type="button"
-            className={`bv-dot bv-dot--avatar ${avatarActive ? 'active' : ''}`}
-            style={{ marginRight: 4, flexShrink: 0 }}
-            onClick={() => {
-              toggleAvatarSummary({
-                videoId:
-                  currentBlock.providerContentId ||
-                  backgroundAudioItem?.videoId ||
-                  content.providerId ||
-                  content.id,
-                title:
-                  backgroundAudioItem?.title ||
-                  currentBlock.title ||
-                  content.title,
-                channelName:
-                  backgroundAudioItem?.author ||
-                  (currentBlock.providerContentId === content.providerId ? content.channelTitle : ''),
-                durationSec: effectiveDuration
-              });
-            }}
-            title={
-              avatarActive
-                ? 'Avatar Resumen 1 min activo (tocar para cerrar)'
-                : '🔴 Avatar Presentador: te cuenta este video en 1 minuto'
-            }
-            aria-label="Avatar resumen en 1 minuto"
-            aria-pressed={avatarActive}
           />
           {(() => {
             const hasExternalStepper = Boolean(onNextBlock || onPreviousBlock);
@@ -923,19 +854,6 @@ export const SmartBar: React.FC<SmartBarProps> = ({
             </button>
           )}
         </div>
-
-        <button
-          type="button"
-          className={`bv-more-btn ${showMoreMenu ? 'active' : ''}`}
-          onClick={() => {
-            setShowShareMenu(false);
-            setShowMoreMenu((v) => !v);
-          }}
-          title="Más opciones"
-          aria-label="Más opciones"
-        >
-          <MoreHorizontal size={16} />
-        </button>
       </div>
       )}
 

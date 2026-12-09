@@ -486,6 +486,27 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     };
   }, []);
 
+  const handleToggleAtlasInPlayerVoiceRef = useRef<() => void>(() => {});
+  handleToggleAtlasInPlayerVoiceRef.current = handleToggleAtlasInPlayerVoice;
+
+  useEffect(() => {
+    const onExternalToggle = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ handled?: boolean }>).detail;
+      if (detail) detail.handled = true;
+      handleToggleAtlasInPlayerVoiceRef.current();
+    };
+    window.addEventListener('youapp:atlas-player-voice-toggle', onExternalToggle);
+    return () => window.removeEventListener('youapp:atlas-player-voice-toggle', onExternalToggle);
+  }, []);
+
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent('youapp:atlas-player-voice-state', {
+        detail: { listening: atlasCmdListening, busy: atlasCmdBusy }
+      })
+    );
+  }, [atlasCmdListening, atlasCmdBusy]);
+
   const handleToggleQuickMic = async () => {
     // Si ya está grabando -> detener y subir
     if (micRecording) {
@@ -2817,6 +2838,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           width: 100%;
           height: 100%;
           pointer-events: none;
+        }
+        @media (max-width: 768px) {
+          .yapp-pcd-atlas-voice-btn {
+            display: none !important;
+          }
         }
         .yapp-pcd-voice-banner {
           display: flex;

@@ -9,6 +9,7 @@ import {
   Film,
   Home,
   Menu,
+  Mic,
   Music2,
   Radio,
   Search,
@@ -58,6 +59,36 @@ export function MobileTopBar() {
     count: 0,
     open: false
   });
+  const [atlasVoiceState, setAtlasVoiceState] = useState<{ listening: boolean; busy: boolean }>({
+    listening: false,
+    busy: false
+  });
+
+  useEffect(() => {
+    const onAtlasState = (ev: Event) => {
+      const d = (ev as CustomEvent<{ listening?: boolean; busy?: boolean }>).detail;
+      if (!d) return;
+      setAtlasVoiceState({ listening: Boolean(d.listening), busy: Boolean(d.busy) });
+    };
+    window.addEventListener('youapp:atlas-player-voice-state', onAtlasState);
+    return () => window.removeEventListener('youapp:atlas-player-voice-state', onAtlasState);
+  }, []);
+
+  const handleMobileAtlasMicClick = () => {
+    const detail = { handled: false };
+    window.dispatchEvent(new CustomEvent('youapp:atlas-player-voice-toggle', { detail }));
+    if (detail.handled) return;
+    if (pathname === '/') {
+      const homeOrb = document.querySelector<HTMLButtonElement>(
+        'button[aria-label*="Hablar con ATLAS"], button[aria-label*="ATLAS"], .home-atlas-orb-btn'
+      );
+      if (homeOrb) {
+        homeOrb.click();
+        return;
+      }
+    }
+    navigate('/');
+  };
 
   useEffect(() => {
     setMenuOpen(false);
@@ -92,6 +123,20 @@ export function MobileTopBar() {
             aria-expanded={menuOpen}
           >
             {menuOpen ? <X size={19} strokeWidth={2.2} /> : <Menu size={20} strokeWidth={2.2} />}
+          </button>
+          <button
+            type="button"
+            className={`ymtb-atlas-mic ${atlasVoiceState.listening ? 'is-listening' : ''} ${atlasVoiceState.busy ? 'is-busy' : ''}`}
+            onClick={handleMobileAtlasMicClick}
+            disabled={atlasVoiceState.busy}
+            aria-label={atlasVoiceState.listening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS por voz'}
+            title="Hablar con ATLAS"
+          >
+            <svg className="ymtb-atlas-arcs" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+              <path d="M8 10 C4.5 13.5 4.5 18.5 8 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+              <path d="M24 10 C27.5 13.5 27.5 18.5 24 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
+            </svg>
+            <Mic size={16} strokeWidth={2.4} />
           </button>
           {pathname === '/search' && (
             <button
@@ -344,6 +389,44 @@ export function MobileTopBar() {
           .ymtb-hamburger:active {
             transform: scale(0.95);
             background: rgba(255, 255, 255, 0.16);
+          }
+
+          .ymtb-atlas-mic {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 39px;
+            height: 39px;
+            padding: 0;
+            border-radius: 999px;
+            border: 1.5px solid rgba(100, 210, 255, 0.72);
+            background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.45), rgba(14, 165, 233, 0.2));
+            color: #e0f2fe;
+            cursor: pointer;
+            box-shadow: 0 0 14px rgba(56, 189, 248, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+            transition: transform 0.14s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+            flex-shrink: 0;
+          }
+          .ymtb-atlas-mic:active {
+            transform: scale(0.93);
+          }
+          .ymtb-atlas-mic.is-listening {
+            color: #ffffff;
+            border-color: rgba(255, 90, 82, 0.95);
+            background: rgba(255, 59, 48, 0.42);
+            box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.3), 0 0 16px rgba(255, 59, 48, 0.65);
+          }
+          .ymtb-atlas-mic.is-busy {
+            border-color: rgba(56, 189, 248, 0.95);
+            box-shadow: 0 0 18px rgba(56, 189, 248, 0.72);
+          }
+          .ymtb-atlas-arcs {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
           }
 
           .ymtb-logo-btn {

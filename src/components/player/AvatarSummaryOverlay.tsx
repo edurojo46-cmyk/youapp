@@ -31,6 +31,126 @@ interface SummaryBeat {
 let avatarIsActive = false;
 const SMART_SUMMARY_RAM_CACHE = new Map<string, SummaryBeat[]>();
 
+async function fetchCuratedMusicRadioBeats(
+  vid: string,
+  rawTitle: string,
+  rawChannel: string,
+  dur: number,
+  timeoutMs = 4500
+): Promise<SummaryBeat[] | null> {
+  if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+  try {
+    const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+    const idxRes = await fetch(
+      `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(timeoutMs)
+      }
+    );
+    const rows = idxRes.ok ? await idxRes.json() : [];
+    const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+    const tags: string[] = Array.isArray(row?.tags) ? row.tags.map(String) : [];
+    const isCuratedMusic =
+      tags.some((t) => t === 'joya-oculta' || t === 'musica-oro' || t === 'musica-platino' || t === 'indice:diamante') &&
+      !tags.some((t) => t === 'cine-oro' || t === 'documental' || t === 'formato:documental' || t === 'formato:pelicula');
+
+    if (!row || !isCuratedMusic) return null;
+
+    const cleanArtist = String(row.creator_name || rawChannel || '')
+      .replace(/\s*-\s*Topic$/i, '')
+      .replace(/VEVO$/i, '')
+      .trim();
+    const cleanTrackTitle = String(row.title || rawTitle || 'este tema')
+      .replace(/\([^)]*(official|oficial|remaster|audio|video|hd|4k|lyric)[^)]*\)/gi, '')
+      .replace(/\[[^\]]*\]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const vaultLabel = tags.includes('indice:diamante')
+      ? 'Diamante'
+      : tags.includes('musica-platino')
+        ? 'Platino'
+        : tags.includes('musica-oro')
+          ? 'Música Oro'
+          : 'Joyas Ocultas';
+
+    const SCENE_LABELS: Array<[string, string]> = [
+      ['brasil-culto', 'la música popular y bossa nova de Brasil'],
+      ['oro-argentina', 'la música argentina y rioplatense'],
+      ['rioplatense-culto', 'el culto rioplatense'],
+      ['folklore-culto', 'el folklore de raíz'],
+      ['tango-culto', 'el tango de oro'],
+      ['oro-soul', 'el soul clásico y el groove analógico'],
+      ['rare-soul', 'el rare soul de archivo'],
+      ['neo-soul', 'el neo-soul moderno'],
+      ['oro-jazz', 'el jazz de colección'],
+      ['spiritual-jazz', 'el jazz espiritual'],
+      ['blues-archivo', 'el blues de archivo'],
+      ['chanson-cine', 'la canción francesa y el cine europeo'],
+      ['city-pop', 'el city pop japonés'],
+      ['afrobeat', 'el afrobeat y el pulso africano'],
+      ['latam-cumbia', 'la cumbia clásica y festiva'],
+      ['latam-salsa', 'la salsa brava'],
+      ['latam-rock-es', 'el rock en español'],
+      ['flamenco-culto', 'el flamenco de raíz'],
+      ['clasica-intima', 'la música clásica íntima'],
+      ['voces-femeninas', 'las grandes voces femeninas']
+    ];
+    const matchedScenes = SCENE_LABELS.filter(([k]) => tags.includes(k)).map(([, lbl]) => lbl).slice(0, 2);
+    const pubYear =
+      typeof row.published_at === 'string' && /^\d{4}/.test(row.published_at)
+        ? row.published_at.slice(0, 4)
+        : '';
+    const viewsNum = Number(row.views || 0);
+    const viewsText =
+      viewsNum >= 1_000_000
+        ? `más de ${(viewsNum / 1_000_000).toFixed(1).replace('.0', '')} millones de reproducciones`
+        : viewsNum >= 100_000
+          ? `más de ${Math.round(viewsNum / 1000)} mil reproducciones`
+          : '';
+
+    const effectiveDur = Number(row.duration_seconds || dur || 0);
+    const isLongSession = effectiveDur >= 1200;
+    const beat1Text = cleanArtist
+      ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(effectiveDur)})` : ''}.`
+      : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(effectiveDur)})` : ''}.`;
+
+    const sceneParts: string[] = [];
+    if (matchedScenes.length > 0) {
+      sceneParts.push(`Pertenece al universo de ${matchedScenes.join(' y ')}.`);
+    }
+    if (viewsText) {
+      sceneParts.push(`En YouTube suma ${viewsText}${pubYear ? ` desde ${pubYear}` : ''}.`);
+    } else if (pubYear) {
+      sceneParts.push(`Publicada en ${pubYear} y verificada en calidad limpia por ATLAS.`);
+    }
+    const beat2Text =
+      sceneParts.join(' ') ||
+      `Una pieza elegida por su textura sonora y afinidad dentro de tu sesión de ${vaultLabel}.`;
+
+    const extraCredit = cleanDescriptionForSpeech(String(row.description || ''))
+      .find((s) => !/provided to youtube|auto-generated|released on|℗|©/i.test(s));
+    const beat3Text = extraCredit
+      ? `${extraCredit}. Seguí disfrutando este tema en YOUAPP.`
+      : `Curada por ATLAS para sonar con continuidad y sin cortes. Seguí disfrutándola.`;
+
+    const fullRadioText = [beat1Text, beat2Text, beat3Text]
+      .filter(Boolean)
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 620);
+
+    return [{ label: `Ficha ${vaultLabel}`, text: fullRadioText, seekSec: 0 }];
+  } catch {
+    return null;
+  }
+}
+
 export function isAvatarSummaryActive(): boolean {
   return avatarIsActive;
 }
@@ -116,9 +236,37 @@ export const AvatarSummaryOverlay: React.FC = () => {
   const playNonceRef = useRef(0);
   const piperPrefetchRef = useRef<Map<number, Promise<string | null>>>(new Map());
 
+  const currentPlayingBlock = usePlayerStore((s) => s.currentBlock);
+
   useEffect(() => {
     return subscribePiperTtsStatus(setPiperStatus);
   }, []);
+
+  // Pre-calentamiento silencioso en segundo plano (0 IA · US$ 0):
+  // Apenas empieza a reproducirse un video, precargamos su ficha curada de `youapp_index` en RAM
+  // para que al tocar «Resumen» arranque sin espera de base de datos.
+  useEffect(() => {
+    const blkAny = currentPlayingBlock as any;
+    const vid = String(
+      currentPlayingBlock?.providerContentId ||
+        blkAny?.contentItem?.providerId ||
+        blkAny?.contentItem?.id ||
+        ''
+    );
+    if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid) || SMART_SUMMARY_RAM_CACHE.has(vid)) return;
+    const rawTitle = String(currentPlayingBlock?.title || blkAny?.contentItem?.title || '');
+    const rawChannel = String(blkAny?.contentItem?.channelTitle || '');
+    const dur = Number(currentPlayingBlock?.durationSec || blkAny?.contentItem?.durationSec || 0);
+    const timer = window.setTimeout(() => {
+      if (SMART_SUMMARY_RAM_CACHE.has(vid)) return;
+      void fetchCuratedMusicRadioBeats(vid, rawTitle, rawChannel, dur, 3500).then((musicBeats) => {
+        if (musicBeats && musicBeats.length > 0) {
+          SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
+        }
+      });
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [currentPlayingBlock]);
 
   useEffect(() => {
     beatsRef.current = beats;
@@ -387,122 +535,14 @@ export const AvatarSummaryOverlay: React.FC = () => {
     // (tema suelto, recital o álbum completo de cualquier duración), presentar la ficha radial
     // real en < 0,3 s usando los metadatos curados de `youapp_index`.
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
-      try {
-        const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
-        const idxRes = await fetch(
-          `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
-          {
-            headers: {
-              apikey: supabaseAnonKey,
-              Authorization: `Bearer ${supabaseAnonKey}`,
-              Accept: 'application/json'
-            },
-            signal: AbortSignal.timeout(4500)
-          }
-        );
-        const rows = idxRes.ok ? await idxRes.json() : [];
-        const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
-        const tags: string[] = Array.isArray(row?.tags) ? row.tags.map(String) : [];
-        const isCuratedMusic =
-          tags.some((t) => t === 'joya-oculta' || t === 'musica-oro' || t === 'musica-platino' || t === 'indice:diamante') &&
-          !tags.some((t) => t === 'cine-oro' || t === 'documental' || t === 'formato:documental' || t === 'formato:pelicula');
-
-        if (row && isCuratedMusic) {
-          const cleanArtist = String(row.creator_name || rawChannel || '')
-            .replace(/\s*-\s*Topic$/i, '')
-            .replace(/VEVO$/i, '')
-            .trim();
-          const cleanTrackTitle = String(row.title || rawTitle || 'este tema')
-            .replace(/\([^)]*(official|oficial|remaster|audio|video|hd|4k|lyric)[^)]*\)/gi, '')
-            .replace(/\[[^\]]*\]/g, '')
-            .replace(/\s+/g, ' ')
-            .trim();
-          const vaultLabel = tags.includes('indice:diamante')
-            ? 'Diamante'
-            : tags.includes('musica-platino')
-              ? 'Platino'
-              : tags.includes('musica-oro')
-                ? 'Música Oro'
-                : 'Joyas Ocultas';
-
-          const SCENE_LABELS: Array<[string, string]> = [
-            ['brasil-culto', 'la música popular y bossa nova de Brasil'],
-            ['oro-argentina', 'la música argentina y rioplatense'],
-            ['rioplatense-culto', 'el culto rioplatense'],
-            ['folklore-culto', 'el folklore de raíz'],
-            ['tango-culto', 'el tango de oro'],
-            ['oro-soul', 'el soul clásico y el groove analógico'],
-            ['rare-soul', 'el rare soul de archivo'],
-            ['neo-soul', 'el neo-soul moderno'],
-            ['oro-jazz', 'el jazz de colección'],
-            ['spiritual-jazz', 'el jazz espiritual'],
-            ['blues-archivo', 'el blues de archivo'],
-            ['chanson-cine', 'la canción francesa y el cine europeo'],
-            ['city-pop', 'el city pop japonés'],
-            ['afrobeat', 'el afrobeat y el pulso africano'],
-            ['latam-cumbia', 'la cumbia clásica y festiva'],
-            ['latam-salsa', 'la salsa brava'],
-            ['latam-rock-es', 'el rock en español'],
-            ['flamenco-culto', 'el flamenco de raíz'],
-            ['clasica-intima', 'la música clásica íntima'],
-            ['voces-femeninas', 'las grandes voces femeninas']
-          ];
-          const matchedScenes = SCENE_LABELS.filter(([k]) => tags.includes(k)).map(([, lbl]) => lbl).slice(0, 2);
-          const pubYear =
-            typeof row.published_at === 'string' && /^\d{4}/.test(row.published_at)
-              ? row.published_at.slice(0, 4)
-              : '';
-          const viewsNum = Number(row.views || 0);
-          const viewsText =
-            viewsNum >= 1_000_000
-              ? `más de ${(viewsNum / 1_000_000).toFixed(1).replace('.0', '')} millones de reproducciones`
-              : viewsNum >= 100_000
-                ? `más de ${Math.round(viewsNum / 1000)} mil reproducciones`
-                : '';
-
-          const isLongSession = dur >= 1200;
-          const beat1Text = cleanArtist
-            ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(dur)})` : ''}.`
-            : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(dur)})` : ''}.`;
-
-          const sceneParts: string[] = [];
-          if (matchedScenes.length > 0) {
-            sceneParts.push(`Pertenece al universo de ${matchedScenes.join(' y ')}.`);
-          }
-          if (viewsText) {
-            sceneParts.push(`En YouTube suma ${viewsText}${pubYear ? ` desde ${pubYear}` : ''}.`);
-          } else if (pubYear) {
-            sceneParts.push(`Publicada en ${pubYear} y verificada en calidad limpia por ATLAS.`);
-          }
-          const beat2Text =
-            sceneParts.join(' ') ||
-            `Una pieza elegida por su textura sonora y afinidad dentro de tu sesión de ${vaultLabel}.`;
-
-          const extraCredit = cleanDescriptionForSpeech(String(row.description || ''))
-            .find((s) => !/provided to youtube|auto-generated|released on|℗|©/i.test(s));
-          const beat3Text = extraCredit
-            ? `${extraCredit}. Seguí disfrutando este tema en YOUAPP.`
-            : `Curada por ATLAS para sonar con continuidad y sin cortes. Seguí disfrutándola.`;
-
-          const fullRadioText = [beat1Text, beat2Text, beat3Text]
-            .filter(Boolean)
-            .join(' ')
-            .replace(/\s+/g, ' ')
-            .trim()
-            .slice(0, 620);
-
-          const musicBeats: SummaryBeat[] = [
-            { label: `Ficha ${vaultLabel}`, text: fullRadioText, seekSec: 0 }
-          ];
-          SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
-          setBeats(musicBeats);
-          beatsRef.current = musicBeats;
-          setLoading(false);
-          playBeat(0);
-          return;
-        }
-      } catch {
-        // continuar con el flujo estándar
+      const musicBeats = await fetchCuratedMusicRadioBeats(vid, rawTitle, rawChannel, dur, 4500);
+      if (musicBeats && musicBeats.length > 0) {
+        SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
+        setBeats(musicBeats);
+        beatsRef.current = musicBeats;
+        setLoading(false);
+        playBeat(0);
+        return;
       }
     }
 

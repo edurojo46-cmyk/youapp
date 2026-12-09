@@ -392,7 +392,7 @@ DATOS DEL VIDEO:
 ${contextParts.join('\n\n')}`;
 
   if (apiKey) {
-    const models = ['gemini-flash-latest', 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-flash-lite-latest'];
+    const models = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest'];
     for (const model of models) {
       try {
         const genConfig: Record<string, unknown> = {
@@ -409,7 +409,7 @@ ${contextParts.join('\n\n')}`;
               contents: [{ parts: [{ text: prompt }] }],
               generationConfig: genConfig
             }),
-            signal: AbortSignal.timeout(15000)
+            signal: AbortSignal.timeout(9000)
           }
         );
         if (!res.ok) {
@@ -514,42 +514,48 @@ Deno.serve(async (req) => {
       }
     }
 
-    // 1. Extraer metadatos reales, descripción, capítulos y subtítulos de la página de YouTube
-    const meta = await fetchYouTubeWatchMetadata(videoId);
+    // 1. Extraer metadatos reales de YouTube + Wikipedia ES EN PARALELO (ahorra 2-4 s)
+    const [meta, preWiki] = await Promise.all([
+      fetchYouTubeWatchMetadata(videoId),
+      fallbackTitle && fallbackTitle.length >= 4
+        ? fetchWikipediaEsSynopsis(fallbackTitle).catch(() => null)
+        : Promise.resolve(null)
+    ]);
     const title = meta.title || fallbackTitle || 'Video';
     const author = meta.author || '';
     const durSec = meta.durSec || fallbackDur || 0;
     const shortDesc = meta.shortDesc || '';
     const captionTracks = meta.captionTracks || [];
 
-    // 1b. Extraer transcripción y capítulos si existen para darle contexto real a Gemini
-    let transcriptExcerpt = '';
-    if (captionTracks.length > 0) {
+    // 1b. Extraer transcripción (con timeout estricto de 3.5 s) y Wikipedia (si faltó) en paralelo
+    const fetchTranscriptPromise = (async (): Promise<string> => {
+      if (captionTracks.length === 0) return '';
       const esTrack =
         captionTracks.find((t) => /^es\b/i.test(String(t?.languageCode || '')) && t?.kind !== 'asr') ||
         captionTracks.find((t) => /^es\b/i.test(String(t?.languageCode || ''))) ||
         captionTracks[0];
-      if (esTrack?.baseUrl) {
-        const capUrl = /^es\b/i.test(String(esTrack.languageCode || ''))
-          ? esTrack.baseUrl
-          : `${esTrack.baseUrl}&tlang=es`;
-        const capRes = await fetch(capUrl).catch(() => null);
-        if (capRes && capRes.ok) {
-          const segs = parseTimedTextXml(await capRes.text());
-          if (segs.length > 0) {
-            const step = Math.max(1, Math.floor(segs.length / 40));
-            transcriptExcerpt = segs
-              .filter((_, i) => i % step === 0)
-              .map((s) => `[${s.start}s] ${s.text}`)
-              .join(' ')
-              .slice(0, 1800);
-          }
-        }
-      }
-    }
+      if (!esTrack?.baseUrl) return '';
+      const capUrl = /^es\b/i.test(String(esTrack.languageCode || ''))
+        ? esTrack.baseUrl
+        : `${esTrack.baseUrl}&tlang=es`;
+      const capRes = await fetch(capUrl, { signal: AbortSignal.timeout(3500) }).catch(() => null);
+      if (!capRes || !capRes.ok) return '';
+      const segs = parseTimedTextXml(await capRes.text());
+      if (segs.length === 0) return '';
+      const step = Math.max(1, Math.floor(segs.length / 40));
+      return segs
+        .filter((_, i) => i % step === 0)
+        .map((s) => `[${s.start}s] ${s.text}`)
+        .join(' ')
+        .slice(0, 1800);
+    })();
+
+    const [transcriptExcerpt, wikiQuick] = await Promise.all([
+      fetchTranscriptPromise,
+      preWiki ? Promise.resolve(preWiki) : fetchWikipediaEsSynopsis(title).catch(() => null)
+    ]);
     const chaptersFound = extractChaptersFromDescription(shortDesc, durSec);
     const chaptersText = chaptersFound.map((c) => `${c.sec}s: ${c.title}`).join('\n');
-    const wikiQuick = await fetchWikipediaEsSynopsis(title);
     const wikiText = wikiQuick ? `${wikiQuick.wikiTitle}: ${wikiQuick.sentences.join(' ')}` : '';
 
     // 1c. Motor principal de IA: Gemini Flash (autorizado por el Director)

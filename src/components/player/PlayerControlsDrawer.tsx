@@ -2202,6 +2202,53 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       <AppleMiniProgressStrip />
 
       <div className="yapp-pcd-bar">
+        {!isOpen && (
+          <button
+            type="button"
+            className="yapp-pcd-share-arrow-btn"
+            onClick={() => {
+              const st = usePlayerStore.getState();
+              const blk = st.currentBlock;
+              const sig = useSignalStore.getState().activeSignal;
+              const vid = quickSaveItem?.videoId || blk?.providerContentId || '';
+              const title = quickSaveItem?.title || blk?.title || sig?.name || 'Mi Señal en YOUAPP TV';
+              const thumb =
+                quickSaveItem?.thumbnailUrl ||
+                (vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '');
+              const urlObj = new URL(window.location.href);
+              if (urlObj.pathname.startsWith('/misenal1')) {
+                urlObj.searchParams.set('sharedSignal', '1');
+                if (vid) urlObj.searchParams.set('v', vid);
+                if (sig?.name) urlObj.searchParams.set('name', sig.name);
+                if (sig?.schedule?.length) {
+                  const ids = sig.schedule
+                    .map((b) => String(b.contentItem?.providerId || b.contentItem?.id || '').trim())
+                    .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id))
+                    .slice(0, 15);
+                  if (ids.length > 0) urlObj.searchParams.set('ids', ids.join(','));
+                }
+              }
+              void shareContentUniversal({
+                title,
+                text: `Mirá "${title}" en YOUAPP TV`,
+                url: urlObj.toString(),
+                thumbnailUrl: thumb
+              });
+            }}
+            aria-label="Compartir video o señal"
+            title="Compartir"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M14.5 5.5L21 11.5L14.5 17.5V13.8C9.6 13.8 6.1 15.3 3.5 18.8C4.4 13.6 7.5 9.6 14.5 9.1V5.5Z"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        )}
         {isOpen && (
           <button
             type="button"
@@ -2623,6 +2670,33 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           justify-content: center;
           padding: 5px 10px 6px;
           box-sizing: border-box;
+        }
+        .yapp-pcd-share-arrow-btn {
+          position: absolute;
+          left: 10px;
+          top: 50%;
+          transform: translateY(-50%);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 32px;
+          height: 32px;
+          padding: 0;
+          border-radius: 999px;
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          background: rgba(255, 255, 255, 0.1);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: #f8fafc;
+          cursor: pointer;
+          transition: transform 0.14s ease, background 0.16s ease, border-color 0.16s ease;
+        }
+        .yapp-pcd-share-arrow-btn:hover {
+          background: rgba(255, 255, 255, 0.2);
+          border-color: rgba(255, 255, 255, 0.42);
+        }
+        .yapp-pcd-share-arrow-btn:active {
+          transform: translateY(-50%) scale(0.92);
         }
         .yapp-pcd-white-btn {
           display: inline-flex;

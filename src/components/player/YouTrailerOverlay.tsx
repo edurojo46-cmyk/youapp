@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Scissors, Share2, SkipForward, X } from 'lucide-react';
 import {
   generateYouTrailerScenes,
@@ -332,7 +333,9 @@ export const YouTrailerOverlay: React.FC = () => {
     }
   };
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <>
       {/* Fundido cinematográfico suave al cambiar de escena */}
       {fadeFlash && <div className="yapp-tr-fade" aria-hidden="true" />}
@@ -443,10 +446,10 @@ export const YouTrailerOverlay: React.FC = () => {
         }
         .yapp-tr-wrap {
           position: fixed;
-          bottom: max(12px, env(safe-area-inset-bottom));
+          bottom: max(10px, env(safe-area-inset-bottom));
           left: 10px;
           right: 10px;
-          z-index: 985;
+          z-index: 9999;
           max-width: 500px;
           margin: 0 auto;
           pointer-events: auto;
@@ -555,6 +558,7 @@ export const YouTrailerOverlay: React.FC = () => {
           background: rgba(239, 68, 68, 0.3);
         }
       `}</style>
-    </>
+    </>,
+    document.body
   );
 };

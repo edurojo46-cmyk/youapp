@@ -104,6 +104,7 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { UserSearchBox } from '../components/tv/UserSearchBox';
 import { InstagramFollowModal } from '../components/tv/InstagramFollowModal';
 import { InstagramNotificationsModal } from '../components/tv/InstagramNotificationsModal';
+import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -3092,6 +3093,16 @@ export default function ChannelProfile() {
                     );
                   })}
                 </div>
+              </div>
+            )}
+
+            {isOwner && (
+              <div style={{ marginTop: '14px', opacity: 0.92 }}>
+                <SignalStationHubDrawer
+                  signalId={user?.id || 'mi-perfil'}
+                  signalName={displayName}
+                  isOwner={isOwner}
+                />
               </div>
             )}
           </section>

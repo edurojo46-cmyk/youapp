@@ -7051,7 +7051,8 @@ export default function MiSenal1() {
               )}
             </div>
 
-            {/* Desplegable unificado de Herramientas (agrupa los 4 paneles inferiores de la grilla) */}
+            {/* Desplegable de Herramientas oculto en Mi Señal; Editorial, Agenda y Clima viven suavemente en /perfil */}
+            {false && (
             <div className="ms-media-drawer">
               <button
                 type="button"
@@ -7250,6 +7251,7 @@ export default function MiSenal1() {
                 </div>
               )}
             </div>
+            )}
 
             {/* Espacio único ATLAS Red Viva: máximo 1 repetidora invitada (7 días) */}
             {SHOW_CREATOR_REPEATERS_UI && redVivaTrial && redVivaTrial.status === 'ACTIVE_7D' && (() => {

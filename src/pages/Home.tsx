@@ -99,7 +99,11 @@ import {
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
-import { buildCuratedNewsSignal } from '../lib/tv/atlasNewsCuratorEngine';
+import {
+  buildCuratedNewsSignal,
+  getSeenNewsIdsToday,
+  recordSeenNewsIdsToday
+} from '../lib/tv/atlasNewsCuratorEngine';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { supabaseAnonKey, supabaseUrl } from '../lib/supabase';
 import {
@@ -187,7 +191,7 @@ export default function Home() {
     const countryCode = activeCountryProfile?.code || 'AR';
     setAtlasReplyText(`📰 Armando tu Noticiero ATLAS de hoy en ${countryName}…`);
     try {
-      // 1) Curador de Noticias ATLAS (< 0.4s): Cero Relleno + 5 secciones (Portada, Economía, Sociedad, Mundo, Deportes) + Pluralidad
+      // 1) Curador de Noticias ATLAS (< 0.4s) si el índice tiene noticias frescas de HOY (< 8 h)
       const curated = await buildCuratedNewsSignal({
         countryCode,
         countryName,
@@ -202,21 +206,45 @@ export default function Home() {
         return;
       }
 
-      // 2) Respaldo en vivo vía ATLAS Signal Builder
-      void speakPiperHostLine(`Abriendo tu señal con las últimas noticias de hoy en ${countryName}.`, true);
+      // 2) Búsqueda EN VIVO de noticias de HOY (YouTube fresco < 24 h) con anti-repetición diaria
+      void speakPiperHostLine(`Buscando las últimas noticias de hoy en vivo en ${countryName}.`, true);
       const draftNews = await buildAtlasDraftSignal({
         topic: `noticias ${countryName} hoy`,
         style: 'noticias',
-        count: 10
+        count: 14
       });
       if (draftNews && draftNews.videos?.length) {
-        const sig = convertAtlasDraftToCustomSignal(draftNews, `📰 Noticiero ATLAS · ${countryName}`, {
-          subtitle: `Lo último de hoy en ${countryName} (< 24 h)`,
-          visibility: 'public',
-          autoRefreshLive: true
-        });
+        const seenToday = getSeenNewsIdsToday();
+        const unseenLive = draftNews.videos.filter((v) => v.videoId && !seenToday.has(v.videoId));
+        const chosenLive = (unseenLive.length >= 6 ? unseenLive : draftNews.videos).slice(0, 12);
+        recordSeenNewsIdsToday(chosenLive.map((v) => v.videoId));
+        const sig = convertAtlasDraftToCustomSignal(
+          { ...draftNews, videos: chosenLive },
+          `📰 Noticiero ATLAS · ${countryName}`,
+          {
+            subtitle: `Lo último de hoy en vivo en ${countryName}`,
+            visibility: 'public',
+            autoRefreshLive: true
+          }
+        );
         useSignalStore.getState().setSignal(sig, { saveToOwn: false });
         navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+        return;
+      }
+
+      // 3) Respaldo garantizado del índice (siempre rotando no vistos hoy) si YouTube en vivo no respondió
+      const fallbackCurated = await buildCuratedNewsSignal({
+        countryCode,
+        countryName,
+        countryKeywords: activeCountryProfile?.newsKeywords,
+        section: 'all',
+        targetCount: 12,
+        allowStaleFallback: true
+      });
+      if (fallbackCurated && fallbackCurated.signal) {
+        useSignalStore.getState().setSignal(fallbackCurated.signal, { saveToOwn: false });
+        void speakPiperHostLine(fallbackCurated.curatorIntro, true);
+        navigate(`/misenal1?signal=${encodeURIComponent(fallbackCurated.signal.id)}&autoplay=1`);
         return;
       }
 

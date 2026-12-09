@@ -37,6 +37,45 @@ const FLUFF_REJECT_RE =
 const AR_OUTLET_RE =
   /todo noticias|\btn\b|c5n|la naci[oó]n|ln\+|a24|infobae|cr[oó]nica|telefe|canal 26|eltrece|clar[ií]n|el destape|tv p[uú]blica|argentina|buenos aires|milei|caba|rosario|c[oó]rdoba/i;
 
+const SEEN_NEWS_TODAY_KEY = 'youapp_seen_news_today_v1';
+const MAX_FRESH_INDEX_AGE_MS = 8 * 60 * 60 * 1000;
+
+function getLocalTodayKey(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function getSeenNewsIdsToday(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(SEEN_NEWS_TODAY_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as { date?: string; ids?: string[] } | null;
+    if (!parsed || parsed.date !== getLocalTodayKey() || !Array.isArray(parsed.ids)) return new Set();
+    return new Set(parsed.ids.map(String).filter(Boolean));
+  } catch {
+    return new Set();
+  }
+}
+
+export function recordSeenNewsIdsToday(videoIds: string[]): void {
+  if (typeof window === 'undefined' || !videoIds.length) return;
+  try {
+    const today = getLocalTodayKey();
+    const prev = getSeenNewsIdsToday();
+    for (const id of videoIds) {
+      const clean = String(id || '').trim();
+      if (clean) prev.add(clean);
+    }
+    window.localStorage.setItem(
+      SEEN_NEWS_TODAY_KEY,
+      JSON.stringify({ date: today, ids: Array.from(prev).slice(-200) })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 interface RawNewsRow {
   video_id: string;
   title?: string;
@@ -116,12 +155,14 @@ export async function buildCuratedNewsSignal(opts?: {
   countryKeywords?: string[];
   section?: NewsSectionId;
   targetCount?: number;
+  allowStaleFallback?: boolean;
 }): Promise<CuratedNewsSignalResult | null> {
   if (!supabaseUrl || !supabaseAnonKey) return null;
   const countryCode = opts?.countryCode || 'AR';
   const countryName = opts?.countryName || 'Argentina';
   const section = opts?.section || 'all';
   const targetCount = opts?.targetCount ?? 12;
+  const allowStaleFallback = Boolean(opts?.allowStaleFallback);
 
   try {
     const qs = new URLSearchParams({
@@ -141,6 +182,19 @@ export async function buildCuratedNewsSignal(opts?: {
     const rawRows = (await resp.json()) as RawNewsRow[];
     if (!Array.isArray(rawRows) || rawRows.length < 3) return null;
 
+    // Compuerta de frescura real: si la noticia más nueva en youapp_index tiene > 8 horas,
+    // devolver null para que actúe el buscador en vivo de noticias de HOY (salvo fallback explícito).
+    if (!allowStaleFallback) {
+      const newestMs = rawRows.reduce((max, r) => {
+        const ms = r?.published_at ? Date.parse(r.published_at) : 0;
+        return Number.isFinite(ms) && ms > max ? ms : max;
+      }, 0);
+      if (!newestMs || Date.now() - newestMs > MAX_FRESH_INDEX_AGE_MS) {
+        return null;
+      }
+    }
+
+    const seenToday = getSeenNewsIdsToday();
     const kwLow = (opts?.countryKeywords || []).map((k) => k.toLowerCase()).filter(Boolean);
     const cleanRows = rawRows.filter((r) => {
       const vid = String(r?.video_id || '').trim();
@@ -155,7 +209,11 @@ export async function buildCuratedNewsSignal(opts?: {
 
     if (cleanRows.length < 3) return null;
 
-    const enriched = cleanRows.map((row) => {
+    // Anti-repetición diaria de noticias: priorizar las que todavía no viste hoy
+    const unseenCleanRows = cleanRows.filter((r) => !seenToday.has(String(r.video_id || '').trim()));
+    const prioritizedRows = unseenCleanRows.length >= 6 ? unseenCleanRows : cleanRows;
+
+    const enriched = prioritizedRows.map((row) => {
       const hay = `${row.creator_name || ''} ${row.title || ''}`;
       const isLocal =
         countryCode === 'AR'
@@ -300,6 +358,8 @@ export async function buildCuratedNewsSignal(opts?: {
     const curatorIntro = topHeadline
       ? `Abriendo tu Noticiero ATLAS de ${countryName}. Arrancamos con: ${topHeadline}.`
       : `Abriendo tu Noticiero ATLAS curado con lo último de hoy en ${countryName}.`;
+
+    recordSeenNewsIdsToday(videos.map((v) => v.videoId));
 
     return {
       signal,

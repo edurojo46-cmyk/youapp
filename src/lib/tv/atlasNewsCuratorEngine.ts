@@ -195,6 +195,7 @@ export async function buildCuratedNewsSignal(opts?: {
     }
 
     const seenToday = getSeenNewsIdsToday();
+    const nowMs = Date.now();
     const kwLow = (opts?.countryKeywords || []).map((k) => k.toLowerCase()).filter(Boolean);
     const cleanRows = rawRows.filter((r) => {
       const vid = String(r?.video_id || '').trim();
@@ -204,6 +205,12 @@ export async function buildCuratedNewsSignal(opts?: {
       if (FLUFF_REJECT_RE.test(title)) return false;
       const dur = Number(r.duration_seconds || 270);
       if (dur < 60 || dur > 7200) return false;
+      if (!allowStaleFallback) {
+        const pubMs = r?.published_at ? Date.parse(r.published_at) : 0;
+        if (!Number.isFinite(pubMs) || pubMs <= 0 || nowMs - pubMs > 24 * 60 * 60 * 1000) {
+          return false;
+        }
+      }
       return true;
     });
 

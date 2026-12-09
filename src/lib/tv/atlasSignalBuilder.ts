@@ -1546,12 +1546,13 @@ export function isBlockedNewsCandidate(
   title: string,
   channelName: string,
   publishedTs?: number,
-  nowMs = Date.now()
+  nowMs = Date.now(),
+  maxAgeDays = 120
 ): boolean {
   const isTrustedOutlet = TOP_AR_OUTLETS_RE.test(channelName) || TOP_INTL_OUTLETS_RE.test(channelName);
   if (publishedTs && publishedTs > 0) {
     const ageDays = (nowMs - publishedTs) / 86_400_000;
-    if (ageDays > 120) return true;
+    if (ageDays > maxAgeDays) return true;
   }
   if (isTrustedOutlet) return false;
   const hay = `${title} ${channelName}`;
@@ -2055,7 +2056,15 @@ export async function buildAtlasDraftSignal(opts: {
           !/^(noticias?|actualidad|hoy|argentina|ultimo momento|último momento|noticias? de hoy|noticias? argentina)$/i.test(
             cleanTopic.trim()
           );
-        if (isBlockedNewsCandidate(it.title, it.channelName, isSpecificTopicEarly ? undefined : it.publishedTs)) {
+        if (
+          isBlockedNewsCandidate(
+            it.title,
+            it.channelName,
+            isSpecificTopicEarly ? undefined : it.publishedTs,
+            Date.now(),
+            isSpecificTopicEarly ? 120 : 1.5
+          )
+        ) {
           continue;
         }
       }
@@ -2114,7 +2123,7 @@ export async function buildAtlasDraftSignal(opts: {
       cleanTopic.trim()
     );
   const newsMaxAgeDays =
-    effectiveStyle === 'noticias' && axes.era !== 'retro' ? 7 : undefined;
+    effectiveStyle === 'noticias' && axes.era !== 'retro' ? 1 : undefined;
   const preferredIndexLang: 'es' | 'en' | 'any' =
     effectiveStyle === 'musica' ? 'any' : isEnglishMarket ? 'en' : 'es';
   const docCuratedTag = isEnglishMarket ? 'doc-curado-en' : 'doc-curado';

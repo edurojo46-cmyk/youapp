@@ -214,15 +214,25 @@ export default function Home() {
         count: 14
       });
       if (draftNews && draftNews.videos?.length) {
+        const nowMs = Date.now();
+        const MAX_24H_MS = 24 * 60 * 60 * 1000;
+        const MAX_36H_MS = 36 * 60 * 60 * 1000;
+        const onlyToday = draftNews.videos
+          .filter((v) => v.publishedTs && nowMs - v.publishedTs <= MAX_24H_MS)
+          .sort((a, b) => (b.publishedTs || 0) - (a.publishedTs || 0));
+        const within36h = draftNews.videos
+          .filter((v) => v.publishedTs && nowMs - v.publishedTs <= MAX_36H_MS)
+          .sort((a, b) => (b.publishedTs || 0) - (a.publishedTs || 0));
+        const freshPool = onlyToday.length >= 4 ? onlyToday : within36h.length >= 4 ? within36h : draftNews.videos;
         const seenToday = getSeenNewsIdsToday();
-        const unseenLive = draftNews.videos.filter((v) => v.videoId && !seenToday.has(v.videoId));
-        const chosenLive = (unseenLive.length >= 6 ? unseenLive : draftNews.videos).slice(0, 12);
+        const unseenLive = freshPool.filter((v) => v.videoId && !seenToday.has(v.videoId));
+        const chosenLive = (unseenLive.length >= 4 ? unseenLive : freshPool).slice(0, 12);
         recordSeenNewsIdsToday(chosenLive.map((v) => v.videoId));
         const sig = convertAtlasDraftToCustomSignal(
           { ...draftNews, videos: chosenLive },
           `📰 Noticiero ATLAS · ${countryName}`,
           {
-            subtitle: `Lo último de hoy en vivo en ${countryName}`,
+            subtitle: `Solo noticias de HOY en ${countryName} (< 24 h)`,
             visibility: 'public',
             autoRefreshLive: true
           }

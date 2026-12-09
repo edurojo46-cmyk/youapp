@@ -31,18 +31,12 @@ interface SummaryBeat {
 let avatarIsActive = false;
 const SMART_SUMMARY_RAM_CACHE = new Map<string, SummaryBeat[]>();
 
-async function fetchCuratedMusicRadioBeats(
-  vid: string,
-  rawTitle: string,
-  rawChannel: string,
-  dur: number,
-  timeoutMs = 4500
-): Promise<SummaryBeat[] | null> {
+async function fetchPermanentAtlasSummary(vid: string, timeoutMs = 2500): Promise<SummaryBeat[] | null> {
   if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
   try {
     const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
-    const idxRes = await fetch(
-      `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&provider=eq.youtube&provider_content_id=eq.${encodeURIComponent(vid)}&limit=1`,
+    const r = await fetch(
+      `${base}/rest/v1/atlas_video_summaries?select=beats&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
       {
         headers: {
           apikey: supabaseAnonKey,
@@ -52,100 +46,194 @@ async function fetchCuratedMusicRadioBeats(
         signal: AbortSignal.timeout(timeoutMs)
       }
     );
-    const rows = idxRes.ok ? await idxRes.json() : [];
+    if (!r.ok) return null;
+    const rows = await r.json().catch(() => []);
+    const beats = Array.isArray(rows) && Array.isArray(rows[0]?.beats) ? rows[0].beats : null;
+    if (beats && beats.length >= 1 && beats.every((b: any) => typeof b?.text === 'string' && b.text.length >= 15)) {
+      return beats as SummaryBeat[];
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function parseArtistAndWork(rawTitle: string, rawChannel: string): { artist: string; work: string } {
+  const cleaned = String(rawTitle || '')
+    .replace(/\([^)]*(official|oficial|remaster|audio|video|hd|4k|lyric|live|vivo|pel[ií]cula completa|full movie|subtitulada|espa[ñn]ol|latino)[^)]*\)/gi, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\b(pel[ií]cula completa|full movie|subtitulada al espa[ñn]ol|en espa[ñn]ol latino|audio latino|official music video|official lyric video|official audio|official video)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Quitar prefijos de ciclo tipo "Jazz Està Morto: Arthur Verocai - Sylvia"
+  const afterColon = cleaned.includes(':') ? cleaned.split(':').slice(1).join(':').trim() : cleaned;
+  const candidate = afterColon.length >= 4 ? afterColon : cleaned;
+
+  const dashParts = candidate.split(/\s+[-–—]\s+/);
+  if (dashParts.length >= 2) {
+    const left = dashParts[0].trim();
+    const right = dashParts.slice(1).join(' - ').trim();
+    if (left.length >= 2 && left.length <= 50 && right.length >= 2) {
+      return { artist: left, work: right };
+    }
+  }
+
+  const cleanChannel = String(rawChannel || '')
+    .replace(/\s*-\s*Topic$/i, '')
+    .replace(/VEVO$/i, '')
+    .trim();
+  const isGenericUploader = /^(artdontsleep|music|mouse|cine|peliculas|películas|clasicos|clásicos|movies|archive|youtube|channel|tv|radio)/i.test(cleanChannel);
+  return {
+    artist: isGenericUploader ? '' : cleanChannel,
+    work: candidate || cleaned
+  };
+}
+
+async function fetchWikipediaEsExtract(query: string, timeoutMs = 2600): Promise<{ title: string; extract: string } | null> {
+  const q = query.trim();
+  if (q.length < 3) return null;
+  try {
+    const searchUrl = `https://es.wikipedia.org/w/api.php?origin=*&action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=3&utf8=1&format=json`;
+    const sr = await fetch(searchUrl, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!sr.ok) return null;
+    const sData = await sr.json().catch(() => null);
+    const hits: Array<{ title?: string; snippet?: string }> = sData?.query?.search || [];
+    const pick = hits.find(
+      (h) => h?.title && !/desambiguaci[oó]n|anexo:|categor[ií]a:/i.test(h.title)
+    );
+    if (!pick?.title) return null;
+
+    const sumUrl = `https://es.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pick.title)}`;
+    const sumRes = await fetch(sumUrl, { signal: AbortSignal.timeout(timeoutMs) });
+    if (!sumRes.ok) return null;
+    const sum = await sumRes.json().catch(() => null);
+    if (!sum || sum.type === 'disambiguation') return null;
+    const extract = String(sum.extract || '').replace(/\s+/g, ' ').trim();
+    if (extract.length < 95) return null;
+    return { title: String(sum.title || pick.title), extract };
+  } catch {
+    return null;
+  }
+}
+
+function takeCleanSentences(text: string, maxChars: number): string {
+  const sentences = text
+    .replace(/\([^)]{1,80}\)/g, '')
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 25);
+  let out = '';
+  for (const s of sentences) {
+    if ((out + ' ' + s).trim().length > maxChars) break;
+    out = (out ? out + ' ' : '') + s;
+  }
+  return out || text.slice(0, maxChars).trim();
+}
+
+async function fetchAtlasEncyclopedicBeats(
+  vid: string,
+  rawTitle: string,
+  rawChannel: string,
+  dur: number,
+  timeoutMs = 3800
+): Promise<SummaryBeat[] | null> {
+  if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+  try {
+    const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+    const { artist, work } = parseArtistAndWork(rawTitle, rawChannel);
+
+    // Detectar si es podcast/entrevista (esos NO están en Wikipedia → dejarlos para video-smart-summary)
+    if (/\b(podcast|entrevista|charla|episodio|ep\.\s*\d|conferencia|programa completo)\b/i.test(rawTitle)) {
+      return null;
+    }
+
+    const idxPromise = fetch(
+      `${base}/rest/v1/youapp_index?select=title,creator_name,tags,duration_seconds,published_at&provider=eq.youtube&provider_content_id=eq.${encodeURIComponent(vid)}&limit=1`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(Math.min(timeoutMs, 2600))
+      }
+    )
+      .then((r) => (r.ok ? r.json() : []))
+      .catch(() => []);
+
+    const isLikelyMovie = dur >= 2700 || /\b(pel[ií]cula|film|movie|cinema)\b/i.test(rawTitle);
+    const wikiWorkQuery = isLikelyMovie
+      ? `${work} película`
+      : artist
+        ? `${work} ${artist} canción`
+        : `${work} canción`;
+
+    const [rows, wikiWork, wikiArtist] = await Promise.all([
+      idxPromise,
+      fetchWikipediaEsExtract(wikiWorkQuery, 2600),
+      !isLikelyMovie && artist && artist.length >= 3
+        ? fetchWikipediaEsExtract(`${artist} músico`, 2600)
+        : Promise.resolve(null)
+    ]);
+
     const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
     const tags: string[] = Array.isArray(row?.tags) ? row.tags.map(String) : [];
-    const isCuratedMusic =
-      tags.some((t) => t === 'joya-oculta' || t === 'musica-oro' || t === 'musica-platino' || t === 'indice:diamante') &&
-      !tags.some((t) => t === 'cine-oro' || t === 'documental' || t === 'formato:documental' || t === 'formato:pelicula');
-
-    if (!row || !isCuratedMusic) return null;
-
-    const cleanArtist = String(row.creator_name || rawChannel || '')
-      .replace(/\s*-\s*Topic$/i, '')
-      .replace(/VEVO$/i, '')
-      .trim();
-    const cleanTrackTitle = String(row.title || rawTitle || 'este tema')
-      .replace(/\([^)]*(official|oficial|remaster|audio|video|hd|4k|lyric)[^)]*\)/gi, '')
-      .replace(/\[[^\]]*\]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    const vaultLabel = tags.includes('indice:diamante')
-      ? 'Diamante'
-      : tags.includes('musica-platino')
-        ? 'Platino'
-        : tags.includes('musica-oro')
-          ? 'Música Oro'
-          : 'Joyas Ocultas';
-
-    const SCENE_LABELS: Array<[string, string]> = [
-      ['brasil-culto', 'la música popular y bossa nova de Brasil'],
-      ['oro-argentina', 'la música argentina y rioplatense'],
-      ['rioplatense-culto', 'el culto rioplatense'],
-      ['folklore-culto', 'el folklore de raíz'],
-      ['tango-culto', 'el tango de oro'],
-      ['oro-soul', 'el soul clásico y el groove analógico'],
-      ['rare-soul', 'el rare soul de archivo'],
-      ['neo-soul', 'el neo-soul moderno'],
-      ['oro-jazz', 'el jazz de colección'],
-      ['spiritual-jazz', 'el jazz espiritual'],
-      ['blues-archivo', 'el blues de archivo'],
-      ['chanson-cine', 'la canción francesa y el cine europeo'],
-      ['city-pop', 'el city pop japonés'],
-      ['afrobeat', 'el afrobeat y el pulso africano'],
-      ['latam-cumbia', 'la cumbia clásica y festiva'],
-      ['latam-salsa', 'la salsa brava'],
-      ['latam-rock-es', 'el rock en español'],
-      ['flamenco-culto', 'el flamenco de raíz'],
-      ['clasica-intima', 'la música clásica íntima'],
-      ['voces-femeninas', 'las grandes voces femeninas']
-    ];
-    const matchedScenes = SCENE_LABELS.filter(([k]) => tags.includes(k)).map(([, lbl]) => lbl).slice(0, 2);
-    const pubYear =
-      typeof row.published_at === 'string' && /^\d{4}/.test(row.published_at)
-        ? row.published_at.slice(0, 4)
-        : '';
-    const viewsNum = Number(row.views || 0);
-    const viewsText =
-      viewsNum >= 1_000_000
-        ? `más de ${(viewsNum / 1_000_000).toFixed(1).replace('.0', '')} millones de reproducciones`
-        : viewsNum >= 100_000
-          ? `más de ${Math.round(viewsNum / 1000)} mil reproducciones`
-          : '';
-
-    const effectiveDur = Number(row.duration_seconds || dur || 0);
-    const isLongSession = effectiveDur >= 1200;
-    const beat1Text = cleanArtist
-      ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(effectiveDur)})` : ''}.`
-      : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP${isLongSession ? ` (${formatDurationSpoken(effectiveDur)})` : ''}.`;
-
-    const sceneParts: string[] = [];
-    if (matchedScenes.length > 0) {
-      sceneParts.push(`Pertenece al universo de ${matchedScenes.join(' y ')}.`);
+    if (tags.includes('podcast-oro') || tags.includes('repetidora-podcast')) {
+      return null;
     }
-    if (viewsText) {
-      sceneParts.push(`En YouTube suma ${viewsText}${pubYear ? ` desde ${pubYear}` : ''}.`);
-    } else if (pubYear) {
-      sceneParts.push(`Publicada en ${pubYear} y verificada en calidad limpia por ATLAS.`);
+
+    // Verificar que el resultado de Wikipedia realmente corresponda a la obra o al artista
+    const norm = (s: string) =>
+      s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const workTokens = norm(work).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+    const artistTokens = norm(artist).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+
+    const workMatches =
+      wikiWork &&
+      (workTokens.some((t) => norm(wikiWork.title + ' ' + wikiWork.extract).includes(t)) &&
+        (artistTokens.length === 0 || artistTokens.some((t) => norm(wikiWork.title + ' ' + wikiWork.extract).includes(t))));
+
+    const artistMatches =
+      wikiArtist &&
+      artistTokens.length > 0 &&
+      artistTokens.some((t) => norm(wikiArtist.title).includes(t));
+
+    if (!workMatches && !artistMatches) {
+      return null; // No inventar ni dar ficha pobre → dejar pasar a `video-smart-summary` (Gemini)
     }
-    const beat2Text =
-      sceneParts.join(' ') ||
-      `Una pieza elegida por su textura sonora y afinidad dentro de tu sesión de ${vaultLabel}.`;
 
-    const extraCredit = cleanDescriptionForSpeech(String(row.description || ''))
-      .find((s) => !/provided to youtube|auto-generated|released on|℗|©/i.test(s));
-    const beat3Text = extraCredit
-      ? `${extraCredit}. Seguí disfrutando este tema en YOUAPP.`
-      : `Curada por ATLAS para sonar con continuidad y sin cortes. Seguí disfrutándola.`;
+    const vaultLabel = tags.includes('cine-diamante')
+      ? 'Cine Diamante'
+      : tags.includes('cine-oro')
+        ? 'Cine Oro'
+        : tags.includes('indice:diamante')
+          ? 'Diamante'
+          : tags.includes('musica-platino')
+            ? 'Platino'
+            : tags.includes('musica-oro')
+              ? 'Música Oro'
+              : tags.includes('joya-oculta')
+                ? 'Joyas Ocultas'
+                : 'YOUAPP';
 
-    const fullRadioText = [beat1Text, beat2Text, beat3Text]
-      .filter(Boolean)
-      .join(' ')
-      .replace(/\s+/g, ' ')
-      .trim()
-      .slice(0, 620);
+    let narrative = '';
+    if (isLikelyMovie && workMatches && wikiWork) {
+      const synopsis = takeCleanSentences(wikiWork.extract, 460);
+      narrative = `Estás viendo ${wikiWork.title}${vaultLabel !== 'YOUAPP' ? `, parte de ${vaultLabel}` : ''}. ${synopsis} Tocá Ver completo para seguir disfrutándola en YOUAPP.`;
+    } else if (workMatches && wikiWork) {
+      const story = takeCleanSentences(wikiWork.extract, 440);
+      narrative = `Estás escuchando ${work}${artist ? ` de ${artist}` : ''}${vaultLabel !== 'YOUAPP' ? `, joya de la bóveda ${vaultLabel}` : ''}. ${story}`;
+    } else if (artistMatches && wikiArtist) {
+      const bio = takeCleanSentences(wikiArtist.extract, 430);
+      narrative = `Estás escuchando ${work}, interpretada por ${wikiArtist.title}${vaultLabel !== 'YOUAPP' ? ` en la bóveda ${vaultLabel}` : ''}. ${bio}`;
+    }
 
-    return [{ label: `Ficha ${vaultLabel}`, text: fullRadioText, seekSec: 0 }];
+    narrative = narrative.replace(/\s+/g, ' ').trim().slice(0, 620);
+    if (narrative.length < 110) return null;
+
+    return [{ label: `ATLAS · ${vaultLabel}`, text: narrative, seekSec: 0 }];
   } catch {
     return null;
   }
@@ -259,11 +347,17 @@ export const AvatarSummaryOverlay: React.FC = () => {
     const dur = Number(currentPlayingBlock?.durationSec || blkAny?.contentItem?.durationSec || 0);
     const timer = window.setTimeout(() => {
       if (SMART_SUMMARY_RAM_CACHE.has(vid)) return;
-      void fetchCuratedMusicRadioBeats(vid, rawTitle, rawChannel, dur, 3500).then((musicBeats) => {
-        if (musicBeats && musicBeats.length > 0) {
-          SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
+      void (async () => {
+        const perm = await fetchPermanentAtlasSummary(vid, 2200);
+        if (perm && perm.length > 0) {
+          SMART_SUMMARY_RAM_CACHE.set(vid, perm);
+          return;
         }
-      });
+        const wikiBeats = await fetchAtlasEncyclopedicBeats(vid, rawTitle, rawChannel, dur, 3200);
+        if (wikiBeats && wikiBeats.length > 0) {
+          SMART_SUMMARY_RAM_CACHE.set(vid, wikiBeats);
+        }
+      })();
     }, 1200);
     return () => window.clearTimeout(timer);
   }, [currentPlayingBlock]);
@@ -531,15 +625,29 @@ export const AvatarSummaryOverlay: React.FC = () => {
       return;
     }
 
-    // 0. Modo Locutor ATLAS (US$ 0 · 0 IA): si es música curada de Joyas/Oro/Platino/Diamante
-    // (tema suelto, recital o álbum completo de cualquier duración), presentar la ficha radial
-    // real en < 0,3 s usando los metadatos curados de `youapp_index`.
+    // 1. Biblioteca permanente de ATLAS (`atlas_video_summaries`, ~0,2 s · 0 IA · calidad 10/10)
+    // Funciona para Música, Películas y Podcasts ya guardados en la base.
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
-      const musicBeats = await fetchCuratedMusicRadioBeats(vid, rawTitle, rawChannel, dur, 4500);
-      if (musicBeats && musicBeats.length > 0) {
-        SMART_SUMMARY_RAM_CACHE.set(vid, musicBeats);
-        setBeats(musicBeats);
-        beatsRef.current = musicBeats;
+      const permBeats = await fetchPermanentAtlasSummary(vid, 2600);
+      if (permBeats && permBeats.length > 0) {
+        SMART_SUMMARY_RAM_CACHE.set(vid, permBeats);
+        setBeats(permBeats);
+        beatsRef.current = permBeats;
+        setLoading(false);
+        playBeat(0);
+        return;
+      }
+    }
+
+    // 2. ATLAS Enciclopédico en vivo (0 IA · ~0,5 s · US$ 0):
+    // Extrae artista/obra real + historia o sinopsis real en Wikipedia ES (para Música y Películas).
+    // Si no encuentra historia real (o es un Podcast), continúa directo a `video-smart-summary`.
+    if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+      const wikiBeats = await fetchAtlasEncyclopedicBeats(vid, rawTitle, rawChannel, dur, 3800);
+      if (wikiBeats && wikiBeats.length > 0) {
+        SMART_SUMMARY_RAM_CACHE.set(vid, wikiBeats);
+        setBeats(wikiBeats);
+        beatsRef.current = wikiBeats;
         setLoading(false);
         playBeat(0);
         return;

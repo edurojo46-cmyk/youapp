@@ -925,10 +925,31 @@ function sequenceTracksFipKexp<
         if (slot === 4 || slot === 9) penalty -= 1.1;
       }
 
-      // V — Variedad: evitar 2 del mismo pilar seguidos (salvo sorpresa puenteada)
-      if (prev && cand.pillar === prev.pillar && !isBridgedSurprise) penalty += 2.1;
-      // C — Continuidad de textura sonora (evita saltos bruscos íntimo -> guitarrero)
-      if (prev && slot !== peakSlot) penalty += textureJumpPenalty(prev.texture, cand.texture);
+      // RESONANCIA COMO REGLA GENERAL (A -> B):
+      // 1) Cero saltos bruscos de energía (máx. ±1 entre canciones consecutivas; nunca rock fuerte -> balada lenta sin puente)
+      if (prev) {
+        const energyDiff = Math.abs(cand.energy - prev.energy);
+        if (energyDiff <= 1) penalty -= 0.85;
+        else if (energyDiff === 2) penalty += 4.2;
+        else penalty += 9.5;
+      }
+
+      // 2) Puente de Resonancia obligatorio en cada transición (textura, energía continua, época, idioma o linaje)
+      if (prevEntry && prev) {
+        let resonanceBridges = 0;
+        if (cand.texture === prev.texture) resonanceBridges++;
+        if (Math.abs(cand.energy - prev.energy) <= 1) resonanceBridges++;
+        if (prevEntry.eraYear && item.eraYear && Math.abs(item.eraYear - prevEntry.eraYear) <= 18) resonanceBridges++;
+        if (item.lang === prevEntry.lang) resonanceBridges++;
+        if (cand.pillar === prev.pillar) resonanceBridges++;
+        if (resonanceBridges >= 2) penalty -= 2.0;
+        else if (resonanceBridges === 0) penalty += 4.8;
+      }
+
+      // V — Variedad suave: favorece deriva entre países/géneros sin romper la resonancia
+      if (prev && cand.pillar === prev.pillar && !isBridgedSurprise) penalty += 1.2;
+      // C — Continuidad estricta de textura sonora en TODOS los puestos (evita saltos íntimo <-> guitarrero)
+      if (prev) penalty += textureJumpPenalty(prev.texture, cand.texture) * 1.4;
 
       // #1 Puentes graduales de Época y Sonido (no chocar 1958 directo con 2024)
       if (prevEntry?.eraYear && item.eraYear) {

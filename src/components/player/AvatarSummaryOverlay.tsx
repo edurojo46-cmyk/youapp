@@ -197,16 +197,24 @@ export const AvatarSummaryOverlay: React.FC = () => {
     setIsPaused(false);
     const beat = list[idx];
 
-    // Mover el video de fondo a la escena correspondiente (silenciado para que no pise al Avatar)
-    try {
-      const api = usePlayerStore.getState().playerApi as any;
-      api?.mute?.();
-      if (typeof api?.seek === 'function') void api.seek(beat.seekSec);
-      else if (typeof api?.seekTo === 'function') void api.seekTo(beat.seekSec);
-      api?.play?.();
-    } catch {
-      // ignore
-    }
+    // Silenciar la música/video recién en el instante exacto en que empieza a hablar la presentadora
+    // (evita la pausa de silencio mientras se descarga/prepara el audio de voz).
+    let bgMutedForBeat = false;
+    const muteAndSyncVideoOnSpeechStart = () => {
+      if (bgMutedForBeat) return;
+      bgMutedForBeat = true;
+      try {
+        const api = usePlayerStore.getState().playerApi as any;
+        api?.mute?.();
+        if (beat.seekSec > 0) {
+          if (typeof api?.seek === 'function') void api.seek(beat.seekSec);
+          else if (typeof api?.seekTo === 'function') void api.seekTo(beat.seekSec);
+        }
+        api?.play?.();
+      } catch {
+        // ignore
+      }
+    };
 
     const advanceNext = () => {
       if (!openRef.current || playNonceRef.current !== myNonce) return;
@@ -233,7 +241,10 @@ export const AvatarSummaryOverlay: React.FC = () => {
           utter.rate = 1.0;
           utter.pitch = 1.0;
           if (voice) utter.voice = voice;
-          utter.onstart = () => setIsSpeaking(true);
+          utter.onstart = () => {
+            muteAndSyncVideoOnSpeechStart();
+            setIsSpeaking(true);
+          };
           utter.onend = () => {
             setIsSpeaking(false);
             fallbackTimerRef.current = window.setTimeout(advanceNext, 450);
@@ -250,7 +261,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
         }
       }
 
-      // Si la voz está silenciada o el dispositivo no tiene TTS, avanza leyendo subtítulos (11 s por acto)
+      // Si la voz está silenciada o el dispositivo no tiene TTS, silencia al mostrar subtítulos (11 s por acto)
+      muteAndSyncVideoOnSpeechStart();
       setIsSpeaking(true);
       fallbackTimerRef.current = window.setTimeout(advanceNext, 11000);
     };
@@ -260,7 +272,6 @@ export const AvatarSummaryOverlay: React.FC = () => {
       if (getPiperTtsStatus() === 'idle') {
         void ensurePiperVoiceReady();
       }
-      setIsSpeaking(true);
       const prefetchAudioBlob = async (text: string): Promise<string | null> => {
         const url = await synthesizePiperBlobUrl(text);
         if (!url) return null;
@@ -299,6 +310,11 @@ export const AvatarSummaryOverlay: React.FC = () => {
         const audio = new Audio(audioUrl);
         audio.playbackRate = 1.02;
         piperAudioRef.current = audio;
+        audio.onplaying = () => {
+          if (!openRef.current || playNonceRef.current !== myNonce) return;
+          muteAndSyncVideoOnSpeechStart();
+          setIsSpeaking(true);
+        };
         audio.onended = () => {
           setIsSpeaking(false);
           advanceNext();

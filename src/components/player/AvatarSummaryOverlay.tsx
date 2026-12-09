@@ -340,6 +340,121 @@ export const AvatarSummaryOverlay: React.FC = () => {
     let dbTags: string[] = [];
     let semanticMoments: Array<{ startSec: number; title: string; summary?: string }> = [];
 
+    // 0. Modo Locutor ATLAS (US$ 0 · 0 IA): si es una canción curada de Joyas/Oro/Platino/Diamante,
+    // presentar la ficha radial real en < 0,3 s usando los metadatos curados de `youapp_index`.
+    if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid) && dur <= 780) {
+      try {
+        const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+        const idxRes = await fetch(
+          `${base}/rest/v1/youapp_index?select=title,description,creator_name,tags,duration_seconds,views,published_at&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
+          {
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`,
+              Accept: 'application/json'
+            },
+            signal: AbortSignal.timeout(1800)
+          }
+        );
+        const rows = idxRes.ok ? await idxRes.json() : [];
+        const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+        const tags: string[] = Array.isArray(row?.tags) ? row.tags.map(String) : [];
+        const isCuratedMusic =
+          tags.some((t) => t === 'joya-oculta' || t === 'musica-oro' || t === 'musica-platino' || t === 'indice:diamante') &&
+          !tags.some((t) => t === 'cine-oro' || t === 'documental' || t === 'formato:documental' || t === 'formato:pelicula');
+
+        if (row && isCuratedMusic) {
+          const cleanArtist = String(row.creator_name || rawChannel || '')
+            .replace(/\s*-\s*Topic$/i, '')
+            .replace(/VEVO$/i, '')
+            .trim();
+          const cleanTrackTitle = String(row.title || rawTitle || 'este tema')
+            .replace(/\([^)]*(official|oficial|remaster|audio|video|hd|4k|lyric)[^)]*\)/gi, '')
+            .replace(/\[[^\]]*\]/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+          const vaultLabel = tags.includes('indice:diamante')
+            ? 'Diamante'
+            : tags.includes('musica-platino')
+              ? 'Platino'
+              : tags.includes('musica-oro')
+                ? 'Música Oro'
+                : 'Joyas Ocultas';
+
+          const SCENE_LABELS: Array<[string, string]> = [
+            ['brasil-culto', 'la música popular y bossa nova de Brasil'],
+            ['oro-argentina', 'la música argentina y rioplatense'],
+            ['rioplatense-culto', 'el culto rioplatense'],
+            ['folklore-culto', 'el folklore de raíz'],
+            ['tango-culto', 'el tango de oro'],
+            ['oro-soul', 'el soul clásico y el groove analógico'],
+            ['rare-soul', 'el rare soul de archivo'],
+            ['neo-soul', 'el neo-soul moderno'],
+            ['oro-jazz', 'el jazz de colección'],
+            ['spiritual-jazz', 'el jazz espiritual'],
+            ['blues-archivo', 'el blues de archivo'],
+            ['chanson-cine', 'la canción francesa y el cine europeo'],
+            ['city-pop', 'el city pop japonés'],
+            ['afrobeat', 'el afrobeat y el pulso africano'],
+            ['latam-cumbia', 'la cumbia clásica y festiva'],
+            ['latam-salsa', 'la salsa brava'],
+            ['latam-rock-es', 'el rock en español'],
+            ['flamenco-culto', 'el flamenco de raíz'],
+            ['clasica-intima', 'la música clásica íntima'],
+            ['voces-femeninas', 'las grandes voces femeninas']
+          ];
+          const matchedScenes = SCENE_LABELS.filter(([k]) => tags.includes(k)).map(([, lbl]) => lbl).slice(0, 2);
+          const pubYear =
+            typeof row.published_at === 'string' && /^\d{4}/.test(row.published_at)
+              ? row.published_at.slice(0, 4)
+              : '';
+          const viewsNum = Number(row.views || 0);
+          const viewsText =
+            viewsNum >= 1_000_000
+              ? `más de ${(viewsNum / 1_000_000).toFixed(1).replace('.0', '')} millones de reproducciones`
+              : viewsNum >= 100_000
+                ? `más de ${Math.round(viewsNum / 1000)} mil reproducciones`
+                : '';
+
+          const beat1Text = cleanArtist
+            ? `Estás escuchando ${cleanTrackTitle}, de ${cleanArtist}, seleccionada en la bóveda ${vaultLabel} de YOUAPP.`
+            : `Estás escuchando ${cleanTrackTitle}, parte de la bóveda ${vaultLabel} de YOUAPP.`;
+
+          const sceneParts: string[] = [];
+          if (matchedScenes.length > 0) {
+            sceneParts.push(`Pertenece al universo de ${matchedScenes.join(' y ')}.`);
+          }
+          if (viewsText) {
+            sceneParts.push(`En YouTube suma ${viewsText}${pubYear ? ` desde ${pubYear}` : ''}.`);
+          } else if (pubYear) {
+            sceneParts.push(`Publicada en ${pubYear} y verificada en calidad limpia por ATLAS.`);
+          }
+          const beat2Text =
+            sceneParts.join(' ') ||
+            `Una pieza elegida por su textura sonora y afinidad dentro de tu sesión de ${vaultLabel}.`;
+
+          const extraCredit = cleanDescriptionForSpeech(String(row.description || ''))
+            .find((s) => !/provided to youtube|auto-generated|released on|℗|©/i.test(s));
+          const beat3Text = extraCredit
+            ? `${extraCredit}. Seguí disfrutando este tema en YOUAPP.`
+            : `Curada por ATLAS para sonar con continuidad y sin cortes. Seguí disfrutándola.`;
+
+          const musicBeats: SummaryBeat[] = [
+            { label: `Ficha ${vaultLabel}`, text: beat1Text, seekSec: 0 },
+            { label: 'Escena y recepción', text: beat2Text, seekSec: Math.min(Math.max(15, Math.round(dur * 0.25)), Math.max(15, dur - 20)) },
+            { label: 'Curaduría ATLAS', text: beat3Text, seekSec: Math.min(Math.max(30, Math.round(dur * 0.55)), Math.max(30, dur - 15)) }
+          ];
+          setBeats(musicBeats);
+          beatsRef.current = musicBeats;
+          setLoading(false);
+          playBeat(0);
+          return;
+        }
+      } catch {
+        // continuar con el flujo estándar
+      }
+    }
+
     // 1. Consultar primero nuestra Edge Function `video-smart-summary` (transcripción real + capítulos + descripción + Wikipedia ES)
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
       try {

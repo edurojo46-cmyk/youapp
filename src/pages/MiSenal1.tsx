@@ -5428,79 +5428,6 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  {activeSignal && (() => {
-                    const isSignalSaved = Boolean(activeSignal.id && savedSignalsById?.[activeSignal.id]);
-                    return (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const nowIso = new Date().toISOString();
-                          const toSave = {
-                            ...activeSignal,
-                            updated_at: nowIso,
-                            updatedAt: nowIso
-                          };
-                          saveSignalToOwn(toSave as any);
-                          void persistSignal(toSave as any);
-                          const firstThumb =
-                            effectiveSchedule[0]?.contentItem?.thumbnailUrl ||
-                            (effectiveSchedule[0]?.contentItem?.providerId
-                              ? `https://i.ytimg.com/vi/${effectiveSchedule[0].contentItem.providerId}/hqdefault.jpg`
-                              : undefined);
-                          setSocialGraph((prev) =>
-                            prev.followedSignalIds.includes(toSave.id)
-                              ? prev
-                              : toggleFollowSignalWithMeta(prev, {
-                                  id: toSave.id,
-                                  name: toSave.name || 'Mi Señal',
-                                  route: `/misenal1?signal=${encodeURIComponent(toSave.id)}`,
-                                  thumbnailUrl: firstThumb,
-                                  videoCount: effectiveSchedule.length
-                                }).graph
-                          );
-                          setCuratedToast(`✓ Señal «${toSave.name}» guardada en Señales y Mis Listas.`);
-                        }}
-                        title={
-                          isSignalSaved
-                            ? 'Esta señal entera ya está guardada en Mis Listas y Señales'
-                            : 'Guardar la señal entera (con todos sus videos) en Mis Listas y Señales'
-                        }
-                        aria-label={isSignalSaved ? 'Señal guardada' : 'Guardar señal'}
-                        style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          height: 32,
-                          padding: '0 13px',
-                          borderRadius: 999,
-                          border: isSignalSaved
-                            ? '1px solid rgba(52, 211, 153, 0.65)'
-                            : '1px solid rgba(251, 191, 36, 0.55)',
-                          background: isSignalSaved
-                            ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.34), rgba(56, 189, 248, 0.24))'
-                            : 'linear-gradient(135deg, rgba(251, 191, 36, 0.28), rgba(245, 158, 11, 0.18))',
-                          backdropFilter: 'blur(14px)',
-                          WebkitBackdropFilter: 'blur(14px)',
-                          color: isSignalSaved ? '#d1fae5' : '#fef3c7',
-                          fontSize: 12,
-                          fontWeight: 700,
-                          letterSpacing: '-0.01em',
-                          cursor: 'pointer',
-                          whiteSpace: 'nowrap',
-                          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.28)'
-                        }}
-                      >
-                        <Bookmark
-                          size={13}
-                          strokeWidth={2.2}
-                          color={isSignalSaved ? '#34d399' : '#fbbf24'}
-                          fill={isSignalSaved ? '#34d399' : 'none'}
-                        />
-                        <span>{isSignalSaved ? 'Señal guardada' : 'Guardar señal'}</span>
-                      </button>
-                    );
-                  })()}
-
                   {activeSignal && (
                     <button
                       type="button"
@@ -5900,19 +5827,23 @@ export default function MiSenal1() {
                       className={`ms-continuous-pill ${isAlreadySaved ? 'on' : ''}`}
                       style={{
                         background: isAlreadySaved
-                          ? 'rgba(10, 132, 255, 0.42)'
+                          ? 'rgba(16, 185, 129, 0.28)'
                           : 'rgba(0, 113, 227, 0.28)',
-                        borderColor: 'rgba(100, 210, 255, 0.6)',
-                        color: '#64d2ff',
-                        padding: '0 8px',
-                        minWidth: 30,
+                        borderColor: isAlreadySaved
+                          ? 'rgba(52, 211, 153, 0.6)'
+                          : 'rgba(100, 210, 255, 0.6)',
+                        color: isAlreadySaved ? '#d1fae5' : '#e0f2fe',
+                        padding: '0 10px',
+                        gap: 5,
                         justifyContent: 'center'
                       }}
                       onClick={() => {
                         if (!activeSignal) return;
+                        const nowIso = new Date().toISOString();
                         const toSave = {
                           ...activeSignal,
-                          updated_at: new Date().toISOString()
+                          updated_at: nowIso,
+                          updatedAt: nowIso
                         };
                         saveSignalToOwn(toSave as any);
                         void persistSignal(toSave as any);
@@ -5942,11 +5873,12 @@ export default function MiSenal1() {
                       aria-label={isAlreadySaved ? 'Señal guardada' : 'Guardar señal'}
                     >
                       <Bookmark
-                        size={14}
+                        size={13}
                         strokeWidth={2.2}
-                        color="#64d2ff"
-                        fill={isAlreadySaved ? '#0a84ff' : 'none'}
+                        color={isAlreadySaved ? '#34d399' : '#64d2ff'}
+                        fill={isAlreadySaved ? '#34d399' : 'none'}
                       />
+                      <span>{isAlreadySaved ? 'Señal ✓' : 'Señal'}</span>
                     </button>
                   );
                 })()}

@@ -487,7 +487,6 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   }, []);
 
   const handleToggleAtlasInPlayerVoiceRef = useRef<() => void>(() => {});
-  handleToggleAtlasInPlayerVoiceRef.current = handleToggleAtlasInPlayerVoice;
 
   useEffect(() => {
     const onExternalToggle = (ev: Event) => {
@@ -1869,6 +1868,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setIsEditingSubtitle(false);
     setAtlasToast('Promoción eliminada');
   };
+
+  handleToggleAtlasInPlayerVoiceRef.current = handleToggleAtlasInPlayerVoice;
 
   return (
     <div ref={rootRef} className={`yapp-pcd-root ${isOpen ? 'is-open' : 'is-collapsed'} ${className}`}>

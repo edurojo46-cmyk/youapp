@@ -292,11 +292,11 @@ export default function ChannelProfile() {
   const [openCommentsBySig, setOpenCommentsBySig] = useState<Record<string, boolean>>({});
   const [commentDraftBySig, setCommentDraftBySig] = useState<Record<string, string>>({});
 
-  // En /perfil el usuario actual es el dueño (si llega con ?view=public queda en modo solo lectura)
-  const isRealOwner = new URLSearchParams(location.search).get('view') !== 'public';
+  // En /perfil el usuario actual es el dueño (si llega con ?view=public o viendo otro usuario queda en modo visitante)
   const viewedUserParam = new URLSearchParams(location.search).get('u')?.trim() || '';
   const viewedUidParam = new URLSearchParams(location.search).get('uid')?.trim() || '';
   const isViewingExternalUser = Boolean(viewedUidParam || viewedUserParam);
+  const isRealOwner = !isViewingExternalUser && new URLSearchParams(location.search).get('view') !== 'public';
   const [externalProfile, setExternalProfile] = useState<LoadedExternalProfile | null>(null);
   const [externalAvatarBroken, setExternalAvatarBroken] = useState(false);
 
@@ -739,7 +739,7 @@ export default function ChannelProfile() {
     }
   };
 
-  const profileSignals = useMemo(() => {
+  const ownProfileSignals = useMemo(() => {
     const out: Array<{
       id: string;
       category: ProfileCardCategory;
@@ -953,6 +953,32 @@ export default function ChannelProfile() {
     return out;
   }, [userSignals, savedSignalsById, activeSignal, favoriteIds, profileDeleteTick]);
 
+  const profileSignals = useMemo(() => {
+    if (!isViewingExternalUser) return ownProfileSignals;
+    return (externalProfile?.signals || []).map((s) => {
+      let playRoute = s.route || '/misenal1';
+      if (s.shareUrl && s.shareUrl.includes('/misenal1')) {
+        try {
+          const u = new URL(s.shareUrl, window.location.origin);
+          playRoute = `${u.pathname}${u.search}`;
+        } catch {
+          // keep s.route
+        }
+      }
+      return {
+        id: s.id,
+        category: s.category as ProfileCardCategory,
+        name: s.name,
+        subtitle: s.subtitle || 'Señal pública',
+        thumb: s.thumb || '',
+        thumbs: s.thumbs,
+        isFav: Boolean(s.isFav),
+        route: playRoute,
+        shareUrl: s.shareUrl || `${window.location.origin}${playRoute}`
+      };
+    });
+  }, [isViewingExternalUser, externalProfile?.signals, ownProfileSignals]);
+
   const INITIAL_VISIBLE_PER_CATEGORY = 9;
 
   const groupedByCategory = useMemo(
@@ -967,12 +993,19 @@ export default function ChannelProfile() {
 
   const pinnedSignal = useMemo(() => {
     if (profileSignals.length === 0) return null;
+    if (isViewingExternalUser) {
+      if (externalProfile?.pinnedSignalId) {
+        const found = profileSignals.find((s) => s.id === externalProfile.pinnedSignalId);
+        if (found) return found;
+      }
+      return profileSignals[0];
+    }
     if (pinnedSignalId) {
       const found = profileSignals.find((s) => s.id === pinnedSignalId);
       if (found) return found;
     }
     return profileSignals[0];
-  }, [profileSignals, pinnedSignalId]);
+  }, [isViewingExternalUser, externalProfile?.pinnedSignalId, profileSignals, pinnedSignalId]);
 
   // Hidratar foto/portada/bio desde la nube si el dueño entra desde un segundo dispositivo
   const hydratedCloudOwnerRef = useRef<string>('');
@@ -1077,7 +1110,7 @@ export default function ChannelProfile() {
         coverUrl: /^https?:\/\//i.test(resolvedCloudCover) ? resolvedCloudCover : '',
         mood: ownerMood || null,
         pinnedSignalId: pinnedSignal?.id || pinnedSignalId || null,
-        signals: profileSignals.slice(0, 40)
+        signals: ownProfileSignals.slice(0, 40)
       };
       const sig = JSON.stringify(snapshotPayload);
       if (lastSyncedSnapshotSigRef.current === sig) {
@@ -1114,7 +1147,7 @@ export default function ChannelProfile() {
     ownerMood,
     pinnedSignal?.id,
     pinnedSignalId,
-    profileSignals,
+    ownProfileSignals,
     cloudSyncTick
   ]);
 
@@ -1218,10 +1251,12 @@ export default function ChannelProfile() {
     );
   }, [myListMoodCandidates, moodPickerQuery]);
 
-  const isGuest = !user || Boolean(user.isAnonymous || !user.email);
-  const displayName = isGuest
-    ? user?.name || 'Invitado YOUAPP'
-    : user?.name || user?.email?.split('@')[0] || 'Mi Cuenta';
+  const isGuest = !isViewingExternalUser && (!user || Boolean(user.isAnonymous || !user.email));
+  const displayName = isViewingExternalUser
+    ? externalProfile?.username || viewedUserParam || 'Usuario'
+    : isGuest
+      ? user?.name || 'Invitado YOUAPP'
+      : user?.name || user?.email?.split('@')[0] || 'Mi Cuenta';
   const initials =
     displayName
       .split(/[\s._-]+/)
@@ -1229,7 +1264,16 @@ export default function ChannelProfile() {
       .slice(0, 2)
       .map((p) => p[0]?.toUpperCase() || '')
       .join('') || 'TV';
-  const resolvedAvatar = profileAvatarUrl || user?.avatarUrl || '';
+  const resolvedAvatar = isViewingExternalUser
+    ? externalAvatarBroken
+      ? ''
+      : externalProfile?.avatarUrl || ''
+    : profileAvatarUrl || user?.avatarUrl || '';
+  const effectiveCoverUrl = isViewingExternalUser ? externalProfile?.coverUrl || '' : profileCoverUrl;
+  const effectiveBio = isViewingExternalUser
+    ? externalProfile?.bio || `Perfil público de @${displayName} en YOUAPP TV.`
+    : profileBio;
+  const effectiveMood = isViewingExternalUser ? (externalProfile?.mood as OwnerMoodState | null) || null : ownerMood;
 
   const firstVideoId = useMemo(() => {
     const extractYtId = (val?: string): string => {
@@ -1257,7 +1301,7 @@ export default function ChannelProfile() {
     (firstVideoId ? `https://i.ytimg.com/vi/${firstVideoId}/hqdefault.jpg` : '') ||
     pinnedSignal?.thumb ||
     profileSignals[0]?.thumb ||
-    profileCoverUrl ||
+    effectiveCoverUrl ||
     '';
   const returnTo = encodeURIComponent(`${location.pathname}${location.search}`);
 
@@ -1314,408 +1358,27 @@ export default function ChannelProfile() {
 
       <main className="fbp-shell">
         <UserSearchBox />
-        {isViewingExternalUser && externalProfile && (() => {
-          const extPinned =
-            (externalProfile.pinnedSignalId
-              ? externalProfile.signals.find((s) => s.id === externalProfile.pinnedSignalId)
-              : null) || externalProfile.signals[0] || null;
-          const openExternalSignal = (sig: { route: string; shareUrl: string; category: string }) => {
-            const rawShare = String(sig.shareUrl || '').trim();
-            if (sig.category === 'lecturas' && /^https?:\/\//i.test(rawShare) && !rawShare.includes(window.location.origin)) {
-              window.open(rawShare, '_blank', 'noopener,noreferrer');
-              return;
-            }
-            if (rawShare.includes('/misenal1')) {
-              try {
-                const u = new URL(rawShare, window.location.origin);
-                navigate(`${u.pathname}${u.search}`);
-                return;
-              } catch {
-                // fallback
-              }
-            }
-            navigate(sig.route || '/misenal1');
-          };
-          const extGroups: Array<{ key: 'tv' | 'musica' | 'reels' | 'lecturas'; label: string }> = [
-            { key: 'tv', label: '📺 TV y Señales' },
-            { key: 'musica', label: '🎵 Música' },
-            { key: 'reels', label: '🎬 Reels' },
-            { key: 'lecturas', label: '📖 Lecturas' }
-          ];
-          return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            {/* PORTADA COMPLETA DEL PERFIL PÚBLICO (IDÉNTICA A "VER COMO VISITANTE") */}
-            <section className="fbp-hero-card" aria-label={`Perfil público de ${externalProfile.username}`}>
-              <div
-                className="fbp-cover"
-                style={
-                  externalProfile.coverUrl
-                    ? { backgroundImage: `url(${externalProfile.coverUrl})` }
-                    : { background: 'linear-gradient(135deg, #0f172a 0%, #1d4ed8 50%, #4338ca 100%)' }
-                }
-              >
-                <div className="fbp-cover-scrim" />
-              </div>
-
-              <div className="fbp-header-body">
-                <div className="fbp-identity-top">
-                  <div className="fbp-avatar-wrap">
-                    {externalProfile.avatarUrl && !externalAvatarBroken ? (
-                      <img
-                        src={externalProfile.avatarUrl}
-                        alt={externalProfile.username}
-                        className="fbp-avatar"
-                        onError={() => setExternalAvatarBroken(true)}
-                      />
-                    ) : (
-                      <div className="fbp-avatar fbp-avatar-initials">
-                        {externalProfile.username.slice(0, 2).toUpperCase()}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="fbp-name-block">
-                    <div className="fbp-name-row">
-                      <h1>{externalProfile.username}</h1>
-                      <span className="fbp-role-badge">@{externalProfile.username}</span>
-                    </div>
-                    <div className="fbp-bio-row">
-                      <p>
-                        {externalProfile.bio ||
-                          `Perfil público en YOUAPP TV · ${externalProfile.signals.length} ${externalProfile.signals.length === 1 ? 'señal pública' : 'señales públicas'}`}
-                      </p>
-                    </div>
-                    {externalProfile.mood?.text && (
-                      <div style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '5px 11px', borderRadius: '999px', background: 'rgba(15, 23, 42, 0.7)', border: '1px solid rgba(255,255,255,0.14)', fontSize: '12px', color: '#e2e8f0' }}>
-                        <span>{externalProfile.mood.kind === 'escuchando' ? '🎧' : externalProfile.mood.kind === 'leyendo' ? '📖' : externalProfile.mood.kind === 'pensando' ? '💭' : '📺'}</span>
-                        <span>{externalProfile.mood.text}</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="fbp-actions-row">
-                    <button
-                      type="button"
-                      className="fbp-btn-primary"
-                      onClick={() => {
-                        const profileUrl = `${window.location.origin}/perfil?u=${encodeURIComponent(externalProfile.username)}&uid=${encodeURIComponent(externalProfile.id)}`;
-                        void shareContentUniversal({
-                          title: `Perfil de ${externalProfile.username} en YOUAPP TV`,
-                          text: `Mirá las señales y canales de ${externalProfile.username} en YOUAPP TV`,
-                          url: profileUrl,
-                          thumbnailUrl: externalProfile.coverUrl || externalProfile.avatarUrl
-                        });
-                      }}
-                    >
-                      <Share2 size={14} />
-                      <span>Compartir perfil</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="fbp-btn-secondary"
-                      onClick={() => navigate('/perfil')}
-                    >
-                      <span>← Volver a Mi Perfil</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </section>
-
-            {/* SEÑAL DESTACADA (SI TIENE) */}
-            {!externalProfile.loading && extPinned && (
-              <section
-                style={{
-                  padding: '16px',
-                  borderRadius: '22px',
-                  border: '1px solid rgba(56, 189, 248, 0.28)',
-                  background: 'rgba(15, 23, 42, 0.68)',
-                  backdropFilter: 'blur(20px)',
-                  WebkitBackdropFilter: 'blur(20px)',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'center',
-                  gap: '16px',
-                  color: '#f8fafc'
-                }}
-              >
-                <button
-                  type="button"
-                  onClick={() => openExternalSignal(extPinned)}
-                  style={{
-                    width: '220px',
-                    maxWidth: '100%',
-                    aspectRatio: '16 / 9',
-                    borderRadius: '14px',
-                    overflow: 'hidden',
-                    border: '1px solid rgba(255,255,255,0.16)',
-                    padding: 0,
-                    cursor: 'pointer',
-                    background: 'linear-gradient(135deg, #1e293b, #312e81)',
-                    flexShrink: 0
-                  }}
-                >
-                  {extPinned.thumb && (
-                    <img
-                      src={extPinned.thumb}
-                      alt={extPinned.name}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                  )}
-                </button>
-                <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <span style={{ fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em', color: '#38bdf8' }}>
-                    ★ Señal destacada de {externalProfile.username}
-                  </span>
-                  <strong style={{ fontSize: '18px', color: '#ffffff' }}>{extPinned.name}</strong>
-                  {extPinned.subtitle && (
-                    <span style={{ fontSize: '13px', color: '#cbd5e1' }}>{extPinned.subtitle}</span>
-                  )}
-                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '4px' }}>
-                    <button
-                      type="button"
-                      className="fbp-btn-primary"
-                      onClick={() => openExternalSignal(extPinned)}
-                    >
-                      <Play size={14} />
-                      <span>Ver ahora</span>
-                    </button>
-                    <button
-                      type="button"
-                      className="fbp-btn-secondary"
-                      onClick={() => {
-                        void shareContentUniversal({
-                          title: extPinned.name,
-                          text: `Mirá "${extPinned.name}" en el perfil de ${externalProfile.username}`,
-                          url: extPinned.shareUrl || `${window.location.origin}${extPinned.route}`,
-                          thumbnailUrl: extPinned.thumb
-                        });
-                      }}
-                    >
-                      <Share2 size={14} />
-                      <span>Compartir</span>
-                    </button>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* GRILLA DE SEÑALES Y CANALES PÚBLICOS CON PORTADA HD (POR CATEGORÍA) */}
-            <section
-              style={{
-                padding: '18px',
-                borderRadius: '22px',
-                border: '1px solid rgba(255, 255, 255, 0.14)',
-                background: 'rgba(15, 23, 42, 0.62)',
-                backdropFilter: 'blur(20px)',
-                WebkitBackdropFilter: 'blur(20px)',
-                color: '#f8fafc',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '20px'
-              }}
+        {isViewingExternalUser && (
+          <div className="fbp-visitor-banner" role="status">
+            <div className="fbp-visitor-banner-left">
+              <Eye size={14} color="#64d2ff" />
+              <span>
+                <strong>Perfil público de @{displayName}</strong>
+                {externalProfile?.loading
+                  ? ' · Cargando señales…'
+                  : ` · ${profileSignals.length} ${profileSignals.length === 1 ? 'señal' : 'señales'}`}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="fbp-visitor-exit-btn"
+              onClick={() => navigate('/perfil')}
             >
-              {externalProfile.loading ? (
-                <p style={{ fontSize: '13.5px', color: '#94a3b8', margin: 0 }}>Cargando perfil público…</p>
-              ) : externalProfile.signals.length === 0 && externalProfile.channels.length === 0 ? (
-                <p style={{ fontSize: '13.5px', color: '#94a3b8', margin: 0 }}>
-                  {externalProfile.username} todavía no sincronizó señales públicas visibles. Cuando abra su perfil con su sesión iniciada, aparecerán acá automáticamente.
-                </p>
-              ) : (
-                <>
-                  {extGroups.map((grp) => {
-                    const items = externalProfile.signals.filter((s) => s.category === grp.key);
-                    if (items.length === 0) return null;
-                    return (
-                      <div key={grp.key} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                        <h2 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, letterSpacing: '-0.01em' }}>
-                          {grp.label} ({items.length})
-                        </h2>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                            gap: '14px'
-                          }}
-                        >
-                          {items.map((sig) => (
-                            <article
-                              key={`ext-sig-${sig.id}`}
-                              style={{
-                                borderRadius: '18px',
-                                overflow: 'hidden',
-                                border: '1px solid rgba(255, 255, 255, 0.14)',
-                                background: 'rgba(15, 23, 42, 0.74)',
-                                display: 'flex',
-                                flexDirection: 'column'
-                              }}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => openExternalSignal(sig)}
-                                style={{
-                                  position: 'relative',
-                                  width: '100%',
-                                  aspectRatio: '16 / 9',
-                                  border: 'none',
-                                  padding: 0,
-                                  cursor: 'pointer',
-                                  background: 'linear-gradient(135deg, #1e293b, #312e81)',
-                                  overflow: 'hidden'
-                                }}
-                              >
-                                {sig.thumbs && sig.thumbs.length >= 2 ? (
-                                  <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(3, sig.thumbs.length)}, 1fr)`, width: '100%', height: '100%', gap: '1px' }}>
-                                    {sig.thumbs.slice(0, 3).map((t, i) => (
-                                      <img
-                                        key={`${sig.id}-t-${i}`}
-                                        src={t}
-                                        alt=""
-                                        style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                      />
-                                    ))}
-                                  </div>
-                                ) : sig.thumb ? (
-                                  <img
-                                    src={sig.thumb}
-                                    alt={sig.name}
-                                    style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                                  />
-                                ) : null}
-                              </button>
-                              <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 }}>
-                                <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{sig.name}</strong>
-                                {sig.subtitle && (
-                                  <span style={{ fontSize: '12px', color: '#94a3b8' }}>{sig.subtitle}</span>
-                                )}
-                                <div style={{ display: 'flex', gap: '8px', marginTop: 'auto', paddingTop: '4px' }}>
-                                  <button
-                                    type="button"
-                                    onClick={() => openExternalSignal(sig)}
-                                    style={{
-                                      flex: 1,
-                                      padding: '8px 12px',
-                                      borderRadius: '12px',
-                                      border: '1px solid rgba(56, 189, 248, 0.45)',
-                                      background: 'rgba(14, 165, 233, 0.22)',
-                                      color: '#e0f2fe',
-                                      fontSize: '12.5px',
-                                      fontWeight: 700,
-                                      cursor: 'pointer'
-                                    }}
-                                  >
-                                    ▶ Ver ahora
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-label={`Compartir ${sig.name}`}
-                                    onClick={() => {
-                                      void shareContentUniversal({
-                                        title: sig.name,
-                                        text: `Mirá "${sig.name}" en YOUAPP TV`,
-                                        url: sig.shareUrl || `${window.location.origin}${sig.route}`,
-                                        thumbnailUrl: sig.thumb
-                                      });
-                                    }}
-                                    style={{
-                                      padding: '8px 10px',
-                                      borderRadius: '12px',
-                                      border: '1px solid rgba(255, 255, 255, 0.16)',
-                                      background: 'rgba(255, 255, 255, 0.08)',
-                                      color: '#f8fafc',
-                                      cursor: 'pointer',
-                                      display: 'inline-flex',
-                                      alignItems: 'center'
-                                    }}
-                                  >
-                                    <Share2 size={14} />
-                                  </button>
-                                </div>
-                              </div>
-                            </article>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {externalProfile.channels.length > 0 && (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                      <h2 style={{ margin: 0, fontSize: '15.5px', fontWeight: 700, letterSpacing: '-0.01em' }}>
-                        📡 Canales públicos ({externalProfile.channels.length})
-                      </h2>
-                      <div
-                        style={{
-                          display: 'grid',
-                          gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-                          gap: '14px'
-                        }}
-                      >
-                        {externalProfile.channels.map((ch) => (
-                          <article
-                            key={`ch-${ch.id}`}
-                            style={{
-                              borderRadius: '18px',
-                              overflow: 'hidden',
-                              border: '1px solid rgba(255, 255, 255, 0.14)',
-                              background: 'rgba(15, 23, 42, 0.72)',
-                              display: 'flex',
-                              flexDirection: 'column'
-                            }}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
-                              style={{
-                                position: 'relative',
-                                width: '100%',
-                                aspectRatio: '16 / 9',
-                                border: 'none',
-                                padding: 0,
-                                cursor: 'pointer',
-                                background: 'linear-gradient(135deg, #0f172a, #0369a1)',
-                                display: 'flex',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                color: '#e0f2fe',
-                                fontSize: '28px'
-                              }}
-                            >
-                              📺
-                            </button>
-                            <div style={{ padding: '12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                              <strong style={{ fontSize: '14.5px', color: '#f8fafc' }}>{ch.name}</strong>
-                              <button
-                                type="button"
-                                onClick={() => navigate(`/c/${encodeURIComponent(ch.slug || ch.id)}`)}
-                                style={{
-                                  padding: '8px 12px',
-                                  borderRadius: '12px',
-                                  border: '1px solid rgba(56, 189, 248, 0.45)',
-                                  background: 'rgba(14, 165, 233, 0.22)',
-                                  color: '#e0f2fe',
-                                  fontSize: '12.5px',
-                                  fontWeight: 700,
-                                  cursor: 'pointer'
-                                }}
-                              >
-                                📺 Abrir canal
-                              </button>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </>
-              )}
-            </section>
+              <span>← Volver a Mi Perfil</span>
+            </button>
           </div>
-          );
-        })()}
-        {!isViewingExternalUser && (
-        <>
-        {isVisitorPreview && (
+        )}
+        {isVisitorPreview && !isViewingExternalUser && (
           <div className="fbp-visitor-banner" role="status">
             <div className="fbp-visitor-banner-left">
               <Eye size={14} color="#64d2ff" />
@@ -1738,7 +1401,7 @@ export default function ChannelProfile() {
         <section className="fbp-hero-card">
           <div
             className="fbp-cover"
-            style={profileCoverUrl ? { backgroundImage: `url(${profileCoverUrl})` } : undefined}
+            style={effectiveCoverUrl ? { backgroundImage: `url(${effectiveCoverUrl})` } : undefined}
           >
             <div className="fbp-cover-scrim" />
             {isOwner && (
@@ -1766,7 +1429,14 @@ export default function ChannelProfile() {
             <div className="fbp-identity-top">
               <div className="fbp-avatar-wrap">
                 {resolvedAvatar ? (
-                  <img src={resolvedAvatar} alt={displayName} className="fbp-avatar" />
+                  <img
+                    src={resolvedAvatar}
+                    alt={displayName}
+                    className="fbp-avatar"
+                    onError={() => {
+                      if (isViewingExternalUser) setExternalAvatarBroken(true);
+                    }}
+                  />
                 ) : (
                   <div className="fbp-avatar fbp-avatar-initials">{initials}</div>
                 )}
@@ -1817,7 +1487,7 @@ export default function ChannelProfile() {
                 ) : (
                   <div className="fbp-bio-row">
                     <p>
-                      {profileBio ||
+                      {effectiveBio ||
                         (isGuest
                           ? 'Tu estudio personal de señales en YOUAPP TV.'
                           : user?.email || 'Creador de señales temáticas en YOUAPP TV.')}
@@ -2053,10 +1723,10 @@ export default function ChannelProfile() {
         {/* CONTENIDO DE LA PESTAÑA ACTIVA */}
         {activeTab === 'senales' && (
           <section className="fbp-panel">
-            {(pinnedSignal || ownerMood || isOwner) && (
+            {(pinnedSignal || effectiveMood || isOwner) && (
               <div
                 className={`fbp-featured-grid ${
-                  !pinnedSignal || (!ownerMood && !isOwner) ? 'is-single' : ''
+                  !pinnedSignal || (!effectiveMood && !isOwner) ? 'is-single' : ''
                 }`}
               >
                 {pinnedSignal && (
@@ -2136,7 +1806,7 @@ export default function ChannelProfile() {
                   </article>
                 )}
 
-                {(ownerMood || isOwner) && (
+                {(effectiveMood || isOwner) && (
                   <aside className="fbp-mood-card" aria-label="Mi momento hoy">
                     <div className="fbp-mood-head">
                       <span className="fbp-mood-eyebrow">
@@ -2309,49 +1979,49 @@ export default function ChannelProfile() {
                           </button>
                         </div>
                       </form>
-                    ) : ownerMood ? (
+                    ) : effectiveMood ? (
                       <div className="fbp-mood-body">
                         <span className="fbp-mood-kind-tag">
-                          {ownerMood.kind === 'escuchando' ? (
+                          {effectiveMood.kind === 'escuchando' ? (
                             <Music size={12} color="#64d2ff" />
-                          ) : ownerMood.kind === 'leyendo' ? (
+                          ) : effectiveMood.kind === 'leyendo' ? (
                             <BookOpen size={12} color="#64d2ff" />
                           ) : (
                             <Tv size={12} color="#64d2ff" />
                           )}
                           <span>
-                            {ownerMood.kind === 'escuchando'
+                            {effectiveMood.kind === 'escuchando'
                               ? 'Escuchando'
-                              : ownerMood.kind === 'leyendo'
+                              : effectiveMood.kind === 'leyendo'
                                 ? 'Leyendo'
                                 : 'Mirando'}
                           </span>
                         </span>
                         <div className="fbp-mood-content-row">
-                          {ownerMood.thumbnailUrl && (
+                          {effectiveMood.thumbnailUrl && (
                             <img
-                              src={ownerMood.thumbnailUrl}
-                              alt={ownerMood.text}
+                              src={effectiveMood.thumbnailUrl}
+                              alt={effectiveMood.text}
                               className="fbp-mood-thumb"
                               referrerPolicy="no-referrer"
                             />
                           )}
-                          <p className="fbp-mood-text">{ownerMood.text}</p>
+                          <p className="fbp-mood-text">{effectiveMood.text}</p>
                         </div>
-                        {ownerMood.url && (
+                        {effectiveMood.url && (
                           <div className="fbp-mood-link-row">
-                            {/(youtube\.com|youtu\.be)/i.test(ownerMood.url) ? (
+                            {/(youtube\.com|youtu\.be)/i.test(effectiveMood.url) ? (
                               <button
                                 type="button"
                                 className="fbp-mood-play-btn"
-                                onClick={() => navigate(`/mitv?add=${encodeURIComponent(ownerMood.url || '')}`)}
+                                onClick={() => navigate(`/mitv?add=${encodeURIComponent(effectiveMood.url || '')}`)}
                               >
                                 <Play size={11} fill="#fff" color="#fff" />
                                 <span>Reproducir en YOUAPP</span>
                               </button>
                             ) : (
                               <a
-                                href={ownerMood.url}
+                                href={effectiveMood.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="fbp-mood-link"
@@ -3373,8 +3043,6 @@ export default function ChannelProfile() {
             </section>
           );
         })()}
-        </>
-        )}
       </main>
 
       {profileActionToast && (

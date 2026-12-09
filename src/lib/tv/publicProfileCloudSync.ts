@@ -86,7 +86,9 @@ async function compressImageToJpegBlob(
 
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
-      el.crossOrigin = 'anonymous';
+      if (!imgSrc.startsWith('data:') && !imgSrc.startsWith('blob:')) {
+        el.crossOrigin = 'anonymous';
+      }
       el.onload = () => resolve(el);
       el.onerror = () => reject(new Error('Image load failed'));
       el.src = imgSrc;
@@ -134,7 +136,14 @@ export async function uploadProfileMediaToCloud(
   const maxW = kind === 'avatar' ? 420 : 1280;
   const maxH = kind === 'avatar' ? 420 : 540;
   const quality = kind === 'avatar' ? 0.84 : 0.82;
-  const blob = await compressImageToJpegBlob(source, maxW, maxH, quality);
+  let blob = await compressImageToJpegBlob(source, maxW, maxH, quality);
+  if (!blob && typeof source === 'string' && source.startsWith('data:image/')) {
+    try {
+      blob = await (await fetch(source)).blob();
+    } catch {
+      blob = null;
+    }
+  }
   if (!blob) return null;
 
   const path = `${userId}/profile-${kind}.jpg`;
@@ -193,11 +202,19 @@ export async function savePublicProfileSnapshotToCloud(
       shareUrl: String(s.shareUrl || '').slice(0, 1200)
     }));
 
+    const rawAvatar = String(snapshot.avatarUrl || '').trim();
+    const safeAvatar =
+      /^https?:\/\//i.test(rawAvatar) || (rawAvatar.startsWith('data:image/') && rawAvatar.length <= 90000)
+        ? rawAvatar
+        : '';
+    const rawCover = String(snapshot.coverUrl || '').trim();
+    const safeCover = /^https?:\/\//i.test(rawCover) ? rawCover : '';
+
     const payload: CloudPublicProfileSnapshot = {
       v: 1,
       bio: snapshot.bio ? String(snapshot.bio).slice(0, 200) : '',
-      avatarUrl: /^https?:\/\//i.test(String(snapshot.avatarUrl || '')) ? snapshot.avatarUrl : '',
-      coverUrl: /^https?:\/\//i.test(String(snapshot.coverUrl || '')) ? snapshot.coverUrl : '',
+      avatarUrl: safeAvatar,
+      coverUrl: safeCover,
       mood: snapshot.mood
         ? {
             kind: snapshot.mood.kind,

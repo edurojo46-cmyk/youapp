@@ -3221,8 +3221,8 @@ export default function Home() {
           background-size: cover;
           background-position: center 35%;
           background-repeat: no-repeat;
-          filter: blur(6px) brightness(0.66) saturate(1.1);
-          transform: scale(1.04);
+          filter: blur(2.5px) brightness(0.74) saturate(1.12);
+          transform: scale(1.02);
           opacity: 1;
           pointer-events: none;
           overflow: hidden;

@@ -750,10 +750,10 @@ export default function Home() {
       }
       const vaultDirectGenreMatch =
         !hasSpecificCulturalQualifier &&
-        !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia)\b/.test(low) &&
+        !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia|tutorial|clase|clases|bailar paso|pasos de)\b/.test(low) &&
         low.split(/\s+/).length <= 5
           ? low.match(
-              /\b(tango|tangos|milonga|flamenco|bolero|boleros|bossa|city pop|afrobeat|jazz|blues|soul|reggae|dub|folklore|clasica|fado)\b/
+              /\b(cumbia|cumbias|cuarteto|salsa|bachata|reggaeton|regueton|trap|balada|baladas|ranchera|rancheras|mariachi|corridos|rock nacional|rock argentino|rock latino|rock en espanol|tango|tangos|milonga|flamenco|bolero|boleros|bossa|samba|mpb|city pop|afrobeat|jazz|blues|soul|funk|reggae|dub|folklore|folclore|chamame|zamba|chacarera|clasica|fado|chanson)\b/
             )
           : null;
       if (
@@ -761,10 +761,13 @@ export default function Home() {
         vaultDirectGenreMatch
       ) {
         const themeMatch =
+          vaultDirectGenreMatch ||
           low.match(
-            /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|tangos|milonga|folklore|flamenco|blues|bolero|boleros|cumbia|salsa|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
-          ) || vaultDirectGenreMatch;
-        const pickedTheme = themeMatch ? themeMatch[1].replace(/^(tango|bolero)s$/, '$1') : undefined;
+            /\b(japon|japones|japonesa|city pop|brasil|brasileno|brasilena|bossa|mpb|samba|soul|funk|boogie|jazz|africa|africano|afrobeat|habibi|turco|anatolia|argentina|argentino|uruguay|rioplatense|tango|tangos|milonga|folklore|folclore|chamame|zamba|chacarera|flamenco|blues|bolero|boleros|cumbia|cumbias|cuarteto|salsa|bachata|reggaeton|regueton|trap|balada|baladas|ranchera|rancheras|mariachi|corridos|latino|clasica|piano|barroco|ambient|balearic|downtempo|francia|frances|chanson|italia|italiano|cine|reggae|dub|tailandia|molam|camboya|polonia|europa del este|soviet|india|sitar|raga|haiti|zouk|caribe|corea|portugal|fado|grecia|balcanes|venezuela|mexico|chile)\b/
+          );
+        const pickedTheme = themeMatch
+          ? themeMatch[1].replace(/^(tango|bolero|cumbia|balada|ranchera)s$/, '$1')
+          : undefined;
         const msg = pickedTheme
           ? `Abriendo tu bóveda curada de ${pickedTheme}.`
           : 'Abriendo tu bóveda de joyas ocultas.';
@@ -1147,7 +1150,7 @@ export default function Home() {
               ? 'documental'
               : /\b(noticia|noticias|noticiero|actualidad|ultimo momento|ultimas noticias|lo ultimo|novedades|de hoy|economia|politica|deportes hoy)\b/.test(low)
                 ? 'noticias'
-                : /\b(musica|rock|recital|recitales|canciones|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|jazz|blues|rosana|roxana)\b/.test(
+                : /\b(musica|rock|recital|recitales|canciones|cumbia|cumbias|cuarteto|salsa|bachata|reggaeton|regueton|trap|rap|hip hop|funk|disco|soul|reggae|dub|ska|pop|metal|punk|indie|electronica|techno|house|trance|ambient|balada|baladas|bolero|boleros|ranchera|rancheras|mariachi|corrido|corridos|vallenato|merengue|chamame|zamba|chacarera|samba|bossa|mpb|flamenco|fado|country|gospel|opera|clasica|chanson|kpop|city pop|afrobeat|piano|guitarra|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|folclore|jazz|blues|rosana|roxana)\b/.test(
                       low
                     )
                   ? 'musica'

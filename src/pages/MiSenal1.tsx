@@ -42,7 +42,6 @@ import {
   Bookmark,
   Bell,
   BellRing,
-  Wand2,
   MapPin,
   Mic
 } from 'lucide-react';
@@ -110,7 +109,6 @@ import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { recordWaveMetric } from '../lib/tv/atlasSignalWaves';
-import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscoveryBanner';
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
 import { SignalPollsDrawer } from '../components/tv/SignalPollsDrawer';
@@ -861,7 +859,6 @@ export default function MiSenal1() {
 
   const playerRef = useRef<YouAppPlayerHandle>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
-  const [showAtlasBuilderDrawer, setShowAtlasBuilderDrawer] = useState(false);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
@@ -5721,7 +5718,7 @@ export default function MiSenal1() {
           <SignalSecretDiscoveryBanner signalId={activeSignal?.id} />
 
           {/* CADENA DE SEÑALES (bucle viral discreto solo cuando el visitante llega por ?sharedSignal=1) */}
-          {isSharedSignalView && !showAtlasBuilderDrawer && (
+          {isSharedSignalView && (
             <div
               style={{
                 display: 'flex',
@@ -5749,10 +5746,7 @@ export default function MiSenal1() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSignalToolsHubOpen(true);
-                    setShowAtlasBuilderDrawer(true);
-                  }}
+                  onClick={() => navigate('/')}
                   style={{
                     flexShrink: 0,
                     padding: '6px 13px',
@@ -5775,105 +5769,6 @@ export default function MiSenal1() {
 
           {signalToolsHubOpen && (
             <>
-              {/* DESPLEGABLE ARMÁ TU SEÑAL CON ATLAS (debajo del reproductor) */}
-              <div className={`ms-atlas-drawer ${showAtlasBuilderDrawer ? 'is-open' : ''}`}>
-                <button
-                  type="button"
-                  className="ms-atlas-drawer-btn"
-                  aria-expanded={showAtlasBuilderDrawer}
-                  onClick={() => setShowAtlasBuilderDrawer((v) => !v)}
-                >
-                  <span className="ms-atlas-drawer-left">
-                    <span className="ms-atlas-drawer-ico">
-                      <Wand2 size={13} color="#64d2ff" />
-                    </span>
-                    <strong>Armá o agregá a tu señal con ATLAS</strong>
-                    <span className="ms-atlas-drawer-pill">IA</span>
-                  </span>
-                  {showAtlasBuilderDrawer ? (
-                    <ChevronUp size={15} color="rgba(245, 245, 247, 0.78)" />
-                  ) : (
-                    <ChevronDown size={15} color="rgba(245, 245, 247, 0.78)" />
-                  )}
-                </button>
-                {showAtlasBuilderDrawer && (
-                  <div className="ms-atlas-drawer-body">
-                    <AtlasBuildSignalBox
-                      compact
-                      activeSignalName={activeSignal?.name || 'Mi Señal'}
-                      onSignalLaunched={() => setShowAtlasBuilderDrawer(false)}
-                      onAppendVideosToCurrentSignal={(videos) => {
-                        const existingIds = new Set(
-                          (activeSignal?.schedule || []).map(
-                            (b: any) => String(b?.contentItem?.providerId || b?.contentItem?.id || '')
-                          )
-                        );
-                        const freshVideos = videos.filter((v) => v?.videoId && !existingIds.has(v.videoId));
-                        if (freshVideos.length === 0) {
-                          setCuratedToast('Esos videos ya están en tu señal actual.');
-                          return;
-                        }
-                        const currentSchedule = activeSignal?.schedule || [];
-                        let offsetSec = currentSchedule.reduce(
-                          (acc: number, b: any) => acc + (Number(b?.durationSec) || 480),
-                          0
-                        );
-                        const newBlocks: ScheduleBlock[] = freshVideos.map((v, idx) => {
-                          const dur = Number(v.durationSec) || 480;
-                          const blk: ScheduleBlock = {
-                            id: `atlas-add-${v.videoId}-${Date.now().toString(36)}-${idx}`,
-                            position: currentSchedule.length + idx,
-                            startOffsetSec: offsetSec,
-                            durationSec: dur,
-                            role: v.role || 'explainer',
-                            contentItem: {
-                              id: v.videoId,
-                              provider: 'youtube',
-                              providerId: v.videoId,
-                              title: v.title,
-                              channelTitle: v.channelName,
-                              thumbnailUrl:
-                                v.thumbnailUrl || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-                              durationSec: dur
-                            }
-                          };
-                          offsetSec += dur;
-                          return blk;
-                        });
-                        if (!activeSignal || currentSchedule.length === 0) {
-                          const created = {
-                            id: activeSignal?.id || 'justicia-social-signal-1',
-                            name: activeSignal?.name || 'Mi Señal Personal',
-                            seedVersion: 5,
-                            prompt: activeSignal?.prompt || 'Mi señal armada con ATLAS',
-                            visibility: 'public',
-                            created_at: activeSignal?.created_at || new Date().toISOString(),
-                            updated_at: new Date().toISOString(),
-                            schedule: newBlocks
-                          } as any;
-                          setSignal(created);
-                          void persistSignal(created);
-                        } else {
-                          newBlocks.forEach((blk, idx) => {
-                            insert(blk, currentSchedule.length - 1 + idx);
-                          });
-                          void persistSignal({
-                            ...activeSignal,
-                            schedule: [...currentSchedule, ...newBlocks],
-                            updated_at: new Date().toISOString()
-                          } as any);
-                        }
-                        setCuratedToast(
-                          newBlocks.length === 1
-                            ? `Agregado al final de «${activeSignal?.name || 'Mi Señal'}»: ${newBlocks[0].contentItem.title}`
-                            : `${newBlocks.length} videos agregados al final de «${activeSignal?.name || 'Mi Señal'}»`
-                        );
-                      }}
-                    />
-                  </div>
-                )}
-              </div>
-
               {/* SELECTOR TÁCTIL SOLO EN CELULAR / TABLET (< 1024px) */}
               <div className="ms-mobile-tabs" role="tablist" aria-label="Secciones de Mi Señal">
                 <button
@@ -7369,11 +7264,7 @@ export default function MiSenal1() {
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  setSignalToolsHubOpen(true);
-                  setShowAtlasBuilderDrawer(true);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
+                onClick={() => navigate('/')}
                 style={{
                   padding: '5px 12px',
                   borderRadius: 999,

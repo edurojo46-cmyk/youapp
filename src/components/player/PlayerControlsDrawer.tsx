@@ -930,6 +930,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const handleShareQuickCut = () => {
     if (cutStartSec === null || cutEndSec === null) return;
     const u = new URL(window.location.href);
+    const activeVid =
+      quickSaveItem?.videoId ||
+      (quickSaveItem?.id && /^[A-Za-z0-9_-]{11}$/.test(quickSaveItem.id) ? quickSaveItem.id : '');
+    if (activeVid && /^[A-Za-z0-9_-]{11}$/.test(activeVid)) {
+      u.searchParams.set('v', activeVid);
+    }
+    if (/^\/misenal1\/?$/i.test(u.pathname)) {
+      u.searchParams.set('sharedSignal', '1');
+    }
     u.searchParams.set('t', String(cutStartSec));
     u.searchParams.set('end', String(cutEndSec));
     const title = quickSaveItem?.title || 'Recorte YOUAPP TV';
@@ -943,7 +952,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       title: `✂️ ${title}`,
       text: `Mirá este recorte (${rangeLabel}) en YOUAPP TV`,
       url: u.toString(),
-      thumbnail: quickSaveItem?.thumbnailUrl || undefined
+      thumbnailUrl: quickSaveItem?.thumbnailUrl || undefined
     });
   };
 

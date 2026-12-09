@@ -119,6 +119,11 @@ const MiSenalPublicOrProtectedRoute = () => {
   const isPublicInvite =
     Boolean(searchParams.get('add')) ||
     Boolean(searchParams.get('sync')) ||
+    Boolean(searchParams.get('onda')) ||
+    Boolean(searchParams.get('v')) ||
+    Boolean(searchParams.get('ids')) ||
+    Boolean(searchParams.get('trailer')) ||
+    Boolean(searchParams.get('cuts')) ||
     searchParams.get('sharedSignal') === '1' ||
     sigParam.startsWith('sig-100-') ||
     sigParam.startsWith('atlas-custom-') ||

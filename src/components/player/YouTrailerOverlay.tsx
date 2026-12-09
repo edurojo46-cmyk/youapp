@@ -210,6 +210,46 @@ export const YouTrailerOverlay: React.FC = () => {
     return () => window.clearInterval(iv);
   }, [active]);
 
+  // Auto-arrancar YOU Trailer cuando el receptor abre un enlace compartido (?trailer=1&cuts=...)
+  const autoOpenedUrlRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get('trailer') !== '1') return;
+    const rawCuts = sp.get('cuts') || '';
+    const sigKey = `${sp.get('v') || ''}|${rawCuts}`;
+    if (autoOpenedUrlRef.current === sigKey) return;
+    const parsedScenes: YouTrailerScene[] = rawCuts
+      .split(',')
+      .map((seg, idx) => {
+        const [a, b] = seg.split('-').map((n) => Number(n));
+        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a) return null;
+        return {
+          start: Math.max(0, Math.floor(a)),
+          end: Math.max(Math.floor(a) + 4, Math.floor(b)),
+          label: `Escena ${idx + 1}`
+        };
+      })
+      .filter((x): x is YouTrailerScene => Boolean(x));
+
+    if (parsedScenes.length === 0) return;
+    autoOpenedUrlRef.current = sigKey;
+    const vid = sp.get('v') || '';
+    const title = sp.get('name') || 'YOU Trailer';
+    setMeta({ videoId: vid, title, url: window.location.href });
+    setScenes(parsedScenes);
+    setSceneIdx(0);
+    sceneIdxRef.current = 0;
+    scenesRef.current = parsedScenes;
+    sceneStartedAtRef.current = Date.now();
+    setWallElapsedSec(0);
+    setActive(true);
+    const t = window.setTimeout(() => {
+      seekActivePlayer(parsedScenes[0].start);
+    }, 900);
+    return () => window.clearTimeout(t);
+  }, []);
+
   if (!active || scenes.length === 0) return null;
 
   const curScene = scenes[sceneIdx] || scenes[0];
@@ -230,11 +270,31 @@ export const YouTrailerOverlay: React.FC = () => {
 
       const curParams = new URLSearchParams(window.location.search);
       const signalParam = curParams.get('signal') || (!isMiTv && activeSignal?.id ? activeSignal.id : '');
-      if (!isMiTv && signalParam) {
-        u.searchParams.set('signal', signalParam);
+      const validVideoId =
+        (meta.videoId && /^[A-Za-z0-9_-]{11}$/.test(meta.videoId) ? meta.videoId : '') ||
+        (() => {
+          const blk = usePlayerStore.getState().currentBlock;
+          const cid = String((blk?.contentItem as any)?.providerId || blk?.contentItem?.id || '').trim();
+          return /^[A-Za-z0-9_-]{11}$/.test(cid) ? cid : '';
+        })();
+
+      if (!isMiTv) {
+        u.searchParams.set('sharedSignal', '1');
+        if (signalParam) u.searchParams.set('signal', signalParam);
+        const scheduleIds = (activeSignal?.schedule || [])
+          .map((b: any) => String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim())
+          .filter((id: string) => /^[A-Za-z0-9_-]{11}$/.test(id));
+        const orderedIds = validVideoId
+          ? [validVideoId, ...scheduleIds.filter((id: string) => id !== validVideoId)]
+          : scheduleIds;
+        if (orderedIds.length > 0) {
+          u.searchParams.set('ids', orderedIds.slice(0, 12).join(','));
+        }
+        const shareName = (meta.title || activeSignal?.name || 'YOU Trailer').slice(0, 60);
+        u.searchParams.set('name', shareName);
       }
-      if (meta.videoId && /^[A-Za-z0-9_-]{11}$/.test(meta.videoId)) {
-        u.searchParams.set('v', meta.videoId);
+      if (validVideoId) {
+        u.searchParams.set('v', validVideoId);
       }
       u.searchParams.set('cuts', scenes.map((s) => `${s.start}-${s.end}`).join(','));
       u.searchParams.set('t', String(scenes[0].start));

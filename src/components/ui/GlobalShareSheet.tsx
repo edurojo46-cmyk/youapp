@@ -227,8 +227,10 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
       'bgVid',
       'bgVol',
       'voice',
+      'voiceAt',
       'msg',
-      'marks'
+      'marks',
+      'name'
     ];
     for (const key of keepParams) {
       const val = parsed.searchParams.get(key);
@@ -254,12 +256,48 @@ export function buildCleanShortShareUrl(rawUrl: string): string {
         clean.searchParams.set('v', ytId);
       }
     }
+    // Estándar universal /misenal1: si se comparte un video, tráiler o recorte (?v=, ?cuts=, ?trailer=1)
+    // garantizar SIEMPRE sharedSignal=1 + ids=<videoId,...> para que el receptor abra ESE video exacto
+    // en cualquier dispositivo sin caer a /login ni a otra señal local.
+    if (/^\/misenal1\/?$/i.test(clean.pathname)) {
+      const vParam = clean.searchParams.get('v')?.trim() || '';
+      const hasValidV = /^[A-Za-z0-9_-]{11}$/.test(vParam);
+      const isRichClip = Boolean(clean.searchParams.get('trailer') || clean.searchParams.get('cuts') || clean.searchParams.get('t'));
+      if (hasValidV || isRichClip || clean.searchParams.has('ids')) {
+        clean.searchParams.set('sharedSignal', '1');
+      }
+      if (hasValidV) {
+        const existingIds = (clean.searchParams.get('ids') || '')
+          .split(',')
+          .map((s) => s.trim())
+          .filter((s) => /^[A-Za-z0-9_-]{11}$/.test(s));
+        let mergedIds = [vParam, ...existingIds.filter((id) => id !== vParam)];
+        if (mergedIds.length < 2) {
+          try {
+            const activeSig = useSignalStore.getState().activeSignal;
+            if (activeSig?.schedule?.length) {
+              for (const blk of activeSig.schedule) {
+                if (mergedIds.length >= 12) break;
+                const bid = String((blk?.contentItem as any)?.providerId || blk?.contentItem?.id || '').trim();
+                if (/^[A-Za-z0-9_-]{11}$/.test(bid) && !mergedIds.includes(bid)) {
+                  mergedIds.push(bid);
+                }
+              }
+            }
+          } catch {
+            // ignore
+          }
+        }
+        clean.searchParams.set('ids', mergedIds.slice(0, 12).join(','));
+      }
+    }
+
     // Si no hay ?signal= pero sí ?ids= (señal temporal), conservar ids para que abra bien
     if (!clean.searchParams.has('signal')) {
       const ids = parsed.searchParams.get('ids');
       const name = parsed.searchParams.get('name');
-      if (ids) clean.searchParams.set('ids', ids);
-      if (name) clean.searchParams.set('name', name);
+      if (ids && !clean.searchParams.has('ids')) clean.searchParams.set('ids', ids);
+      if (name && !clean.searchParams.has('name')) clean.searchParams.set('name', name);
     }
     return clean.toString();
   } catch {

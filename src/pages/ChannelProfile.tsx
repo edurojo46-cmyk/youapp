@@ -79,6 +79,7 @@ import {
 } from '../lib/geo/userCountry';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
+import { UserSearchBox } from '../components/tv/UserSearchBox';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -1088,6 +1089,7 @@ export default function ChannelProfile() {
       </header>
 
       <main className="fbp-shell">
+        <UserSearchBox />
         {isVisitorPreview && (
           <div className="fbp-visitor-banner" role="status">
             <div className="fbp-visitor-banner-left">

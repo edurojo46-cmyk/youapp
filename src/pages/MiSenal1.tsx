@@ -107,7 +107,6 @@ import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
-import { openRemixEditor } from '../components/player/RemixEditorDrawer';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { recordWaveMetric } from '../lib/tv/atlasSignalWaves';
@@ -5996,25 +5995,6 @@ export default function MiSenal1() {
                   aria-label="Compartir señal"
                 >
                   <Share2 size={13} />
-                </button>
-
-                <button
-                  type="button"
-                  className="ms-continuous-pill"
-                  onClick={() =>
-                    openRemixEditor({
-                      videoId: currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || '',
-                      title: currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal',
-                      thumbnailUrl: currentBlock?.contentItem?.thumbnail,
-                      url: window.location.href
-                    })
-                  }
-                  title="Editar antes de compartir (recorte, música, audio, frase)"
-                  aria-label="Editar antes de compartir"
-                  style={{ padding: '0 8px', gap: 4, fontSize: 11, fontWeight: 700 }}
-                >
-                  <span>✂️</span>
-                  <span>Editar</span>
                 </button>
 
                 {(() => {

@@ -23,6 +23,7 @@ import {
   recordTodayServedTracks,
   syncTodayServedMusicFromCloud
 } from './dailyServedMusicTracker';
+import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
 import {
   searchAtlasSemanticVectors,
   sendAtlasVectorFeedback
@@ -2292,6 +2293,10 @@ async function fetchHiddenGemsFromVault(params: {
       subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
       visibility: 'public'
     });
+    signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
+      signalName: signalTitle,
+      prompt: sessionLabel
+    });
 
     return {
       signal,
@@ -2300,7 +2305,7 @@ async function fetchHiddenGemsFromVault(params: {
       curatorIntro,
       eraLabel: sessionLabel,
       moodLabel: sessionLabel,
-      videoCount: finalVideos.length
+      videoCount: signal.schedule.length
     };
   } catch {
     return null;
@@ -2453,6 +2458,10 @@ export async function buildExquisiteHiddenGemsSignal(
       visibility: 'public'
     }
   );
+  signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
+    signalName: signal.name,
+    prompt: sessionLabel
+  });
 
   return {
     signal,
@@ -2461,7 +2470,7 @@ export async function buildExquisiteHiddenGemsSignal(
     curatorIntro,
     eraLabel: sessionLabel,
     moodLabel: sessionLabel,
-    videoCount: finalVideos.length
+    videoCount: signal.schedule.length
   };
 }
 

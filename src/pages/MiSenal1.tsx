@@ -6551,6 +6551,9 @@ export default function MiSenal1() {
                           typeof block.contentItem.videoUrl === 'string' &&
                           /\.(mp4|webm)(\?|$)/i.test(block.contentItem.videoUrl);
                         const isPreviewing = previewBlockId === block.id;
+                        const isRepeaterPodcast =
+                          String((block as any).role || '') === 'repeater_podcast' ||
+                          String(block.id || '').startsWith('repeater-podcast-');
 
                         return (
                           <div
@@ -6577,6 +6580,28 @@ export default function MiSenal1() {
                             {/* Miniatura Cápsula Redonda (+30%) con video en miniatura en vivo al pasar el cursor */}
                             <div className={`ms-program-thumb-wrap ${isCurrent ? 'ring-live' : ''} ${isPreviewing ? 'previewing' : ''}`}>
                               <img src={thumb} alt={block.contentItem.title} />
+                              {isRepeaterPodcast && !isPreviewing && (
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    top: 7,
+                                    left: 7,
+                                    zIndex: 4,
+                                    padding: '2px 8px',
+                                    borderRadius: 999,
+                                    background: 'linear-gradient(135deg, rgba(109, 40, 217, 0.92), rgba(14, 165, 233, 0.88))',
+                                    border: '1px solid rgba(255, 255, 255, 0.35)',
+                                    color: '#ffffff',
+                                    fontSize: 10,
+                                    fontWeight: 800,
+                                    letterSpacing: '0.02em',
+                                    boxShadow: '0 2px 8px rgba(0, 0, 0, 0.45)',
+                                    pointerEvents: 'none'
+                                  }}
+                                >
+                                  🎙️ REPETIDORA · PODCAST
+                                </span>
+                              )}
                               {isPreviewing && previewYtId && (
                                 <iframe
                                   className="ms-program-preview-media"

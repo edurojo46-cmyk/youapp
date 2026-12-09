@@ -1,6 +1,8 @@
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 
 export const USER_FOLLOW_SIGNAL_ID = '__youapp_user_follow__';
+export const SIGNAL_LIKE_EVENT_ID = '__youapp_signal_like__';
+export const SIGNAL_COMMENT_EVENT_ID = '__youapp_signal_comment__';
 export const FOLLOWED_USERS_KEY = 'youapp_followed_users_v1';
 export const USER_FOLLOWS_CHANGED_EVENT = 'youapp:user-follows-changed';
 
@@ -10,6 +12,20 @@ export interface CloudFollowRecord {
   followerName: string;
   targetId: string;
   targetName: string;
+  createdAt: string;
+}
+
+export interface CloudSocialInteraction {
+  id: string;
+  kind: 'like' | 'comment';
+  actorId: string;
+  actorName: string;
+  targetUserId: string;
+  signalId: string;
+  signalName: string;
+  signalThumb?: string;
+  signalRoute?: string;
+  commentText?: string;
   createdAt: string;
 }
 
@@ -190,5 +206,172 @@ export async function loadUserFollowGraphFromCloud(userId: string): Promise<{
     return { followers, following };
   } catch {
     return { followers: [], following: [] };
+  }
+}
+
+function parseInteractionRow(row: any, kind: 'like' | 'comment'): CloudSocialInteraction | null {
+  if (!row?.id || !row?.author_user_id || !row?.signal_name) return null;
+  let parsed: any = {};
+  try {
+    parsed = row.caption ? JSON.parse(String(row.caption)) : {};
+  } catch {
+    parsed = {};
+  }
+  return {
+    id: String(row.id),
+    kind,
+    actorId: String(parsed.actorId || row.author_user_id),
+    actorName: String(parsed.actorName || row.author_name || 'Usuario').trim(),
+    targetUserId: String(parsed.targetUserId || row.signal_name),
+    signalId: String(parsed.signalId || ''),
+    signalName: String(parsed.signalName || 'Mi Señal'),
+    signalThumb: parsed.signalThumb || undefined,
+    signalRoute: parsed.signalRoute || undefined,
+    commentText: parsed.commentText || undefined,
+    createdAt: String(parsed.createdAt || row.created_at || new Date().toISOString())
+  };
+}
+
+export async function toggleSignalLikeInCloud(
+  actor: { id: string; name: string },
+  targetUserId: string,
+  signal: { id: string; name: string; thumb?: string; route?: string },
+  liked: boolean
+): Promise<{ ok: boolean }> {
+  if (!actor.id || !targetUserId || !signal.id) return { ok: false };
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const activeUid = sessionData.session?.user?.id;
+    if (!activeUid || activeUid !== actor.id) return { ok: false };
+
+    const { data: existingRows } = await supabase
+      .from('signal_stories')
+      .select('id, caption')
+      .eq('author_user_id', actor.id)
+      .eq('signal_id', SIGNAL_LIKE_EVENT_ID)
+      .eq('signal_name', targetUserId)
+      .limit(50);
+
+    const matchIds = (Array.isArray(existingRows) ? existingRows : [])
+      .filter((r: any) => {
+        try {
+          const p = JSON.parse(String(r.caption || '{}'));
+          return p?.signalId === signal.id;
+        } catch {
+          return false;
+        }
+      })
+      .map((r: any) => String(r.id));
+
+    if (!liked) {
+      if (matchIds.length > 0) {
+        await supabase.from('signal_stories').delete().in('id', matchIds);
+      }
+      return { ok: true };
+    }
+
+    if (matchIds.length > 0) return { ok: true };
+
+    const payload = {
+      actorId: actor.id,
+      actorName: actor.name.trim() || 'Usuario',
+      targetUserId,
+      signalId: signal.id,
+      signalName: signal.name.slice(0, 120),
+      signalThumb: signal.thumb && /^https?:\/\//i.test(signal.thumb) ? signal.thumb : undefined,
+      signalRoute: signal.route ? signal.route.slice(0, 400) : undefined,
+      createdAt: new Date().toISOString()
+    };
+
+    const { error } = await supabase.from('signal_stories').insert({
+      author_user_id: actor.id,
+      author_name: payload.actorName,
+      signal_id: SIGNAL_LIKE_EVENT_ID,
+      signal_name: targetUserId,
+      media_type: 'text',
+      caption: JSON.stringify(payload),
+      is_permanent: true
+    });
+    return { ok: !error };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function addSignalCommentInCloud(
+  actor: { id: string; name: string },
+  targetUserId: string,
+  signal: { id: string; name: string; thumb?: string; route?: string },
+  commentText: string
+): Promise<{ ok: boolean }> {
+  const clean = commentText.trim().slice(0, 320);
+  if (!actor.id || !targetUserId || !signal.id || !clean) return { ok: false };
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const activeUid = sessionData.session?.user?.id;
+    if (!activeUid || activeUid !== actor.id) return { ok: false };
+
+    const payload = {
+      actorId: actor.id,
+      actorName: actor.name.trim() || 'Usuario',
+      targetUserId,
+      signalId: signal.id,
+      signalName: signal.name.slice(0, 120),
+      signalThumb: signal.thumb && /^https?:\/\//i.test(signal.thumb) ? signal.thumb : undefined,
+      signalRoute: signal.route ? signal.route.slice(0, 400) : undefined,
+      commentText: clean,
+      createdAt: new Date().toISOString()
+    };
+
+    const { error } = await supabase.from('signal_stories').insert({
+      author_user_id: actor.id,
+      author_name: payload.actorName,
+      signal_id: SIGNAL_COMMENT_EVENT_ID,
+      signal_name: targetUserId,
+      media_type: 'text',
+      caption: JSON.stringify(payload),
+      is_permanent: true
+    });
+    return { ok: !error };
+  } catch {
+    return { ok: false };
+  }
+}
+
+export async function loadSocialInteractionsForUser(
+  targetUserId: string
+): Promise<CloudSocialInteraction[]> {
+  if (!targetUserId || !supabaseUrl || !supabaseAnonKey) return [];
+  const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+  const headers = {
+    apikey: supabaseAnonKey,
+    Authorization: `Bearer ${supabaseAnonKey}`,
+    Accept: 'application/json'
+  };
+  try {
+    const [likesRes, commentsRes] = await Promise.all([
+      fetch(
+        `${base}/rest/v1/signal_stories?select=id,author_user_id,author_name,signal_name,caption,created_at&signal_id=eq.${encodeURIComponent(SIGNAL_LIKE_EVENT_ID)}&signal_name=eq.${encodeURIComponent(targetUserId)}&order=created_at.desc&limit=60`,
+        { headers }
+      ),
+      fetch(
+        `${base}/rest/v1/signal_stories?select=id,author_user_id,author_name,signal_name,caption,created_at&signal_id=eq.${encodeURIComponent(SIGNAL_COMMENT_EVENT_ID)}&signal_name=eq.${encodeURIComponent(targetUserId)}&order=created_at.desc&limit=60`,
+        { headers }
+      )
+    ]);
+    const rawLikes = likesRes.ok ? await likesRes.json() : [];
+    const rawComments = commentsRes.ok ? await commentsRes.json() : [];
+    const out: CloudSocialInteraction[] = [];
+    for (const r of Array.isArray(rawLikes) ? rawLikes : []) {
+      const parsed = parseInteractionRow(r, 'like');
+      if (parsed) out.push(parsed);
+    }
+    for (const r of Array.isArray(rawComments) ? rawComments : []) {
+      const parsed = parseInteractionRow(r, 'comment');
+      if (parsed) out.push(parsed);
+    }
+    return out.sort((a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0));
+  } catch {
+    return [];
   }
 }

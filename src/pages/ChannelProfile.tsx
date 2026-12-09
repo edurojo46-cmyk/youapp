@@ -14,6 +14,7 @@ import {
   Eye,
   EyeOff,
   Film,
+  Heart,
   Link2,
   Lock,
   LogIn,
@@ -53,8 +54,12 @@ import {
   loadUserFollowGraphFromCloud,
   readLocalFollowedUserIds,
   writeLocalFollowedUserIds,
+  toggleSignalLikeInCloud,
+  addSignalCommentInCloud,
+  loadSocialInteractionsForUser,
   USER_FOLLOWS_CHANGED_EVENT,
-  type CloudFollowRecord
+  type CloudFollowRecord,
+  type CloudSocialInteraction
 } from '../lib/tv/userFollowCloudStore';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 import { useYouAppStreamingStore } from '../store/youapp/youappStreamingStore';
@@ -98,6 +103,7 @@ import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { UserSearchBox } from '../components/tv/UserSearchBox';
 import { InstagramFollowModal } from '../components/tv/InstagramFollowModal';
+import { InstagramNotificationsModal } from '../components/tv/InstagramNotificationsModal';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -293,6 +299,16 @@ export default function ChannelProfile() {
   }, [socialGraphState.likedVideosMeta]);
   const [cloudFollowers, setCloudFollowers] = useState<CloudFollowRecord[]>([]);
   const [cloudFollowing, setCloudFollowing] = useState<CloudFollowRecord[]>([]);
+  const [cloudInteractions, setCloudInteractions] = useState<CloudSocialInteraction[]>([]);
+  const [notifModalOpen, setNotifModalOpen] = useState(false);
+  const [notifLastSeenAtMs, setNotifLastSeenAtMs] = useState<number>(() => {
+    try {
+      const raw = window.localStorage.getItem('youapp_ig_notif_seen_at_v1');
+      return raw ? Number(raw) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [externalFollowers, setExternalFollowers] = useState<CloudFollowRecord[]>([]);
   const [externalFollowing, setExternalFollowing] = useState<CloudFollowRecord[]>([]);
   const [followModalOpen, setFollowModalOpen] = useState(false);
@@ -300,11 +316,32 @@ export default function ChannelProfile() {
   const [followedUserIds, setFollowedUserIds] = useState<Set<string>>(() => readLocalFollowedUserIds());
   const [followBusy, setFollowBusy] = useState(false);
 
+  const unreadNotifCount = useMemo(() => {
+    const unreadFollowers = cloudFollowers.filter((f) => (Date.parse(f.createdAt || '') || 0) > notifLastSeenAtMs).length;
+    const unreadInteractions = cloudInteractions.filter(
+      (it) => it.actorId !== user?.id && (Date.parse(it.createdAt || '') || 0) > notifLastSeenAtMs
+    ).length;
+    return unreadFollowers + unreadInteractions;
+  }, [cloudFollowers, cloudInteractions, notifLastSeenAtMs, user?.id]);
+
+  const handleOpenNotificationsModal = () => {
+    setNotifModalOpen(true);
+    const now = Date.now();
+    window.setTimeout(() => {
+      setNotifLastSeenAtMs(now);
+      try {
+        window.localStorage.setItem('youapp_ig_notif_seen_at_v1', String(now));
+      } catch {
+        // noop
+      }
+    }, 800);
+  };
+
   const totalNotifCount =
     likedNotifItems.length +
     (myWaveSummary?.totalOpens || 0) +
     cloudFollowers.length +
-    cloudFollowing.length;
+    cloudInteractions.length;
 
   const [profileCoverUrl, setProfileCoverUrl] = useState<string>(() => readStorage('youapp_profile_cover_v1'));
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string>(() => readStorage('youapp_profile_avatar_v1'));
@@ -391,10 +428,15 @@ export default function ChannelProfile() {
     const seenKey = `youapp_seen_follower_ids_v1_${uid}`;
 
     const refreshFollows = async () => {
-      const { followers, following } = await loadUserFollowGraphFromCloud(uid);
+      const [{ followers, following }, interactions] = await Promise.all([
+        loadUserFollowGraphFromCloud(uid),
+        loadSocialInteractionsForUser(uid)
+      ]);
       if (!alive) return;
       setCloudFollowers(followers);
       setCloudFollowing(following);
+      const incomingInteractions = interactions.filter((it) => it.actorId !== uid);
+      setCloudInteractions(incomingInteractions);
 
       // Sincronizar IDs seguidos en localStorage para consistencia entre dispositivos
       const nextIds = new Set<string>(following.map((f) => f.targetId));
@@ -405,26 +447,40 @@ export default function ChannelProfile() {
         // noop
       }
 
-      // Detectar nuevos seguidores y notificar al usuario seguido
+      // Detectar nuevos seguidores, me gusta o comentarios y notificar al instante (estilo Instagram)
       try {
         const rawSeen = window.localStorage.getItem(seenKey);
         const seenArr: string[] = rawSeen ? JSON.parse(rawSeen) : [];
         const seenSet = new Set(Array.isArray(seenArr) ? seenArr : []);
-        const fresh = followers.filter((f) => !seenSet.has(f.followerId));
-        if (fresh.length > 0) {
-          for (const f of fresh) seenSet.add(f.followerId);
-          window.localStorage.setItem(seenKey, JSON.stringify(Array.from(seenSet)));
-          const first = fresh[0];
-          const msg =
-            fresh.length === 1
-              ? `🔔 @${first.followerName} empezó a seguirte`
-              : `🔔 @${first.followerName} y ${fresh.length - 1} más empezaron a seguirte`;
-          showProfileToast(msg);
-          if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
-            try {
-              new window.Notification('YOUAPP TV · Nuevo seguidor', { body: msg });
-            } catch {
-              // noop
+        const freshFollowers = followers.filter((f) => !seenSet.has(`f:${f.followerId}`));
+        const freshInteractions = incomingInteractions.filter((it) => !seenSet.has(`i:${it.id}`));
+        if (freshFollowers.length > 0 || freshInteractions.length > 0) {
+          for (const f of freshFollowers) seenSet.add(`f:${f.followerId}`);
+          for (const it of freshInteractions) seenSet.add(`i:${it.id}`);
+          window.localStorage.setItem(seenKey, JSON.stringify(Array.from(seenSet).slice(-120)));
+
+          let msg = '';
+          if (freshInteractions.length > 0) {
+            const first = freshInteractions[0];
+            msg =
+              first.kind === 'like'
+                ? `❤️ @${first.actorName} le dio Me gusta a "${first.signalName}"`
+                : `💬 @${first.actorName} comentó en "${first.signalName}"`;
+          } else if (freshFollowers.length > 0) {
+            const first = freshFollowers[0];
+            msg =
+              freshFollowers.length === 1
+                ? `🔔 @${first.followerName} empezó a seguirte`
+                : `🔔 @${first.followerName} y ${freshFollowers.length - 1} más empezaron a seguirte`;
+          }
+          if (msg) {
+            showProfileToast(msg);
+            if (typeof window !== 'undefined' && 'Notification' in window && window.Notification.permission === 'granted') {
+              try {
+                new window.Notification('YOUAPP TV · Notificación', { body: msg });
+              } catch {
+                // noop
+              }
             }
           }
         }
@@ -441,7 +497,7 @@ export default function ChannelProfile() {
     const onFocus = () => void refreshFollows();
     window.addEventListener(USER_FOLLOWS_CHANGED_EVENT, onChanged);
     window.addEventListener('focus', onFocus);
-    const interval = window.setInterval(() => void refreshFollows(), 25000);
+    const interval = window.setInterval(() => void refreshFollows(), 15000);
     return () => {
       alive = false;
       window.removeEventListener(USER_FOLLOWS_CHANGED_EVENT, onChanged);
@@ -685,14 +741,34 @@ export default function ChannelProfile() {
   };
 
   const handleToggleSignalLike = (sigId: string) => {
+    let nextLikedValue = false;
     setSignalPosts((prev) => {
       const curr = prev[sigId] || { liked: false, likes: 0, comments: [] };
       const nextLiked = !curr.liked;
+      nextLikedValue = nextLiked;
       const nextLikes = Math.max(0, curr.likes + (nextLiked ? 1 : -1));
       const updated = { ...prev, [sigId]: { ...curr, liked: nextLiked, likes: nextLikes } };
       saveSignalPosts(updated);
       return updated;
     });
+
+    // Sincronizar Me gusta en la nube para notificar al dueño del perfil (estilo Instagram)
+    if (user?.id && !user.isAnonymous && user.email) {
+      const targetUid = isViewingExternalUser ? externalProfile?.id || '' : user.id;
+      const sigObj = profileSignals.find((s) => s.id === sigId);
+      if (targetUid && sigObj) {
+        const myName = (user.name || user.email.split('@')[0] || 'Usuario').trim();
+        void toggleSignalLikeInCloud(
+          { id: user.id, name: myName },
+          targetUid,
+          { id: sigObj.id, name: sigObj.name, thumb: sigObj.thumb, route: sigObj.route },
+          nextLikedValue
+        );
+        if (nextLikedValue && targetUid !== user.id) {
+          showProfileToast(`❤️ Le diste Me gusta a "${sigObj.name}" (le avisamos a @${displayName})`);
+        }
+      }
+    }
   };
 
   const handleToggleSignalComments = (sigId: string) => {
@@ -701,12 +777,14 @@ export default function ChannelProfile() {
 
   const handleAddSignalComment = (sigId: string, e: React.FormEvent) => {
     e.preventDefault();
-    if (!isOwner) return;
+    const canComment = isOwner || Boolean(user?.id && !user.isAnonymous && user.email);
+    if (!canComment) return;
     const cleaned = (commentDraftBySig[sigId] || '').trim();
     if (!cleaned) return;
+    const myName = (user?.name || user?.email?.split('@')[0] || 'Usuario').trim();
     const newComment: OwnerProfileNote = {
       id: `sc-${Date.now().toString(36)}`,
-      text: cleaned.slice(0, 320),
+      text: isViewingExternalUser ? `@${myName}: ${cleaned.slice(0, 300)}` : cleaned.slice(0, 320),
       createdAt: new Date().toISOString()
     };
     setSignalPosts((prev) => {
@@ -720,6 +798,22 @@ export default function ChannelProfile() {
     });
     setCommentDraftBySig((prev) => ({ ...prev, [sigId]: '' }));
     setOpenCommentsBySig((prev) => ({ ...prev, [sigId]: true }));
+
+    if (user?.id && !user.isAnonymous && user.email) {
+      const targetUid = isViewingExternalUser ? externalProfile?.id || '' : user.id;
+      const sigObj = profileSignals.find((s) => s.id === sigId);
+      if (targetUid && sigObj) {
+        void addSignalCommentInCloud(
+          { id: user.id, name: myName },
+          targetUid,
+          { id: sigObj.id, name: sigObj.name, thumb: sigObj.thumb, route: sigObj.route },
+          cleaned
+        );
+        if (targetUid !== user.id) {
+          showProfileToast(`💬 Comentario enviado a @${displayName}`);
+        }
+      }
+    }
   };
 
   const handleDeleteSignalComment = (sigId: string, commentId: string) => {
@@ -1517,7 +1611,59 @@ export default function ChannelProfile() {
           </button>
         </nav>
 
-        <TvUserSessionMenu variant="glass" />
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px' }}>
+          {user?.id && !user.isAnonymous && user.email && (
+            <button
+              type="button"
+              onClick={handleOpenNotificationsModal}
+              aria-label="Notificaciones"
+              title="Notificaciones (Me gusta, seguidores y comentarios)"
+              style={{
+                position: 'relative',
+                width: 38,
+                height: 38,
+                borderRadius: 999,
+                border: unreadNotifCount > 0 ? '1px solid rgba(255, 48, 64, 0.55)' : '1px solid rgba(255, 255, 255, 0.16)',
+                background: unreadNotifCount > 0 ? 'rgba(255, 48, 64, 0.18)' : 'rgba(15, 23, 42, 0.58)',
+                color: '#f8fafc',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer'
+              }}
+            >
+              <Heart
+                size={17}
+                fill={unreadNotifCount > 0 ? '#ff3040' : 'none'}
+                color={unreadNotifCount > 0 ? '#ff3040' : '#f8fafc'}
+              />
+              {unreadNotifCount > 0 && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    top: -4,
+                    right: -4,
+                    minWidth: 18,
+                    height: 18,
+                    padding: '0 5px',
+                    borderRadius: 999,
+                    background: '#ff3040',
+                    color: '#ffffff',
+                    fontSize: '10.5px',
+                    fontWeight: 800,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 2px 8px rgba(255, 48, 64, 0.55)'
+                  }}
+                >
+                  {unreadNotifCount > 99 ? '99+' : unreadNotifCount}
+                </span>
+              )}
+            </button>
+          )}
+          <TvUserSessionMenu variant="glass" />
+        </div>
       </header>
 
       <main className="fbp-shell">
@@ -1740,6 +1886,31 @@ export default function ChannelProfile() {
                   >
                     {isVisitorPreview ? <EyeOff size={13} /> : <Eye size={13} />}
                     <span>{isVisitorPreview ? 'Vista Dueño' : 'Ver como visitante'}</span>
+                  </button>
+                )}
+                {isOwner && user?.id && !user.isAnonymous && user.email && (
+                  <button
+                    type="button"
+                    className="fbp-btn-secondary"
+                    onClick={handleOpenNotificationsModal}
+                    title="Ver notificaciones estilo Instagram"
+                    style={
+                      unreadNotifCount > 0
+                        ? {
+                            borderColor: 'rgba(255, 48, 64, 0.65)',
+                            background: 'rgba(255, 48, 64, 0.2)'
+                          }
+                        : undefined
+                    }
+                  >
+                    <Heart
+                      size={13}
+                      fill={unreadNotifCount > 0 ? '#ff3040' : 'none'}
+                      color={unreadNotifCount > 0 ? '#ff3040' : '#f8fafc'}
+                    />
+                    <span>
+                      Notificaciones{unreadNotifCount > 0 ? ` (${unreadNotifCount})` : ''}
+                    </span>
                   </button>
                 )}
                 {isOwner && user?.id && !user.isAnonymous && user.email && (
@@ -3349,6 +3520,26 @@ export default function ChannelProfile() {
             navigate(`/perfil?u=${encodeURIComponent(uname)}&uid=${encodeURIComponent(uid)}`);
           }
         }}
+        onToggleFollow={(tid, tname) => void handleToggleFollowExternal(tid, tname)}
+      />
+
+      <InstagramNotificationsModal
+        open={notifModalOpen}
+        followers={cloudFollowers}
+        following={cloudFollowing}
+        interactions={cloudInteractions}
+        lastSeenAtMs={notifLastSeenAtMs}
+        myFollowedIds={followedUserIds}
+        busy={followBusy}
+        onClose={() => setNotifModalOpen(false)}
+        onNavigateProfile={(uid, uname) => {
+          if (user?.id && uid === user.id) {
+            navigate('/perfil');
+          } else {
+            navigate(`/perfil?u=${encodeURIComponent(uname)}&uid=${encodeURIComponent(uid)}`);
+          }
+        }}
+        onNavigateSignal={(route) => navigate(route)}
         onToggleFollow={(tid, tname) => void handleToggleFollowExternal(tid, tname)}
       />
 

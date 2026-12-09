@@ -97,6 +97,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { UserSearchBox } from '../components/tv/UserSearchBox';
+import { InstagramFollowModal } from '../components/tv/InstagramFollowModal';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
@@ -292,6 +293,10 @@ export default function ChannelProfile() {
   }, [socialGraphState.likedVideosMeta]);
   const [cloudFollowers, setCloudFollowers] = useState<CloudFollowRecord[]>([]);
   const [cloudFollowing, setCloudFollowing] = useState<CloudFollowRecord[]>([]);
+  const [externalFollowers, setExternalFollowers] = useState<CloudFollowRecord[]>([]);
+  const [externalFollowing, setExternalFollowing] = useState<CloudFollowRecord[]>([]);
+  const [followModalOpen, setFollowModalOpen] = useState(false);
+  const [followModalTab, setFollowModalTab] = useState<'followers' | 'following'>('followers');
   const [followedUserIds, setFollowedUserIds] = useState<Set<string>>(() => readLocalFollowedUserIds());
   const [followBusy, setFollowBusy] = useState(false);
 
@@ -347,6 +352,26 @@ export default function ChannelProfile() {
       cancelled = true;
     };
   }, [isViewingExternalUser, viewedUidParam, viewedUserParam]);
+
+  // Cargar seguidores y seguidos del perfil público que se está visitando (estilo Instagram)
+  useEffect(() => {
+    if (!isViewingExternalUser || !externalProfile?.id) {
+      setExternalFollowers([]);
+      setExternalFollowing([]);
+      return;
+    }
+    let alive = true;
+    void loadUserFollowGraphFromCloud(externalProfile.id)
+      .then(({ followers, following }) => {
+        if (!alive) return;
+        setExternalFollowers(followers);
+        setExternalFollowing(following);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [isViewingExternalUser, externalProfile?.id, cloudFollowing.length]);
   const [isVisitorPreview, setIsVisitorPreview] = useState(false);
   const [piperEditorOpen, setPiperEditorOpen] = useState(false);
   const [profileActionToast, setProfileActionToast] = useState<string | null>(null);
@@ -1432,6 +1457,10 @@ export default function ChannelProfile() {
     return '';
   }, [pinnedSignal, profileSignals, myListMoodCandidates]);
 
+  const displayedFollowers = isViewingExternalUser ? externalFollowers : cloudFollowers;
+  const displayedFollowing = isViewingExternalUser ? externalFollowing : cloudFollowing;
+  const myFollowerIdSet = useMemo(() => new Set(cloudFollowers.map((f) => f.followerId)), [cloudFollowers]);
+
   const ambientBackdropUrl =
     (firstVideoId ? `https://i.ytimg.com/vi/${firstVideoId}/hqdefault.jpg` : '') ||
     pinnedSignal?.thumb ||
@@ -1650,13 +1679,32 @@ export default function ChannelProfile() {
                     <strong>{profileSignals.length}</strong>{' '}
                     {profileSignals.length === 1 ? 'señal' : 'señales'}
                   </span>
-                  <span className="fbp-stat-chip">
-                    <Star size={11} fill="#fbbf24" color="#fbbf24" />
-                    <strong>{favoriteIds.length}</strong> favoritas
-                  </span>
-                  <span className="fbp-stat-chip">
-                    <strong>{followedCount}</strong> seguidos
-                  </span>
+                  <button
+                    type="button"
+                    className="fbp-stat-chip"
+                    onClick={() => {
+                      setFollowModalTab('followers');
+                      setFollowModalOpen(true);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    title="Ver seguidores"
+                  >
+                    <strong>{displayedFollowers.length}</strong>{' '}
+                    {displayedFollowers.length === 1 ? 'seguidor' : 'seguidores'}
+                  </button>
+                  <button
+                    type="button"
+                    className="fbp-stat-chip"
+                    onClick={() => {
+                      setFollowModalTab('following');
+                      setFollowModalOpen(true);
+                    }}
+                    style={{ cursor: 'pointer' }}
+                    title="Ver seguidos"
+                  >
+                    <strong>{displayedFollowing.length}</strong>{' '}
+                    {displayedFollowing.length === 1 ? 'seguido' : 'seguidos'}
+                  </button>
                 </div>
               </div>
 
@@ -3282,6 +3330,27 @@ export default function ChannelProfile() {
           );
         })()}
       </main>
+
+      <InstagramFollowModal
+        open={followModalOpen}
+        initialTab={followModalTab}
+        profileDisplayName={displayName}
+        followers={displayedFollowers}
+        following={displayedFollowing}
+        currentUserId={user?.id}
+        myFollowedIds={followedUserIds}
+        myFollowerIds={myFollowerIdSet}
+        busy={followBusy}
+        onClose={() => setFollowModalOpen(false)}
+        onNavigateProfile={(uid, uname) => {
+          if (user?.id && uid === user.id) {
+            navigate('/perfil');
+          } else {
+            navigate(`/perfil?u=${encodeURIComponent(uname)}&uid=${encodeURIComponent(uid)}`);
+          }
+        }}
+        onToggleFollow={(tid, tname) => void handleToggleFollowExternal(tid, tname)}
+      />
 
       {profileActionToast && (
         <div

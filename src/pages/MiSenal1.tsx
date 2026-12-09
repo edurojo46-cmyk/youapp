@@ -1670,12 +1670,15 @@ export default function MiSenal1() {
       hay.includes('atlas-rockola') ||
       hay.includes('musica') ||
       hay.includes('música') ||
-      hay.includes('joyas') ||
+      hay.includes('joya') ||
       hay.includes('oro') ||
+      hay.includes('platino') ||
+      hay.includes('diamante') ||
       hay.includes('rockola') ||
       hay.includes('expertos') ||
       hay.includes('resonancia') ||
-      hay.includes('dj')
+      hay.includes('dj') ||
+      /\b(rock|jazz|soul|blues|bossa|samba|cumbia|tango|folklore|salsa|pop|clasica|clásica|bolero|reggae|funk|chill|acustico|acústico|vinilo|best)\b/i.test(hay)
     );
   }, [activeSignal]);
 
@@ -5431,36 +5434,34 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  {isMusicInfiniteEligible && (
-                    <button
-                      type="button"
-                      onClick={() => setVinylModeOpen((v) => !v)}
-                      title="Modo Vinilo · Tocadiscos visual interactivo (33⅓ RPM)"
-                      aria-pressed={vinylModeOpen}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 5,
-                        height: 31,
-                        padding: '0 12px',
-                        borderRadius: 999,
-                        border: vinylModeOpen
-                          ? '1px solid rgba(251, 191, 36, 0.65)'
-                          : '1px solid rgba(255, 255, 255, 0.2)',
-                        background: vinylModeOpen
-                          ? 'rgba(251, 191, 36, 0.22)'
-                          : 'rgba(255, 255, 255, 0.08)',
-                        color: vinylModeOpen ? '#fde68a' : '#cbd5e1',
-                        fontSize: 12,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap'
-                      }}
-                    >
-                      <Disc3 size={13} />
-                      <span>Vinilo</span>
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setVinylModeOpen((v) => !v)}
+                    title="Modo Vinilo · Tocadiscos visual interactivo (33⅓ RPM)"
+                    aria-pressed={vinylModeOpen}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 31,
+                      padding: '0 12px',
+                      borderRadius: 999,
+                      border: vinylModeOpen
+                        ? '1px solid rgba(251, 191, 36, 0.65)'
+                        : '1px solid rgba(255, 255, 255, 0.24)',
+                      background: vinylModeOpen
+                        ? 'rgba(251, 191, 36, 0.22)'
+                        : 'rgba(255, 255, 255, 0.08)',
+                      color: vinylModeOpen ? '#fde68a' : '#e2e8f0',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    <Disc3 size={13} color={vinylModeOpen ? '#fbbf24' : '#7dd3fc'} />
+                    <span>Vinilo</span>
+                  </button>
 
                   {activeSignal && (
                     <button

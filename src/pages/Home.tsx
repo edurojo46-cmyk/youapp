@@ -2115,18 +2115,22 @@ export default function Home() {
               <p
                 style={{
                   margin: '4px 0 2px',
-                  maxWidth: '520px',
+                  maxWidth: '560px',
                   fontSize: '14px',
-                  lineHeight: 1.45,
+                  lineHeight: 1.5,
                   letterSpacing: '-0.01em',
-                  color: 'rgba(226, 232, 240, 0.76)',
+                  color: 'rgba(226, 232, 240, 0.8)',
                   fontWeight: 420,
                   textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
                 }}
               >
-                Tu próxima canción favorita todavía no la conocés.{' '}
-                <span style={{ color: 'rgba(248, 250, 252, 0.94)', fontWeight: 560 }}>
-                  Menos de lo mismo. Más mundo.
+                En YOUAPP cada Onda tiende un{' '}
+                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
+                  puente vivo entre generaciones y lugares
+                </span>
+                , donde dialogan lo que emocionó a tus viejos y lo que hoy te mueve,{' '}
+                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
+                  para escuchar juntos y descubrir sin límites.
                 </span>
               </p>
             )}

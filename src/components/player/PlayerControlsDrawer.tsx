@@ -75,6 +75,12 @@ import {
   buildCuratedVaultSignal,
   matchVaultFromSpokenText
 } from '../../lib/tv/atlasVaultLauncher';
+import {
+  buildCuratedNewsSignal,
+  getSeenNewsIdsToday,
+  recordSeenNewsIdsToday
+} from '../../lib/tv/atlasNewsCuratorEngine';
+import { getActiveCountryProfile } from '../../lib/geo/userCountry';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
 import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
 import {
@@ -1448,6 +1454,81 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         thumbnailUrl: quickSaveItem?.thumbnailUrl || undefined
       });
       return;
+    }
+
+    // 0. NOTICIERO GEO-LOCALIZADO (0 IA): "resumen de noticias", "ultimas noticias", "noticiero", "noticias de hoy"
+    const mentionsForeignCountry =
+      /\b(colombia|mexico|espana|chile|uruguay|peru|brasil|estados unidos|eeuu|usa|venezuela|ecuador|bolivia|paraguay)\b/.test(
+        low
+      );
+    const wantsLocalNews =
+      !mentionsForeignCountry &&
+      (/\b(resumen de noticias|ultimas noticias|noticias de hoy|noticiero|informativo|actualidad)\b/.test(
+        low
+      ) ||
+        /^(hola\s+atlas\s+|atlas\s+)?(armame|haceme|hazme|poneme|ponme|tirame|dame|quiero)?\s*(una\s+)?(nueva\s+)?(onda\s+de\s+|senal\s+de\s+)?noticias(\s+de\s+hoy|\s+ahora|\s+ya)?$/.test(
+          low
+        ));
+
+    if (wantsLocalNews) {
+      const country = getActiveCountryProfile();
+      const countryName = country?.name || 'Argentina';
+      const countryCode = country?.code || 'AR';
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner(`📰 Armando últimas noticias de ${countryName}…`, undefined, 0);
+      try {
+        const curated = await buildCuratedNewsSignal({
+          countryCode,
+          countryName,
+          countryKeywords: country?.newsKeywords,
+          section: 'all',
+          targetCount: 12
+        });
+        let finalNewsSignal = curated?.signal || null;
+        if (!finalNewsSignal) {
+          const draftNews = await buildAtlasDraftSignal({
+            topic: `ultimas noticias ${countryName} hoy`,
+            style: 'noticias',
+            count: 14,
+            bypassCache: true
+          });
+          if (draftNews?.videos?.length) {
+            const seenToday = getSeenNewsIdsToday();
+            const freshPool = draftNews.videos.filter((v) => v.videoId && !seenToday.has(v.videoId));
+            const chosen = (freshPool.length >= 4 ? freshPool : draftNews.videos).slice(0, 12);
+            recordSeenNewsIdsToday(chosen.map((v) => v.videoId));
+            finalNewsSignal = convertAtlasDraftToCustomSignal(
+              { ...draftNews, videos: chosen },
+              `📰 Últimas Noticias · ${countryName}`,
+              {
+                subtitle: `Resumen de noticias de HOY en ${countryName}`,
+                visibility: 'public',
+                autoRefreshLive: true
+              }
+            );
+          }
+        }
+        if (finalNewsSignal && finalNewsSignal.schedule?.length) {
+          useSignalStore.getState().setSignal(finalNewsSignal, { saveToOwn: false });
+          usePlayerStore.getState().setIsMuted(false, true);
+          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
+            const nextUrl = `/misenal1?signal=${encodeURIComponent(finalNewsSignal.id)}&autoplay=1`;
+            window.history.replaceState(null, '', nextUrl);
+          }
+          const okMsg = `Últimas noticias de ${countryName} al aire (${finalNewsSignal.schedule.length} bloques).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`📰 ${okMsg}`, undefined, 5000);
+          void speakPiperHostLine(
+            curated?.curatorIntro || `Te armé las últimas noticias de hoy en ${countryName}. Ya están al aire.`,
+            true
+          );
+          return;
+        }
+      } catch {
+        // continuar al fallback general si algo falla
+      } finally {
+        setAtlasCmdBusy(false);
+      }
     }
 
     const directVaultCandidate = matchVaultFromSpokenText(

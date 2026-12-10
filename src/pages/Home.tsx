@@ -920,12 +920,21 @@ export default function Home() {
         /^(noticias|peliculas?|cine|documentales?|musica|recitales?|futbol|deportes|comedia|suspenso|terror|accion|historia|ciencia|rock|cumbia|cuarteto|trap|folklore|tango)\b/i.test(
           low
         );
+      const wordCount = low.split(/\s+/).filter(Boolean).length;
+      const isShortDirectNameOrTopic =
+        wordCount >= 1 &&
+        wordCount <= 4 &&
+        !/[?¿]/.test(cleanRaw) &&
+        !/^(hola|buen\s*d[ií]a|buenos\s*d[ií]as|buenas|chau|gracias|ayuda|como\s+estas|todo\s+bien|quien\s+sos|que\s+podes|que\s+es|quien|como|por\s+que|cuando|donde|decime|contame|explicame|recomendame|estoy|tengo|me\s+siento|necesito|clima|tiempo|hora)\b/i.test(
+          low
+        );
       const isExplicitDirectMediaCommand =
         !chatModeRef.current &&
         !isIndirectOrAtmospheric &&
         !/[?¿]/.test(cleanRaw) &&
         (isDirectNewsRequest ||
           isDirectMediaTopic ||
+          isShortDirectNameOrTopic ||
           /^(poneme|pone|armame|arma|haceme|hace|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|videos de|una senal de|un canal de)\s+\S+/i.test(
             low
           ));

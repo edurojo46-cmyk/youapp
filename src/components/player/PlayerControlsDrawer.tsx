@@ -67,8 +67,10 @@ import {
 } from '../../lib/tv/atlasMusicDjEngine';
 import {
   buildAtlasDraftSignal,
-  buildShareableSignalUrl
+  buildShareableSignalUrl,
+  convertAtlasDraftToCustomSignal
 } from '../../lib/tv/atlasSignalBuilder';
+import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
 import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
 import {
@@ -1441,6 +1443,96 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         url: shareUrl,
         thumbnailUrl: quickSaveItem?.thumbnailUrl || undefined
       });
+      return;
+    }
+
+    const wantsNewSignal =
+      /\b(armame|arma|armar|haceme|hace|hacer|creame|crea|crear|generame|genera|lanzame|lanza|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
+        low
+      ) ||
+      /\b(poneme|pone|poner)\s+(una\s+)?(nueva\s+|nuevo\s+)(senal|canal|radio|lista)\b/i.test(low) ||
+      /\b(poneme|pone|poner)\s+(una\s+)?(senal|canal|radio|lista)\s+(nueva|nuevo)\b/i.test(low) ||
+      /\b(nueva\s+(senal|radio|lista)|nuevo\s+canal|(senal|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(low) ||
+      /\b(armame|haceme|creame|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low);
+
+    if (wantsNewSignal) {
+      const rawNewTopic = clean
+        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+        .replace(
+          /^(armame|arm[aá]|armar|haceme|hac[eé]|hacer|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|poneme|pon[eé]|poner|quiero|dame)\s+/i,
+          ''
+        )
+        .replace(
+          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|canal|radio|lista)(\s+nueva|\s+nuevo)?\s*/i,
+          ''
+        )
+        .replace(/^(una?\s+)?(nueva|nuevo)\s+/i, '')
+        .replace(/^(de|con|sobre|tipo|estilo)\s+/i, '')
+        .replace(/\s+(por favor|ahora|ya)$/i, '')
+        .trim();
+
+      if (rawNewTopic.length < 2) {
+        const askTopicMsg = 'Decime de qué artista o tema querés que arme tu nueva señal.';
+        pushAtlasVoiceTurn('atlas', askTopicMsg);
+        showAtlasVoiceBanner(`📡 ${askTopicMsg}`, undefined, 4500);
+        void speakPiperHostLine(askTopicMsg, true);
+        return;
+      }
+
+      const newStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
+        /\b(pelicula|peliculas|cine|film|films)\b/.test(low)
+          ? 'pelicula'
+          : /\b(documental|documentales|historia|universo|ciencia|patagonia)\b/.test(low)
+            ? 'documental'
+            : /\b(noticia|noticias|actualidad)\b/.test(low)
+              ? 'noticias'
+              : /\b(podcast|podcasts|entrevista|entrevistas|charla|charlas)\b/.test(low)
+                ? 'general'
+                : 'musica';
+
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner(`📡 Armando nueva señal de «${rawNewTopic}»…`, undefined, 0);
+      try {
+        const draft = await buildAtlasDraftSignal({
+          topic: rawNewTopic,
+          style: newStyle,
+          targetCount: 12,
+          bypassCache: true
+        });
+        if (!draft || !Array.isArray(draft.videos) || draft.videos.length === 0) {
+          const msg = `No pude armar una señal nueva de ${rawNewTopic}. Probá con otro tema o artista.`;
+          pushAtlasVoiceTurn('atlas', msg);
+          showAtlasVoiceBanner(`⚠️ ${msg}`, undefined, 4500);
+          void speakPiperHostLine(msg, true);
+          return;
+        }
+        const rawSignal = convertAtlasDraftToCustomSignal(draft, draft.title || rawNewTopic);
+        const finalSchedule =
+          newStyle === 'musica'
+            ? await interleaveRepeaterPodcasts12x1(rawSignal.schedule || [], {
+                signalName: rawSignal.name,
+                prompt: rawNewTopic
+              })
+            : rawSignal.schedule || [];
+        const newSignal = {
+          ...rawSignal,
+          schedule: finalSchedule
+        };
+        useSignalStore.getState().setSignal(newSignal, { saveToOwn: false });
+        usePlayerStore.getState().setIsMuted(false, true);
+        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
+          const nextUrl = `/misenal1?signal=${encodeURIComponent(newSignal.id)}&autoplay=1`;
+          window.history.replaceState(null, '', nextUrl);
+        }
+        const okMsg = `Nueva señal «${newSignal.name}» al aire (${newSignal.schedule.length} bloques).`;
+        pushAtlasVoiceTurn('atlas', okMsg);
+        showAtlasVoiceBanner(`📡 ${okMsg}`, undefined, 5000);
+        void speakPiperHostLine(`Armé tu nueva señal de ${newSignal.name}. Ya está al aire.`, true);
+      } catch {
+        showAtlasVoiceBanner('No pude armar la nueva señal en este momento.', undefined, 3500);
+      } finally {
+        setAtlasCmdBusy(false);
+      }
       return;
     }
 

@@ -6313,24 +6313,10 @@ export default function MiSenal1() {
                     </button>
                   );
                 })()}
-                <button
-                  type="button"
-                  className={`ms-signal-display-chev-btn ${signalToolsHubOpen ? 'is-open' : ''}`}
-                  onClick={() => setSignalToolsHubOpen((v) => !v)}
-                  aria-expanded={signalToolsHubOpen}
-                  aria-label={
-                    signalToolsHubOpen
-                      ? 'Ocultar funciones de la señal'
-                      : 'Desplegar funciones de la señal'
-                  }
-                  title={signalToolsHubOpen ? 'Ocultar funciones' : 'Desplegar funciones'}
-                >
-                  <ChevronDown size={18} strokeWidth={2.4} />
-                </button>
               </div>
             </div>
 
-            {signalToolsHubOpen && (
+            {false && signalToolsHubOpen && (
               <>
             <div className="ms-rail-head">
               <h3>Canales en esta señal</h3>

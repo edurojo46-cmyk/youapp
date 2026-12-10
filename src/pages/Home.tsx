@@ -1236,7 +1236,7 @@ export default function Home() {
       let draft = await buildAtlasDraftSignal({
         topic: finalTopic,
         style: detectedStyle,
-        count: 12,
+        count: 16,
         bypassCache: true
       });
       // Respaldo directo tipo Search + auto-corrección de apodos si YouTube devuelve 0 resultados
@@ -1295,10 +1295,14 @@ export default function Home() {
       }
       if (draft && draft.videos.length > 0) {
         recordAtlasTaste(finalTopic, detectedStyle);
-        const sig = convertAtlasDraftToCustomSignal(draft, `ATLAS · ${finalTopic}`, {
-          subtitle: `Pedida por voz · ${draft.videos.length} videos curados`,
+        const rawSig = convertAtlasDraftToCustomSignal(draft, `ATLAS · ${finalTopic}`, {
+          subtitle: `Pedida por voz · 12 videos curados`,
           visibility: 'public'
         });
+        const sig = {
+          ...rawSig,
+          schedule: (rawSig.schedule || []).slice(0, 12)
+        };
         useSignalStore.getState().setSignal(sig, { saveToOwn: false });
         const replyDone = `Listo, tu señal de ${finalTopic} ya está al aire.`;
         setAtlasReplyText(replyDone);

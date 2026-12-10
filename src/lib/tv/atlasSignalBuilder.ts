@@ -2833,15 +2833,22 @@ export async function buildAtlasDraftSignal(opts: {
     ];
   }
 
-  // Quitar títulos casi idénticos preservando el mejor rankeado (NUNCA re-inyectar duplicados)
-  const effectiveFinal = deduplicateNearIdenticalTitles(orderedFinal);
+  // Si es música, filtrar entrevistas/charlas ANTES de armar los 12 finales (para que no recorten la grilla después)
+  const musicCleanBase =
+    effectiveStyle === 'musica'
+      ? orderedFinal.filter((v) => !isNonMusicTalkOrInterview(v.title, v.channelName))
+      : orderedFinal;
+  const effectiveFinal = deduplicateNearIdenticalTitles(
+    musicCleanBase.length >= targetCount ? musicCleanBase : orderedFinal
+  );
 
-  // Diversidad editorial obligatoria de canales (máx 2 videos por canal en señales de TV,
-  // salvo que el usuario haya pedido un único canal/medio específico)
+  // Diversidad editorial de canales: hasta 6 por canal si es un artista/banda puntual en música; 2 en TV/noticias
   const isSingleExplicitChannel = multiOutletReq.outlets.length === 1;
+  const uniqueBaseChannels = new Set(effectiveFinal.map((v) => normSemantic(v.channelName || ''))).size;
+  const baseMaxPerChannel = effectiveStyle === 'musica' && uniqueBaseChannels <= 8 ? 6 : 2;
   let diverseFinal = isSingleExplicitChannel
     ? effectiveFinal
-    : enforceChannelDiversity(effectiveFinal, 2, targetCount);
+    : enforceChannelDiversity(effectiveFinal, baseMaxPerChannel, targetCount);
 
   // Presencia multiplataforma real (1 Vimeo + 1 Archive.org de rápida reproducción — ya resuelta en paralelo)
   if (effectiveStyle !== 'noticias' && !isSingleExplicitChannel && targetCount >= 6) {

@@ -291,35 +291,142 @@ export interface YouAppStreamingState {
 }
 
 const SAVED_CONTENT_STORAGE_KEY = 'youapp_saved_content_v1';
+const SAVED_CONTENT_CLOUD_SIGNAL_ID = '__youapp_saved_content__';
+let cloudHydratedUserId: string | null = null;
+const sessionUnsavedIds = new Set<string>();
+
+function compactSavedItems(items: SavedContent[]): SavedContent[] {
+  return items.slice(0, 150).map((it) => {
+    const anyIt = it as any;
+    const vid = String(anyIt.providerId || it.id || '').trim();
+    const thumb =
+      anyIt.thumbnail ||
+      it.thumbnailUrl ||
+      (/^[A-Za-z0-9_-]{11}$/.test(vid) ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : undefined);
+    return {
+      id: it.id,
+      providerId: vid || it.id,
+      type: it.type || 'video',
+      title: String(it.title || 'Video guardado').slice(0, 130),
+      channelTitle: String(anyIt.channelTitle || 'YouTube').slice(0, 80),
+      provider: it.provider || 'youtube',
+      thumbnail: thumb,
+      thumbnailUrl: thumb,
+      savedAt: anyIt.savedAt || new Date().toISOString()
+    } as SavedContent;
+  });
+}
+
+async function readCloudSavedListFromStories(userId: string): Promise<SavedContent[]> {
+  try {
+    const { data, error } = await supabase
+      .from('signal_stories')
+      .select('id, caption, created_at')
+      .eq('author_user_id', userId)
+      .eq('signal_id', SAVED_CONTENT_CLOUD_SIGNAL_ID)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    if (error || !Array.isArray(data) || !data[0]?.caption) return [];
+    const parsed = JSON.parse(String(data[0].caption));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeCloudSavedListToStories(userId: string, compact: SavedContent[]): Promise<boolean> {
+  try {
+    const payloadStr = JSON.stringify(compact.slice(0, 120));
+    const { data: existing } = await supabase
+      .from('signal_stories')
+      .select('id')
+      .eq('author_user_id', userId)
+      .eq('signal_id', SAVED_CONTENT_CLOUD_SIGNAL_ID)
+      .order('created_at', { ascending: false })
+      .limit(1);
+    const existingId = Array.isArray(existing) && existing[0]?.id ? existing[0].id : null;
+    if (existingId) {
+      const { error } = await supabase
+        .from('signal_stories')
+        .update({ caption: payloadStr })
+        .eq('id', existingId)
+        .eq('author_user_id', userId);
+      return !error;
+    }
+    const { error } = await supabase.from('signal_stories').insert({
+      author_user_id: userId,
+      author_name: 'YOUAPP',
+      signal_id: SAVED_CONTENT_CLOUD_SIGNAL_ID,
+      signal_name: 'Mis Listas',
+      media_type: 'text',
+      caption: payloadStr,
+      is_permanent: true
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
 
 async function syncSavedContentToCloud(items: SavedContent[]): Promise<void> {
+  const compact = compactSavedItems(items);
   // Siempre espejar en IndexedDB (cientos de MB, sin tope de 5 MB de localStorage)
-  void idbSet(SAVED_CONTENT_STORAGE_KEY, items.slice(0, 150));
+  void idbSet(SAVED_CONTENT_STORAGE_KEY, compact);
   if (!isSupabaseConfigured()) return;
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    await enqueueOfflineSync('saved_content', items.slice(0, 120));
+    await enqueueOfflineSync('saved_content', compact.slice(0, 120));
     return;
   }
   try {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.is_anonymous) return;
-    const compact = items.slice(0, 120).map((it) => ({
-      id: it.id,
-      type: it.type || 'video',
-      title: String(it.title || '').slice(0, 110),
-      provider: it.provider || 'youtube',
-      thumbnailUrl: it.thumbnailUrl || undefined,
-      savedAt: (it as any).savedAt || new Date().toISOString()
-    }));
-    const { error } = await supabase.auth.updateUser({
-      data: { youapp_saved_content_v1: compact }
+
+    // PROTECCIÓN RAÍZ ANTI-BORRADO: si todavía no hidratamos la nube en esta sesión,
+    // fusionar primero con la nube para que guardar 1 video en una sesión limpia NUNCA borre los anteriores.
+    let finalToWrite = compact;
+    if (cloudHydratedUserId !== user.id) {
+      const [storiesList, metaList] = await Promise.all([
+        readCloudSavedListFromStories(user.id),
+        Promise.resolve(
+          Array.isArray((user.user_metadata as any)?.youapp_saved_content_v1)
+            ? ((user.user_metadata as any).youapp_saved_content_v1 as SavedContent[])
+            : []
+        )
+      ]);
+      const byId = new Map<string, SavedContent>();
+      for (const item of [...metaList, ...storiesList]) {
+        if (item?.id && !sessionUnsavedIds.has(String(item.id))) {
+          byId.set(String(item.id), item);
+        }
+      }
+      for (const item of compact) {
+        if (item?.id) byId.set(String(item.id), item);
+      }
+      finalToWrite = compactSavedItems(
+        Array.from(byId.values()).sort(
+          (a, b) => (Date.parse((b as any).savedAt || '') || 0) - (Date.parse((a as any).savedAt || '') || 0)
+        )
+      );
+      cloudHydratedUserId = user.id;
+      try {
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(finalToWrite));
+      } catch {
+        // ignore quota
+      }
+      useYouAppStreamingStore.setState({ savedContent: finalToWrite });
+    }
+
+    const okStories = await writeCloudSavedListToStories(user.id, finalToWrite);
+    // Espejo compacto liviano (últimos 25) en user_metadata para compatibilidad sin inflar el JWT
+    const { error: metaErr } = await supabase.auth.updateUser({
+      data: { youapp_saved_content_v1: finalToWrite.slice(0, 25) }
     });
-    if (error) {
-      await enqueueOfflineSync('saved_content', compact);
+    if (!okStories && metaErr) {
+      await enqueueOfflineSync('saved_content', finalToWrite.slice(0, 120));
     }
   } catch {
-    await enqueueOfflineSync('saved_content', items.slice(0, 120));
+    await enqueueOfflineSync('saved_content', compact.slice(0, 120));
   }
 }
 
@@ -333,10 +440,8 @@ export async function flushSavedContentOfflineOutbox(): Promise<void> {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.is_anonymous) return;
-    const { error } = await supabase.auth.updateUser({
-      data: { youapp_saved_content_v1: savedTask.payload }
-    });
-    if (!error) {
+    const okStories = await writeCloudSavedListToStories(user.id, savedTask.payload as SavedContent[]);
+    if (okStories) {
       await clearOfflineSyncTask(savedTask.id);
     }
   } catch {
@@ -350,9 +455,14 @@ export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null
     const { data } = await supabase.auth.getUser();
     const user = data.user;
     if (!user || user.is_anonymous) return null;
-    const cloudRaw = (user.user_metadata as any)?.youapp_saved_content_v1;
-    const cloudList: SavedContent[] = Array.isArray(cloudRaw) ? cloudRaw : [];
-    const idbList = await idbGet<SavedContent[]>(SAVED_CONTENT_STORAGE_KEY);
+    const [storiesList, idbList] = await Promise.all([
+      readCloudSavedListFromStories(user.id),
+      idbGet<SavedContent[]>(SAVED_CONTENT_STORAGE_KEY)
+    ]);
+    const metaRaw = (user.user_metadata as any)?.youapp_saved_content_v1;
+    const metaList: SavedContent[] = Array.isArray(metaRaw) ? metaRaw : [];
+    const cloudList: SavedContent[] = [...metaList, ...storiesList];
+
     const localList: SavedContent[] =
       (useYouAppStreamingStore.getState().savedContent || []).length > 0
         ? useYouAppStreamingStore.getState().savedContent
@@ -360,15 +470,18 @@ export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null
           ? idbList
           : [];
 
+    cloudHydratedUserId = user.id;
     if (cloudList.length === 0 && localList.length === 0) return [];
 
     const byId = new Map<string, SavedContent>();
     for (const item of cloudList) {
-      if (item?.id) byId.set(String(item.id), item);
+      if (item?.id && !sessionUnsavedIds.has(String(item.id))) {
+        byId.set(String(item.id), item);
+      }
     }
     let localHadNewer = false;
     for (const item of localList) {
-      if (!item?.id) continue;
+      if (!item?.id || sessionUnsavedIds.has(String(item.id))) continue;
       const key = String(item.id);
       const existing = byId.get(key);
       if (!existing) {
@@ -377,33 +490,35 @@ export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null
       } else {
         const localTs = Date.parse((item as any).savedAt || '') || 0;
         const cloudTs = Date.parse((existing as any).savedAt || '') || 0;
-        if (localTs > cloudTs) {
+        if (localTs >= cloudTs) {
           byId.set(key, item);
-          localHadNewer = true;
+          if (localTs > cloudTs) localHadNewer = true;
         }
       }
     }
 
-    const merged = Array.from(byId.values()).sort((a, b) => {
-      const ta = Date.parse((a as any).savedAt || '') || 0;
-      const tb = Date.parse((b as any).savedAt || '') || 0;
-      return tb - ta;
-    });
+    const merged = compactSavedItems(
+      Array.from(byId.values()).sort((a, b) => {
+        const ta = Date.parse((a as any).savedAt || '') || 0;
+        const tb = Date.parse((b as any).savedAt || '') || 0;
+        return tb - ta;
+      })
+    );
 
     try {
-      localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged.slice(0, 150)));
+      localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged));
     } catch {
       reclaimSafeLocalStorageSpace(false);
       try {
-        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged.slice(0, 150)));
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged));
       } catch {
         // ignore quota
       }
     }
     useYouAppStreamingStore.setState({ savedContent: merged });
 
-    if (localHadNewer) {
-      void syncSavedContentToCloud(merged);
+    if (localHadNewer || (metaList.length > 0 && storiesList.length === 0)) {
+      void writeCloudSavedListToStories(user.id, merged);
     }
     return merged;
   } catch {
@@ -484,6 +599,7 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
     }),
 
     saveContent: (content) => set(state => {
+      sessionUnsavedIds.delete(String(content.id));
       const stamped: SavedContent = {
         ...content,
         savedAt: (content as any).savedAt || new Date().toISOString()
@@ -509,6 +625,7 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
     }),
 
     unsaveContent: (id) => set(state => {
+      sessionUnsavedIds.add(String(id));
       const next = state.savedContent.filter(c => c.id !== id);
       try {
         localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(next));

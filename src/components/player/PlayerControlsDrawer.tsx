@@ -21,6 +21,8 @@ import {
   X
 } from 'lucide-react';
 import { supabase, supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
+import { useStore } from '../../store/useStore';
+import { loadSavedContentFromCloud } from '../../store/youapp/youappStreamingStore';
 import {
   isAtlasQuickSaved,
   toggleAtlasQuickSave,
@@ -283,7 +285,18 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (typeof window === 'undefined') return defaultOpenDesktop;
     return window.innerWidth > 768 ? defaultOpenDesktop : false;
   });
+  const storeSavedContent = useStore((s) => s.savedContent);
   const [saved, setSaved] = useState<boolean>(() => isAtlasQuickSaved(quickSaveItem));
+
+  // Hidratar Mis Listas desde la nube al abrir el reproductor (evita sobreescribir la nube en sesiones nuevas)
+  useEffect(() => {
+    void loadSavedContentFromCloud().catch(() => {});
+  }, []);
+
+  // Mantener el ícono Guardar 100 % sincronizado con Mis Listas y la nube
+  useEffect(() => {
+    setSaved(isAtlasQuickSaved(quickSaveItem));
+  }, [storeSavedContent, quickSaveItem?.id, quickSaveItem?.videoId, quickSaveItem?.sourceUrl]);
   const [avatarActive, setAvatarActive] = useState<boolean>(() => isAvatarSummaryActive());
   const [leftMenuOpen, setLeftMenuOpen] = useState<boolean>(false);
   const [rightMenuOpen, setRightMenuOpen] = useState<boolean>(false);
@@ -3113,7 +3126,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         }
         .yapp-pcd-save-btn:hover { transform: translateY(-1px); color: #ffffff; }
         .yapp-pcd-save-btn:active { transform: scale(0.92); }
-        .yapp-pcd-save-btn.is-saved { color: #ffffff; }
+        .yapp-pcd-save-btn.is-saved {
+          color: #34d399;
+          filter: drop-shadow(0 0 6px rgba(52, 211, 153, 0.55));
+        }
         .yapp-pcd-toast-txt {
           font-size: 10.5px;
           font-weight: 700;

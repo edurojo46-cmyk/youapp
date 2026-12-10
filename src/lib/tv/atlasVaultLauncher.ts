@@ -6,12 +6,12 @@
  */
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import {
-  extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
   recordTodayServedTracks,
   syncTodayServedMusicFromCloud
 } from './dailyServedMusicTracker';
+import { selectWithGenerationalCountryBridge } from './generationalBridgeSequencer';
 import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
@@ -157,29 +157,10 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   if (clean.length === 0) return null;
 
   const pool = fresh.length >= Math.min(8, targetLen) ? fresh : [...fresh, ...clean];
-  const shuffled = [...pool].sort(() => Math.random() - 0.5);
-  const chosen: any[] = [];
-  const seenVidInWave = new Set<string>();
-  const seenKeysInWave = new Set<string>();
-  const chCount = new Map<string, number>();
-
-  for (const maxPerChannel of [1, 2, 4]) {
-    if (chosen.length >= targetLen) break;
-    for (const item of shuffled) {
-      if (chosen.length >= targetLen) break;
-      const vid = String(item.provider_content_id || item.video_id).trim();
-      if (!vid || seenVidInWave.has(vid)) continue;
-      const keys = extractDailyTrackKeys(item.title);
-      if (keys.some((k) => seenKeysInWave.has(k))) continue;
-      const ch = String(item.creator_name || '').toLowerCase().trim();
-      const c = chCount.get(ch) || 0;
-      if (ch && c >= maxPerChannel) continue;
-      seenVidInWave.add(vid);
-      for (const k of keys) seenKeysInWave.add(k);
-      if (ch) chCount.set(ch, c + 1);
-      chosen.push(item);
-    }
-  }
+  // Puente Universal de Generaciones y Países + 0 duplicados + 12 artistas distintos
+  const chosen = selectWithGenerationalCountryBridge(pool, targetLen, {
+    isMusic: vault.isMusic
+  });
 
   if (chosen.length === 0) return null;
 
@@ -194,11 +175,13 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   let schedule: ScheduleBlock[] = chosen.map((item, idx) => {
     const vid = String(item.provider_content_id || item.video_id).trim();
     const dur = Number(item.duration_seconds || (vault.minDurSec || 240));
+    const meta = item._bridgeMeta;
     const blk: ScheduleBlock = {
       id: `vault-${vault.id}-${vid}-${idx}`,
       position: idx,
       startOffsetSec: offsetSec,
       durationSec: dur,
+      topic: vault.isMusic && meta ? `${meta.eraBadge} · ${item.creator_name || vault.label}` : undefined,
       role: 'main',
       contentItem: {
         id: vid,
@@ -209,7 +192,8 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
         thumbnailUrl: item.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
         durationSec: dur,
         views: Number(item.views || 0) || undefined,
-        publishedAt: item.published_at || undefined
+        publishedAt: item.published_at || undefined,
+        djReason: vault.isMusic && meta ? meta.djReason : undefined
       } as any
     };
     offsetSec += dur;

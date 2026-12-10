@@ -25,6 +25,10 @@ import {
 } from './dailyServedMusicTracker';
 import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
 import {
+  avoidConsecutiveSameCountry,
+  extractBridgeMetaFromRow
+} from './generationalBridgeSequencer';
+import {
   searchAtlasSemanticVectors,
   sendAtlasVectorFeedback
 } from '../audio/atlasSemanticBrain';
@@ -2235,13 +2239,21 @@ async function fetchHiddenGemsFromVault(params: {
 
     if (pickedRows.length < 4) return null;
 
-    // ATLAS DJ MASTER CURATOR: Arco de 4 actos + Transiciones T(a,b) + Tridente Diamante #1-#3 + Explicación editorial
+    // ATLAS DJ MASTER CURATOR: Arco de 4 actos + Transiciones T(a,b) + Tridente Diamante #1-#3 + Puente de Países
     const curveMode = resolveDjCurveMode(resolvedTheme?.label, isNight);
-    const sequencedRows = sequenceTracksFipKexp(pickedRows, isNight, curveMode, trinityOrder);
+    const sequencedRows = avoidConsecutiveSameCountry(
+      sequenceTracksFipKexp(pickedRows, isNight, curveMode, trinityOrder)
+    );
 
     const finalVideos: AtlasDraftSignal['videos'] = sequencedRows.map((row, idx) => {
       const vid = row.videoId;
       const cleanTitle = String(row.title || 'Joya Oculta').trim();
+      const bMeta = extractBridgeMetaFromRow(row);
+      const baseReason = row.djReason || bMeta.djReason;
+      const reasonWithBridge =
+        bMeta.countryKey !== 'global' && !baseReason.includes(bMeta.countryFlag)
+          ? `${bMeta.eraBadge} · ${baseReason}`
+          : baseReason;
       return {
         videoId: vid,
         provider: 'youtube',
@@ -2250,7 +2262,7 @@ async function fetchHiddenGemsFromVault(params: {
         thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
         durationSec: Number(row.duration_seconds || 260),
         role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo',
-        djReason: row.djReason
+        djReason: reasonWithBridge
       } as AtlasDraftSignal['videos'][number];
     });
 

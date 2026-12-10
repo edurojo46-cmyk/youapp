@@ -5,12 +5,12 @@ import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
-  extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
   recordTodayServedTracks,
   syncTodayServedMusicFromCloud
 } from '../../lib/tv/dailyServedMusicTracker';
+import { selectWithGenerationalCountryBridge } from '../../lib/tv/generationalBridgeSequencer';
 import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
 import type { CustomSignal, ScheduleBlock } from '../../lib/tv/signalTypes';
 
@@ -165,31 +165,11 @@ export const SignalsCuratedWorldsHub: React.FC = () => {
         return;
       }
 
-      // Ley universal de no-repetición de 3 días (72 h) + cero temas duplicados dentro de la misma onda
+      // Ley universal de no-repetición de 3 días (72 h) + Puente de Generaciones y Países + cero temas duplicados
       const pool = fresh.length >= Math.min(8, targetLen) ? fresh : [...fresh, ...clean];
-      const shuffled = [...pool].sort(() => Math.random() - 0.5);
-      const chosen: any[] = [];
-      const seenVidInWave = new Set<string>();
-      const seenKeysInWave = new Set<string>();
-      const chCount = new Map<string, number>();
-
-      for (const maxPerChannel of [1, 2, 4]) {
-        if (chosen.length >= targetLen) break;
-        for (const item of shuffled) {
-          if (chosen.length >= targetLen) break;
-          const vid = String(item.provider_content_id || item.video_id).trim();
-          if (!vid || seenVidInWave.has(vid)) continue;
-          const keys = extractDailyTrackKeys(item.title);
-          if (keys.some((k) => seenKeysInWave.has(k))) continue;
-          const ch = String(item.creator_name || '').toLowerCase().trim();
-          const c = chCount.get(ch) || 0;
-          if (ch && c >= maxPerChannel) continue;
-          seenVidInWave.add(vid);
-          for (const k of keys) seenKeysInWave.add(k);
-          if (ch) chCount.set(ch, c + 1);
-          chosen.push(item);
-        }
-      }
+      const chosen = selectWithGenerationalCountryBridge(pool, targetLen, {
+        isMusic: card.isMusic !== false
+      });
 
       recordTodayServedTracks(
         chosen.map((c) => ({
@@ -202,11 +182,13 @@ export const SignalsCuratedWorldsHub: React.FC = () => {
       let schedule: ScheduleBlock[] = chosen.map((item, idx) => {
         const vid = String(item.provider_content_id || item.video_id).trim();
         const dur = Number(item.duration_seconds || (card.minDurSec || 240));
+        const meta = item._bridgeMeta;
         const blk: ScheduleBlock = {
           id: `vault-${card.id}-${vid}-${idx}`,
           position: idx,
           startOffsetSec: offsetSec,
           durationSec: dur,
+          topic: card.isMusic !== false && meta ? `${meta.eraBadge} · ${item.creator_name || card.label}` : undefined,
           role: 'main',
           contentItem: {
             id: vid,
@@ -217,7 +199,8 @@ export const SignalsCuratedWorldsHub: React.FC = () => {
             thumbnailUrl: item.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
             durationSec: dur,
             views: Number(item.views || 0) || undefined,
-            publishedAt: item.published_at || undefined
+            publishedAt: item.published_at || undefined,
+            djReason: card.isMusic !== false && meta ? meta.djReason : undefined
           } as any
         };
         offsetSec += dur;

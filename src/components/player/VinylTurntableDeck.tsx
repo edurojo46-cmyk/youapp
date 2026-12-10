@@ -10,6 +10,7 @@ export interface VinylTurntableDeckProps {
   onPrev: () => void;
   onNext: () => void;
   onClose: () => void;
+  headerSlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
 }
 
@@ -27,6 +28,7 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
   onPrev,
   onNext,
   onClose,
+  headerSlot,
   footerSlot
 }) => {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
@@ -275,6 +277,12 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
           </button>
         </div>
       </div>
+
+      {headerSlot && (
+        <div style={{ marginBottom: 10 }}>
+          {headerSlot}
+        </div>
+      )}
 
       {/* BANDEJA TOCADISCOS — GIRÁ EL DISCO CON EL DEDO O MOUSE PARA ADELANTAR / RETROCEDER */}
       <div className="yv-platter-stage">

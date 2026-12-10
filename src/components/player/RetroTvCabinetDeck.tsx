@@ -260,6 +260,7 @@ export interface RetroTvControlConsoleProps {
   onTogglePower: () => void;
   onChangeVolume: (nextVol: number) => void;
   onClose: () => void;
+  headerSlot?: React.ReactNode;
   footerSlot?: React.ReactNode;
 }
 
@@ -281,6 +282,7 @@ export const RetroTvControlConsole: React.FC<RetroTvControlConsoleProps> = ({
   onTogglePower,
   onChangeVolume,
   onClose,
+  headerSlot,
   footerSlot
 }) => {
   const [knobAngle, setKnobAngle] = useState(0);
@@ -416,6 +418,11 @@ export const RetroTvControlConsole: React.FC<RetroTvControlConsoleProps> = ({
       </div>
 
       {/* Panel de metal cepillado con perillas y botonera */}
+      {headerSlot && (
+        <div style={{ marginBottom: 10 }}>
+          {headerSlot}
+        </div>
+      )}
       <div
         style={{
           borderRadius: 13,

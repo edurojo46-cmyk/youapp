@@ -241,10 +241,11 @@ const BackgroundAudioBarUI: React.FC<{ state: BackgroundAudioState; docked?: boo
         type="button"
         className="yapp-bga-btn yapp-bga-close"
         onClick={() => stopBackgroundAudio()}
-        title="Quitar música en segundo plano"
-        aria-label="Quitar música en segundo plano"
+        title="Salir de música en segundo plano"
+        aria-label="Salir de música en segundo plano"
       >
         <X size={13} />
+        <span>Salir</span>
       </button>
     </div>
   );
@@ -497,13 +498,24 @@ export const BackgroundAudioPlayer: React.FC = () => {
         .yapp-bga-btn:hover {
           background: rgba(255, 255, 255, 0.18);
         }
+        .yapp-bga-close {
+          width: auto;
+          padding: 0 9px;
+          gap: 3px;
+          font-size: 11px;
+          font-weight: 700;
+          color: #fecaca;
+          background: rgba(239, 68, 68, 0.22);
+          border-color: rgba(239, 68, 68, 0.5);
+        }
         .yapp-bga-close:hover {
-          background: rgba(239, 68, 68, 0.3);
-          border-color: rgba(239, 68, 68, 0.6);
+          background: rgba(239, 68, 68, 0.36);
+          border-color: rgba(239, 68, 68, 0.72);
         }
         .yapp-bga-slider {
           flex: 1;
-          min-width: 140px;
+          min-width: 72px;
+          width: 100%;
           height: 7px;
           accent-color: #64d2ff;
           cursor: pointer;
@@ -524,8 +536,12 @@ export const BackgroundAudioPlayer: React.FC = () => {
             bottom: 8px;
             max-width: none;
           }
+          .yapp-bga-pill {
+            gap: 6px;
+            padding: 6px 8px;
+          }
           .yapp-bga-slider {
-            min-width: 160px;
+            min-width: 56px;
             height: 8px;
           }
         }

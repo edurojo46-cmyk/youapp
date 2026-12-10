@@ -8,6 +8,7 @@ import {
   ChevronUp,
   ExternalLink,
   ImagePlus,
+  Keyboard,
   MapPin,
   Megaphone,
   Mic,
@@ -318,6 +319,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [cutLooping, setCutLooping] = useState<boolean>(false);
   const [atlasCmdListening, setAtlasCmdListening] = useState<boolean>(false);
   const [atlasCmdBusy, setAtlasCmdBusy] = useState<boolean>(false);
+  const [atlasTextOpen, setAtlasTextOpen] = useState<boolean>(false);
+  const [atlasTextDraft, setAtlasTextDraft] = useState<string>('');
   const [atlasVoiceStatus, setAtlasVoiceStatus] = useState<{
     text: string;
     addedBlockId?: string;
@@ -2823,6 +2826,35 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             <Mic size={12} strokeWidth={2.4} />
           </button>
 
+          <button
+            type="button"
+            onClick={() => setAtlasTextOpen((v) => !v)}
+            disabled={atlasCmdBusy}
+            aria-expanded={atlasTextOpen}
+            aria-label="Escribirle a ATLAS (opción escrita del micrófono azul)"
+            title="Escribirle a ATLAS (agregar tema o crear onda nueva)"
+            style={{
+              width: 28,
+              height: 28,
+              borderRadius: '50%',
+              border: atlasTextOpen
+                ? '1px solid rgba(56, 189, 248, 0.85)'
+                : '1px solid rgba(56, 189, 248, 0.36)',
+              background: atlasTextOpen
+                ? 'rgba(56, 189, 248, 0.28)'
+                : 'rgba(14, 165, 233, 0.14)',
+              color: atlasTextOpen ? '#e0f2fe' : '#7dd3fc',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+              padding: 0
+            }}
+          >
+            <Keyboard size={13} strokeWidth={2.2} />
+          </button>
+
           <div className="yapp-pcd-mic-wrap">
             <button
               type="button"
@@ -2889,6 +2921,119 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           )}
         </div>
       </div>
+
+      {atlasTextOpen && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = atlasTextDraft.trim();
+            if (!q) return;
+            setAtlasTextDraft('');
+            setAtlasTextOpen(false);
+            void handleAtlasInPlayerVoiceOrder(`poneme ${q}`);
+          }}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+            padding: '8px 10px',
+            margin: '4px 8px 6px',
+            borderRadius: 14,
+            background: 'rgba(8, 12, 22, 0.92)',
+            border: '1px solid rgba(56, 189, 248, 0.42)',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <input
+              type="text"
+              value={atlasTextDraft}
+              onChange={(e) => setAtlasTextDraft(e.target.value)}
+              placeholder="Escribile a ATLAS (artista, tema, Diamante, Oro, noticias)…"
+              autoFocus
+              style={{
+                flex: 1,
+                height: 34,
+                padding: '0 11px',
+                borderRadius: 9,
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                background: 'rgba(15, 23, 42, 0.9)',
+                color: '#f8fafc',
+                fontSize: 12.5,
+                minWidth: 0
+              }}
+            />
+            <button
+              type="button"
+              onClick={() => setAtlasTextOpen(false)}
+              aria-label="Cerrar teclado ATLAS"
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 8,
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(255,255,255,0.06)',
+                color: '#cbd5e1',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              <X size={13} />
+            </button>
+          </div>
+          <div style={{ display: 'flex', gap: 7 }}>
+            <button
+              type="submit"
+              disabled={!atlasTextDraft.trim() || atlasCmdBusy}
+              style={{
+                flex: 1,
+                height: 32,
+                borderRadius: 9,
+                border: '1px solid rgba(56, 189, 248, 0.55)',
+                background: 'rgba(56, 189, 248, 0.18)',
+                color: '#bae6fd',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: atlasTextDraft.trim() ? 'pointer' : 'not-allowed',
+                opacity: atlasTextDraft.trim() ? 1 : 0.5
+              }}
+            >
+              + Agregar a mi onda
+            </button>
+            <button
+              type="button"
+              disabled={!atlasTextDraft.trim() || atlasCmdBusy}
+              onClick={() => {
+                const q = atlasTextDraft.trim();
+                if (!q) return;
+                setAtlasTextDraft('');
+                setAtlasTextOpen(false);
+                const cmd = /\b(resumen de noticias|ultimas noticias|noticias de hoy|noticiero)\b/i.test(q)
+                  ? q
+                  : `armame una onda de ${q}`;
+                void handleAtlasInPlayerVoiceOrder(cmd);
+              }}
+              style={{
+                flex: 1,
+                height: 32,
+                borderRadius: 9,
+                border: '1px solid rgba(251, 191, 36, 0.62)',
+                background: 'rgba(251, 191, 36, 0.2)',
+                color: '#fde68a',
+                fontSize: 12,
+                fontWeight: 800,
+                cursor: atlasTextDraft.trim() ? 'pointer' : 'not-allowed',
+                opacity: atlasTextDraft.trim() ? 1 : 0.5
+              }}
+            >
+              ✨ Crear nueva onda
+            </button>
+          </div>
+        </form>
+      )}
 
       <BackgroundAudioInlineBar />
 

@@ -781,8 +781,13 @@ export default function Home() {
         await handleLaunchHiddenGems(pickedTheme);
         return;
       }
-      if (/\b(sorprendeme|sorpresa|elegi vos|lo que quieras)\b/.test(low)) {
-        const msg = 'Dale, ya te armo tu señal sorpresa con música, documentales y cine.';
+      if (
+        /\b(sorprendeme|sorpresa|elegi vos|lo que quieras)\b/.test(low) ||
+        /^(hola\s+atlas\s+|atlas\s+)?(armame|arma|haceme|hace|hazme|haz|tirame|tira|traeme|trae|lanzame|lanza|dame|poneme|pone|quiero)?\s*(una?\s+)?(nueva\s+)?(onda|onde|senal)(\s+nueva)?(\s+por\s+favor)?$/i.test(
+          low.trim()
+        )
+      ) {
+        const msg = 'Dale, ya te armo tu onda sorpresa con música, documentales y cine.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
         await handleAcceptSurpriseSignal();
@@ -796,7 +801,7 @@ export default function Home() {
         return;
       }
       const isWeatherOrRainAsk =
-        !/\b(musica|cancion|canciones|playlist|video|videos|senal|poneme|escuchar)\b/.test(low) &&
+        !/\b(musica|cancion|canciones|playlist|video|videos|senal|onda|ondas|poneme|escuchar)\b/.test(low) &&
         /\b(lluvia|llover|llueve|lloviendo|tormenta|paraguas|pronostico|temperatura|cuantos grados|hace frio|hace calor|como esta el clima|el clima|como esta el tiempo|va a llover|anunciado lluvia|anunciada lluvia)\b/.test(
           low
         );
@@ -896,7 +901,10 @@ export default function Home() {
         navigate('/senales');
         return;
       }
-      if (/\b(onda viva|ondas vivas|ondas|lanzar onda)\b/.test(low)) {
+      if (
+        /\b(onda viva|ondas vivas|ver ondas|abrir ondas)\b/.test(low) ||
+        /^(ondas|lanzar onda)$/i.test(low.trim())
+      ) {
         const msg = 'Te llevo directo a YOUAPP Onda Viva.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
@@ -940,7 +948,7 @@ export default function Home() {
         (isDirectNewsRequest ||
           isDirectMediaTopic ||
           isShortDirectNameOrTopic ||
-          /^(poneme|pone|armame|arma|haceme|hace|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|videos de|una senal de|un canal de)\s+\S+/i.test(
+          /^(poneme|ponme|pone|armame|arma|armar|haceme|hace|hazme|haz|tirame|tira|traeme|trae|lanzame|lanza|generame|genera|buscame|busca|quiero ver|quiero escuchar|mostrame|pasame|creame|crea|dame|videos de|una onda de|onda de|una nueva onda de|nueva onda de|una senal de|senal de|una nueva senal de|un canal de)\s+\S+/i.test(
             low
           ));
       const isConversationalOrMood = !isExplicitDirectMediaCommand;
@@ -1128,22 +1136,26 @@ export default function Home() {
         }
       }
 
-      // Extraer tema limpio sacando muletillas habladas
-      const topic = cleanRaw
-        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
-        .replace(
-          /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|tirame|tir[aá]|traeme|trae|lanzame|lanz[aá]|generame|gener[aá]|poneme|ponme|pon[eé]|poner|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|cre[aá]|crear|mostrame)\s+/i,
-          ''
-        )
-        .replace(
-          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|ondas?|onde|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo)?\s+(de\s+|con\s+|sobre\s+)?/i,
-          ''
-        )
-        .replace(/^(videos\s+de|algo\s+de|una\s+nueva\s+de|nueva\s+de)\s+/i, '')
-        .replace(/^([uú]ltimas?\s+noticias?\s+de|lo\s+[uú]ltimo\s+de|actualidad\s+de|novedades\s+de)\s+/i, '')
-        .trim();
+      // Extraer tema limpio sacando muletillas habladas (tanto del audio crudo como de aiTopic si vino de Gemini)
+      const stripWaveCommandPrefix = (rawText: string) =>
+        rawText
+          .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+          .replace(
+            /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|tirame|tir[aá]|traeme|trae|lanzame|lanz[aá]|generame|gener[aá]|poneme|ponme|pon[eé]|poner|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|cre[aá]|crear|mostrame)\s+/i,
+            ''
+          )
+          .replace(
+            /^(una?\s+|unas?\s+)?(nueva\s+|nuevo\s+|nuevas\s+)?(ondas?|onde|se[ñn]al(?:es)?|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo|\s+nuevas)?\s+(de\s+|con\s+|sobre\s+)?/i,
+            ''
+          )
+          .replace(/^(videos\s+de|algo\s+de|una\s+nueva\s+de|nueva\s+de)\s+/i, '')
+          .replace(/^([uú]ltimas?\s+noticias?\s+de|lo\s+[uú]ltimo\s+de|actualidad\s+de|novedades\s+de)\s+/i, '')
+          .trim();
 
-      const rawFinalTopic = aiTopic || (topic.length >= 2 ? topic : cleanRaw);
+      const topic = stripWaveCommandPrefix(cleanRaw);
+      const cleanedAiTopic = aiTopic ? stripWaveCommandPrefix(aiTopic) : '';
+
+      const rawFinalTopic = cleanedAiTopic || (topic.length >= 2 ? topic : cleanRaw);
       // Corrección fonética/ortográfica común en español: "roxana" -> "Rosana" (cantautora) salvo que mencione apellido (ej. Kreimer/Carabajal)
       const normalizedPhoneticTopic = /^\s*(?:grandes\s+[eé]xitos\s+de\s+|canciones\s+de\s+|m[uú]sica\s+de\s+)?roxana\s*$/i.test(
         rawFinalTopic
@@ -1226,7 +1238,7 @@ export default function Home() {
           });
           recordAtlasTaste(finalTopic, 'musica');
           useSignalStore.getState().setSignal(sig, { saveToOwn: false });
-          const doneMsg = `Listo, armé tu señal semántica de ${finalTopic}.`;
+          const doneMsg = `Listo, armé tu onda semántica de ${finalTopic}.`;
           setAtlasReplyText(doneMsg);
           void speakPiperHostLine(doneMsg, true);
           navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
@@ -2027,7 +2039,7 @@ export default function Home() {
               {atlasListening
                 ? 'Escuchando… hablá ahora'
                 : atlasVoiceBusy
-                  ? 'ATLAS está armando tu señal…'
+                  ? 'ATLAS está armando tu onda…'
                   : '¿Qué querés ver o escuchar?'}
             </h1>
 

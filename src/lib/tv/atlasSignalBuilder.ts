@@ -921,7 +921,19 @@ const INTENT_NOISE_WORDS = new Set([
   'video',
   'canal',
   'senal',
-  'señal'
+  'señal',
+  'onda',
+  'ondas',
+  'onde',
+  'tirame',
+  'tira',
+  'tirar',
+  'haceme',
+  'hazme',
+  'lanzame',
+  'lanza',
+  'creame',
+  'crea'
 ]);
 
 interface ParsedSemanticQuery {

@@ -97,6 +97,7 @@ import {
 } from '../lib/tv/atlasSignalBuilder';
 import {
   buildAgeDjMusicSignal,
+  buildGenerationalBridgeDjSignal,
   buildExquisiteHiddenGemsSignal,
   pickDjMusicQueryForAge
 } from '../lib/tv/atlasMusicDjEngine';
@@ -798,8 +799,8 @@ export default function Home() {
         await handleAcceptSurpriseSignal();
         return;
       }
-      if (/\b(dj|decadas|poneme musica para mi edad)\b/.test(low)) {
-        const msg = 'Prendiendo el Motor DJ de ATLAS para vos.';
+      if (/\b(dj|dj general|puente de generaciones|decadas|poneme musica para mi edad)\b/.test(low)) {
+        const msg = 'Prendiendo ATLAS DJ · Puente de Generaciones para vos.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);
         await handleLaunchAgeDj();
@@ -1521,19 +1522,22 @@ export default function Home() {
     stopPiperHostLine();
     playAtlasChime('start');
     setBuildingDj(true);
-    const piperCfg = loadPiperProfileConfig();
-    const { ageRange, gender } = inferUserDemographics(
-      piperCfg,
-      (user?.user_metadata as Record<string, unknown> | undefined) || null
-    );
-    void speakPiperHostLine('Preparando tu set musical de DJ para tu edad. En segundos subimos el volumen.', true);
+    setAtlasReplyText('🎛️ Armando tu Onda DJ · Puente de Generaciones…');
     try {
-      const res = await buildAgeDjMusicSignal({ ageRange, gender, targetCount: 12 });
+      let res = await buildGenerationalBridgeDjSignal(12);
+      if (!res) {
+        const piperCfg = loadPiperProfileConfig();
+        const { ageRange, gender } = inferUserDemographics(
+          piperCfg,
+          (user?.user_metadata as Record<string, unknown> | undefined) || null
+        );
+        res = await buildAgeDjMusicSignal({ ageRange, gender, targetCount: 12 });
+      }
       if (res) {
         useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
         const top3 = res.artists.slice(0, 3).join(', ');
         void speakPiperHostLine(
-          `Arranca tu set DJ de ${res.eraLabel}, con ${top3}. ¡Que suene fuerte!`,
+          `Arranca tu Onda Puente de Generaciones, de los clásicos a hoy, con ${top3}. ¡Que suene fuerte!`,
           true
         );
         navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
@@ -2033,7 +2037,7 @@ export default function Home() {
                       void handleLaunchAgeDj();
                     }}
                   >
-                    <Music size={14} /><span>DJ Décadas</span>
+                    <Music size={14} /><span>DJ · Puente de Generaciones</span>
                   </button>
                   <button
                     type="button"
@@ -2062,14 +2066,14 @@ export default function Home() {
         {/* ── 1. HERO PROTAGONISTA ── */}
         <section className="home-hero home-hero-voice-first" aria-label="Hablar con ATLAS">
           <div className="home-hero-copy">
-            {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA ONDA) + MICRÓFONO AZUL ATLAS AL CENTRO */}
+            {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA ONDA DJ PUENTE DE GENERACIONES) + MICRÓFONO AZUL ATLAS AL CENTRO */}
             <HomeVinylHeroDeck
               listening={atlasListening}
               busy={atlasVoiceBusy}
               launchingWave={buildingSurprise || buildingGems || buildingDj}
               voiceLevel={voiceLevel}
               onToggleMic={toggleAtlasVoiceListener}
-              onLaunchWave={() => void handleAcceptSurpriseSignal()}
+              onLaunchWave={() => void handleLaunchAgeDj()}
             />
 
             <h1 className="home-hero-title home-hero-voice-title">

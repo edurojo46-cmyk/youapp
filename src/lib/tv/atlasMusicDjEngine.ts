@@ -2812,3 +2812,290 @@ export async function findAtlasReplacementVideo(params: {
     source: 'search'
   };
 }
+
+/**
+ * DJ GENERAL · PUENTE DE GENERACIONES (ATLAS V2 — 0 IA, < 1 s):
+ * Construye una Onda de 12 temas que tiende un puente vivo entre 4 generaciones musicales
+ * sin encerrar a nadie en una burbuja de edad:
+ *   - 3 temas Raíces (50s–70s)
+ *   - 3 temas Puente Clásico (80s–90s)
+ *   - 3 temas Generación Actual (2000s–2020s)
+ *   - 3 temas Joyas Sin Tiempo (Diamante / Joyas Ocultas globales)
+ * Entrelazados con curva de energía según la hora del día, 12 artistas distintos,
+ * cero videos hablados y ley universal de 3 días sin repetir.
+ */
+export async function buildGenerationalBridgeDjSignal(
+  targetCount = 12
+): Promise<AgeDjSignalResult | null> {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+  const mood = getTimeMood();
+  const h = new Date().getHours();
+  const targetEnergy = h >= 21 || h < 6 ? 2 : h >= 13 && h < 21 ? 4 : 3;
+
+  const fetchEraBucket = async (overlapTags: string[], maxOffset: number, take = 110): Promise<any[]> => {
+    const runPage = async (offset: number): Promise<any[]> => {
+      try {
+        const qs = new URLSearchParams({
+          select: 'video_id,provider_content_id,title,creator_name,duration_seconds,thumbnail_url,tags,views,likes',
+          embeddable: 'eq.true',
+          tags: 'cs.{musica}'
+        });
+        const ov = `&tags=ov.{${overlapTags.map((t) => encodeURIComponent(t)).join(',')}}`;
+        const res = await fetch(`${base}/rest/v1/youapp_index?${qs.toString()}${ov}`, {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Accept: 'application/json',
+            Range: `${offset}-${offset + take - 1}`,
+            'Range-Unit': 'items'
+          },
+          signal: AbortSignal.timeout(5500)
+        });
+        if (!res.ok) return [];
+        const rows = await res.json().catch(() => []);
+        return Array.isArray(rows) ? rows : [];
+      } catch {
+        return [];
+      }
+    };
+    const randOff = maxOffset > 0 ? Math.floor(Math.random() * maxOffset) : 0;
+    const first = await runPage(randOff);
+    if (first.length >= 18 || randOff === 0) return first;
+    return runPage(0);
+  };
+
+  // 4 generaciones en paralelo (< 0.7 s) + sincronización historial 3 días
+  const [raicesRaw, puenteRaw, actualRaw, joyasRaw] = await Promise.all([
+    fetchEraBucket(['decade-1950s', 'decade-1960s', 'decade-1970s'], 1800, 120),
+    fetchEraBucket(['decade-1980s', 'decade-1990s'], 700, 120),
+    fetchEraBucket(['decade-2000s', 'decade-2010s', 'decade-2020s'], 1000, 120),
+    fetchEraBucket(['indice:diamante', 'joya-oculta', 'musica-platino'], 4000, 120),
+    Promise.race([
+      syncTodayServedMusicFromCloud().catch(() => undefined),
+      new Promise<void>((resolve) => window.setTimeout(resolve, 900))
+    ])
+  ]);
+
+  const BAD_TAGS = new Set([
+    'yt-unplayable',
+    'gemini-rechazado-v1',
+    'hablado-excluido',
+    'charla-musica',
+    'documental',
+    'cine-oro',
+    'modo:charla',
+    'formato:charla',
+    'formato:entrevista',
+    'formato:documental',
+    'formato:noticia',
+    'formato:pelicula'
+  ]);
+  const SPOKEN_RE =
+    /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|an[aá]lisis\s+de|masterclass|clase\s+magistral)\b/i;
+
+  const served3d = getTodayServedMusicState();
+  const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
+
+  type BridgeEraKey = 'raices' | 'puente' | 'actual' | 'joya';
+  interface BridgeItem {
+    videoId: string;
+    title: string;
+    channelName: string;
+    thumbnailUrl: string;
+    durationSec: number;
+    views: number;
+    decadeLabel: string;
+    eraKey: BridgeEraKey;
+    djReason: string;
+    score: number;
+    unseen3d: boolean;
+  }
+
+  const detectDecadeLabel = (tags: string[], title: string, fallback: string): string => {
+    const dTag = tags.find((t) => /^decade-\d{4}s$/i.test(t));
+    if (dTag) return dTag.replace(/^decade-/i, '').replace(/^19/, '').replace(/^20/, '20');
+    const m = title.match(/\b(19[5-9]\d|20[0-2]\d)\b/);
+    if (m) return m[1];
+    return fallback;
+  };
+
+  const normalizeBucket = (rows: any[], eraKey: BridgeEraKey, fallbackEra: string): BridgeItem[] => {
+    const out: BridgeItem[] = [];
+    for (const r of rows) {
+      const vid = String(r?.provider_content_id || r?.video_id || '').trim();
+      if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+      const title = String(r?.title || '').trim();
+      if (!title || SPOKEN_RE.test(title)) continue;
+      const channelName = String(r?.creator_name || 'ATLAS DJ').trim();
+      if (isNonMusicTalkOrInterview(title, channelName)) continue;
+      const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+      if (tags.some((t) => BAD_TAGS.has(t))) continue;
+      const dur = Number(r?.duration_seconds || 0);
+      if (dur > 0 && (dur < 90 || dur > 780)) continue;
+
+      const unseen3d = !isTrackServedToday(vid, title, served3d) && !recentVideos.has(vid);
+      const energyTag = tags.find((t) => /^energia:[1-5]$/.test(t));
+      const energyNum = energyTag ? Number(energyTag.split(':')[1]) : 3;
+      const energyFit = 3 - Math.abs(energyNum - targetEnergy);
+      const qualityBonus =
+        (tags.includes('indice:diamante') ? 5 : 0) +
+        (tags.includes('musica-platino') ? 3 : 0) +
+        (tags.includes('musica-oro') ? 2 : 0) +
+        (tags.includes('audio-audiophile') ? 2 : 0);
+      const decadeLabel = detectDecadeLabel(tags, title, fallbackEra);
+      const djReason =
+        eraKey === 'raices'
+          ? `🌉 ${decadeLabel} · Raíces — Pilar fundacional que dialoga con las nuevas generaciones.`
+          : eraKey === 'puente'
+            ? `⚡ ${decadeLabel} · Puente Clásico — Himno atemporal que une padres e hijos.`
+            : eraKey === 'actual'
+              ? `✨ ${decadeLabel} · Generación Actual — Sonido contemporáneo elegido por textura afín.`
+              : `💎 ${decadeLabel} · Joya Sin Tiempo — Descubrimiento sin fronteras para todas las edades.`;
+
+      out.push({
+        videoId: vid,
+        title,
+        channelName,
+        thumbnailUrl: String(r?.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+        durationSec: dur > 0 ? dur : 240,
+        views: Number(r?.views || 0),
+        decadeLabel,
+        eraKey,
+        djReason,
+        unseen3d,
+        score: (unseen3d ? 40 : 0) + energyFit * 3 + qualityBonus + Math.random() * 8
+      });
+    }
+    return out.sort((a, b) => b.score - a.score);
+  };
+
+  const buckets: Record<BridgeEraKey, BridgeItem[]> = {
+    raices: normalizeBucket(raicesRaw, 'raices', '60s–70s'),
+    puente: normalizeBucket(puenteRaw, 'puente', '80s–90s'),
+    actual: normalizeBucket(actualRaw, 'actual', '2010s–2020s'),
+    joya: normalizeBucket(joyasRaw, 'joya', 'Sin tiempo')
+  };
+
+  const usedIds = new Set<string>();
+  const usedTrackKeys = new Set<string>();
+  const usedChannels = new Set<string>();
+
+  const takeUniqueFrom = (list: BridgeItem[], maxTake: number, allowRepeatChannel = false): BridgeItem[] => {
+    const picked: BridgeItem[] = [];
+    for (const item of list) {
+      if (picked.length >= maxTake) break;
+      if (usedIds.has(item.videoId)) continue;
+      const keys = extractDailyTrackKeys(item.title);
+      if (keys.some((k) => usedTrackKeys.has(k))) continue;
+      const chNorm = item.channelName.toLowerCase().trim();
+      if (!allowRepeatChannel && chNorm && usedChannels.has(chNorm)) continue;
+      usedIds.add(item.videoId);
+      for (const k of keys) usedTrackKeys.add(k);
+      if (chNorm) usedChannels.add(chNorm);
+      picked.push(item);
+    }
+    return picked;
+  };
+
+  const perEraQuota = Math.max(1, Math.floor(targetCount / 4));
+  const pickedPuente = takeUniqueFrom(buckets.puente, perEraQuota);
+  const pickedActual = takeUniqueFrom(buckets.actual, perEraQuota);
+  const pickedRaices = takeUniqueFrom(buckets.raices, perEraQuota);
+  const pickedJoyas = takeUniqueFrom(buckets.joya, perEraQuota);
+
+  // Secuencia entrelazada de DJ (Puente → Actual → Raíces → Joya) para que cada tema tienda un puente generacional
+  const interleaved: BridgeItem[] = [];
+  for (let round = 0; round < perEraQuota; round += 1) {
+    if (pickedPuente[round]) interleaved.push(pickedPuente[round]);
+    if (pickedActual[round]) interleaved.push(pickedActual[round]);
+    if (pickedRaices[round]) interleaved.push(pickedRaices[round]);
+    if (pickedJoyas[round]) interleaved.push(pickedJoyas[round]);
+  }
+
+  // Si alguna generación trajo < 3, completar hasta targetCount con el resto sin duplicar canciones ni canales
+  if (interleaved.length < targetCount) {
+    const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
+    interleaved.push(...takeUniqueFrom(allLeft, targetCount - interleaved.length, false));
+  }
+  if (interleaved.length < targetCount) {
+    const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
+    interleaved.push(...takeUniqueFrom(allLeft, targetCount - interleaved.length, true));
+  }
+
+  if (interleaved.length < 4) return null;
+
+  const finalItems = interleaved.slice(0, targetCount);
+  recordTodayServedTracks(finalItems.map((v) => ({ videoId: v.videoId, title: v.title })));
+  writeLocalList(
+    DJ_SEEN_VIDEOS_KEY,
+    [...finalItems.map((v) => v.videoId), ...readLocalList(DJ_SEEN_VIDEOS_KEY)],
+    80
+  );
+
+  const signalId = `atlas-dj-puente-${Date.now().toString(36)}`;
+  let offsetSec = 0;
+  let schedule: ScheduleBlock[] = finalItems.map((item, idx) => {
+    const dur = Math.max(90, item.durationSec);
+    const eraBadge =
+      item.eraKey === 'raices'
+        ? `${item.decadeLabel} · Raíces`
+        : item.eraKey === 'puente'
+          ? `${item.decadeLabel} · Puente`
+          : item.eraKey === 'actual'
+            ? `${item.decadeLabel} · Actual`
+            : `💎 Sin tiempo`;
+    const blk: ScheduleBlock = {
+      id: `${signalId}-blk-${idx + 1}`,
+      position: idx,
+      startOffsetSec: offsetSec,
+      durationSec: dur,
+      topic: `${eraBadge} · ${item.channelName}`,
+      role: idx === 0 ? 'apertura' : idx === finalItems.length - 1 ? 'cierre' : 'desarrollo',
+      contentItem: {
+        id: item.videoId,
+        providerId: item.videoId,
+        type: 'video',
+        provider: 'youtube',
+        title: item.title,
+        thumbnailUrl: item.thumbnailUrl,
+        thumbnail: item.thumbnailUrl,
+        videoUrl: `https://www.youtube.com/watch?v=${item.videoId}`,
+        channelName: item.channelName,
+        channelTitle: item.channelName,
+        channelId: `youtube-${item.videoId}`,
+        durationSec: dur,
+        viewCount: item.views > 0 ? item.views : undefined,
+        djReason: item.djReason,
+        isLive: false,
+        isVerified: true
+      } as any
+    };
+    offsetSec += dur;
+    return blk;
+  });
+
+  schedule = await interleaveRepeaterPodcasts12x1(schedule, {
+    signalName: `🎛️ DJ Puente · ${mood.label}`,
+    prompt: 'Puente entre generaciones: 50s–70s, 80s–90s, 2000s–2020s y Joyas Sin Tiempo'
+  });
+
+  const signal: CustomSignal = {
+    id: signalId,
+    name: `🎛️ DJ Puente · ${mood.label}`,
+    seedVersion: 5,
+    prompt: `Onda intergeneracional · Raíces, 80s–90s, Actual y Joyas Sin Tiempo (${finalItems.length} artistas)`,
+    visibility: 'public',
+    schedule,
+    totalDurationSec: offsetSec,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString()
+  } as any;
+
+  return {
+    signal,
+    eraLabel: 'Puente de Generaciones',
+    moodLabel: mood.label,
+    artists: finalItems.map((v) => v.channelName)
+  };
+}

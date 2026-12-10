@@ -2021,12 +2021,14 @@ export default function ChannelProfile() {
               </div>
             </div>
 
-            {/* HISTORIAS CON SEÑAL (ARRIBA, DEBAJO DEL MAIL / IDENTIDAD) */}
-            <div className="fbp-header-stories">
-              <SignalStoriesRail
-                signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
-              />
-            </div>
+            {/* HISTORIAS CON SEÑAL (SOLO PARA EL DUEÑO DEL PERFIL, NO VISITANTES) */}
+            {isOwner && (
+              <div className="fbp-header-stories">
+                <SignalStoriesRail
+                  signals={profileSignals.map((s) => ({ id: s.id, name: s.name }))}
+                />
+              </div>
+            )}
 
             {/* BARRA DE PESTAÑAS ESTILO FACEBOOK */}
             <div className="fbp-tabs" role="tablist" aria-label="Secciones de Mi Perfil">

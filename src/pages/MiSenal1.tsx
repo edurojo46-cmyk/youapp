@@ -51,6 +51,10 @@ import { useSignalStore } from '../lib/tv/signalStore';
 import { generateSurpriseBlock } from '../lib/tv/surpriseGenerator';
 import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouAppPlayer';
 import { VinylTurntableDeck } from '../components/player/VinylTurntableDeck';
+import {
+  RetroTvControlConsole,
+  RetroTvScreenOverlay
+} from '../components/player/RetroTvCabinetDeck';
 import { recordTodayServedTracks, syncTodayServedMusicFromCloud } from '../lib/tv/dailyServedMusicTracker';
 import {
   DailymotionOfficialPlayer,
@@ -868,6 +872,11 @@ export default function MiSenal1() {
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
   const [vinylModeOpen, setVinylModeOpen] = useState(false);
+  const [retroTvModeOpen, setRetroTvModeOpen] = useState(false);
+  const [retroTvBw, setRetroTvBw] = useState(false);
+  const [retroTvPowerOff, setRetroTvPowerOff] = useState(false);
+  const [retroTvStaticPulse, setRetroTvStaticPulse] = useState(0);
+  const [retroTvVolume, setRetroTvVolume] = useState(75);
   const [viewMode, setViewMode] = useState<'single' | 'mosaic' | 'you4'>('single');
   const [you4AudioSlot, setYou4AudioSlot] = useState<number>(0);
   const [you4Offset, setYou4Offset] = useState<number>(0);
@@ -4677,6 +4686,17 @@ export default function MiSenal1() {
                     />
                   )}
 
+                  {retroTvModeOpen && (
+                    <RetroTvScreenOverlay
+                      channelNumber={currentBlockIndex + 1}
+                      signalName={activeSignal?.name || 'Mi Señal'}
+                      isBw={retroTvBw}
+                      isPowerOff={retroTvPowerOff}
+                      volumePct={retroTvVolume}
+                      staticPulse={retroTvStaticPulse}
+                    />
+                  )}
+
                   {/* Botón visible de 1 toque para activar sonido en links compartidos (política autoplay Chrome/Safari) */}
                   {((isSharedSignalView && !sharedAudioUnlocked) || isMuted) && (
                     <button
@@ -5452,7 +5472,16 @@ export default function MiSenal1() {
 
                   <button
                     type="button"
-                    onClick={() => setVinylModeOpen((v) => !v)}
+                    onClick={() => {
+                      setVinylModeOpen((v) => {
+                        const next = !v;
+                        if (next) {
+                          setRetroTvModeOpen(false);
+                          setRetroTvPowerOff(false);
+                        }
+                        return next;
+                      });
+                    }}
                     title="Modo Vinilo · Tocadiscos visual interactivo (33⅓ RPM)"
                     aria-pressed={vinylModeOpen}
                     style={{
@@ -5477,6 +5506,47 @@ export default function MiSenal1() {
                   >
                     <Disc3 size={13} color={vinylModeOpen ? '#fbbf24' : '#7dd3fc'} />
                     <span>Vinilo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRetroTvModeOpen((v) => {
+                        const next = !v;
+                        if (next) {
+                          setVinylModeOpen(false);
+                          setRetroTvPowerOff(false);
+                          setRetroTvStaticPulse((p) => p + 1);
+                        } else {
+                          setRetroTvPowerOff(false);
+                        }
+                        return next;
+                      });
+                    }}
+                    title="Modo TV Retro · Televisor CRT antiguo con perillas, B&N y estática"
+                    aria-pressed={retroTvModeOpen}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 5,
+                      height: 31,
+                      padding: '0 12px',
+                      borderRadius: 999,
+                      border: retroTvModeOpen
+                        ? '1px solid rgba(251, 191, 36, 0.65)'
+                        : '1px solid rgba(255, 255, 255, 0.24)',
+                      background: retroTvModeOpen
+                        ? 'rgba(251, 191, 36, 0.22)'
+                        : 'rgba(255, 255, 255, 0.08)',
+                      color: retroTvModeOpen ? '#fde68a' : '#e2e8f0',
+                      fontSize: 12,
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap'
+                    }}
+                  >
+                    <Tv size={13} color={retroTvModeOpen ? '#fbbf24' : '#7dd3fc'} />
+                    <span>TV Retro</span>
                   </button>
 
                   {activeSignal && (
@@ -5717,6 +5787,44 @@ export default function MiSenal1() {
               />
             );
           })()}
+
+          {/* MODO TV RETRO AISLADO (consola CRT madera + metal cepillado debajo del reproductor real) */}
+          {retroTvModeOpen && currentBlock && (
+            <RetroTvControlConsole
+              channelNumber={currentBlockIndex + 1}
+              totalChannels={effectiveSchedule.length || 1}
+              signalName={activeSignal?.name || 'Mi Señal'}
+              currentTitle={String((currentBlock.contentItem as any)?.title || activeSignal?.name || '').trim()}
+              isBw={retroTvBw}
+              isPowerOff={retroTvPowerOff}
+              volumePct={retroTvVolume}
+              onPrevChannel={() => {
+                setRetroTvStaticPulse((p) => p + 1);
+                const prevIdx =
+                  currentBlockIndex > 0
+                    ? currentBlockIndex - 1
+                    : Math.max(0, effectiveSchedule.length - 1);
+                const prevBlk = effectiveSchedule[prevIdx];
+                if (prevBlk?.id) jumpTo(prevBlk.id);
+              }}
+              onNextChannel={() => {
+                setRetroTvStaticPulse((p) => p + 1);
+                const nextIdx =
+                  effectiveSchedule.length > 0
+                    ? (currentBlockIndex + 1) % effectiveSchedule.length
+                    : 0;
+                const nextBlk = effectiveSchedule[nextIdx];
+                if (nextBlk?.id) jumpTo(nextBlk.id);
+              }}
+              onToggleBw={() => setRetroTvBw((b) => !b)}
+              onTogglePower={() => setRetroTvPowerOff((p) => !p)}
+              onChangeVolume={(v) => setRetroTvVolume(v)}
+              onClose={() => {
+                setRetroTvModeOpen(false);
+                setRetroTvPowerOff(false);
+              }}
+            />
+          )}
 
           {/* AVISO DISCRETO DEJÁ UNA SEÑAL (solo visible si hay una señal privada para este visitante) */}
           <SignalClipboardBanner

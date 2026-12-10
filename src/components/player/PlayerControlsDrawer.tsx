@@ -1670,9 +1670,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           tryPushUnique(v, false);
         }
 
-        // Garantizar 12 bloques reales sin repetir temas de los últimos 3 días ni duplicar canciones en la misma onda
+        // Garantizar 12 bloques reales finales: juntar hasta 18 candidatos limpios (por si convertAtlasDraftToCustomSignal filtra entrevistas/versiones casi idénticas) y recortar a 12 exactos.
+        const TARGET_CANDIDATES = 18;
         const overflowCandidates: any[] = [];
-        if (mergedVideos.length < 12) {
+        if (mergedVideos.length < TARGET_CANDIDATES) {
           const coreWords = normalizedTopic
             .toLowerCase()
             .normalize('NFD')
@@ -1702,7 +1703,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                   () => Math.random() - 0.5
                 );
                 for (const r of shuffledIdx) {
-                  if (mergedVideos.length >= 12) break;
+                  if (mergedVideos.length >= TARGET_CANDIDATES) break;
                   const vid = String(r?.provider_content_id || r?.video_id || '').trim();
                   if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
                   const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
@@ -1731,12 +1732,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         }
 
-        if (mergedVideos.length < 12) {
+        if (mergedVideos.length < TARGET_CANDIDATES) {
           const ytQuery =
             newStyle === 'musica' ? `${normalizedTopic} songs official` : normalizedTopic;
           const ytHits = await searchYouTubeVideos(ytQuery, 24).catch(() => []);
           for (const h of ytHits) {
-            if (mergedVideos.length >= 12) break;
+            if (mergedVideos.length >= TARGET_CANDIDATES) break;
             const vid = String(h?.videoId || '').trim();
             if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
             const cand = {
@@ -1752,10 +1753,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         }
 
-        // Solo si el artista tiene < 12 temas sin escuchar en 3 días, completar sin duplicar canciones en la misma onda
-        if (mergedVideos.length < 12) {
+        // Solo si el artista tiene < 18 candidatos sin escuchar en 3 días, completar sin duplicar canciones en la misma onda
+        if (mergedVideos.length < TARGET_CANDIDATES) {
           for (const cand of [...(Array.isArray(draft?.videos) ? draft.videos : []), ...overflowCandidates]) {
-            if (mergedVideos.length >= 12) break;
+            if (mergedVideos.length >= TARGET_CANDIDATES) break;
             tryPushUnique(cand, true);
           }
         }
@@ -1767,19 +1768,28 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           void speakPiperHostLine(msg, true);
           return;
         }
-        recordTodayServedTracks(mergedVideos.slice(0, 12));
         const effectiveDraft = draft
-          ? { ...draft, videos: mergedVideos.slice(0, 12) }
+          ? { ...draft, videos: mergedVideos.slice(0, TARGET_CANDIDATES) }
           : ({
               id: `atlas-voice-wave-${Date.now().toString(36)}`,
               title: normalizedTopic,
-              subtitle: `Onda de ${normalizedTopic} · ${mergedVideos.length} temas`,
+              subtitle: `Onda de ${normalizedTopic} · 12 temas`,
               style: newStyle,
-              videos: mergedVideos.slice(0, 12)
+              videos: mergedVideos.slice(0, TARGET_CANDIDATES)
             } as any);
-        const rawSignal = convertAtlasDraftToCustomSignal(
+        const rawSignalFull = convertAtlasDraftToCustomSignal(
           effectiveDraft,
           effectiveDraft.title || normalizedTopic
+        );
+        const rawSignal = {
+          ...rawSignalFull,
+          schedule: (rawSignalFull.schedule || []).slice(0, 12)
+        };
+        recordTodayServedTracks(
+          rawSignal.schedule.map((b) => ({
+            videoId: String(b.contentItem?.providerId || b.contentItem?.id || ''),
+            title: String(b.contentItem?.title || '')
+          }))
         );
         const finalSchedule =
           newStyle === 'musica'

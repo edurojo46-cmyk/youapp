@@ -876,6 +876,8 @@ export default function MiSenal1() {
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
   const [studioModeOpen, setStudioModeOpen] = useState(false);
   const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
+  const [studioSearchOpen, setStudioSearchOpen] = useState(false);
+  const [studioSearchText, setStudioSearchText] = useState('');
   const studioSwipeStartYRef = useRef<number | null>(null);
   const [studioBgTrack, setStudioBgTrack] = useState<BackgroundAudioTrack | null>(() =>
     getBackgroundAudioTrack()
@@ -5887,7 +5889,18 @@ export default function MiSenal1() {
 
           {/* MODO STUDIO — VINILO O TV RETRO (con los 4 botones de dirección integrados ADENTRO, debajo del disco/consola) */}
           {studioModeOpen && currentBlock && (() => {
+            const dispatchStudioTextOrder = (mode: 'add' | 'new') => {
+              const q = studioSearchText.trim();
+              if (!q) return;
+              window.dispatchEvent(
+                new CustomEvent('youapp:atlas-text-order', { detail: { text: q, mode } })
+              );
+              setStudioSearchText('');
+              setStudioSearchOpen(false);
+            };
+
             const studioDirectionControls = (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div
                 role="toolbar"
                 aria-label="Herramientas de dirección Modo Studio"
@@ -5899,6 +5912,33 @@ export default function MiSenal1() {
                   gap: 7
                 }}
               >
+                <button
+                  type="button"
+                  onClick={() => setStudioSearchOpen((v) => !v)}
+                  aria-expanded={studioSearchOpen}
+                  title="Escribir pedido a ATLAS (agregar tema o crear onda nueva)"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    height: 30,
+                    padding: '0 11px',
+                    borderRadius: 999,
+                    border: studioSearchOpen
+                      ? '1px solid rgba(56, 189, 248, 0.78)'
+                      : '1px solid rgba(255, 255, 255, 0.16)',
+                    background: studioSearchOpen
+                      ? 'rgba(56, 189, 248, 0.22)'
+                      : 'rgba(255, 255, 255, 0.07)',
+                    color: studioSearchOpen ? '#bae6fd' : '#e2e8f0',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Search size={12} color={studioSearchOpen ? '#38bdf8' : '#7dd3fc'} />
+                  <span>Buscar</span>
+                </button>
                 <button
                   type="button"
                   onClick={handleDirector}
@@ -6069,6 +6109,83 @@ export default function MiSenal1() {
                   />
                   <span>{studioBgTrack ? 'Fondo ON' : 'Audio fondo'}</span>
                 </button>
+              </div>
+
+              {studioSearchOpen && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    dispatchStudioTextOrder('add');
+                  }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 7,
+                    padding: '8px 10px',
+                    borderRadius: 12,
+                    background: 'rgba(6, 9, 16, 0.78)',
+                    border: '1px solid rgba(56, 189, 248, 0.34)'
+                  }}
+                >
+                  <input
+                    type="text"
+                    value={studioSearchText}
+                    onChange={(e) => setStudioSearchText(e.target.value)}
+                    placeholder="Artista, tema, bóveda (Diamante/Oro) o noticias…"
+                    autoFocus
+                    style={{
+                      width: '100%',
+                      height: 34,
+                      padding: '0 11px',
+                      borderRadius: 9,
+                      border: '1px solid rgba(255, 255, 255, 0.16)',
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      color: '#f8fafc',
+                      fontSize: 12.5,
+                      boxSizing: 'border-box'
+                    }}
+                  />
+                  <div style={{ display: 'flex', gap: 7, justifyContent: 'flex-end' }}>
+                    <button
+                      type="submit"
+                      disabled={!studioSearchText.trim()}
+                      style={{
+                        flex: 1,
+                        height: 32,
+                        borderRadius: 9,
+                        border: '1px solid rgba(56, 189, 248, 0.5)',
+                        background: 'rgba(56, 189, 248, 0.16)',
+                        color: '#bae6fd',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: studioSearchText.trim() ? 'pointer' : 'not-allowed',
+                        opacity: studioSearchText.trim() ? 1 : 0.5
+                      }}
+                    >
+                      + Agregar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!studioSearchText.trim()}
+                      onClick={() => dispatchStudioTextOrder('new')}
+                      style={{
+                        flex: 1,
+                        height: 32,
+                        borderRadius: 9,
+                        border: '1px solid rgba(251, 191, 36, 0.6)',
+                        background: 'rgba(251, 191, 36, 0.2)',
+                        color: '#fde68a',
+                        fontSize: 12,
+                        fontWeight: 800,
+                        cursor: studioSearchText.trim() ? 'pointer' : 'not-allowed',
+                        opacity: studioSearchText.trim() ? 1 : 0.5
+                      }}
+                    >
+                      ✨ Crear nueva
+                    </button>
+                  </div>
+                </form>
+              )}
               </div>
             );
 

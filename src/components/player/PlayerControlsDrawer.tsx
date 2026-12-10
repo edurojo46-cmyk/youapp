@@ -2073,6 +2073,27 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
   };
 
+  const handleAtlasVoiceOrderRef = useRef(handleAtlasInPlayerVoiceOrder);
+  handleAtlasVoiceOrderRef.current = handleAtlasInPlayerVoiceOrder;
+
+  useEffect(() => {
+    const onTextOrder = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ text?: string; mode?: 'add' | 'new' }>).detail;
+      const raw = String(detail?.text || '').trim();
+      if (!raw) return;
+      const mode = detail?.mode === 'new' ? 'new' : 'add';
+      const cmd =
+        mode === 'new'
+          ? /\b(resumen de noticias|ultimas noticias|noticias de hoy|noticiero)\b/i.test(raw)
+            ? raw
+            : `armame una onda de ${raw}`
+          : `poneme ${raw}`;
+      void handleAtlasVoiceOrderRef.current(cmd);
+    };
+    window.addEventListener('youapp:atlas-text-order', onTextOrder);
+    return () => window.removeEventListener('youapp:atlas-text-order', onTextOrder);
+  }, []);
+
   const handleToggleAtlasInPlayerVoice = () => {
     if (atlasCmdBusy) return;
     if (atlasCmdListening && atlasCmdRecRef.current) {

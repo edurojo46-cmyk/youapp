@@ -6226,20 +6226,6 @@ export default function MiSenal1() {
                   )}
                 </button>
 
-                {!curatedActiveDef && (
-                  <button
-                    type="button"
-                    className={`ms-continuous-pill ${urlDrawerOpen ? 'on' : ''}`}
-                    onClick={() => setUrlDrawerOpen((v) => !v)}
-                    title="Pegar URL de video o canal y botón arrastrable + Mi Señal"
-                    aria-label="URL"
-                    aria-expanded={urlDrawerOpen}
-                  >
-                    <Link2 size={12} />
-                    <span>URL</span>
-                    {urlDrawerOpen ? <ChevronUp size={11} /> : <ChevronDown size={11} />}
-                  </button>
-                )}
               </div>
             </div>
 
@@ -6475,51 +6461,6 @@ export default function MiSenal1() {
               </div>
             )}
 
-            {/* Desplegable URL: Pegar URL de video o canal + botón arrastrable + Mi Señal */}
-            {!curatedActiveDef && urlDrawerOpen && (
-              <div className="ms-url-drawer">
-                <form onSubmit={handleQuickAddUrl} className="ms-url-bar" aria-label="Agregar video o canal por URL">
-                  <div className="ms-url-input-wrap">
-                    <Link2 size={14} className="ms-url-icon" />
-                    <input
-                      type="text"
-                      value={quickUrlInput}
-                      onChange={(e) => setQuickUrlInput(e.target.value)}
-                      placeholder="Pegar URL de video o canal (@canal, YouTube, Twitch)…"
-                      className="ms-url-input"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={!quickUrlInput.trim() || isAddingUrl}
-                    className="ms-url-submit"
-                  >
-                    <Plus size={13} />
-                    <span>{isAddingUrl ? 'Sumando…' : 'Sumar'}</span>
-                  </button>
-                </form>
-
-                <div className="ms-quick-send">
-                  <a
-                    ref={miSenalBookmarkletRef}
-                    href="#bookmarklet-misenal"
-                    className="ms-bookmarklet-pill"
-                    draggable
-                    onClick={(e) => {
-                      e.preventDefault();
-                      setCuratedToast(
-                        'Arrastrá «+ Mi Señal» a la barra de marcadores de tu navegador. Después, en cualquier video o canal, hacé clic ahí para sumarlo sin copiar ni pegar.'
-                      );
-                    }}
-                    title="Arrastrá este botón a tu barra de marcadores para sumar videos o canales en 1 clic"
-                  >
-                    <Plus size={12} />
-                    <span>+ Mi Señal</span>
-                  </a>
-                  <span>Arrastralo a tus marcadores para sumar sin copiar/pegar</span>
-                </div>
-              </div>
-            )}
               </>
             )}
 
@@ -7351,16 +7292,47 @@ export default function MiSenal1() {
               );
             })()}
 
-            <div className="ms-schedule-footer-btns">
-              <button
-                type="button"
-                className="ms-block-add"
-                onClick={() => setIsAddModalOpen(true)}
-              >
-                <Plus size={16} color="#64d2ff" />
-                <span>Agregar por URL, sugerencias o Atlas</span>
-              </button>
-            </div>
+            {!curatedActiveDef && (
+              <div className="ms-schedule-footer-btns" style={{ flexDirection: 'column', gap: 8 }}>
+                <button
+                  type="button"
+                  className="ms-block-add"
+                  onClick={() => setUrlDrawerOpen((v) => !v)}
+                  aria-expanded={urlDrawerOpen}
+                >
+                  <Link2 size={15} color="#64d2ff" />
+                  <span>Sumar video por link</span>
+                  {urlDrawerOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
+                </button>
+                {urlDrawerOpen && (
+                  <form
+                    onSubmit={handleQuickAddUrl}
+                    className="ms-url-bar"
+                    aria-label="Sumar video por link"
+                    style={{ width: '100%' }}
+                  >
+                    <div className="ms-url-input-wrap">
+                      <Link2 size={14} className="ms-url-icon" />
+                      <input
+                        type="text"
+                        value={quickUrlInput}
+                        onChange={(e) => setQuickUrlInput(e.target.value)}
+                        placeholder="Pegá un link de YouTube, Vimeo o @canal…"
+                        className="ms-url-input"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={!quickUrlInput.trim() || isAddingUrl}
+                      className="ms-url-submit"
+                    >
+                      <Plus size={13} />
+                      <span>{isAddingUrl ? 'Sumando…' : 'Sumar'}</span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
           </section>
         </aside>
       </main>

@@ -1468,13 +1468,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
     const wantsNewSignal =
       Boolean(directVaultCandidate) ||
-      /\b(armame|arma|armar|haceme|hace|hacer|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|onda|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
+      /\b(armame|arma|armar|arme|haceme|hace|hacer|hazme|haz|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|traeme|trae|poneme|ponme|pone|poner|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|ondas?|onde|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
         low
       ) ||
-      /\b(poneme|pone|poner)\s+(una\s+)?(nueva\s+|nuevo\s+)(senal|onda|canal|radio|lista)\b/i.test(low) ||
-      /\b(poneme|pone|poner)\s+(una\s+)?(senal|onda|canal|radio|lista)\s+(nueva|nuevo)\b/i.test(low) ||
-      /\b(nueva\s+(senal|onda|radio|lista)|nuevo\s+canal|(senal|onda|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(low) ||
-      /\b(armame|haceme|creame|tirame|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low);
+      /\b(nueva\s+(senal|ondas?|onde|radio|lista)|nuevo\s+canal|(senal|ondas?|onde|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(
+        low
+      ) ||
+      /^(una\s+)?(onda|onde)\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low) ||
+      /\b(armame|haceme|hazme|creame|tirame|poneme|ponme|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(
+        low
+      );
 
     if (wantsNewSignal) {
       if (directVaultCandidate) {
@@ -1509,11 +1512,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       const rawNewTopic = clean
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
         .replace(
-          /^(armame|arm[aá]|armar|haceme|hac[eé]|hacer|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|tirame|tir[aá]|poneme|pon[eé]|poner|quiero|dame)\s+/i,
+          /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|tirame|tir[aá]|traeme|trae|poneme|ponme|pon[eé]|poner|quiero|dame)\s+/i,
           ''
         )
         .replace(
-          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|onda|canal|radio|lista)(\s+nueva|\s+nuevo)?\s*/i,
+          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|ondas?|onde|canal|radio|lista)(\s+nueva|\s+nuevo)?\s*/i,
           ''
         )
         .replace(/^(una?\s+)?(nueva|nuevo)\s+/i, '')

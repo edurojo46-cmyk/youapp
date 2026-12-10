@@ -10,6 +10,7 @@ export interface VinylTurntableDeckProps {
   onPrev: () => void;
   onNext: () => void;
   onClose: () => void;
+  footerSlot?: React.ReactNode;
 }
 
 /**
@@ -25,7 +26,8 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
   vaultLabel,
   onPrev,
   onNext,
-  onClose
+  onClose,
+  footerSlot
 }) => {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTime = usePlayerStore((s) => s.currentTime);
@@ -402,6 +404,18 @@ export const VinylTurntableDeck: React.FC<VinylTurntableDeckProps> = ({
             <SkipForward size={16} />
           </button>
         </div>
+
+        {footerSlot && (
+          <div
+            style={{
+              marginTop: 12,
+              paddingTop: 10,
+              borderTop: '1px solid rgba(255, 255, 255, 0.1)'
+            }}
+          >
+            {footerSlot}
+          </div>
+        )}
       </div>
 
       <style>{`

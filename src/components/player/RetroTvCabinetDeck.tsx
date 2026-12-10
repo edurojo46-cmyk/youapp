@@ -260,6 +260,7 @@ export interface RetroTvControlConsoleProps {
   onTogglePower: () => void;
   onChangeVolume: (nextVol: number) => void;
   onClose: () => void;
+  footerSlot?: React.ReactNode;
 }
 
 /**
@@ -279,7 +280,8 @@ export const RetroTvControlConsole: React.FC<RetroTvControlConsoleProps> = ({
   onToggleBw,
   onTogglePower,
   onChangeVolume,
-  onClose
+  onClose,
+  footerSlot
 }) => {
   const [knobAngle, setKnobAngle] = useState(0);
 
@@ -578,6 +580,18 @@ export const RetroTvControlConsole: React.FC<RetroTvControlConsoleProps> = ({
           />
         </div>
       </div>
+
+      {footerSlot && (
+        <div
+          style={{
+            marginTop: 10,
+            paddingTop: 9,
+            borderTop: '1px solid rgba(255, 255, 255, 0.12)'
+          }}
+        >
+          {footerSlot}
+        </div>
+      )}
     </div>
   );
 };

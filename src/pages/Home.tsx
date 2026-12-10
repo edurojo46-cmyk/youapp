@@ -1919,7 +1919,7 @@ export default function Home() {
                     <Tv size={15} /><span>MiTV</span>
                   </button>
                   <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/youmusic'); }}>
-                    <Music size={15} /><span>YouMusic</span>
+                    <Radio size={15} /><span>Radio / Audio</span>
                   </button>
                   <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/reels'); }}>
                     <Film size={15} /><span>Reels</span>
@@ -3117,8 +3117,8 @@ export default function Home() {
                 <Music size={18} />
               </span>
               <div className="home-eco-text">
-                <strong>YouMusic</strong>
-                <span>Tus listas + 40.000 radios online</span>
+                <strong>Radio / Audio</strong>
+                <span>FM/AM · Pantalla apagada · Modo Auto y Offline</span>
               </div>
               <ChevronRight size={15} className="home-eco-arrow" />
             </button>

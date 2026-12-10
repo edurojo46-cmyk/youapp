@@ -30,7 +30,7 @@ import YouAppChannelPage from './pages/YouAppChannelPage';
 import SignalAudioNewsPage from './pages/SignalAudioNewsPage';
 import ArgentinaNewsPage from './pages/ArgentinaNewsPage';
 import YouDialPage from './pages/YouDialPage';
-import YouMusicPage from './pages/YouMusicPage';
+import YouRadioPocketPage from './pages/YouRadioPocketPage';
 import DisqueriaPage from './pages/DisqueriaPage';
 import YouReelsPage from './pages/YouReelsPage';
 import CinePage from './pages/CinePage';
@@ -267,8 +267,9 @@ function App() {
         <Route path="/misenal-medios" element={<ProtectedRoute><SignalAudioNewsPage /></ProtectedRoute>} />
         <Route path="/diarios" element={<ProtectedRoute><ArgentinaNewsPage /></ProtectedRoute>} />
         <Route path="/dial" element={<YouDialPage />} />
-        <Route path="/youmusic" element={<YouMusicPage />} />
-        <Route path="/music" element={<YouMusicPage />} />
+        <Route path="/youmusic" element={<YouRadioPocketPage />} />
+        <Route path="/music" element={<YouRadioPocketPage />} />
+        <Route path="/radio" element={<YouRadioPocketPage />} />
         <Route path="/disqueria" element={<DisqueriaPage />} />
         <Route path="/reels" element={<YouReelsPage />} />
         <Route path="/lecturas" element={<YouLecturasPage />} />

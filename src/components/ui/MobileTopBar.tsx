@@ -41,7 +41,7 @@ const DRAWER_LINKS = [
   { label: 'MiTV', path: '/mitv', icon: Tv },
   { label: 'Cine', path: '/cine', icon: Clapperboard },
   { label: 'Buscar', path: '/search', icon: Search },
-  { label: 'YOU MUSIC', path: '/youmusic', icon: Music2 },
+  { label: 'Radio / Audio', path: '/youmusic', icon: Radio },
   { label: 'Reels', path: '/reels', icon: Film },
   { label: 'Lecturas', path: '/lecturas', icon: BookOpen },
   { label: 'Mis Listas', path: '/my-lists', icon: Bookmark },

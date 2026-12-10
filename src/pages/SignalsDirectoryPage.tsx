@@ -15,6 +15,7 @@ import {
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
+import { SignalsCuratedWorldsHub } from '../components/tv/SignalsCuratedWorldsHub';
 import {
   SignalClipboardBanner,
   SignalCopyPasteButtons
@@ -504,6 +505,9 @@ export default function SignalsDirectoryPage() {
         <SignalClipboardBanner
           onCreatedNew={(sigId) => navigate(`/misenal1?signal=${encodeURIComponent(sigId)}`)}
         />
+
+        {/* 2.5 BÓVEDAS CURADAS ATLAS (Música · Cine · Podcasts · Vivo / MiTV) */}
+        <SignalsCuratedWorldsHub />
 
         {/* 3. DIAL DE SEÑALES TEMÁTICAS */}
         <section className="sd-section" aria-label="Señales Temáticas">

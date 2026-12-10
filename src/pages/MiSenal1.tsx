@@ -6395,32 +6395,35 @@ export default function MiSenal1() {
                   <Share2 size={13} />
                 </button>
 
-                <button
-                  type="button"
-                  className={`ms-continuous-pill ${geoPanelOpen || isLiveVisible ? 'on' : ''}`}
-                  onClick={() => {
-                    const willOpen = !geoPanelOpen;
-                    setGeoPanelOpen(willOpen);
-                    if (willOpen && activeSignal?.id && !collabConfig.liveEnabled) {
-                      const next = saveSignalCollabConfig(activeSignal.id, (prev) => ({
-                        ...prev,
-                        liveEnabled: true
-                      }));
-                      setCollabConfig(next);
-                    }
-                  }}
-                  title="Geo: Estoy aquí y mapa de ciudades sintonizando"
-                  aria-label="Geo"
-                  aria-expanded={geoPanelOpen}
-                >
-                  <MapPin size={12} />
-                  <span>Geo</span>
-                  {liveParticipants.length > 0 && (
-                    <span style={{ fontSize: 10, fontWeight: 800, opacity: 0.9 }}>
-                      {liveParticipants.length}
-                    </span>
-                  )}
-                </button>
+                {/* Geo oculto temporalmente (retomar luego) */}
+                {false && (
+                  <button
+                    type="button"
+                    className={`ms-continuous-pill ${geoPanelOpen || isLiveVisible ? 'on' : ''}`}
+                    onClick={() => {
+                      const willOpen = !geoPanelOpen;
+                      setGeoPanelOpen(willOpen);
+                      if (willOpen && activeSignal?.id && !collabConfig.liveEnabled) {
+                        const next = saveSignalCollabConfig(activeSignal.id, (prev) => ({
+                          ...prev,
+                          liveEnabled: true
+                        }));
+                        setCollabConfig(next);
+                      }
+                    }}
+                    title="Geo: Estoy aquí y mapa de ciudades sintonizando"
+                    aria-label="Geo"
+                    aria-expanded={geoPanelOpen}
+                  >
+                    <MapPin size={12} />
+                    <span>Geo</span>
+                    {liveParticipants.length > 0 && (
+                      <span style={{ fontSize: 10, fontWeight: 800, opacity: 0.9 }}>
+                        {liveParticipants.length}
+                      </span>
+                    )}
+                  </button>
+                )}
 
               </div>
             </div>

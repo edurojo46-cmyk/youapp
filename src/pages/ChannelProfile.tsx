@@ -312,6 +312,7 @@ export default function ChannelProfile() {
   });
   const [externalFollowers, setExternalFollowers] = useState<CloudFollowRecord[]>([]);
   const [externalFollowing, setExternalFollowing] = useState<CloudFollowRecord[]>([]);
+  const [externalInteractions, setExternalInteractions] = useState<CloudSocialInteraction[]>([]);
   const [followModalOpen, setFollowModalOpen] = useState(false);
   const [followModalTab, setFollowModalTab] = useState<'followers' | 'following'>('followers');
   const [followedUserIds, setFollowedUserIds] = useState<Set<string>>(() => readLocalFollowedUserIds());
@@ -391,19 +392,24 @@ export default function ChannelProfile() {
     };
   }, [isViewingExternalUser, viewedUidParam, viewedUserParam]);
 
-  // Cargar seguidores y seguidos del perfil público que se está visitando (estilo Instagram)
+  // Cargar seguidores, seguidos e interacciones (Me gusta / comentarios) del perfil público que se está visitando
   useEffect(() => {
     if (!isViewingExternalUser || !externalProfile?.id) {
       setExternalFollowers([]);
       setExternalFollowing([]);
+      setExternalInteractions([]);
       return;
     }
     let alive = true;
-    void loadUserFollowGraphFromCloud(externalProfile.id)
-      .then(({ followers, following }) => {
+    void Promise.all([
+      loadUserFollowGraphFromCloud(externalProfile.id),
+      loadSocialInteractionsForUser(externalProfile.id)
+    ])
+      .then(([{ followers, following }, interactions]) => {
         if (!alive) return;
         setExternalFollowers(followers);
         setExternalFollowing(following);
+        setExternalInteractions(interactions);
       })
       .catch(() => undefined);
     return () => {
@@ -1554,6 +1560,40 @@ export default function ChannelProfile() {
 
   const displayedFollowers = isViewingExternalUser ? externalFollowers : cloudFollowers;
   const displayedFollowing = isViewingExternalUser ? externalFollowing : cloudFollowing;
+  const displayedInteractions = isViewingExternalUser ? externalInteractions : cloudInteractions;
+
+  const cloudPostStatsBySig = useMemo(() => {
+    const map: Record<
+      string,
+      {
+        likes: number;
+        likedByMe: boolean;
+        comments: Array<{ id: string; author: string; text: string; createdAt: string }>;
+      }
+    > = {};
+    const likeActorsBySig: Record<string, Set<string>> = {};
+    for (const it of displayedInteractions) {
+      const sid = String(it.signalId || '').trim();
+      if (!sid) continue;
+      if (!map[sid]) map[sid] = { likes: 0, likedByMe: false, comments: [] };
+      if (it.kind === 'like') {
+        if (!likeActorsBySig[sid]) likeActorsBySig[sid] = new Set<string>();
+        if (it.actorId) likeActorsBySig[sid].add(it.actorId);
+        if (user?.id && it.actorId === user.id) map[sid].likedByMe = true;
+      } else if (it.kind === 'comment' && it.commentText) {
+        map[sid].comments.push({
+          id: it.id,
+          author: it.actorName || 'Usuario',
+          text: it.commentText,
+          createdAt: it.createdAt
+        });
+      }
+    }
+    for (const [sid, actors] of Object.entries(likeActorsBySig)) {
+      if (map[sid]) map[sid].likes = actors.size;
+    }
+    return map;
+  }, [displayedInteractions, user?.id]);
   const myFollowerIdSet = useMemo(() => new Set(cloudFollowers.map((f) => f.followerId)), [cloudFollowers]);
 
   const ambientBackdropUrl =
@@ -2482,7 +2522,39 @@ export default function ChannelProfile() {
                         </div>
                         <div className="fbp-signals-grid">
                           {visibleItems.map((sig) => {
-                            const post = signalPosts[sig.id] || { liked: false, likes: 0, comments: [] };
+                            const localPost = signalPosts[sig.id];
+                            const cloudPost = cloudPostStatsBySig[sig.id];
+                            const mergedComments = (() => {
+                              const out = [...(localPost?.comments || [])];
+                              const seen = new Set(out.map((c) => `${c.author}:${c.text}`));
+                              for (const cc of cloudPost?.comments || []) {
+                                const k = `${cc.author}:${cc.text}`;
+                                if (!seen.has(k)) {
+                                  seen.add(k);
+                                  out.push(cc);
+                                }
+                              }
+                              return out;
+                            })();
+                            const isLikedNow =
+                              localPost !== undefined
+                                ? localPost.liked
+                                : Boolean(cloudPost?.likedByMe);
+                            const baseCloudLikes = cloudPost?.likes || 0;
+                            const totalLikes =
+                              localPost !== undefined
+                                ? Math.max(
+                                    localPost.likes,
+                                    baseCloudLikes +
+                                      (localPost.liked && !cloudPost?.likedByMe ? 1 : 0) -
+                                      (!localPost.liked && cloudPost?.likedByMe ? 1 : 0)
+                                  )
+                                : baseCloudLikes;
+                            const post = {
+                              liked: isLikedNow,
+                              likes: Math.max(0, totalLikes),
+                              comments: mergedComments
+                            };
                             const commentsOpen = Boolean(openCommentsBySig[sig.id]);
                             const commentDraft = commentDraftBySig[sig.id] || '';
                             return (

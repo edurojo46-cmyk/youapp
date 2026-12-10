@@ -278,6 +278,13 @@ async function pushDailyServedToCloud(): Promise<void> {
       }
     }
 
+    if (
+      Object.keys(merged.videoSeenAt).length === 0 &&
+      Object.keys(merged.trackKeySeenAt).length === 0
+    ) {
+      return;
+    }
+
     try {
       window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
     } catch {

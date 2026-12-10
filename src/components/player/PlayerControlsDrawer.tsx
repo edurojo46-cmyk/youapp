@@ -76,6 +76,13 @@ import {
   matchVaultFromSpokenText
 } from '../../lib/tv/atlasVaultLauncher';
 import {
+  extractDailyTrackKeys,
+  getTodayServedMusicState,
+  isTrackServedToday,
+  recordTodayServedTracks,
+  syncTodayServedMusicFromCloud
+} from '../../lib/tv/dailyServedMusicTracker';
+import {
   buildCuratedNewsSignal,
   getSeenNewsIdsToday,
   recordSeenNewsIdsToday
@@ -1637,17 +1644,34 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       setAtlasCmdBusy(true);
       showAtlasVoiceBanner(`📡 Armando nueva onda de «${normalizedTopic}»…`, undefined, 0);
       try {
+        await syncTodayServedMusicFromCloud().catch(() => undefined);
+        const served3d = getTodayServedMusicState();
         const draft = await buildAtlasDraftSignal({
           topic: normalizedTopic,
           style: newStyle,
           count: 12,
           bypassCache: true
         });
-        const mergedVideos: any[] = Array.isArray(draft?.videos) ? [...draft.videos] : [];
-        const seenIdsInDraft = new Set(mergedVideos.map((v) => String(v?.videoId || '').trim()));
+        const mergedVideos: any[] = [];
+        const seenIdsInDraft = new Set<string>();
+        const seenKeysInDraft = new Set<string>();
+        const tryPushUnique = (v: any, allowSeen3d: boolean) => {
+          const vid = String(v?.videoId || '').trim();
+          if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIdsInDraft.has(vid)) return false;
+          if (!allowSeen3d && isTrackServedToday(vid, v?.title, served3d)) return false;
+          const keys = extractDailyTrackKeys(v?.title);
+          if (keys.some((k) => seenKeysInDraft.has(k))) return false;
+          seenIdsInDraft.add(vid);
+          for (const k of keys) seenKeysInDraft.add(k);
+          mergedVideos.push(v);
+          return true;
+        };
+        for (const v of Array.isArray(draft?.videos) ? draft.videos : []) {
+          tryPushUnique(v, false);
+        }
 
-        // Garantizar 12 bloques reales: si buildAtlasDraftSignal devolvió menos de 12 (ej. por artículo "los" o límite por canal en un solo artista),
-        // completar primero desde nuestra base curada `youapp_index` y luego desde YouTube en vivo vía proxy.
+        // Garantizar 12 bloques reales sin repetir temas de los últimos 3 días ni duplicar canciones en la misma onda
+        const overflowCandidates: any[] = [];
         if (mergedVideos.length < 12) {
           const coreWords = normalizedTopic
             .toLowerCase()
@@ -1662,7 +1686,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             try {
               const enc = encodeURIComponent(anchor);
               const idxRes = await fetch(
-                `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&or=(title.ilike.*${enc}*,creator_name.ilike.*${enc}*)&order=views.desc.nullslast&limit=60`,
+                `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&or=(title.ilike.*${enc}*,creator_name.ilike.*${enc}*)&order=views.desc.nullslast&limit=80`,
                 {
                   headers: {
                     apikey: supabaseAnonKey,
@@ -1674,10 +1698,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               );
               if (idxRes.ok) {
                 const idxRows: any[] = await idxRes.json().catch(() => []);
-                for (const r of Array.isArray(idxRows) ? idxRows : []) {
+                const shuffledIdx = [...(Array.isArray(idxRows) ? idxRows : [])].sort(
+                  () => Math.random() - 0.5
+                );
+                for (const r of shuffledIdx) {
                   if (mergedVideos.length >= 12) break;
                   const vid = String(r?.provider_content_id || r?.video_id || '').trim();
-                  if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIdsInDraft.has(vid)) continue;
+                  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
                   const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
                   if (tags.includes('yt-unplayable') || tags.includes('gemini-rechazado-v1')) continue;
                   const hay = `${r?.title || ''} ${r?.creator_name || ''}`
@@ -1685,8 +1712,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                     .normalize('NFD')
                     .replace(/[\u0300-\u036f]/g, '');
                   if (!coreWords.every((w) => hay.includes(w.replace(/s$/, '')))) continue;
-                  seenIdsInDraft.add(vid);
-                  mergedVideos.push({
+                  const cand = {
                     videoId: vid,
                     provider: 'youtube',
                     title: String(r.title || normalizedTopic),
@@ -1695,7 +1721,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                     durationSec: Number(r.duration_seconds) > 0 ? Number(r.duration_seconds) : 240,
                     viewsCount: Number(r.views) > 0 ? Number(r.views) : undefined,
                     role: 'main'
-                  });
+                  };
+                  if (!tryPushUnique(cand, false)) overflowCandidates.push(cand);
                 }
               }
             } catch {
@@ -1707,13 +1734,12 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         if (mergedVideos.length < 12) {
           const ytQuery =
             newStyle === 'musica' ? `${normalizedTopic} songs official` : normalizedTopic;
-          const ytHits = await searchYouTubeVideos(ytQuery, 20).catch(() => []);
+          const ytHits = await searchYouTubeVideos(ytQuery, 24).catch(() => []);
           for (const h of ytHits) {
             if (mergedVideos.length >= 12) break;
             const vid = String(h?.videoId || '').trim();
-            if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIdsInDraft.has(vid)) continue;
-            seenIdsInDraft.add(vid);
-            mergedVideos.push({
+            if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+            const cand = {
               videoId: vid,
               provider: 'youtube',
               title: h.title || normalizedTopic,
@@ -1721,7 +1747,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               thumbnailUrl: h.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
               durationSec: 240,
               role: 'main'
-            });
+            };
+            if (!tryPushUnique(cand, false)) overflowCandidates.push(cand);
+          }
+        }
+
+        // Solo si el artista tiene < 12 temas sin escuchar en 3 días, completar sin duplicar canciones en la misma onda
+        if (mergedVideos.length < 12) {
+          for (const cand of [...(Array.isArray(draft?.videos) ? draft.videos : []), ...overflowCandidates]) {
+            if (mergedVideos.length >= 12) break;
+            tryPushUnique(cand, true);
           }
         }
 
@@ -1732,6 +1767,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           void speakPiperHostLine(msg, true);
           return;
         }
+        recordTodayServedTracks(mergedVideos.slice(0, 12));
         const effectiveDraft = draft
           ? { ...draft, videos: mergedVideos.slice(0, 12) }
           : ({

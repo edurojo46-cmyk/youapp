@@ -13,6 +13,7 @@ import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import { curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
 import { runAtlasCrateDigger, shouldUseCrateDigger } from './atlasCrateDigger';
 import {
+  extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
   recordTodayServedTracks
@@ -2832,15 +2833,8 @@ export async function buildAtlasDraftSignal(opts: {
     ];
   }
 
-  // Quitar títulos casi idénticos preservando el mejor rankeado, pero NUNCA reducir por debajo de targetCount
-  // si había suficientes videos distintos por videoId en orderedFinal.
-  const dedupedFinal = deduplicateNearIdenticalTitles(orderedFinal);
-  let effectiveFinal = dedupedFinal;
-  if (dedupedFinal.length < targetCount && orderedFinal.length > dedupedFinal.length) {
-    const dedupIds = new Set(dedupedFinal.map((v) => v.videoId));
-    const topUp = orderedFinal.filter((v) => !dedupIds.has(v.videoId));
-    effectiveFinal = [...dedupedFinal, ...topUp];
-  }
+  // Quitar títulos casi idénticos preservando el mejor rankeado (NUNCA re-inyectar duplicados)
+  const effectiveFinal = deduplicateNearIdenticalTitles(orderedFinal);
 
   // Diversidad editorial obligatoria de canales (máx 2 videos por canal en señales de TV,
   // salvo que el usuario haya pedido un único canal/medio específico)
@@ -2876,12 +2870,30 @@ export async function buildAtlasDraftSignal(opts: {
   });
   const directorFinal = editoriallyCurated.length > 0 ? editoriallyCurated : diverseFinal;
 
+  // Ley Universal de No-Repetición (3 días / 72 h) + cero temas duplicados dentro de la misma onda
+  const served3d = getTodayServedMusicState();
+  const unseen3d = directorFinal.filter((v) => !isTrackServedToday(v.videoId, v.title, served3d));
+  const seen3dFallback = directorFinal.filter((v) => isTrackServedToday(v.videoId, v.title, served3d));
+  const orderedWithNoRepeat = [...unseen3d, ...seen3dFallback];
+  const uniquePickedRaw: typeof directorFinal = [];
+  const waveIds = new Set<string>();
+  const waveTrackKeys = new Set<string>();
+  for (const v of orderedWithNoRepeat) {
+    if (uniquePickedRaw.length >= targetCount) break;
+    if (!v.videoId || waveIds.has(v.videoId)) continue;
+    const keys = extractDailyTrackKeys(v.title);
+    if (keys.some((k) => waveTrackKeys.has(k))) continue;
+    waveIds.add(v.videoId);
+    for (const k of keys) waveTrackKeys.add(k);
+    uniquePickedRaw.push(v);
+  }
+
   // Armar los bloques con roles editoriales y guardar reserva para el botón "Cambiar"
-  const picked = directorFinal.slice(0, targetCount).map((v, idx) => ({
+  const picked = uniquePickedRaw.map((v, idx) => ({
     ...v,
     role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length]
   }));
-  if (effectiveStyle === 'musica' && picked.length > 0) {
+  if (picked.length > 0) {
     recordTodayServedTracks(picked);
   }
   const reservePool = directorFinal.slice(targetCount, targetCount + 20);

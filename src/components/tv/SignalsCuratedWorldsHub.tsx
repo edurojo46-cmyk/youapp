@@ -5,6 +5,7 @@ import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { useSignalStore } from '../../lib/tv/signalStore';
 import { usePlayerStore } from '../../store/usePlayerStore';
 import {
+  extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
   recordTodayServedTracks,
@@ -92,49 +93,102 @@ export const SignalsCuratedWorldsHub: React.FC = () => {
       const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
       const encTag = encodeURIComponent(`{${card.tag}}`);
       const durFilter = card.minDurSec ? `&duration_seconds=gte.${card.minDurSec}` : '';
-      const r = await fetch(
-        `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&limit=120`,
-        {
-          headers: {
-            apikey: supabaseAnonKey,
-            Authorization: `Bearer ${supabaseAnonKey}`,
-            Accept: 'application/json'
-          },
-          signal: AbortSignal.timeout(7000)
-        }
-      );
 
-      const rows = r.ok ? await r.json().catch(() => []) : [];
-      const clean = (Array.isArray(rows) ? rows : []).filter((x: any) => {
-        const vid = String(x?.provider_content_id || x?.video_id || '').trim();
-        return /^[A-Za-z0-9_-]{11}$/.test(vid) && x?.title;
-      });
+      // Ventana aleatoria real sobre toda la bóveda (evita quedar atrapado siempre en los mismos 120 más vistos)
+      const VAULT_MAX_OFFSET: Record<string, number> = {
+        'indice:diamante': 5200,
+        'musica-platino': 9500,
+        'musica-oro': 15000,
+        'joya-oculta': 16500,
+        'cine-oro': 2600,
+        'cine-diamante': 480,
+        documental: 450,
+        'podcast-oro': 80
+      };
+      const maxOffset = VAULT_MAX_OFFSET[card.tag] || 0;
+      const pickRandomOffset = () => (maxOffset > 0 ? Math.floor(Math.random() * maxOffset) : 0);
+
+      const fetchVaultPage = async (offset: number, limit = 250) => {
+        const res = await fetch(
+          `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
+          {
+            headers: {
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`,
+              Accept: 'application/json'
+            },
+            signal: AbortSignal.timeout(7000)
+          }
+        );
+        return res.ok ? await res.json().catch(() => []) : [];
+      };
+
+      const targetLen = card.minDurSec && card.minDurSec >= 3600 ? 12 : 16;
+      const offset1 = pickRandomOffset();
+      let rows: any[] = await fetchVaultPage(offset1, 250);
+      if (!Array.isArray(rows) || rows.length < targetLen) {
+        rows = await fetchVaultPage(0, 250);
+      }
+
+      const toClean = (list: any[]) =>
+        (Array.isArray(list) ? list : []).filter((x: any) => {
+          const vid = String(x?.provider_content_id || x?.video_id || '').trim();
+          return /^[A-Za-z0-9_-]{11}$/.test(vid) && x?.title;
+        });
+
+      let clean = toClean(rows);
+
+      // Si la primera ventana tiene pocos temas nuevos (< targetLen) y la bóveda es grande,
+      // probar una segunda ventana aleatoria antes de reciclar nada.
+      const countFresh = (list: any[]) =>
+        list.filter((x: any) => {
+          const vid = String(x.provider_content_id || x.video_id || '').trim();
+          return !isTrackServedToday(vid, x.title, served3d);
+        });
+
+      let fresh = countFresh(clean);
+      if (fresh.length < targetLen && maxOffset > 0) {
+        const offset2 = (offset1 + Math.floor(maxOffset * 0.45) + 180) % maxOffset;
+        const moreRows = await fetchVaultPage(offset2, 250);
+        const moreClean = toClean(moreRows);
+        const mergedById = new Map<string, any>();
+        for (const item of [...clean, ...moreClean]) {
+          const vid = String(item.provider_content_id || item.video_id).trim();
+          if (!mergedById.has(vid)) mergedById.set(vid, item);
+        }
+        clean = Array.from(mergedById.values());
+        fresh = countFresh(clean);
+      }
 
       if (clean.length === 0) {
         setErrorMsg(`No encontramos videos disponibles ahora en ${card.label}.`);
         return;
       }
 
-      // Ley universal de no-repetición de 3 días (72 h)
-      const fresh = clean.filter((x: any) => {
-        const vid = String(x.provider_content_id || x.video_id || '').trim();
-        return !isTrackServedToday(vid, x.title, served3d);
-      });
-      const pool = fresh.length >= 6 ? fresh : clean;
-
-      // Mezclar con variedad de creadores (máx 2 por canal)
+      // Ley universal de no-repetición de 3 días (72 h) + cero temas duplicados dentro de la misma onda
+      const pool = fresh.length >= Math.min(8, targetLen) ? fresh : [...fresh, ...clean];
       const shuffled = [...pool].sort(() => Math.random() - 0.5);
       const chosen: any[] = [];
+      const seenVidInWave = new Set<string>();
+      const seenKeysInWave = new Set<string>();
       const chCount = new Map<string, number>();
-      const targetLen = card.minDurSec && card.minDurSec >= 3600 ? 12 : 16;
 
-      for (const item of shuffled) {
+      for (const maxPerChannel of [1, 2, 4]) {
         if (chosen.length >= targetLen) break;
-        const ch = String(item.creator_name || '').toLowerCase();
-        const c = chCount.get(ch) || 0;
-        if (ch && c >= 2 && shuffled.length > targetLen * 2) continue;
-        chCount.set(ch, c + 1);
-        chosen.push(item);
+        for (const item of shuffled) {
+          if (chosen.length >= targetLen) break;
+          const vid = String(item.provider_content_id || item.video_id).trim();
+          if (!vid || seenVidInWave.has(vid)) continue;
+          const keys = extractDailyTrackKeys(item.title);
+          if (keys.some((k) => seenKeysInWave.has(k))) continue;
+          const ch = String(item.creator_name || '').toLowerCase().trim();
+          const c = chCount.get(ch) || 0;
+          if (ch && c >= maxPerChannel) continue;
+          seenVidInWave.add(vid);
+          for (const k of keys) seenKeysInWave.add(k);
+          if (ch) chCount.set(ch, c + 1);
+          chosen.push(item);
+        }
       }
 
       recordTodayServedTracks(

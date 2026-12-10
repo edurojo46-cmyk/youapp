@@ -2765,7 +2765,16 @@ export async function buildAtlasDraftSignal(opts: {
         !TALK_NOISE_RE.test(e.video.title) &&
         !MUSIC_AMATEUR_NOISE_RE.test(`${e.video.title} ${e.video.channelName}`)
     );
-    const safeMusicPool = nonTvMusicPool.length >= Math.max(2, hitsTarget) ? nonTvMusicPool : sortedScored;
+    const nonTvIds = new Set(nonTvMusicPool.map((e) => e.video.videoId));
+    const nonInterviewFallback = sortedScored.filter(
+      (e) => !nonTvIds.has(e.video.videoId) && !isNonMusicTalkOrInterview(e.video.title, e.video.channelName)
+    );
+    const safeMusicPool =
+      nonTvMusicPool.length >= targetCount
+        ? nonTvMusicPool
+        : nonTvMusicPool.length + nonInterviewFallback.length >= targetCount
+          ? [...nonTvMusicPool, ...nonInterviewFallback]
+          : [...nonTvMusicPool, ...nonInterviewFallback, ...sortedScored.filter((e) => !nonTvIds.has(e.video.videoId))];
 
     // 1) 50 % Grandes éxitos (solo música real del artista, ordenado por más vistos / canales oficiales)
     const hitsCandidates = safeMusicPool.filter(
@@ -2854,10 +2863,13 @@ export async function buildAtlasDraftSignal(opts: {
     musicCleanBase.length >= targetCount ? musicCleanBase : orderedFinal
   );
 
-  // Diversidad editorial de canales: hasta 6 por canal si es un artista/banda puntual en música; 2 en TV/noticias
+  // Diversidad editorial de canales: para música o artista/creador puntual permitir hasta 8 temas del canal oficial
+  // (así una onda de 12 temas de un artista siempre llega a 12); en noticias/TV multi-medio mantener 2 por canal.
   const isSingleExplicitChannel = multiOutletReq.outlets.length === 1;
-  const uniqueBaseChannels = new Set(effectiveFinal.map((v) => normSemantic(v.channelName || ''))).size;
-  const baseMaxPerChannel = effectiveStyle === 'musica' && uniqueBaseChannels <= 8 ? 6 : 2;
+  const looksLikeSpecificArtistOrCreator =
+    effectiveStyle === 'musica' ||
+    (effectiveStyle === 'general' && cleanTopic.trim().split(/\s+/).filter(Boolean).length <= 4);
+  const baseMaxPerChannel = effectiveStyle === 'musica' ? 8 : looksLikeSpecificArtistOrCreator ? 6 : 2;
   let diverseFinal = isSingleExplicitChannel
     ? effectiveFinal
     : enforceChannelDiversity(effectiveFinal, baseMaxPerChannel, targetCount);
@@ -2877,9 +2889,8 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
 
-  // Si el usuario pidió un artista/banda concreta (y hay pocos canales distintos), permitir hasta 6 temas del canal oficial
-  const uniqueFinalChannels = new Set(diverseFinal.map((v) => normSemantic(v.channelName || ''))).size;
-  const effectiveMaxPerChannel = effectiveStyle === 'musica' && uniqueFinalChannels <= 5 ? 6 : 2;
+  // En música o artista/creador puntual permitir hasta 8 por canal para no recortar la onda de 12 temas
+  const effectiveMaxPerChannel = effectiveStyle === 'musica' ? 8 : looksLikeSpecificArtistOrCreator ? 6 : 2;
   // Aplicar Dirección Editorial ATLAS (cero Error 150 conocidos + anti-clickbait + Ritmo de Director)
   const editoriallyCurated = await curateAndSequenceEditorialSignal(diverseFinal, {
     targetCount,
@@ -2890,9 +2901,15 @@ export async function buildAtlasDraftSignal(opts: {
   const directorFinal = editoriallyCurated.length > 0 ? editoriallyCurated : diverseFinal;
 
   // Ley Universal de No-Repetición (3 días / 72 h) + cero temas duplicados dentro de la misma onda
+  // Si directorFinal quedó corto (< targetCount), también incluir reserva de effectiveFinal/orderedFinal sin duplicar
+  const directorIds = new Set(directorFinal.map((v) => v.videoId));
+  const fullCandidatePool = [
+    ...directorFinal,
+    ...effectiveFinal.filter((v) => !directorIds.has(v.videoId))
+  ];
   const served3d = getTodayServedMusicState();
-  const unseen3d = directorFinal.filter((v) => !isTrackServedToday(v.videoId, v.title, served3d));
-  const seen3dFallback = directorFinal.filter((v) => isTrackServedToday(v.videoId, v.title, served3d));
+  const unseen3d = fullCandidatePool.filter((v) => !isTrackServedToday(v.videoId, v.title, served3d));
+  const seen3dFallback = fullCandidatePool.filter((v) => isTrackServedToday(v.videoId, v.title, served3d));
   const orderedWithNoRepeat = [...unseen3d, ...seen3dFallback];
   const uniquePickedRaw: typeof directorFinal = [];
   const waveIds = new Set<string>();

@@ -62,6 +62,11 @@ import {
   splitCompoundVoiceOrder
 } from '../lib/audio/atlasSemanticBrain';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
+import {
+  extractDailyTrackKeys,
+  getTodayServedMusicState,
+  isTrackServedToday
+} from '../lib/tv/dailyServedMusicTracker';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
 import { fetchLiveWeatherVoiceAnswer } from '../lib/tv/signalStationExtrasStore';
 import {
@@ -1249,17 +1254,25 @@ export default function Home() {
       let draft = await buildAtlasDraftSignal({
         topic: finalTopic,
         style: detectedStyle,
-        count: 16,
+        count: 18,
         bypassCache: true
       });
-      // Respaldo directo tipo Search + auto-corrección de apodos si YouTube devuelve 0 resultados
-      if (!draft || draft.videos.length === 0) {
+      // Garantía de 12 videos exactos: si el draft devolvió menos de 12 videos (o 0), completar con YouTube + auto-corrección
+      if (!draft || (draft.videos?.length || 0) < 12) {
         let searchTerm = finalTopic;
-        let directHits = await searchYouTubeVideos(searchTerm, 12, {
-          sortByDate: detectedStyle === 'noticias',
-          gl: 'AR'
-        }).catch(() => []);
-        if (directHits.length === 0 && supabaseUrl) {
+        const isMusicOrArtist = detectedStyle === 'musica' || detectedStyle === 'general';
+        const [directPrimary, directSecondary] = await Promise.all([
+          searchYouTubeVideos(
+            isMusicOrArtist ? `${searchTerm} canciones oficial` : searchTerm,
+            24,
+            { sortByDate: detectedStyle === 'noticias', gl: 'AR' }
+          ).catch(() => []),
+          isMusicOrArtist
+            ? searchYouTubeVideos(`${searchTerm} en vivo grandes exitos`, 24, { gl: 'AR' }).catch(() => [])
+            : Promise.resolve([])
+        ]);
+        let directHits = [...directPrimary, ...directSecondary];
+        if ((draft?.videos?.length || 0) === 0 && directHits.length === 0 && supabaseUrl) {
           try {
             const base = String(supabaseUrl).trim().replace(/\/+$/, '');
             const fixRes = await fetch(`${base}/functions/v1/lecturas-rss?mode=atlas-chat`, {
@@ -1277,7 +1290,7 @@ export default function Home() {
             const fixJson = await fixRes.json().catch(() => null);
             if (fixJson?.ok && fixJson.topic && fixJson.topic.toLowerCase() !== finalTopic.toLowerCase()) {
               searchTerm = fixJson.topic;
-              directHits = await searchYouTubeVideos(searchTerm, 12, {
+              directHits = await searchYouTubeVideos(searchTerm, 24, {
                 sortByDate: detectedStyle === 'noticias',
                 gl: 'AR'
               }).catch(() => []);
@@ -1286,24 +1299,48 @@ export default function Home() {
             // ignore
           }
         }
-        const valid = directHits.filter((v) => v?.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId));
-        if (valid.length > 0) {
-          draft = {
-            id: `voice-direct-${Date.now()}`,
-            title: `ATLAS · ${searchTerm}`,
-            subtitle: `Búsqueda directa por voz · ${valid.length} videos`,
-            topic: searchTerm,
-            style: detectedStyle,
-            videos: valid.map((v, idx) => ({
-              videoId: v.videoId,
-              provider: 'youtube',
-              title: v.title || searchTerm,
-              channelName: v.channelTitle || 'YouTube',
-              thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-              durationSec: 420,
-              role: idx === 0 ? 'apertura' : idx === valid.length - 1 ? 'cierre' : 'desarrollo'
-            }))
-          } as any;
+        const existingVideos = Array.isArray(draft?.videos) ? [...draft.videos] : [];
+        const seenIds = new Set(existingVideos.map((v) => v.videoId));
+        const seenKeys = new Set<string>();
+        for (const v of existingVideos) {
+          for (const k of extractDailyTrackKeys(v.title || '')) seenKeys.add(k);
+        }
+        const servedState = getTodayServedMusicState();
+        const validDirect = directHits
+          .filter((v) => v?.videoId && /^[A-Za-z0-9_-]{11}$/.test(v.videoId))
+          .filter((v) => !/\b(entrevista|interview|reportaje|charla|podcast|reaccion|reaction|tutorial|karaoke|cover)\b/i.test(v.title || ''));
+        const orderedDirect = [
+          ...validDirect.filter((v) => !isTrackServedToday(v.videoId, v.title || '', servedState)),
+          ...validDirect.filter((v) => isTrackServedToday(v.videoId, v.title || '', servedState))
+        ];
+        for (const v of orderedDirect) {
+          if (existingVideos.length >= 16) break;
+          if (seenIds.has(v.videoId)) continue;
+          const keys = extractDailyTrackKeys(v.title || '');
+          if (keys.some((k) => seenKeys.has(k))) continue;
+          seenIds.add(v.videoId);
+          for (const k of keys) seenKeys.add(k);
+          existingVideos.push({
+            videoId: v.videoId,
+            provider: 'youtube',
+            title: v.title || searchTerm,
+            channelName: v.channelTitle || 'YouTube',
+            thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+            durationSec: 260,
+            role: existingVideos.length === 0 ? 'apertura' : existingVideos.length >= 11 ? 'cierre' : 'desarrollo'
+          } as any);
+        }
+        if (existingVideos.length > 0) {
+          draft = draft
+            ? { ...draft, videos: existingVideos }
+            : ({
+                id: `voice-direct-${Date.now()}`,
+                title: `ATLAS · ${searchTerm}`,
+                subtitle: `Onda de ${searchTerm} · ${Math.min(12, existingVideos.length)} videos`,
+                topic: searchTerm,
+                style: detectedStyle,
+                videos: existingVideos
+              } as any);
         }
       }
       if (draft && draft.videos.length > 0) {

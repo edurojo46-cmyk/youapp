@@ -1733,9 +1733,17 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         }
 
         if (mergedVideos.length < TARGET_CANDIDATES) {
-          const ytQuery =
-            newStyle === 'musica' ? `${normalizedTopic} songs official` : normalizedTopic;
-          const ytHits = await searchYouTubeVideos(ytQuery, 24).catch(() => []);
+          const [ytPrimary, ytSecondary] = await Promise.all([
+            searchYouTubeVideos(
+              newStyle === 'musica' ? `${normalizedTopic} canciones oficial` : normalizedTopic,
+              24,
+              { gl: 'AR' }
+            ).catch(() => []),
+            newStyle === 'musica'
+              ? searchYouTubeVideos(`${normalizedTopic} en vivo grandes exitos`, 24, { gl: 'AR' }).catch(() => [])
+              : Promise.resolve([])
+          ]);
+          const ytHits = [...ytPrimary, ...ytSecondary];
           for (const h of ytHits) {
             if (mergedVideos.length >= TARGET_CANDIDATES) break;
             const vid = String(h?.videoId || '').trim();

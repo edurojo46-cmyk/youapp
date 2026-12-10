@@ -1976,23 +1976,15 @@ export default function ChannelProfile() {
                     </span>
                   </button>
                 )}
-                {isOwner && user?.id && !user.isAnonymous && user.email && (
+                {isOwner && user?.id && !user.isAnonymous && user.email && cloudSyncState === 'error' && (
                   <button
                     type="button"
                     className="fbp-btn-secondary"
                     onClick={handleManualCloudSync}
-                    title="Sincronizar tu foto, portada y señales con tu perfil público"
+                    title="Reintentar sincronización en la nube"
                   >
-                    <Check size={13} color={cloudSyncState === 'synced' ? '#4ade80' : '#38bdf8'} />
-                    <span>
-                      {cloudSyncState === 'syncing'
-                        ? 'Sincronizando…'
-                        : cloudSyncState === 'synced'
-                          ? 'En la nube'
-                          : cloudSyncState === 'error'
-                            ? 'Reintentar nube'
-                            : 'Sincronizar'}
-                    </span>
+                    <Check size={13} color="#f59e0b" />
+                    <span>Reintentar nube</span>
                   </button>
                 )}
                 <button

@@ -7,7 +7,7 @@
  * - Estética Apple Glass oscuro unificada + barra superior en mayúsculas.
  */
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Search,
   X,
@@ -2103,6 +2103,7 @@ function interleaveMultiProvider(
 
 export default function ChannelSearch() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { savedAlgorithms, activeAlgorithmId, setActiveAlgorithmId } = useStore();
   const activeAlgo = useMemo(
     () => savedAlgorithms.find((a) => a.id === activeAlgorithmId) || savedAlgorithms[0],
@@ -2147,6 +2148,7 @@ export default function ChannelSearch() {
   const [castNotice, setCastNotice] = useState<string | null>(null);
   const [playerVolume, setPlayerVolume] = useState(100);
   const [isPreviewMuted, setIsPreviewMuted] = useState(false);
+  const [sharedMutedBanner, setSharedMutedBanner] = useState(false);
   const [isVolumeOpen, setIsVolumeOpen] = useState(false);
   const [isCastOpen, setIsCastOpen] = useState(false);
   const [castCodeInput, setCastCodeInput] = useState('');
@@ -2448,6 +2450,8 @@ export default function ChannelSearch() {
             : prov === 'archive'
               ? `https://archive.org/services/img/${sharedVid.replace(/^ar_/, '')}`
               : '';
+        setIsPreviewMuted(true);
+        setSharedMutedBanner(true);
         setPreviewVideo({
           videoId: sharedVid,
           title,
@@ -2467,12 +2471,13 @@ export default function ChannelSearch() {
                     ? 'Odysee'
                     : 'YouTube'
         });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
       }
     } catch {
       // ignore
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAlgorithmId]);
+  }, [activeAlgorithmId, location.search]);
 
   // Autocompletar en vivo
   useEffect(() => {
@@ -4692,7 +4697,7 @@ export default function ChannelSearch() {
                   <iframe
                     ref={previewIframeRef}
                     key={previewVideo.videoId}
-                    src={`https://www.youtube.com/embed/${previewVideo.videoId}?autoplay=1&controls=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com')}`}
+                    src={`https://www.youtube.com/embed/${previewVideo.videoId}?autoplay=1${sharedMutedBanner ? '&mute=1' : ''}&controls=0&iv_load_policy=3&rel=0&modestbranding=1&playsinline=1&enablejsapi=1&origin=${encodeURIComponent(typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com')}`}
                     title={previewVideo.title}
                     onLoad={() => {
                       setIsPreviewFrameReady(true);
@@ -4700,12 +4705,52 @@ export default function ChannelSearch() {
                         JSON.stringify({ event: 'listening', id: 1 }),
                         '*'
                       );
+                      if (sharedMutedBanner) {
+                        window.setTimeout(() => {
+                          sendYtCommand('mute');
+                          sendYtCommand('playVideo');
+                        }, 180);
+                      }
                     }}
                     allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                     allowFullScreen
                   />
                 )}
                 </SwipePageTurnStage>
+                {sharedMutedBanner && isPreviewMuted && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPreviewMuted(false);
+                      setSharedMutedBanner(false);
+                      sendYtCommand('unMute');
+                      sendYtCommand('setVolume', [100]);
+                      sendYtCommand('playVideo');
+                    }}
+                    style={{
+                      position: 'absolute',
+                      top: 14,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      zIndex: 30,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 7,
+                      padding: '8px 16px',
+                      borderRadius: 999,
+                      border: '1px solid rgba(125, 211, 252, 0.7)',
+                      background: 'rgba(2, 6, 23, 0.86)',
+                      color: '#f8fafc',
+                      fontSize: 13,
+                      fontWeight: 750,
+                      boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                      backdropFilter: 'blur(12px)',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <span>🔊 Activar sonido</span>
+                  </button>
+                )}
               </div>
             )}
 

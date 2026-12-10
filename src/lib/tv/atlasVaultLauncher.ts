@@ -120,10 +120,18 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
     rows = await fetchVaultPage(0, 250);
   }
 
+  const SPOKEN_NON_MUSIC_RE =
+    /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|masterclass|clase\s+magistral)\b/i;
   const toClean = (list: any[]) =>
     (Array.isArray(list) ? list : []).filter((x: any) => {
       const vid = String(x?.provider_content_id || x?.video_id || '').trim();
-      return /^[A-Za-z0-9_-]{11}$/.test(vid) && x?.title;
+      if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || !x?.title) return false;
+      if (vault.isMusic) {
+        const tags: string[] = Array.isArray(x?.tags) ? x.tags : [];
+        if (tags.includes('hablado-excluido') || tags.includes('gemini-rechazado-v1')) return false;
+        if (SPOKEN_NON_MUSIC_RE.test(String(x.title))) return false;
+      }
+      return true;
     });
 
   let clean = toClean(rows);

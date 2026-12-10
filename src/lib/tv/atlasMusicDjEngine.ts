@@ -1958,11 +1958,18 @@ async function fetchHiddenGemsFromVault(params: {
       'formato:entrevista',
       'formato:documental',
       'formato:noticia',
-      'formato:pelicula'
+      'formato:pelicula',
+      'gemini-rechazado-v1',
+      'hablado-excluido',
+      'yt-unplayable'
     ]);
+    const NON_MUSIC_SPOKEN_TITLE_RE =
+      /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|an[aá]lisis\s+de|masterclass|clase\s+magistral)\b/i;
     const pureMusicData = rawData.filter((row) => {
       const tags = Array.isArray(row.tags) ? row.tags : [];
-      return !tags.some((t) => NON_MUSIC_SPOKEN_TAGS.has(t));
+      if (tags.some((t) => NON_MUSIC_SPOKEN_TAGS.has(t))) return false;
+      if (NON_MUSIC_SPOKEN_TITLE_RE.test(String(row.title || ''))) return false;
+      return true;
     });
     const musicSource = pureMusicData.length >= 4 ? pureMusicData : rawData;
 

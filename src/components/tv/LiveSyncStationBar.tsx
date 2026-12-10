@@ -32,6 +32,7 @@ interface LiveSyncStationBarProps {
   onListeningChange?: (listening: boolean, mode?: 'live-host' | 'virtual-247') => void;
   onToast?: (msg: string) => void;
   hideIdleButtons?: boolean;
+  hideQuickAddBar?: boolean;
 }
 
 function generateCleanRoomId(): string {
@@ -56,7 +57,8 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   onSaveToMySignals,
   onAddVideoUrl,
   onToast,
-  hideIdleButtons = false
+  hideIdleButtons = false,
+  hideQuickAddBar = false
 }) => {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -336,7 +338,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
       )}
 
       {/* Botón / barra central grande estilo Liquid Glass (Glaseado) para sumar video propio */}
-      {onAddVideoUrl && (
+      {onAddVideoUrl && !hideQuickAddBar && (
         <div
           style={{
             display: 'flex',

@@ -1690,15 +1690,15 @@ export default function MiSenal1() {
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '');
     if (ci?.isLive) return 'tv';
-    const isExplicitMusic = /\b(musica|rock|jazz|tango|cumbia|folklore|pop|soul|blues|clasica|joyas|cuarteto|trap|rap|concierto|recital|unplugged|album|cancion|canciones|bolero|salsa|bossa|reggae|flamenco|opera)\b/.test(
+    const isExplicitMusic = /\b(musica|rock|jazz|tango|cumbia|folklore|pop|soul|blues|clasica|joyas|cuarteto|trap|rap|concierto|recital|unplugged|tiny desk|album|cancion|canciones|bolero|salsa|bossa|reggae|flamenco|opera|vevo|video oficial|official video|remasterizado|remastered)\b/.test(
       rawHay
     );
-    const isTvDocCine = /\b(cine|pelicula|peliculas|film|documental|documentales|noticia|noticias|actualidad|en vivo|tv|television|canal|streaming|podcast|entrevista|charla|historia|ciencia|salud|bienestar|deporte|futbol|politica|economia|naturaleza|patagonia)\b/.test(
+    const isTvDocCine = /\b(cine|pelicula|peliculas|film|documental|documentales|noticia|noticias|actualidad|en vivo|tv|television|noticiero|podcast|entrevista|charla|historia|ciencia|salud|bienestar|deporte|futbol|politica|economia|naturaleza|patagonia)\b/.test(
       rawHay
     );
     if (isTvDocCine && !isExplicitMusic) return 'tv';
     const durSec = Number(currentBlock?.durationSec || ci?.durationSec || 0);
-    if (durSec >= 1800 && !isExplicitMusic) return 'tv';
+    if (durSec >= 2400 && !isExplicitMusic) return 'tv';
     return 'vinyl';
   }, [activeSignal?.name, activeSignal?.prompt, currentBlock]);
 
@@ -4136,6 +4136,7 @@ export default function MiSenal1() {
         {/* COLUMNA IZQUIERDA: REPRODUCTOR IDÉNTICO A MITV */}
         <div className="ms-player-section">
           <LiveSyncStationBar
+            hideQuickAddBar
             signalId={activeSignal?.id || activeSignalKey}
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
             isSharedView={isSharedSignalView}
@@ -5741,6 +5742,16 @@ export default function MiSenal1() {
                       ? 'Modo Studio · Tocá o deslizá para abrir TV Retro'
                       : 'Modo Studio · Tocá o deslizá para abrir Vinilo'
                 }
+                onClick={() => {
+                  setStudioModeOpen((prev) => {
+                    const next = !prev;
+                    if (next && activeStudioKind === 'tv') {
+                      setRetroTvStaticPulse((p) => p + 1);
+                    }
+                    if (!next) setRetroTvPowerOff(false);
+                    return next;
+                  });
+                }}
                 onPointerDown={(e) => {
                   studioSwipeStartYRef.current = e.clientY;
                 }}
@@ -5756,15 +5767,6 @@ export default function MiSenal1() {
                   } else if (dy > 18) {
                     setStudioModeOpen(false);
                     setRetroTvPowerOff(false);
-                  } else {
-                    setStudioModeOpen((prev) => {
-                      const next = !prev;
-                      if (next && activeStudioKind === 'tv') {
-                        setRetroTvStaticPulse((p) => p + 1);
-                      }
-                      if (!next) setRetroTvPowerOff(false);
-                      return next;
-                    });
                   }
                 }}
                 style={{

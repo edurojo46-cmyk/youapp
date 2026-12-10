@@ -328,9 +328,12 @@ export const RetroTvControlConsole: React.FC<RetroTvControlConsoleProps> = ({
     <div
       style={{
         margin: '10px auto 12px',
+        width: '100%',
         maxWidth: 680,
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         borderRadius: 18,
-        padding: '12px 14px',
+        padding: '12px 12px',
         background:
           'repeating-linear-gradient(92deg, rgba(255,195,130,0.04) 0px, rgba(255,195,130,0.04) 2px, rgba(0,0,0,0.10) 2px, rgba(0,0,0,0.10) 5px), linear-gradient(155deg, #5a351e 0%, #3a2011 50%, #24130a 100%)',
         border: '1px solid rgba(251, 191, 36, 0.24)',

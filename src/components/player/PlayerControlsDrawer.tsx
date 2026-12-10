@@ -1613,6 +1613,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         return;
       }
 
+      const normalizedTopic = rawNewTopic
+        .replace(/^los\s+rolling\s+stones?$/i, 'Rolling Stones')
+        .replace(/^the\s+rolling\s+stones?$/i, 'Rolling Stones')
+        .replace(/^rolling\s+stone$/i, 'Rolling Stones')
+        .replace(/^los\s+beatles?$/i, 'The Beatles')
+        .replace(/^los\s+doors$/i, 'The Doors')
+        .replace(/^los\s+ramones$/i, 'Ramones')
+        .replace(/^los\s+pink\s+floyd$/i, 'Pink Floyd')
+        .trim();
+
       const newStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' =
         /\b(pelicula|peliculas|cine|film|films)\b/.test(low)
           ? 'pelicula'
@@ -1625,22 +1635,116 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                 : 'musica';
 
       setAtlasCmdBusy(true);
-      showAtlasVoiceBanner(`📡 Armando nueva señal de «${rawNewTopic}»…`, undefined, 0);
+      showAtlasVoiceBanner(`📡 Armando nueva onda de «${normalizedTopic}»…`, undefined, 0);
       try {
         const draft = await buildAtlasDraftSignal({
-          topic: rawNewTopic,
+          topic: normalizedTopic,
           style: newStyle,
-          targetCount: 12,
+          count: 12,
           bypassCache: true
         });
-        if (!draft || !Array.isArray(draft.videos) || draft.videos.length === 0) {
-          const msg = `No pude armar una señal nueva de ${rawNewTopic}. Probá con otro tema o artista.`;
+        const mergedVideos: any[] = Array.isArray(draft?.videos) ? [...draft.videos] : [];
+        const seenIdsInDraft = new Set(mergedVideos.map((v) => String(v?.videoId || '').trim()));
+
+        // Garantizar 12 bloques reales: si buildAtlasDraftSignal devolvió menos de 12 (ej. por artículo "los" o límite por canal en un solo artista),
+        // completar primero desde nuestra base curada `youapp_index` y luego desde YouTube en vivo vía proxy.
+        if (mergedVideos.length < 12) {
+          const coreWords = normalizedTopic
+            .toLowerCase()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/[^a-z0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 3 && !/^(los|las|the|del|con|para|una|uno)$/.test(w));
+          const anchor = [...coreWords].sort((a, b) => b.length - a.length)[0] || '';
+          const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+          if (anchor && base && supabaseAnonKey) {
+            try {
+              const enc = encodeURIComponent(anchor);
+              const idxRes = await fetch(
+                `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&or=(title.ilike.*${enc}*,creator_name.ilike.*${enc}*)&order=views.desc.nullslast&limit=60`,
+                {
+                  headers: {
+                    apikey: supabaseAnonKey,
+                    Authorization: `Bearer ${supabaseAnonKey}`,
+                    Accept: 'application/json'
+                  },
+                  signal: AbortSignal.timeout(3500)
+                }
+              );
+              if (idxRes.ok) {
+                const idxRows: any[] = await idxRes.json().catch(() => []);
+                for (const r of Array.isArray(idxRows) ? idxRows : []) {
+                  if (mergedVideos.length >= 12) break;
+                  const vid = String(r?.provider_content_id || r?.video_id || '').trim();
+                  if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIdsInDraft.has(vid)) continue;
+                  const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+                  if (tags.includes('yt-unplayable') || tags.includes('gemini-rechazado-v1')) continue;
+                  const hay = `${r?.title || ''} ${r?.creator_name || ''}`
+                    .toLowerCase()
+                    .normalize('NFD')
+                    .replace(/[\u0300-\u036f]/g, '');
+                  if (!coreWords.every((w) => hay.includes(w.replace(/s$/, '')))) continue;
+                  seenIdsInDraft.add(vid);
+                  mergedVideos.push({
+                    videoId: vid,
+                    provider: 'youtube',
+                    title: String(r.title || normalizedTopic),
+                    channelName: String(r.creator_name || normalizedTopic),
+                    thumbnailUrl: String(r.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+                    durationSec: Number(r.duration_seconds) > 0 ? Number(r.duration_seconds) : 240,
+                    viewsCount: Number(r.views) > 0 ? Number(r.views) : undefined,
+                    role: 'main'
+                  });
+                }
+              }
+            } catch {
+              // continuar al proxy YouTube
+            }
+          }
+        }
+
+        if (mergedVideos.length < 12) {
+          const ytQuery =
+            newStyle === 'musica' ? `${normalizedTopic} songs official` : normalizedTopic;
+          const ytHits = await searchYouTubeVideos(ytQuery, 20).catch(() => []);
+          for (const h of ytHits) {
+            if (mergedVideos.length >= 12) break;
+            const vid = String(h?.videoId || '').trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIdsInDraft.has(vid)) continue;
+            seenIdsInDraft.add(vid);
+            mergedVideos.push({
+              videoId: vid,
+              provider: 'youtube',
+              title: h.title || normalizedTopic,
+              channelName: h.channelTitle || normalizedTopic,
+              thumbnailUrl: h.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              durationSec: 240,
+              role: 'main'
+            });
+          }
+        }
+
+        if (mergedVideos.length === 0) {
+          const msg = `No pude armar una onda nueva de ${normalizedTopic}. Probá con otro artista o tema.`;
           pushAtlasVoiceTurn('atlas', msg);
           showAtlasVoiceBanner(`⚠️ ${msg}`, undefined, 4500);
           void speakPiperHostLine(msg, true);
           return;
         }
-        const rawSignal = convertAtlasDraftToCustomSignal(draft, draft.title || rawNewTopic);
+        const effectiveDraft = draft
+          ? { ...draft, videos: mergedVideos.slice(0, 12) }
+          : ({
+              id: `atlas-voice-wave-${Date.now().toString(36)}`,
+              title: normalizedTopic,
+              subtitle: `Onda de ${normalizedTopic} · ${mergedVideos.length} temas`,
+              style: newStyle,
+              videos: mergedVideos.slice(0, 12)
+            } as any);
+        const rawSignal = convertAtlasDraftToCustomSignal(
+          effectiveDraft,
+          effectiveDraft.title || normalizedTopic
+        );
         const finalSchedule =
           newStyle === 'musica'
             ? await interleaveRepeaterPodcasts12x1(rawSignal.schedule || [], {

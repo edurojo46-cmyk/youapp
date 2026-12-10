@@ -1331,6 +1331,33 @@ export default function Home() {
             role: existingVideos.length === 0 ? 'apertura' : existingVideos.length >= 11 ? 'cierre' : 'desarrollo'
           } as any);
         }
+        // Si pidió una canción puntual (ej. "Despacito") y tras dedupe quedaron < 12 videos únicos,
+        // conservar el tema pedido en el puesto #1 y completar hasta 12 con la Onda Puente de Generaciones y Países
+        if (existingVideos.length > 0 && existingVideos.length < 12 && isMusicOrArtist) {
+          const bridgeFill = await buildGenerationalBridgeDjSignal(12).catch(() => null);
+          const bridgeBlocks = bridgeFill?.signal?.schedule || [];
+          for (const blk of bridgeBlocks) {
+            if (existingVideos.length >= 12) break;
+            const ci: any = blk?.contentItem;
+            const vid = String(ci?.providerId || ci?.id || '').trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seenIds.has(vid)) continue;
+            const bTitle = String(ci?.title || '').trim();
+            const keys = extractDailyTrackKeys(bTitle);
+            if (keys.some((k) => seenKeys.has(k))) continue;
+            seenIds.add(vid);
+            for (const k of keys) seenKeys.add(k);
+            existingVideos.push({
+              videoId: vid,
+              provider: 'youtube',
+              title: bTitle,
+              channelName: String(ci?.channelTitle || ci?.channelName || 'ATLAS DJ'),
+              thumbnailUrl: ci?.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+              durationSec: Number(ci?.durationSec || 240),
+              djReason: ci?.djReason,
+              role: existingVideos.length >= 11 ? 'cierre' : 'desarrollo'
+            } as any);
+          }
+        }
         if (existingVideos.length > 0) {
           draft = draft
             ? { ...draft, videos: existingVideos }

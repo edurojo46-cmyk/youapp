@@ -63,6 +63,7 @@ import {
 } from '../../lib/tv/quickContactsStore';
 import {
   buildExquisiteHiddenGemsSignal,
+  buildGenerationalBridgeDjSignal,
   recordDjTrackFeedback
 } from '../../lib/tv/atlasMusicDjEngine';
 import {
@@ -1766,6 +1767,32 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           for (const cand of [...(Array.isArray(draft?.videos) ? draft.videos : []), ...overflowCandidates]) {
             if (mergedVideos.length >= TARGET_CANDIDATES) break;
             tryPushUnique(cand, true);
+          }
+        }
+
+        // Si pidió una canción puntual (ej. "Despacito") y tras dedupe quedaron < 12 videos únicos,
+        // conservar el tema pedido en el puesto #1 y completar hasta 12 con la Onda Puente de Generaciones y Países
+        if (mergedVideos.length > 0 && mergedVideos.length < 12 && (newStyle === 'musica' || newStyle === 'general')) {
+          const bridgeFill = await buildGenerationalBridgeDjSignal(12).catch(() => null);
+          const bridgeBlocks = bridgeFill?.signal?.schedule || [];
+          for (const blk of bridgeBlocks) {
+            if (mergedVideos.length >= 12) break;
+            const ci: any = blk?.contentItem;
+            const vid = String(ci?.providerId || ci?.id || '').trim();
+            if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) continue;
+            tryPushUnique(
+              {
+                videoId: vid,
+                provider: 'youtube',
+                title: String(ci?.title || '').trim(),
+                channelName: String(ci?.channelTitle || ci?.channelName || 'ATLAS DJ'),
+                thumbnailUrl: ci?.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                durationSec: Number(ci?.durationSec || 240),
+                djReason: ci?.djReason,
+                role: 'main'
+              },
+              true
+            );
           }
         }
 

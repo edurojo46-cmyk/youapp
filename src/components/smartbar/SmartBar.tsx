@@ -81,6 +81,8 @@ export interface SmartBarProps {
   onToggleMuteExternal?: () => void;
   /** Video / canción a fijar como audio de fondo con el punto negro */
   backgroundAudioItem?: BackgroundAudioTrack | null;
+  /** Oculta los 4 puntos de color cuando se mueven a Modo Studio */
+  hideAppleDots?: boolean;
 }
 
 const SAVED_MOMENTS_KEY = 'youapp_saved_moments_v1';
@@ -141,7 +143,8 @@ export const SmartBar: React.FC<SmartBarProps> = ({
   subscribeTitle,
   isMutedExternal,
   onToggleMuteExternal,
-  backgroundAudioItem
+  backgroundAudioItem,
+  hideAppleDots = false
 }) => {
   const navigate = useNavigate();
   const playbackState = usePlayerStore((s) => s.playbackState);
@@ -581,7 +584,8 @@ export const SmartBar: React.FC<SmartBarProps> = ({
       {/* 2. FILA COMPACTA ÚNICA: MODO APPLE UNIFICADO (3 PUNTOS + ❤️ + SUSCRIPCIÓN) O ESTÁNDAR */}
       {unifiedAppleMode ? (
         <div className="bv-apple-row" role="toolbar" aria-label="Barra Inteligente YOUAPP">
-          {/* Izquierda: 3 puntos estilo Apple (Naranja=Momentos · Azul=YOU4 · Verde=Transmitir) */}
+          {/* Izquierda: 4 puntos estilo Apple (Naranja=Momentos · Azul=YOU4 · Verde=Transmitir · Fondo) */}
+          {!hideAppleDots && (
           <div className="bv-apple-dots" aria-label="Funciones rápidas">
             <button
               type="button"
@@ -652,6 +656,7 @@ export const SmartBar: React.FC<SmartBarProps> = ({
               aria-pressed={Boolean(bgTrack)}
             />
           </div>
+          )}
 
           {/* Centro: solo Anterior · Play/Pausa · Siguiente */}
           <div className="bv-apple-center">

@@ -135,7 +135,10 @@ import { SignalLiveMapModal } from '../components/tv/SignalLiveMapModal';
 import {
   getBackgroundAudioTrack,
   setBackgroundAudioTrack,
-  setBackgroundAudioVolume
+  setBackgroundAudioVolume,
+  stopBackgroundAudio,
+  subscribeBackgroundAudio,
+  type BackgroundAudioTrack
 } from '../components/player/BackgroundAudioPlayer';
 import { setGlobalMiniVideo } from '../components/player/GlobalMiniPlayer';
 import {
@@ -874,6 +877,10 @@ export default function MiSenal1() {
   const [studioModeOpen, setStudioModeOpen] = useState(false);
   const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
   const studioSwipeStartYRef = useRef<number | null>(null);
+  const [studioBgTrack, setStudioBgTrack] = useState<BackgroundAudioTrack | null>(() =>
+    getBackgroundAudioTrack()
+  );
+  useEffect(() => subscribeBackgroundAudio(setStudioBgTrack), []);
   const [retroTvBw, setRetroTvBw] = useState(false);
   const [retroTvPowerOff, setRetroTvPowerOff] = useState(false);
   const [retroTvStaticPulse, setRetroTvStaticPulse] = useState(0);
@@ -5284,6 +5291,7 @@ export default function MiSenal1() {
 
             <SmartBar
               unifiedAppleMode
+              hideAppleDots
               isPlaying={isPlaying}
               onPlayPause={handlePlayPause}
               onSeek={(t) => {
@@ -5874,6 +5882,198 @@ export default function MiSenal1() {
                   </button>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* CONSOLA DE DIRECCIÓN STUDIO (los 4 puntos de la barra inteligente con nombre claro: Momentos · YOU4 · Transmitir TV · Audio fondo) */}
+          {studioModeOpen && currentBlock && (
+            <div
+              role="toolbar"
+              aria-label="Herramientas de dirección Modo Studio"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexWrap: 'wrap',
+                gap: 7,
+                margin: '6px auto 2px',
+                maxWidth: 680,
+                padding: '6px 10px',
+                borderRadius: 14,
+                background: 'rgba(15, 23, 42, 0.72)',
+                border: '1px solid rgba(255, 255, 255, 0.12)'
+              }}
+            >
+              <button
+                type="button"
+                onClick={handleDirector}
+                aria-pressed={viewMode === 'mosaic'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 30,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border:
+                    viewMode === 'mosaic'
+                      ? '1px solid rgba(251, 146, 60, 0.7)'
+                      : '1px solid rgba(255, 255, 255, 0.14)',
+                  background:
+                    viewMode === 'mosaic' ? 'rgba(251, 146, 60, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                  color: viewMode === 'mosaic' ? '#fed7aa' : '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#fb923c',
+                    boxShadow: '0 0 8px rgba(251,146,60,0.85)'
+                  }}
+                />
+                <span>Momentos</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode((prev) => {
+                    const nextMode = prev === 'you4' ? 'single' : 'you4';
+                    if (nextMode === 'you4') {
+                      setYou4AudioSlot(0);
+                      setYou4Offset(0);
+                    }
+                    return nextMode;
+                  });
+                }}
+                aria-pressed={viewMode === 'you4'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 30,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border:
+                    viewMode === 'you4'
+                      ? '1px solid rgba(56, 189, 248, 0.75)'
+                      : '1px solid rgba(255, 255, 255, 0.14)',
+                  background:
+                    viewMode === 'you4' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                  color: viewMode === 'you4' ? '#bae6fd' : '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#38bdf8',
+                    boxShadow: '0 0 8px rgba(56,189,248,0.85)'
+                  }}
+                />
+                <span>YOU4</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsCastOpen((v) => !v)}
+                aria-pressed={Boolean(isCastOpen || connectedCastCode || isReceivingCast)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 30,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border:
+                    isCastOpen || connectedCastCode || isReceivingCast
+                      ? '1px solid rgba(52, 211, 153, 0.75)'
+                      : '1px solid rgba(255, 255, 255, 0.14)',
+                  background:
+                    isCastOpen || connectedCastCode || isReceivingCast
+                      ? 'rgba(52, 211, 153, 0.2)'
+                      : 'rgba(255, 255, 255, 0.05)',
+                  color:
+                    isCastOpen || connectedCastCode || isReceivingCast ? '#a7f3d0' : '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: '#34d399',
+                    boxShadow: '0 0 8px rgba(52,211,153,0.85)'
+                  }}
+                />
+                <span>Transmitir TV</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const ciBg = currentBlock.contentItem as any;
+                  const vid = String(ciBg?.providerId || ciBg?.id || '').trim();
+                  if (studioBgTrack && (!vid || studioBgTrack.videoId === vid)) {
+                    stopBackgroundAudio();
+                    setCuratedToast('Audio de fondo detenido.');
+                    return;
+                  }
+                  if (!/^[A-Za-z0-9_-]{11}$/.test(vid)) {
+                    setCuratedToast('Abrí un tema de YouTube para dejarlo como audio de fondo.');
+                    return;
+                  }
+                  setBackgroundAudioTrack({
+                    videoId: vid,
+                    title: String(ciBg?.title || activeSignal?.name || 'Audio de fondo'),
+                    author: String(ciBg?.channelTitle || '')
+                  });
+                  if (isPlaying) void handlePlayPause();
+                  setCuratedToast('Audio de fondo activo (22 %): ya podés abrir otro video.');
+                }}
+                aria-pressed={Boolean(studioBgTrack)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 30,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: studioBgTrack
+                    ? '1px solid rgba(196, 181, 253, 0.75)'
+                    : '1px solid rgba(255, 255, 255, 0.14)',
+                  background: studioBgTrack
+                    ? 'rgba(139, 92, 246, 0.24)'
+                    : 'rgba(255, 255, 255, 0.05)',
+                  color: studioBgTrack ? '#ede9fe' : '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    background: studioBgTrack ? '#c4b5fd' : '#94a3b8',
+                    boxShadow: studioBgTrack ? '0 0 8px rgba(196,181,253,0.9)' : 'none'
+                  }}
+                />
+                <span>{studioBgTrack ? 'Fondo ON' : 'Audio fondo'}</span>
+              </button>
             </div>
           )}
 

@@ -748,13 +748,21 @@ export default function ChannelProfile() {
   };
 
   const handleToggleSignalLike = (sigId: string) => {
-    let nextLikedValue = false;
+    const activeInteractions = isViewingExternalUser ? externalInteractions : cloudInteractions;
+    const likedInCloudByMe = Boolean(
+      user?.id &&
+        activeInteractions.some(
+          (it) => it.kind === 'like' && it.signalId === sigId && it.actorId === user.id
+        )
+    );
+    const currLocal = signalPosts[sigId];
+    const currentlyLiked = currLocal !== undefined ? currLocal.liked : likedInCloudByMe;
+    const nextLikedValue = !currentlyLiked;
+
     setSignalPosts((prev) => {
-      const curr = prev[sigId] || { liked: false, likes: 0, comments: [] };
-      const nextLiked = !curr.liked;
-      nextLikedValue = nextLiked;
-      const nextLikes = Math.max(0, curr.likes + (nextLiked ? 1 : -1));
-      const updated = { ...prev, [sigId]: { ...curr, liked: nextLiked, likes: nextLikes } };
+      const curr = prev[sigId] || { liked: currentlyLiked, likes: likedInCloudByMe ? 1 : 0, comments: [] };
+      const nextLikes = Math.max(0, curr.likes + (nextLikedValue ? 1 : -1));
+      const updated = { ...prev, [sigId]: { ...curr, liked: nextLikedValue, likes: nextLikes } };
       saveSignalPosts(updated);
       return updated;
     });
@@ -770,7 +778,16 @@ export default function ChannelProfile() {
           targetUid,
           { id: sigObj.id, name: sigObj.name, thumb: sigObj.thumb, route: sigObj.route },
           nextLikedValue
-        );
+        ).then((res) => {
+          if (!res.ok) return;
+          void loadSocialInteractionsForUser(targetUid).then((fresh) => {
+            if (isViewingExternalUser) {
+              setExternalInteractions(fresh);
+            } else {
+              setCloudInteractions(fresh.filter((it) => it.actorId !== user.id));
+            }
+          });
+        });
         if (nextLikedValue && targetUid !== user.id) {
           showProfileToast(`❤️ Le diste Me gusta a "${sigObj.name}" (le avisamos a @${displayName})`);
         }
@@ -1572,22 +1589,27 @@ export default function ChannelProfile() {
       }
     > = {};
     const likeActorsBySig: Record<string, Set<string>> = {};
-    for (const it of displayedInteractions) {
-      const sid = String(it.signalId || '').trim();
-      if (!sid) continue;
-      if (!map[sid]) map[sid] = { likes: 0, likedByMe: false, comments: [] };
+    const addEntry = (key: string, it: CloudSocialInteraction) => {
+      if (!key) return;
+      if (!map[key]) map[key] = { likes: 0, likedByMe: false, comments: [] };
       if (it.kind === 'like') {
-        if (!likeActorsBySig[sid]) likeActorsBySig[sid] = new Set<string>();
-        if (it.actorId) likeActorsBySig[sid].add(it.actorId);
-        if (user?.id && it.actorId === user.id) map[sid].likedByMe = true;
+        if (!likeActorsBySig[key]) likeActorsBySig[key] = new Set<string>();
+        if (it.actorId) likeActorsBySig[key].add(it.actorId);
+        if (user?.id && it.actorId === user.id) map[key].likedByMe = true;
       } else if (it.kind === 'comment' && it.commentText) {
-        map[sid].comments.push({
+        map[key].comments.push({
           id: it.id,
           author: it.actorName || 'Usuario',
           text: it.commentText,
           createdAt: it.createdAt
         });
       }
+    };
+    for (const it of displayedInteractions) {
+      const sid = String(it.signalId || '').trim();
+      const sname = String(it.signalName || '').trim().toLowerCase();
+      if (sid) addEntry(sid, it);
+      if (sname) addEntry(`name:${sname}`, it);
     }
     for (const [sid, actors] of Object.entries(likeActorsBySig)) {
       if (map[sid]) map[sid].likes = actors.size;
@@ -2523,7 +2545,10 @@ export default function ChannelProfile() {
                         <div className="fbp-signals-grid">
                           {visibleItems.map((sig) => {
                             const localPost = signalPosts[sig.id];
-                            const cloudPost = cloudPostStatsBySig[sig.id];
+                            const normSigName = String(sig.name || '').trim().toLowerCase();
+                            const cloudPost =
+                              cloudPostStatsBySig[sig.id] ||
+                              (normSigName ? cloudPostStatsBySig[`name:${normSigName}`] : undefined);
                             const mergedComments = (() => {
                               const out = [...(localPost?.comments || [])];
                               const seen = new Set(out.map((c) => `${c.author}:${c.text}`));

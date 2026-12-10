@@ -6337,7 +6337,7 @@ export default function MiSenal1() {
                   <Radio size={19} color="#7dd3fc" />
                 </span>
                 <h2 className="ms-signal-display-title">
-                  {currentBlock?.contentItem?.title || activeSignal?.name || 'Mi Señal'}
+                  {activeSignal?.name || 'Mi Señal'}
                 </h2>
               </div>
               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>

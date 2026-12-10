@@ -100,6 +100,10 @@ import {
 } from '../components/tv/MusicTimeMachineModal';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
+  buildCuratedVaultSignal,
+  matchVaultFromSpokenText
+} from '../lib/tv/atlasVaultLauncher';
+import {
   buildCuratedNewsSignal,
   getSeenNewsIdsToday,
   recordSeenNewsIdsToday
@@ -1127,10 +1131,14 @@ export default function Home() {
       const topic = cleanRaw
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
         .replace(
-          /^(armame|arma|haceme|hace|poneme|pone|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|crea|mostrame)\s+/i,
+          /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|tirame|tir[aá]|traeme|trae|lanzame|lanz[aá]|generame|gener[aá]|poneme|ponme|pon[eé]|poner|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|cre[aá]|crear|mostrame)\s+/i,
           ''
         )
-        .replace(/^(una\s+se[ñn]al\s+de|una\s+lista\s+de|un\s+canal\s+de|videos\s+de|algo\s+de)\s+/i, '')
+        .replace(
+          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|ondas?|onde|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo)?\s+(de\s+|con\s+|sobre\s+)?/i,
+          ''
+        )
+        .replace(/^(videos\s+de|algo\s+de|una\s+nueva\s+de|nueva\s+de)\s+/i, '')
         .replace(/^([uú]ltimas?\s+noticias?\s+de|lo\s+[uú]ltimo\s+de|actualidad\s+de|novedades\s+de)\s+/i, '')
         .trim();
 
@@ -1165,8 +1173,23 @@ export default function Home() {
                   ? 'musica'
                   : 'general');
 
+      // Bóvedas curadas por nombre (Diamante, Platino, Oro, Joyas, Cine Diamante/Oro, Cumbias, Cuarteto, Trap, Rap, Urbano)
+      const directHomeVault = matchVaultFromSpokenText(finalTopic);
+      if (directHomeVault) {
+        setAtlasReplyText(`💎 Armando nueva onda «${directHomeVault.label}»…`);
+        const vaultSignal = await buildCuratedVaultSignal(directHomeVault);
+        if (vaultSignal && vaultSignal.schedule?.length) {
+          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          const okMsg = `Te armé una nueva onda de ${vaultSignal.name}. Ya está al aire en tu señal.`;
+          setAtlasReplyText(`💎 ${okMsg}`);
+          void speakPiperHostLine(okMsg, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`);
+          return;
+        }
+      }
+
       if (!aiSpokeAlready) {
-        const replyStart = `Perfecto, ya te armo una señal a la carta de ${finalTopic}. En segundos salimos al aire.`;
+        const replyStart = `Perfecto, ya te armo una onda de ${finalTopic}. En segundos salimos al aire.`;
         setAtlasReplyText(replyStart);
         void speakPiperHostLine(replyStart, true);
       }
@@ -1213,7 +1236,8 @@ export default function Home() {
       let draft = await buildAtlasDraftSignal({
         topic: finalTopic,
         style: detectedStyle,
-        targetCount: 12
+        count: 12,
+        bypassCache: true
       });
       // Respaldo directo tipo Search + auto-corrección de apodos si YouTube devuelve 0 resultados
       if (!draft || draft.videos.length === 0) {

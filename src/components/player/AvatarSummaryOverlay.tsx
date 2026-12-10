@@ -250,6 +250,54 @@ export function subscribeAvatarSummary(cb: (active: boolean) => void): () => voi
   return () => window.removeEventListener(AVATAR_STATE_EVENT, handler);
 }
 
+function wrapBeatsWithHostWarmth(
+  rawBeats: SummaryBeat[],
+  vid: string,
+  durSec: number
+): SummaryBeat[] {
+  if (!Array.isArray(rawBeats) || rawBeats.length === 0) return rawBeats;
+  const cloned = rawBeats.map((b) => ({ ...b }));
+  const hour = new Date().getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? 'Hola, buen día.'
+      : hour >= 12 && hour < 20
+        ? 'Hola, buenas tardes.'
+        : 'Hola, buenas noches.';
+
+  const firstText = String(cloned[0]?.text || '').trim();
+  if (firstText && !/^(hola\b|buen\s+d[ií]a|buenas\s+tardes|buenas\s+noches|bienvenid)/i.test(firstText)) {
+    cloned[0].text = `${greeting} ${firstText}`;
+  }
+
+  const lastIdx = cloned.length - 1;
+  const lastText = String(cloned[lastIdx]?.text || '').trim();
+  const labelHint = `${cloned[0]?.label || ''} ${cloned[lastIdx]?.label || ''}`;
+  const isCine = durSec >= 1800 || /\b(cine|pel[ií]cula)\b/i.test(labelHint);
+  const closings = isCine
+    ? [
+        'Ponete cómodo y disfrutá de esta película en tu señal.',
+        'Disfrutá de esta joya del cine.',
+        'Subí el volumen y disfrutá de esta gran obra.'
+      ]
+    : [
+        'Disfrutá de esta joya.',
+        'Subí el volumen y disfrutá de este clásico.',
+        'Que disfrutes de esta joya en tu señal.',
+        'Dejate llevar y disfrutá de esta obra.'
+      ];
+  let hash = 0;
+  for (let i = 0; i < vid.length; i++) hash = (hash * 31 + vid.charCodeAt(i)) | 0;
+  const closing = closings[Math.abs(hash) % closings.length];
+
+  if (lastText && !/(disfrut[aá]|que la disfrutes|que lo disfrutes)[.!]?$/i.test(lastText)) {
+    const sep = /[.!?]$/.test(lastText) ? ' ' : '. ';
+    cloned[lastIdx].text = `${lastText}${sep}${closing}`;
+  }
+
+  return cloned;
+}
+
 export function toggleAvatarSummary(payload?: AvatarSummaryPayload): void {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(AVATAR_EVENT, { detail: payload || {} }));
@@ -617,7 +665,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
 
     // 0-cache. Si ya se generó el resumen inteligente para este video en esta sesión, abrirlo en 0 ms
     if (vid && SMART_SUMMARY_RAM_CACHE.has(vid)) {
-      const cachedBeats = SMART_SUMMARY_RAM_CACHE.get(vid)!;
+      const cachedBeats = wrapBeatsWithHostWarmth(SMART_SUMMARY_RAM_CACHE.get(vid)!, vid, dur);
       setBeats(cachedBeats);
       beatsRef.current = cachedBeats;
       setLoading(false);
@@ -630,9 +678,10 @@ export const AvatarSummaryOverlay: React.FC = () => {
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
       const permBeats = await fetchPermanentAtlasSummary(vid, 2600);
       if (permBeats && permBeats.length > 0) {
-        SMART_SUMMARY_RAM_CACHE.set(vid, permBeats);
-        setBeats(permBeats);
-        beatsRef.current = permBeats;
+        const warmBeats = wrapBeatsWithHostWarmth(permBeats, vid, dur);
+        SMART_SUMMARY_RAM_CACHE.set(vid, warmBeats);
+        setBeats(warmBeats);
+        beatsRef.current = warmBeats;
         setLoading(false);
         playBeat(0);
         return;
@@ -645,9 +694,10 @@ export const AvatarSummaryOverlay: React.FC = () => {
     if (vid && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
       const wikiBeats = await fetchAtlasEncyclopedicBeats(vid, rawTitle, rawChannel, dur, 3800);
       if (wikiBeats && wikiBeats.length > 0) {
-        SMART_SUMMARY_RAM_CACHE.set(vid, wikiBeats);
-        setBeats(wikiBeats);
-        beatsRef.current = wikiBeats;
+        const warmBeats = wrapBeatsWithHostWarmth(wikiBeats, vid, dur);
+        SMART_SUMMARY_RAM_CACHE.set(vid, warmBeats);
+        setBeats(warmBeats);
+        beatsRef.current = warmBeats;
         setLoading(false);
         playBeat(0);
         return;

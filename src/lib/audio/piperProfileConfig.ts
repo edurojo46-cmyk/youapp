@@ -64,7 +64,7 @@ export const DEFAULT_PIPER_CONFIG: PiperProfileConfig = {
   userName: '',
   ageRange: '',
   gender: '',
-  voice: 'DanielaAR',
+  voice: 'Antonia',
   hostEnabled: true,
   city: 'caba',
   includeWeather: true,
@@ -89,7 +89,10 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     const rawCount = Number(parsed?.newsCount);
     const newsCount: 0 | 3 | 5 | 8 =
       rawCount === 0 || rawCount === 3 || rawCount === 5 || rawCount === 8 ? rawCount : 3;
-    const rawVoice = String(parsed?.voice || 'DanielaAR');
+    const rawVoice =
+      !parsed?.voiceExplicitV2 && (!parsed?.voice || parsed.voice === 'DanielaAR')
+        ? 'Antonia'
+        : String(parsed?.voice || 'Antonia');
     const validVoices: PiperStudioVoice[] = [
       'DanielaAR',
       'Elite',
@@ -113,7 +116,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
     ];
     const voice: PiperStudioVoice = validVoices.includes(rawVoice as PiperStudioVoice)
       ? (rawVoice as PiperStudioVoice)
-      : 'DanielaAR';
+      : 'Antonia';
     const rawAge = String(parsed?.ageRange || '');
     const validAges: PiperAgeRange[] = ['', '13-17', '18-29', '30-44', '45-59', '60+'];
     const ageRange: PiperAgeRange = validAges.includes(rawAge as PiperAgeRange)
@@ -172,7 +175,7 @@ export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileCon
     userName: String(cfg.userName || '').trim().slice(0, 40),
     ageRange: validAges.includes(cfg.ageRange) ? cfg.ageRange : '',
     gender: validGenders.includes(cfg.gender) ? cfg.gender : '',
-    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'DanielaAR',
+    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'Antonia',
     hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),
@@ -194,7 +197,7 @@ export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileCon
       : []
   };
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...clean, voiceExplicitV2: true }));
   } catch {
     // ignore quota errors
   }

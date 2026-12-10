@@ -61,18 +61,13 @@ export function extractDailyTrackKeys(rawTitle?: string | null): string[] {
   if (full.length >= 5) {
     keys.add(full);
     // Clave agnóstica al orden ("Artista - Tema" === "Tema - Artista")
+    // Nunca agregar mitades sueltas (ej. "leon gieco"), porque bloquearían todas las canciones del mismo artista.
     const sortedWords = full
       .split(' ')
       .filter((w) => w.length >= 3)
       .sort()
       .join(' ');
     if (sortedWords.length >= 6) keys.add(`bag:${sortedWords}`);
-  }
-
-  const parts = base.split(/\s[-–—|:/•]\s|\s+[-–—|]\s*/).map(cleanSeg).filter(Boolean);
-  if (parts.length >= 2) {
-    const right = parts[parts.length - 1];
-    if (right && right.length >= 5) keys.add(right);
   }
   return Array.from(keys);
 }

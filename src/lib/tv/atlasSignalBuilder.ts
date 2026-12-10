@@ -3130,16 +3130,16 @@ export function extractTrackDedupeKeys(rawTitle: string): string[] {
   const full = cleanSegment(base);
   if (full.length >= 4 && !GENERIC_TRACK_SEGMENTS.has(full)) {
     keys.add(full);
-  }
-
-  const parts = base.split(/\s[-–—|:/•]\s|\s+[-–—|]\s*/).map(cleanSegment).filter(Boolean);
-  if (parts.length >= 2) {
-    // Tanto la parte derecha ("Artista - Tema") como la izquierda ("Tema - Artista")
-    // suelen contener el nombre del tema; tomamos segmentos específicos (>= 4 chars)
-    for (const p of parts) {
-      if (p.length >= 4 && !GENERIC_TRACK_SEGMENTS.has(p)) {
-        keys.add(p);
-      }
+    // Clave agnóstica al orden ("Artista - Tema" === "Tema - Artista")
+    // Nunca agregar segmentos sueltos del artista ("leon gieco", "rolling stones", "fito paez"),
+    // porque eliminarían las otras 11 canciones de una onda del mismo artista.
+    const sortedBag = full
+      .split(' ')
+      .filter((w) => w.length >= 3)
+      .sort()
+      .join(' ');
+    if (sortedBag.length >= 6) {
+      keys.add(`bag:${sortedBag}`);
     }
   }
   return Array.from(keys);

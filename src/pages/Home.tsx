@@ -31,6 +31,7 @@ import { getActiveCountryProfile } from '../lib/geo/userCountry';
 import { openSpotifyAudioDrawer } from '../components/player/SpotifyAudioBar';
 import { SHOW_CREATOR_REPEATERS_UI } from '../lib/tv/launchFeatureFlags';
 import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
+import { HomeVinylHeroDeck } from '../components/home/HomeVinylHeroDeck';
 import {
   stopHomeDailyBriefing,
   toggleHomeDailyBriefing,
@@ -2012,32 +2013,15 @@ export default function Home() {
         {/* ── 1. HERO PROTAGONISTA ── */}
         <section className="home-hero home-hero-voice-first" aria-label="Hablar con ATLAS">
           <div className="home-hero-copy">
-            {/* PROTAGONISTA CENTRAL: EMBLEMA SEÑAL + MICRÓFONO */}
-            <button
-              type="button"
-              className={`home-atlas-signal-mic is-hero-star ${atlasListening ? 'is-listening' : ''} ${
-                atlasVoiceBusy ? 'is-busy' : ''
-              }`}
-              style={{ ['--voice-level' as any]: atlasListening ? voiceLevel.toFixed(3) : '0' }}
-              onClick={toggleAtlasVoiceListener}
-              aria-label={atlasListening ? 'Dejar de escuchar a ATLAS' : 'Hablar con ATLAS y pedir una señal a la carta'}
-              title="Tocá y pedile a ATLAS música, tango, joyas ocultas, cine o noticias"
-            >
-              <svg
-                className="home-atlas-signal-arcs"
-                viewBox="0 0 96 96"
-                fill="none"
-                aria-hidden="true"
-              >
-                <path d="M25 30 C15 40 15 56 25 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
-                <path d="M15 21 C2 35 2 61 15 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
-                <path d="M71 30 C81 40 81 56 71 66" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" opacity="0.95" />
-                <path d="M81 21 C94 35 94 61 81 75" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" opacity="0.48" />
-              </svg>
-              <span className="home-atlas-mic-core is-hero-star">
-                <Mic size={28} strokeWidth={2.2} />
-              </span>
-            </button>
+            {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA ONDA) + MICRÓFONO AZUL ATLAS AL CENTRO */}
+            <HomeVinylHeroDeck
+              listening={atlasListening}
+              busy={atlasVoiceBusy}
+              launchingWave={buildingSurprise || buildingGems || buildingDj}
+              voiceLevel={voiceLevel}
+              onToggleMic={toggleAtlasVoiceListener}
+              onLaunchWave={() => void handleAcceptSurpriseSignal()}
+            />
 
             <h1 className="home-hero-title home-hero-voice-title">
               {atlasListening

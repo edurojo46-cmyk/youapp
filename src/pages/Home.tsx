@@ -1537,7 +1537,7 @@ export default function Home() {
         useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
         const top3 = res.artists.slice(0, 3).join(', ');
         void speakPiperHostLine(
-          `Arranca tu Onda Puente de Generaciones, de los clásicos a hoy, con ${top3}. ¡Que suene fuerte!`,
+          `Arranca tu Onda Puente de Generaciones y Países, de los clásicos a hoy sin fronteras, con ${top3}. ¡Que suene fuerte!`,
           true
         );
         navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);

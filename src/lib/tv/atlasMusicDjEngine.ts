@@ -2906,11 +2906,63 @@ export async function buildGenerationalBridgeDjSignal(
     durationSec: number;
     views: number;
     decadeLabel: string;
+    countryKey: string;
+    countryLabel: string;
+    countryFlag: string;
     eraKey: BridgeEraKey;
     djReason: string;
     score: number;
     unseen3d: boolean;
   }
+
+  const COUNTRY_META: Record<string, { flag: string; label: string }> = {
+    argentina: { flag: '🇦🇷', label: 'Argentina' },
+    brasil: { flag: '🇧🇷', label: 'Brasil' },
+    brazil: { flag: '🇧🇷', label: 'Brasil' },
+    uruguay: { flag: '🇺🇾', label: 'Uruguay' },
+    chile: { flag: '🇨🇱', label: 'Chile' },
+    colombia: { flag: '🇨🇴', label: 'Colombia' },
+    peru: { flag: '🇵🇪', label: 'Perú' },
+    mexico: { flag: '🇲🇽', label: 'México' },
+    cuba: { flag: '🇨🇺', label: 'Cuba' },
+    espana: { flag: '🇪🇸', label: 'España' },
+    spain: { flag: '🇪🇸', label: 'España' },
+    francia: { flag: '🇫🇷', label: 'Francia' },
+    france: { flag: '🇫🇷', label: 'Francia' },
+    italia: { flag: '🇮🇹', label: 'Italia' },
+    italy: { flag: '🇮🇹', label: 'Italia' },
+    uk: { flag: '🇬🇧', label: 'Reino Unido' },
+    reino_unido: { flag: '🇬🇧', label: 'Reino Unido' },
+    inglaterra: { flag: '🇬🇧', label: 'Reino Unido' },
+    usa: { flag: '🇺🇸', label: 'EE.UU.' },
+    eeuu: { flag: '🇺🇸', label: 'EE.UU.' },
+    estados_unidos: { flag: '🇺🇸', label: 'EE.UU.' },
+    japon: { flag: '🇯🇵', label: 'Japón' },
+    japan: { flag: '🇯🇵', label: 'Japón' },
+    alemania: { flag: '🇩🇪', label: 'Alemania' },
+    germany: { flag: '🇩🇪', label: 'Alemania' },
+    jamaica: { flag: '🇯🇲', label: 'Jamaica' },
+    portugal: { flag: '🇵🇹', label: 'Portugal' },
+    nigeria: { flag: '🇳🇬', label: 'Nigeria' },
+    africa: { flag: '🌍', label: 'África' },
+    latam: { flag: '🌎', label: 'Latinoamérica' },
+    europa: { flag: '🌍', label: 'Europa' },
+    asia: { flag: '🌏', label: 'Asia' }
+  };
+
+  const detectCountry = (tags: string[]): { key: string; flag: string; label: string } => {
+    const pTag = tags.find((t) => /^pais:[a-z0-9_-]+$/i.test(t));
+    if (pTag) {
+      const raw = pTag.slice(5).toLowerCase().trim();
+      if (raw && raw !== 'global' && raw !== 'internacional') {
+        const meta = COUNTRY_META[raw];
+        if (meta) return { key: meta.label.toLowerCase(), flag: meta.flag, label: meta.label };
+        const nice = raw.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+        return { key: raw, flag: '🌍', label: nice };
+      }
+    }
+    return { key: 'global', flag: '🌍', label: 'Mundo' };
+  };
 
   const detectDecadeLabel = (tags: string[], title: string, fallback: string): string => {
     const dTag = tags.find((t) => /^decade-\d{4}s$/i.test(t));
@@ -2944,14 +2996,17 @@ export async function buildGenerationalBridgeDjSignal(
         (tags.includes('musica-oro') ? 2 : 0) +
         (tags.includes('audio-audiophile') ? 2 : 0);
       const decadeLabel = detectDecadeLabel(tags, title, fallbackEra);
+      const country = detectCountry(tags);
+      const hasNamedCountry = country.key !== 'global';
+      const countryPrefix = hasNamedCountry ? `${country.flag} ${country.label} · ` : '';
       const djReason =
         eraKey === 'raices'
-          ? `🌉 ${decadeLabel} · Raíces — Pilar fundacional que dialoga con las nuevas generaciones.`
+          ? `🌉 ${countryPrefix}${decadeLabel} · Raíces — Pilar fundacional que cruza generaciones y fronteras.`
           : eraKey === 'puente'
-            ? `⚡ ${decadeLabel} · Puente Clásico — Himno atemporal que une padres e hijos.`
+            ? `⚡ ${countryPrefix}${decadeLabel} · Puente Clásico — Himno atemporal que une generaciones y culturas.`
             : eraKey === 'actual'
-              ? `✨ ${decadeLabel} · Generación Actual — Sonido contemporáneo elegido por textura afín.`
-              : `💎 ${decadeLabel} · Joya Sin Tiempo — Descubrimiento sin fronteras para todas las edades.`;
+              ? `✨ ${countryPrefix}${decadeLabel} · Generación Actual — Sonido contemporáneo en diálogo con el mundo.`
+              : `💎 ${countryPrefix}${decadeLabel} · Joya Sin Tiempo — Descubrimiento sin fronteras para todas las edades.`;
 
       out.push({
         videoId: vid,
@@ -2961,10 +3016,18 @@ export async function buildGenerationalBridgeDjSignal(
         durationSec: dur > 0 ? dur : 240,
         views: Number(r?.views || 0),
         decadeLabel,
+        countryKey: country.key,
+        countryLabel: country.label,
+        countryFlag: country.flag,
         eraKey,
         djReason,
         unseen3d,
-        score: (unseen3d ? 40 : 0) + energyFit * 3 + qualityBonus + Math.random() * 8
+        score:
+          (unseen3d ? 40 : 0) +
+          (hasNamedCountry ? 5 : 0) +
+          energyFit * 3 +
+          qualityBonus +
+          Math.random() * 8
       });
     }
     return out.sort((a, b) => b.score - a.score);
@@ -2980,20 +3043,35 @@ export async function buildGenerationalBridgeDjSignal(
   const usedIds = new Set<string>();
   const usedTrackKeys = new Set<string>();
   const usedChannels = new Set<string>();
+  const countryCounts = new Map<string, number>();
 
-  const takeUniqueFrom = (list: BridgeItem[], maxTake: number, allowRepeatChannel = false): BridgeItem[] => {
+  const takeUniqueFrom = (
+    list: BridgeItem[],
+    maxTake: number,
+    allowRepeatChannel = false,
+    maxPerCountry = 2
+  ): BridgeItem[] => {
     const picked: BridgeItem[] = [];
-    for (const item of list) {
+    // Primera pasada: priorizar países todavía no representados en la onda (máximo cruce internacional)
+    // Segunda pasada: permitir hasta maxPerCountry por país
+    for (const countryCap of [1, maxPerCountry]) {
+      for (const item of list) {
+        if (picked.length >= maxTake) break;
+        if (usedIds.has(item.videoId)) continue;
+        const keys = extractDailyTrackKeys(item.title);
+        if (keys.some((k) => usedTrackKeys.has(k))) continue;
+        const chNorm = item.channelName.toLowerCase().trim();
+        if (!allowRepeatChannel && chNorm && usedChannels.has(chNorm)) continue;
+        const cKey = item.countryKey;
+        const cUsed = countryCounts.get(cKey) || 0;
+        if (cKey !== 'global' && cUsed >= countryCap) continue;
+        usedIds.add(item.videoId);
+        for (const k of keys) usedTrackKeys.add(k);
+        if (chNorm) usedChannels.add(chNorm);
+        if (cKey !== 'global') countryCounts.set(cKey, cUsed + 1);
+        picked.push(item);
+      }
       if (picked.length >= maxTake) break;
-      if (usedIds.has(item.videoId)) continue;
-      const keys = extractDailyTrackKeys(item.title);
-      if (keys.some((k) => usedTrackKeys.has(k))) continue;
-      const chNorm = item.channelName.toLowerCase().trim();
-      if (!allowRepeatChannel && chNorm && usedChannels.has(chNorm)) continue;
-      usedIds.add(item.videoId);
-      for (const k of keys) usedTrackKeys.add(k);
-      if (chNorm) usedChannels.add(chNorm);
-      picked.push(item);
     }
     return picked;
   };
@@ -3004,28 +3082,44 @@ export async function buildGenerationalBridgeDjSignal(
   const pickedRaices = takeUniqueFrom(buckets.raices, perEraQuota);
   const pickedJoyas = takeUniqueFrom(buckets.joya, perEraQuota);
 
-  // Secuencia entrelazada de DJ (Puente → Actual → Raíces → Joya) para que cada tema tienda un puente generacional
-  const interleaved: BridgeItem[] = [];
+  // Secuencia entrelazada de DJ (Puente → Actual → Raíces → Joya) evitando dos temas seguidos del mismo país
+  const rawInterleaved: BridgeItem[] = [];
   for (let round = 0; round < perEraQuota; round += 1) {
-    if (pickedPuente[round]) interleaved.push(pickedPuente[round]);
-    if (pickedActual[round]) interleaved.push(pickedActual[round]);
-    if (pickedRaices[round]) interleaved.push(pickedRaices[round]);
-    if (pickedJoyas[round]) interleaved.push(pickedJoyas[round]);
+    if (pickedPuente[round]) rawInterleaved.push(pickedPuente[round]);
+    if (pickedActual[round]) rawInterleaved.push(pickedActual[round]);
+    if (pickedRaices[round]) rawInterleaved.push(pickedRaices[round]);
+    if (pickedJoyas[round]) rawInterleaved.push(pickedJoyas[round]);
   }
 
   // Si alguna generación trajo < 3, completar hasta targetCount con el resto sin duplicar canciones ni canales
-  if (interleaved.length < targetCount) {
+  if (rawInterleaved.length < targetCount) {
     const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
-    interleaved.push(...takeUniqueFrom(allLeft, targetCount - interleaved.length, false));
+    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, false, 3));
   }
-  if (interleaved.length < targetCount) {
+  if (rawInterleaved.length < targetCount) {
     const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
-    interleaved.push(...takeUniqueFrom(allLeft, targetCount - interleaved.length, true));
+    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, true, 6));
   }
 
-  if (interleaved.length < 4) return null;
+  if (rawInterleaved.length < 4) return null;
+
+  // Reordenamiento suave para evitar dos países iguales consecutivos sin romper el ritmo generacional
+  const interleaved: BridgeItem[] = [];
+  const pending = [...rawInterleaved];
+  while (pending.length > 0 && interleaved.length < targetCount) {
+    const prevCountry = interleaved[interleaved.length - 1]?.countryKey;
+    const diffIdx =
+      prevCountry && prevCountry !== 'global'
+        ? pending.findIndex((it) => it.countryKey !== prevCountry)
+        : 0;
+    const [nextItem] = pending.splice(diffIdx >= 0 ? diffIdx : 0, 1);
+    if (nextItem) interleaved.push(nextItem);
+  }
 
   const finalItems = interleaved.slice(0, targetCount);
+  const distinctCountries = Array.from(
+    new Set(finalItems.filter((i) => i.countryKey !== 'global').map((i) => i.countryLabel))
+  );
   recordTodayServedTracks(finalItems.map((v) => ({ videoId: v.videoId, title: v.title })));
   writeLocalList(
     DJ_SEEN_VIDEOS_KEY,
@@ -3039,12 +3133,12 @@ export async function buildGenerationalBridgeDjSignal(
     const dur = Math.max(90, item.durationSec);
     const eraBadge =
       item.eraKey === 'raices'
-        ? `${item.decadeLabel} · Raíces`
+        ? `${item.countryFlag} ${item.decadeLabel} · Raíces`
         : item.eraKey === 'puente'
-          ? `${item.decadeLabel} · Puente`
+          ? `${item.countryFlag} ${item.decadeLabel} · Puente`
           : item.eraKey === 'actual'
-            ? `${item.decadeLabel} · Actual`
-            : `💎 Sin tiempo`;
+            ? `${item.countryFlag} ${item.decadeLabel} · Actual`
+            : `${item.countryFlag} 💎 Sin tiempo`;
     const blk: ScheduleBlock = {
       id: `${signalId}-blk-${idx + 1}`,
       position: idx,
@@ -3075,16 +3169,21 @@ export async function buildGenerationalBridgeDjSignal(
     return blk;
   });
 
+  const countriesLabel =
+    distinctCountries.length >= 2
+      ? `${distinctCountries.length} países (${distinctCountries.slice(0, 4).join(', ')})`
+      : 'todo el mundo';
+
   schedule = await interleaveRepeaterPodcasts12x1(schedule, {
     signalName: `🎛️ DJ Puente · ${mood.label}`,
-    prompt: 'Puente entre generaciones: 50s–70s, 80s–90s, 2000s–2020s y Joyas Sin Tiempo'
+    prompt: `Puente entre generaciones y ${countriesLabel}`
   });
 
   const signal: CustomSignal = {
     id: signalId,
     name: `🎛️ DJ Puente · ${mood.label}`,
     seedVersion: 5,
-    prompt: `Onda intergeneracional · Raíces, 80s–90s, Actual y Joyas Sin Tiempo (${finalItems.length} artistas)`,
+    prompt: `Onda puente · 4 generaciones × ${countriesLabel} (${finalItems.length} artistas)`,
     visibility: 'public',
     schedule,
     totalDurationSec: offsetSec,
@@ -3094,7 +3193,7 @@ export async function buildGenerationalBridgeDjSignal(
 
   return {
     signal,
-    eraLabel: 'Puente de Generaciones',
+    eraLabel: 'Puente de Generaciones y Países',
     moodLabel: mood.label,
     artists: finalItems.map((v) => v.channelName)
   };

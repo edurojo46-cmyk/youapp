@@ -1295,10 +1295,11 @@ export const GlobalShareSheet: React.FC = () => {
     capsuleExtraIds.length > 0 ? `🎁 Cápsula (${capsuleExtraIds.length + 1} videos)` : ''
   ].filter(Boolean);
   const msgPrefix = remixMsg.trim() ? `💬 «${remixMsg.trim()}»\n` : '';
+  const shareHeadlinePrefix = signalShare ? '📡 Te tiro una onda de mi señal:' : '📺';
   const shareSummaryText =
     extrasTags.length > 0
-      ? `${msgPrefix}📺 ${displayTitle} · ${extrasTags.join(' · ')}\n${YOUAPP_TV_SHORT_DESC}`
-      : `${msgPrefix}📺 ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
+      ? `${msgPrefix}${shareHeadlinePrefix} ${displayTitle} · ${extrasTags.join(' · ')}\n${YOUAPP_TV_SHORT_DESC}`
+      : `${msgPrefix}${shareHeadlinePrefix} ${displayTitle}\n${YOUAPP_TV_SHORT_DESC}`;
   const fullShareMessage = `${shareSummaryText}\n${richShareUrl}`;
   const waHref = `https://wa.me/?text=${encodeURIComponent(fullShareMessage)}`;
   const tgHref = `https://t.me/share/url?url=${encodeURIComponent(richShareUrl)}&text=${encodeURIComponent(shareSummaryText)}`;

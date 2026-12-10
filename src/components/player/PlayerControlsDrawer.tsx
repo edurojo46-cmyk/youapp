@@ -1414,7 +1414,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
       const title = sig?.name || quickSaveItem?.title || 'YOUAPP TV';
       const subtitle = quickSaveItem?.title && quickSaveItem.title !== title ? ` — ${quickSaveItem.title}` : '';
-      const shareText = `📡 ${title}${subtitle}\n${shareUrl}`;
+      const shareText = `📡 Te tiro una onda de mi señal: ${title}${subtitle}\n${shareUrl}`;
       const spokenRecipient = extractRecipientFromShareSpeech(clean);
       if (spokenRecipient) {
         await hydrateQuickContactsFromCloud();
@@ -1447,23 +1447,23 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
 
     const wantsNewSignal =
-      /\b(armame|arma|armar|haceme|hace|hacer|creame|crea|crear|generame|genera|lanzame|lanza|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
+      /\b(armame|arma|armar|haceme|hace|hacer|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|onda|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
         low
       ) ||
-      /\b(poneme|pone|poner)\s+(una\s+)?(nueva\s+|nuevo\s+)(senal|canal|radio|lista)\b/i.test(low) ||
-      /\b(poneme|pone|poner)\s+(una\s+)?(senal|canal|radio|lista)\s+(nueva|nuevo)\b/i.test(low) ||
-      /\b(nueva\s+(senal|radio|lista)|nuevo\s+canal|(senal|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(low) ||
-      /\b(armame|haceme|creame|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low);
+      /\b(poneme|pone|poner)\s+(una\s+)?(nueva\s+|nuevo\s+)(senal|onda|canal|radio|lista)\b/i.test(low) ||
+      /\b(poneme|pone|poner)\s+(una\s+)?(senal|onda|canal|radio|lista)\s+(nueva|nuevo)\b/i.test(low) ||
+      /\b(nueva\s+(senal|onda|radio|lista)|nuevo\s+canal|(senal|onda|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(low) ||
+      /\b(armame|haceme|creame|tirame|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low);
 
     if (wantsNewSignal) {
       const rawNewTopic = clean
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
         .replace(
-          /^(armame|arm[aá]|armar|haceme|hac[eé]|hacer|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|poneme|pon[eé]|poner|quiero|dame)\s+/i,
+          /^(armame|arm[aá]|armar|haceme|hac[eé]|hacer|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|tirame|tir[aá]|poneme|pon[eé]|poner|quiero|dame)\s+/i,
           ''
         )
         .replace(
-          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|canal|radio|lista)(\s+nueva|\s+nuevo)?\s*/i,
+          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|onda|canal|radio|lista)(\s+nueva|\s+nuevo)?\s*/i,
           ''
         )
         .replace(/^(una?\s+)?(nueva|nuevo)\s+/i, '')
@@ -1472,7 +1472,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .trim();
 
       if (rawNewTopic.length < 2) {
-        const askTopicMsg = 'Decime de qué artista o tema querés que arme tu nueva señal.';
+        const askTopicMsg = 'Decime de qué artista o tema querés que te arme una onda.';
         pushAtlasVoiceTurn('atlas', askTopicMsg);
         showAtlasVoiceBanner(`📡 ${askTopicMsg}`, undefined, 4500);
         void speakPiperHostLine(askTopicMsg, true);
@@ -1524,10 +1524,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           const nextUrl = `/misenal1?signal=${encodeURIComponent(newSignal.id)}&autoplay=1`;
           window.history.replaceState(null, '', nextUrl);
         }
-        const okMsg = `Nueva señal «${newSignal.name}» al aire (${newSignal.schedule.length} bloques).`;
+        const okMsg = `Nueva onda «${newSignal.name}» al aire en tu señal (${newSignal.schedule.length} bloques).`;
         pushAtlasVoiceTurn('atlas', okMsg);
         showAtlasVoiceBanner(`📡 ${okMsg}`, undefined, 5000);
-        void speakPiperHostLine(`Armé tu nueva señal de ${newSignal.name}. Ya está al aire.`, true);
+        void speakPiperHostLine(`Te armé una nueva onda de ${newSignal.name}. Ya está al aire en tu señal.`, true);
       } catch {
         showAtlasVoiceBanner('No pude armar la nueva señal en este momento.', undefined, 3500);
       } finally {

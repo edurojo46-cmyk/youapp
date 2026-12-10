@@ -106,7 +106,6 @@ import { InstagramFollowModal } from '../components/tv/InstagramFollowModal';
 import { InstagramNotificationsModal } from '../components/tv/InstagramNotificationsModal';
 import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
-import { AtlasBuildSignalBox } from '../components/tv/AtlasBuildSignalBox';
 import { SignalStoriesRail } from '../components/tv/SignalStoriesRail';
 import { PiperEditorModal } from '../components/profile/PiperEditorModal';
 import {
@@ -121,7 +120,7 @@ import {
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
 const SHOW_SIGNAL_MANUAL_UI = false;
-type ProfileTab = 'senales' | 'armar' | 'seguir' | 'actividad' | 'manual';
+type ProfileTab = 'senales' | 'seguir' | 'actividad' | 'manual';
 type ProfileCardCategory = 'tv' | 'musica' | 'lecturas' | 'reels';
 
 interface OwnerProfileNote {
@@ -575,7 +574,7 @@ export default function ChannelProfile() {
   const handleToggleVisitorPreview = () => {
     setIsVisitorPreview((prev) => {
       const next = !prev;
-      if (next && (activeTab === 'armar' || activeTab === 'seguir')) {
+      if (next && activeTab === 'seguir') {
         setActiveTab('senales');
       }
       if (next) {
@@ -2038,10 +2037,8 @@ export default function ChannelProfile() {
               {isOwner && (
                 <button
                   type="button"
-                  role="tab"
-                  aria-selected={activeTab === 'armar'}
-                  className={`fbp-tab ${activeTab === 'armar' ? 'active' : ''}`}
-                  onClick={() => setActiveTab('armar')}
+                  className="fbp-tab"
+                  onClick={() => navigate('/')}
                 >
                   <Sparkles size={14} />
                   <span>Armar con ATLAS</span>
@@ -2133,7 +2130,7 @@ export default function ChannelProfile() {
               <button
                 type="button"
                 className="fbp-studio-btn is-accent"
-                onClick={() => setActiveTab('armar')}
+                onClick={() => navigate('/')}
               >
                 <Wand2 size={13} />
                 <span>Armar señal</span>
@@ -2506,7 +2503,7 @@ export default function ChannelProfile() {
                 <strong>Tu grilla de señales está lista</strong>
                 <p>Armá tu primera señal temática en 3 segundos con ATLAS o fijá tus favoritas de las 100 señales.</p>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'center' }}>
-                  <button type="button" className="fbp-btn-primary" onClick={() => setActiveTab('armar')}>
+                  <button type="button" className="fbp-btn-primary" onClick={() => navigate('/')}>
                     <Wand2 size={14} /> Armar con ATLAS
                   </button>
                   <button type="button" className="fbp-btn-secondary" onClick={() => navigate('/senales')}>
@@ -3197,12 +3194,6 @@ export default function ChannelProfile() {
               </div>
             )}
           </section>
-        )}
-
-        {activeTab === 'armar' && (
-          <div className="fbp-armar-wrap">
-            <AtlasBuildSignalBox />
-          </div>
         )}
 
         {activeTab === 'seguir' && (

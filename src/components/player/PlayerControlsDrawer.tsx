@@ -2240,6 +2240,18 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                     .slice(0, 15);
                   if (ids.length > 0) urlObj.searchParams.set('ids', ids.join(','));
                 }
+              } else if (
+                urlObj.pathname.startsWith('/search') ||
+                urlObj.pathname.startsWith('/channels-search')
+              ) {
+                if (vid) urlObj.searchParams.set('v', vid);
+                if (title) urlObj.searchParams.set('title', title.slice(0, 110));
+                if (quickSaveItem?.author) urlObj.searchParams.set('ch', quickSaveItem.author.slice(0, 60));
+                if (quickSaveItem?.provider && quickSaveItem.provider !== 'youtube') {
+                  urlObj.searchParams.set('p', quickSaveItem.provider);
+                }
+              } else if (vid) {
+                urlObj.searchParams.set('v', vid);
               }
               void shareContentUniversal({
                 title,

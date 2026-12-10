@@ -871,8 +871,9 @@ export default function MiSenal1() {
   const [geoPanelOpen, setGeoPanelOpen] = useState(false);
   const [urlDrawerOpen, setUrlDrawerOpen] = useState(false);
   const [signalToolsHubOpen, setSignalToolsHubOpen] = useState(false);
-  const [vinylModeOpen, setVinylModeOpen] = useState(false);
-  const [retroTvModeOpen, setRetroTvModeOpen] = useState(false);
+  const [studioModeOpen, setStudioModeOpen] = useState(false);
+  const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
+  const studioSwipeStartYRef = useRef<number | null>(null);
   const [retroTvBw, setRetroTvBw] = useState(false);
   const [retroTvPowerOff, setRetroTvPowerOff] = useState(false);
   const [retroTvStaticPulse, setRetroTvStaticPulse] = useState(0);
@@ -1671,6 +1672,34 @@ export default function MiSenal1() {
   const [extendingInfiniteRadio, setExtendingInfiniteRadio] = useState<boolean>(false);
   const infiniteExtendingRef = useRef<boolean>(false);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  // Modo Studio unificado (0 IA): detecta automáticamente Vinilo (música) o TV Retro (cine/documental/noticias/TV)
+  const studioAutoKind: 'vinyl' | 'tv' = useMemo(() => {
+    const ci = (currentBlock?.contentItem || {}) as any;
+    const rawHay = `${activeSignal?.name || ''} ${activeSignal?.prompt || ''} ${ci?.title || ''} ${ci?.channelTitle || ''}`
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (ci?.isLive) return 'tv';
+    const isExplicitMusic = /\b(musica|rock|jazz|tango|cumbia|folklore|pop|soul|blues|clasica|joyas|cuarteto|trap|rap|concierto|recital|unplugged|album|cancion|canciones|bolero|salsa|bossa|reggae|flamenco|opera)\b/.test(
+      rawHay
+    );
+    const isTvDocCine = /\b(cine|pelicula|peliculas|film|documental|documentales|noticia|noticias|actualidad|en vivo|tv|television|canal|streaming|podcast|entrevista|charla|historia|ciencia|salud|bienestar|deporte|futbol|politica|economia|naturaleza|patagonia)\b/.test(
+      rawHay
+    );
+    if (isTvDocCine && !isExplicitMusic) return 'tv';
+    const durSec = Number(currentBlock?.durationSec || ci?.durationSec || 0);
+    if (durSec >= 1800 && !isExplicitMusic) return 'tv';
+    return 'vinyl';
+  }, [activeSignal?.name, activeSignal?.prompt, currentBlock]);
+
+  useEffect(() => {
+    setStudioManualKind(null);
+  }, [activeSignal?.id]);
+
+  const activeStudioKind: 'vinyl' | 'tv' = studioManualKind ?? studioAutoKind;
+  const vinylModeOpen = studioModeOpen && activeStudioKind === 'vinyl';
+  const retroTvModeOpen = studioModeOpen && activeStudioKind === 'tv';
 
   // Ley Universal de No-Repetición (3 días / 72 h): hidratar nube al entrar y registrar cada tema reproducido
   useEffect(() => {
@@ -5470,85 +5499,6 @@ export default function MiSenal1() {
                     </button>
                   )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setVinylModeOpen((v) => {
-                        const next = !v;
-                        if (next) {
-                          setRetroTvModeOpen(false);
-                          setRetroTvPowerOff(false);
-                        }
-                        return next;
-                      });
-                    }}
-                    title="Modo Vinilo · Tocadiscos visual interactivo (33⅓ RPM)"
-                    aria-pressed={vinylModeOpen}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      height: 31,
-                      padding: '0 12px',
-                      borderRadius: 999,
-                      border: vinylModeOpen
-                        ? '1px solid rgba(251, 191, 36, 0.65)'
-                        : '1px solid rgba(255, 255, 255, 0.24)',
-                      background: vinylModeOpen
-                        ? 'rgba(251, 191, 36, 0.22)'
-                        : 'rgba(255, 255, 255, 0.08)',
-                      color: vinylModeOpen ? '#fde68a' : '#e2e8f0',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Disc3 size={13} color={vinylModeOpen ? '#fbbf24' : '#7dd3fc'} />
-                    <span>Vinilo</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRetroTvModeOpen((v) => {
-                        const next = !v;
-                        if (next) {
-                          setVinylModeOpen(false);
-                          setRetroTvPowerOff(false);
-                          setRetroTvStaticPulse((p) => p + 1);
-                        } else {
-                          setRetroTvPowerOff(false);
-                        }
-                        return next;
-                      });
-                    }}
-                    title="Modo TV Retro · Televisor CRT antiguo con perillas, B&N y estática"
-                    aria-pressed={retroTvModeOpen}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 5,
-                      height: 31,
-                      padding: '0 12px',
-                      borderRadius: 999,
-                      border: retroTvModeOpen
-                        ? '1px solid rgba(251, 191, 36, 0.65)'
-                        : '1px solid rgba(255, 255, 255, 0.24)',
-                      background: retroTvModeOpen
-                        ? 'rgba(251, 191, 36, 0.22)'
-                        : 'rgba(255, 255, 255, 0.08)',
-                      color: retroTvModeOpen ? '#fde68a' : '#e2e8f0',
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <Tv size={13} color={retroTvModeOpen ? '#fbbf24' : '#7dd3fc'} />
-                    <span>TV Retro</span>
-                  </button>
-
                   {activeSignal && (
                     <button
                       type="button"
@@ -5758,7 +5708,176 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* MODO VINILO AISLADO (afuera de la perilla, debajo del reproductor, 100 % scrolleable sin recortes) */}
+          {/* DISPARADOR DISIMULADO CENTRADO ABAJO: MODO STUDIO (tocar o deslizar abre Vinilo en música o TV Retro en cine/documental/TV) */}
+          {currentBlock && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 8,
+                margin: '4px 0 2px',
+                touchAction: 'none'
+              }}
+            >
+              <button
+                type="button"
+                aria-expanded={studioModeOpen}
+                aria-label="Modo Studio (tocar o deslizar para abrir Vinilo o TV Retro)"
+                title={
+                  studioModeOpen
+                    ? 'Cerrar Modo Studio'
+                    : studioAutoKind === 'tv'
+                      ? 'Modo Studio · Tocá o deslizá para abrir TV Retro'
+                      : 'Modo Studio · Tocá o deslizá para abrir Vinilo'
+                }
+                onPointerDown={(e) => {
+                  studioSwipeStartYRef.current = e.clientY;
+                }}
+                onPointerUp={(e) => {
+                  const startY = studioSwipeStartYRef.current;
+                  studioSwipeStartYRef.current = null;
+                  if (startY === null) return;
+                  const dy = e.clientY - startY;
+                  if (dy < -18) {
+                    setStudioModeOpen(true);
+                    setRetroTvPowerOff(false);
+                    if (activeStudioKind === 'tv') setRetroTvStaticPulse((p) => p + 1);
+                  } else if (dy > 18) {
+                    setStudioModeOpen(false);
+                    setRetroTvPowerOff(false);
+                  } else {
+                    setStudioModeOpen((prev) => {
+                      const next = !prev;
+                      if (next && activeStudioKind === 'tv') {
+                        setRetroTvStaticPulse((p) => p + 1);
+                      }
+                      if (!next) setRetroTvPowerOff(false);
+                      return next;
+                    });
+                  }
+                }}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  height: 28,
+                  padding: '0 12px 0 6px',
+                  borderRadius: 999,
+                  border: studioModeOpen
+                    ? '1px solid rgba(251, 191, 36, 0.55)'
+                    : '1px solid rgba(255, 255, 255, 0.12)',
+                  background: studioModeOpen
+                    ? 'rgba(251, 191, 36, 0.16)'
+                    : 'rgba(15, 23, 42, 0.55)',
+                  color: studioModeOpen ? '#fde68a' : 'rgba(203, 213, 225, 0.72)',
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.06em',
+                  cursor: 'pointer',
+                  opacity: studioModeOpen ? 1 : 0.78,
+                  transition: 'opacity 180ms ease, border-color 180ms ease, background 180ms ease'
+                }}
+              >
+                {/* Mini disco de vinilo disimulado */}
+                <span
+                  aria-hidden="true"
+                  style={{
+                    width: 18,
+                    height: 18,
+                    borderRadius: '50%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background:
+                      'repeating-radial-gradient(circle at center, #090b10 0px, #1e293b 2px, #090b10 4px)',
+                    border: studioModeOpen
+                      ? '1px solid rgba(251, 191, 36, 0.75)'
+                      : '1px solid rgba(148, 163, 184, 0.4)',
+                    boxShadow: studioModeOpen ? '0 0 8px rgba(251, 191, 36, 0.35)' : 'none'
+                  }}
+                >
+                  <span
+                    style={{
+                      width: 6,
+                      height: 6,
+                      borderRadius: '50%',
+                      background: studioModeOpen ? '#fbbf24' : '#94a3b8'
+                    }}
+                  />
+                </span>
+                <span>Studio</span>
+              </button>
+
+              {studioModeOpen && (
+                <div
+                  role="group"
+                  aria-label="Cambiar vista de Modo Studio"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 2,
+                    padding: 2,
+                    borderRadius: 999,
+                    background: 'rgba(15, 23, 42, 0.72)',
+                    border: '1px solid rgba(255, 255, 255, 0.14)'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioManualKind('vinyl');
+                      setRetroTvPowerOff(false);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      height: 22,
+                      padding: '0 8px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: activeStudioKind === 'vinyl' ? 'rgba(251, 191, 36, 0.26)' : 'transparent',
+                      color: activeStudioKind === 'vinyl' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Disc3 size={11} />
+                    <span>Vinilo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioManualKind('tv');
+                      setRetroTvPowerOff(false);
+                      setRetroTvStaticPulse((p) => p + 1);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      height: 22,
+                      padding: '0 8px',
+                      borderRadius: 999,
+                      border: 'none',
+                      background: activeStudioKind === 'tv' ? 'rgba(251, 191, 36, 0.26)' : 'transparent',
+                      color: activeStudioKind === 'tv' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Tv size={11} />
+                    <span>TV</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* MODO STUDIO — VINILO (afuera de la perilla, debajo del reproductor, 100 % scrolleable sin recortes) */}
           {vinylModeOpen && currentBlock && (() => {
             const ciVinyl = currentBlock.contentItem as any;
             const ytVinylId =
@@ -5783,12 +5902,12 @@ export default function MiSenal1() {
                   const nextBlk = effectiveSchedule[currentBlockIndex + 1];
                   if (nextBlk?.id) jumpTo(nextBlk.id);
                 }}
-                onClose={() => setVinylModeOpen(false)}
+                onClose={() => setStudioModeOpen(false)}
               />
             );
           })()}
 
-          {/* MODO TV RETRO AISLADO (consola CRT madera + metal cepillado debajo del reproductor real) */}
+          {/* MODO STUDIO — TV RETRO (consola CRT madera + metal cepillado debajo del reproductor real) */}
           {retroTvModeOpen && currentBlock && (
             <RetroTvControlConsole
               channelNumber={currentBlockIndex + 1}
@@ -5820,7 +5939,7 @@ export default function MiSenal1() {
               onTogglePower={() => setRetroTvPowerOff((p) => !p)}
               onChangeVolume={(v) => setRetroTvVolume(v)}
               onClose={() => {
-                setRetroTvModeOpen(false);
+                setStudioModeOpen(false);
                 setRetroTvPowerOff(false);
               }}
             />

@@ -1,0 +1,228 @@
+/**
+ * ATLAS Curated Vault Launcher (0 IA · US$ 0)
+ * Reconoce por voz/texto cualquier Bóveda Curada de YOUAPP (Diamante, Platino, Oro, Joyas,
+ * Cine Diamante/Oro, Documentales, Cumbia Santafesina/Villera/Colombiana/Chicha, Cuarteto, Trap, Rap, Urbano)
+ * y arma una Onda 100 % fresca con ventana aleatoria, ley de 3 días sin repetir y cero duplicados.
+ */
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
+import {
+  extractDailyTrackKeys,
+  getTodayServedMusicState,
+  isTrackServedToday,
+  recordTodayServedTracks,
+  syncTodayServedMusicFromCloud
+} from './dailyServedMusicTracker';
+import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
+import type { CustomSignal, ScheduleBlock } from './signalTypes';
+
+export interface CuratedVaultSpec {
+  id: string;
+  label: string;
+  tag: string;
+  maxOffset: number;
+  minDurSec?: number;
+  isMusic: boolean;
+}
+
+export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
+  const s = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!s) return null;
+
+  // Cine primero (para que "cine diamante" / "cine oro" no caigan en música)
+  if (/\b(cine|pelicula|peliculas)\b/.test(s) && /\bdiamante\b/.test(s)) {
+    return { id: 'cine-diamante', label: 'Cine Diamante', tag: 'cine-diamante', maxOffset: 480, minDurSec: 3600, isMusic: false };
+  }
+  if (/\b(cine|pelicula|peliculas)\b/.test(s) && /\boro\b/.test(s)) {
+    return { id: 'cine-oro', label: 'Cine Oro', tag: 'cine-oro', maxOffset: 2600, minDurSec: 3600, isMusic: false };
+  }
+  if (/^(documental|documentales)$/.test(s)) {
+    return { id: 'documentales', label: 'Documentales', tag: 'documental', maxOffset: 450, minDurSec: 1200, isMusic: false };
+  }
+
+  // Élite Musical
+  if (/\bdiamante\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 5200, isMusic: true };
+  }
+  if (/\bplatino\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'platino', label: 'Música Platino', tag: 'musica-platino', maxOffset: 9500, isMusic: true };
+  }
+  if (/\boro\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'oro', label: 'Música Oro', tag: 'musica-oro', maxOffset: 15000, isMusic: true };
+  }
+  if (/\b(joya|joyas)\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'joyas', label: 'Joyas Ocultas', tag: 'joya-oculta', maxOffset: 16500, isMusic: true };
+  }
+
+  // Sub-bóvedas HD Cumbia / Cuarteto / Urbano
+  if (/\bcumbia\s+santafesina\b/.test(s)) {
+    return { id: 'cumbia-santafesina', label: 'Cumbia Santafesina', tag: 'cumbia-santafesina', maxOffset: 0, isMusic: true };
+  }
+  if (/\bcumbia\s+villera\b/.test(s)) {
+    return { id: 'cumbia-villera', label: 'Cumbia Villera', tag: 'cumbia-villera', maxOffset: 0, isMusic: true };
+  }
+  if (/\bcumbia\s+colombiana\b/.test(s)) {
+    return { id: 'cumbia-colombiana', label: 'Cumbia Colombiana', tag: 'cumbia-colombiana', maxOffset: 0, isMusic: true };
+  }
+  if (/\bcumbia\s+chicha\b/.test(s)) {
+    return { id: 'cumbia-chicha', label: 'Cumbia Chicha', tag: 'cumbia-chicha', maxOffset: 0, isMusic: true };
+  }
+  if (/\bcuarteto\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'cuarteto', label: 'Cuarteto Cordobés', tag: 'cuarteto-cordobes', maxOffset: 0, isMusic: true };
+  }
+  if (/\btrap\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'trap', label: 'Trap Argentino', tag: 'trap-argentino', maxOffset: 0, isMusic: true };
+  }
+  if (/\brap\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'rap', label: 'Rap Clásico', tag: 'rap-clasico', maxOffset: 0, isMusic: true };
+  }
+  if (/\burbano\b/.test(s) && s.split(' ').length <= 3) {
+    return { id: 'urbano', label: 'Urbano Oro', tag: 'urbano-oro', maxOffset: 0, isMusic: true };
+  }
+
+  return null;
+}
+
+export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<CustomSignal | null> {
+  await syncTodayServedMusicFromCloud().catch(() => undefined);
+  const served3d = getTodayServedMusicState();
+
+  const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base || !supabaseAnonKey) return null;
+
+  const encTag = encodeURIComponent(`{${vault.tag}}`);
+  const durFilter = vault.minDurSec ? `&duration_seconds=gte.${vault.minDurSec}` : '';
+  const targetLen = vault.minDurSec && vault.minDurSec >= 3600 ? 12 : 16;
+
+  const fetchVaultPage = async (offset: number, limit = 250) => {
+    const res = await fetch(
+      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
+      {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(7000)
+      }
+    );
+    return res.ok ? await res.json().catch(() => []) : [];
+  };
+
+  const offset1 = vault.maxOffset > 0 ? Math.floor(Math.random() * vault.maxOffset) : 0;
+  let rows: any[] = await fetchVaultPage(offset1, 250);
+  if (!Array.isArray(rows) || rows.length < targetLen) {
+    rows = await fetchVaultPage(0, 250);
+  }
+
+  const toClean = (list: any[]) =>
+    (Array.isArray(list) ? list : []).filter((x: any) => {
+      const vid = String(x?.provider_content_id || x?.video_id || '').trim();
+      return /^[A-Za-z0-9_-]{11}$/.test(vid) && x?.title;
+    });
+
+  let clean = toClean(rows);
+  const countFresh = (list: any[]) =>
+    list.filter((x: any) => {
+      const vid = String(x.provider_content_id || x.video_id || '').trim();
+      return !isTrackServedToday(vid, x.title, served3d);
+    });
+
+  let fresh = countFresh(clean);
+  if (fresh.length < targetLen && vault.maxOffset > 0) {
+    const offset2 = (offset1 + Math.floor(vault.maxOffset * 0.45) + 180) % vault.maxOffset;
+    const moreRows = await fetchVaultPage(offset2, 250);
+    const mergedById = new Map<string, any>();
+    for (const item of [...clean, ...toClean(moreRows)]) {
+      const vid = String(item.provider_content_id || item.video_id).trim();
+      if (!mergedById.has(vid)) mergedById.set(vid, item);
+    }
+    clean = Array.from(mergedById.values());
+    fresh = countFresh(clean);
+  }
+
+  if (clean.length === 0) return null;
+
+  const pool = fresh.length >= Math.min(8, targetLen) ? fresh : [...fresh, ...clean];
+  const shuffled = [...pool].sort(() => Math.random() - 0.5);
+  const chosen: any[] = [];
+  const seenVidInWave = new Set<string>();
+  const seenKeysInWave = new Set<string>();
+  const chCount = new Map<string, number>();
+
+  for (const maxPerChannel of [1, 2, 4]) {
+    if (chosen.length >= targetLen) break;
+    for (const item of shuffled) {
+      if (chosen.length >= targetLen) break;
+      const vid = String(item.provider_content_id || item.video_id).trim();
+      if (!vid || seenVidInWave.has(vid)) continue;
+      const keys = extractDailyTrackKeys(item.title);
+      if (keys.some((k) => seenKeysInWave.has(k))) continue;
+      const ch = String(item.creator_name || '').toLowerCase().trim();
+      const c = chCount.get(ch) || 0;
+      if (ch && c >= maxPerChannel) continue;
+      seenVidInWave.add(vid);
+      for (const k of keys) seenKeysInWave.add(k);
+      if (ch) chCount.set(ch, c + 1);
+      chosen.push(item);
+    }
+  }
+
+  if (chosen.length === 0) return null;
+
+  recordTodayServedTracks(
+    chosen.map((c) => ({
+      videoId: String(c.provider_content_id || c.video_id),
+      title: String(c.title || '')
+    }))
+  );
+
+  let offsetSec = 0;
+  let schedule: ScheduleBlock[] = chosen.map((item, idx) => {
+    const vid = String(item.provider_content_id || item.video_id).trim();
+    const dur = Number(item.duration_seconds || (vault.minDurSec || 240));
+    const blk: ScheduleBlock = {
+      id: `vault-${vault.id}-${vid}-${idx}`,
+      position: idx,
+      startOffsetSec: offsetSec,
+      durationSec: dur,
+      role: 'main',
+      contentItem: {
+        id: vid,
+        provider: 'youtube',
+        providerId: vid,
+        title: String(item.title || vault.label),
+        channelTitle: String(item.creator_name || vault.label),
+        thumbnailUrl: item.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+        durationSec: dur,
+        views: Number(item.views || 0) || undefined,
+        publishedAt: item.published_at || undefined
+      } as any
+    };
+    offsetSec += dur;
+    return blk;
+  });
+
+  if (vault.isMusic) {
+    schedule = await interleaveRepeaterPodcasts12x1(schedule, {
+      signalName: vault.label,
+      prompt: vault.label
+    });
+  }
+
+  const nowIso = new Date().toISOString();
+  return {
+    id: `atlas-vault-${vault.id}-${Date.now().toString(36)}`,
+    name: vault.label,
+    prompt: `Bóveda curada ATLAS · ${vault.label}`,
+    visibility: 'public',
+    created_at: nowIso,
+    updated_at: nowIso,
+    schedule
+  } as CustomSignal;
+}

@@ -71,6 +71,10 @@ import {
   convertAtlasDraftToCustomSignal
 } from '../../lib/tv/atlasSignalBuilder';
 import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
+import {
+  buildCuratedVaultSignal,
+  matchVaultFromSpokenText
+} from '../../lib/tv/atlasVaultLauncher';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
 import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
 import {
@@ -1446,7 +1450,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       return;
     }
 
+    const directVaultCandidate = matchVaultFromSpokenText(
+      clean
+        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+        .replace(
+          /^(armame|arm[aá]|armar|haceme|hac[eé]|hacer|creame|cre[aá]|crear|generame|gener[aá]|lanzame|lanz[aá]|tirame|tir[aá]|poneme|pon[eé]|poner|quiero|dame|abrime|abri|abrir)\s+/i,
+          ''
+        )
+        .replace(
+          /^(una?\s+)?(nueva\s+|nuevo\s+)?(se[ñn]al|onda|canal|radio|lista|b[oó]veda)(\s+nueva|\s+nuevo)?\s*/i,
+          ''
+        )
+        .replace(/^(de|con|sobre)\s+/i, '')
+        .replace(/\s+(por favor|ahora|ya)$/i, '')
+        .trim()
+    );
+
     const wantsNewSignal =
+      Boolean(directVaultCandidate) ||
       /\b(armame|arma|armar|haceme|hace|hacer|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|onda|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
         low
       ) ||
@@ -1456,6 +1477,35 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       /\b(armame|haceme|creame|tirame|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low);
 
     if (wantsNewSignal) {
+      if (directVaultCandidate) {
+        setAtlasCmdBusy(true);
+        showAtlasVoiceBanner(`💎 Armando nueva onda «${directVaultCandidate.label}»…`, undefined, 0);
+        try {
+          const vaultSignal = await buildCuratedVaultSignal(directVaultCandidate);
+          if (!vaultSignal || !vaultSignal.schedule?.length) {
+            const msg = `No pude abrir ${directVaultCandidate.label} en este momento.`;
+            pushAtlasVoiceTurn('atlas', msg);
+            showAtlasVoiceBanner(`⚠️ ${msg}`, undefined, 4000);
+            void speakPiperHostLine(msg, true);
+            return;
+          }
+          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          usePlayerStore.getState().setIsMuted(false, true);
+          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
+            const nextUrl = `/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`;
+            window.history.replaceState(null, '', nextUrl);
+          }
+          const okMsg = `Nueva onda «${vaultSignal.name}» al aire (${vaultSignal.schedule.length} bloques · 0 repeticiones).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 5000);
+          void speakPiperHostLine(`Te armé una nueva onda de ${vaultSignal.name}. Ya está al aire en tu señal.`, true);
+        } catch {
+          showAtlasVoiceBanner('No pude abrir esa bóveda ahora.', undefined, 3500);
+        } finally {
+          setAtlasCmdBusy(false);
+        }
+        return;
+      }
       const rawNewTopic = clean
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
         .replace(

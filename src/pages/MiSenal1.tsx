@@ -51,6 +51,7 @@ import { useSignalStore } from '../lib/tv/signalStore';
 import { generateSurpriseBlock } from '../lib/tv/surpriseGenerator';
 import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouAppPlayer';
 import { VinylTurntableDeck } from '../components/player/VinylTurntableDeck';
+import { recordTodayServedTracks, syncTodayServedMusicFromCloud } from '../lib/tv/dailyServedMusicTracker';
 import {
   DailymotionOfficialPlayer,
   extractDailymotionVideoId
@@ -1661,6 +1662,21 @@ export default function MiSenal1() {
   const [extendingInfiniteRadio, setExtendingInfiniteRadio] = useState<boolean>(false);
   const infiniteExtendingRef = useRef<boolean>(false);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  // Ley Universal de No-Repetición (3 días / 72 h): hidratar nube al entrar y registrar cada tema reproducido
+  useEffect(() => {
+    void syncTodayServedMusicFromCloud().catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!currentBlock) return;
+    const ci = currentBlock.contentItem as any;
+    const vid = String(ci?.providerId || ci?.id || '').trim();
+    const title = String(ci?.title || '').trim();
+    if (vid || title) {
+      recordTodayServedTracks([{ videoId: vid, title }]);
+    }
+  }, [currentBlock?.id]);
 
   const isMusicInfiniteEligible = useMemo(() => {
     if (!activeSignal) return false;

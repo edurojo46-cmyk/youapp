@@ -1466,6 +1466,7 @@ export async function buildAgeDjMusicSignal(params: {
     })
   );
 
+  await syncTodayServedMusicFromCloud().catch(() => undefined);
   const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
   const todayServed = getTodayServedMusicState();
   const usedIds = new Set<string>();

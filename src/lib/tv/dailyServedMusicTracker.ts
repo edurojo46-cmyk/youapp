@@ -1,26 +1,34 @@
 /**
- * ATLAS DAILY SERVED MUSIC TRACKER V1 (US$ 0 · 100 % localStorage)
+ * ATLAS ROLLING 3-DAY NO-REPEAT TRACKER V2 (US$ 0 · localStorage + Cloud sync)
  *
- * Garantiza anti-repetición estricta EN EL MISMO DÍA calendario (YYYY-MM-DD local):
- * si el usuario pide "Música Oro" (o cualquier señal musical) 5, 10 o 30 veces en el día,
- * NUNCA se repite un videoId ni una versión duplicada del mismo tema hasta agotar
- * por completo la bóveda disponible del día. Al cambiar de día (00:00 local), se renueva solo.
+ * LEY UNIVERSAL DE NO-REPETICIÓN (3 DÍAS / 72 HORAS):
+ * Ningún tema, video, película o podcast servido o reproducido en los últimos 3 días
+ * vuelve a repetirse en Música (Joyas/Oro/Platino/Diamante), Cine, Resonancia,
+ * Podcasts 12+1 ni señales ATLAS — sincronizado entre celular y PC.
+ *
+ * Mantiene compatibilidad 100 % con los nombres exportados V1 (`getTodayServedMusicState`,
+ * `isTrackServedToday`, `recordTodayServedTracks`, `syncTodayServedMusicFromCloud`).
  */
 
 import { supabase } from '../supabase';
 
 const DAILY_SERVED_MUSIC_KEY = 'youapp_daily_served_tracks_v1';
 export const DAILY_SERVED_SIGNAL_ID = '__youapp_daily_music_seen__';
-const MAX_DAILY_VIDEO_IDS = 1500;
-const MAX_DAILY_TRACK_KEYS = 2000;
+const ROLLING_SIGNAL_NAME = 'rolling_3d';
+export const NO_REPEAT_WINDOW_DAYS = 3;
+const NO_REPEAT_WINDOW_MS = NO_REPEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000; // 72 horas
+const MAX_WINDOW_VIDEO_IDS = 3500;
+const MAX_WINDOW_TRACK_KEYS = 4500;
 
 let lastCloudHydrateAtMs = 0;
 let cloudPushTimer: number | null = null;
 
-interface DailyServedStorage {
-  date: string;
-  videoIds: string[];
-  trackKeys: string[];
+interface RollingServedStorage {
+  version: 2;
+  date?: string; // compatibilidad con lectores legacy
+  updatedAt: number;
+  videoSeenAt: Record<string, number>;
+  trackKeySeenAt: Record<string, number>;
 }
 
 const TRACK_NOISE_RE =
@@ -50,37 +58,126 @@ export function extractDailyTrackKeys(rawTitle?: string | null): string[] {
 
   const keys = new Set<string>();
   const full = cleanSeg(base);
-  if (full.length >= 5) keys.add(full);
+  if (full.length >= 5) {
+    keys.add(full);
+    // Clave agnóstica al orden ("Artista - Tema" === "Tema - Artista")
+    const sortedWords = full
+      .split(' ')
+      .filter((w) => w.length >= 3)
+      .sort()
+      .join(' ');
+    if (sortedWords.length >= 6) keys.add(`bag:${sortedWords}`);
+  }
 
   const parts = base.split(/\s[-–—|:/•]\s|\s+[-–—|]\s*/).map(cleanSeg).filter(Boolean);
   if (parts.length >= 2) {
-    // Usar el segmento más específico del tema (usualmente el lado derecho "Artista - Tema")
     const right = parts[parts.length - 1];
     if (right && right.length >= 5) keys.add(right);
   }
   return Array.from(keys);
 }
 
-function readRawDailyState(today: string): DailyServedStorage {
+function pruneMap(
+  map: Record<string, number>,
+  cutoffMs: number,
+  maxEntries: number
+): Record<string, number> {
+  const fresh: Array<[string, number]> = [];
+  for (const [k, ts] of Object.entries(map || {})) {
+    if (k && typeof ts === 'number' && ts >= cutoffMs) {
+      fresh.push([k, ts]);
+    }
+  }
+  if (fresh.length > maxEntries) {
+    fresh.sort((a, b) => b[1] - a[1]);
+    fresh.length = maxEntries;
+  }
+  const out: Record<string, number> = {};
+  for (const [k, ts] of fresh) out[k] = ts;
+  return out;
+}
+
+function parseStoredPayload(rawObj: any, nowMs: number): RollingServedStorage {
+  const cutoff = nowMs - NO_REPEAT_WINDOW_MS;
+  const videoSeenAt: Record<string, number> = {};
+  const trackKeySeenAt: Record<string, number> = {};
+
+  if (rawObj && typeof rawObj === 'object') {
+    if (rawObj.version === 2 && rawObj.videoSeenAt && typeof rawObj.videoSeenAt === 'object') {
+      Object.assign(videoSeenAt, rawObj.videoSeenAt);
+      if (rawObj.trackKeySeenAt && typeof rawObj.trackKeySeenAt === 'object') {
+        Object.assign(trackKeySeenAt, rawObj.trackKeySeenAt);
+      }
+    } else if (Array.isArray(rawObj.videoIds) || Array.isArray(rawObj.trackKeys)) {
+      // Migración automática desde formato V1 (1 día) al nuevo formato V2 (3 días)
+      const legacyTs =
+        typeof rawObj.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(rawObj.date)
+          ? Math.min(nowMs, Date.parse(`${rawObj.date}T12:00:00`) || nowMs)
+          : nowMs;
+      if (legacyTs >= cutoff) {
+        for (const v of Array.isArray(rawObj.videoIds) ? rawObj.videoIds : []) {
+          if (v) videoSeenAt[String(v)] = legacyTs;
+        }
+        for (const k of Array.isArray(rawObj.trackKeys) ? rawObj.trackKeys : []) {
+          if (k) trackKeySeenAt[String(k)] = legacyTs;
+        }
+      }
+    }
+  }
+
+  return {
+    version: 2,
+    date: getLocalDateKey(new Date(nowMs)),
+    updatedAt: nowMs,
+    videoSeenAt: pruneMap(videoSeenAt, cutoff, MAX_WINDOW_VIDEO_IDS),
+    trackKeySeenAt: pruneMap(trackKeySeenAt, cutoff, MAX_WINDOW_TRACK_KEYS)
+  };
+}
+
+function readRawRollingState(nowMs: number = Date.now()): RollingServedStorage {
   if (typeof window === 'undefined') {
-    return { date: today, videoIds: [], trackKeys: [] };
+    return {
+      version: 2,
+      date: getLocalDateKey(new Date(nowMs)),
+      updatedAt: nowMs,
+      videoSeenAt: {},
+      trackKeySeenAt: {}
+    };
   }
   try {
     const raw = window.localStorage.getItem(DAILY_SERVED_MUSIC_KEY);
-    if (!raw) return { date: today, videoIds: [], trackKeys: [] };
-    const parsed = JSON.parse(raw) as Partial<DailyServedStorage> | null;
-    if (!parsed || parsed.date !== today) {
-      // Nuevo día calendario: reiniciar historial diario automáticamente
-      return { date: today, videoIds: [], trackKeys: [] };
-    }
-    return {
-      date: today,
-      videoIds: Array.isArray(parsed.videoIds) ? parsed.videoIds.map(String).filter(Boolean) : [],
-      trackKeys: Array.isArray(parsed.trackKeys) ? parsed.trackKeys.map(String).filter(Boolean) : []
-    };
+    if (!raw) return parseStoredPayload(null, nowMs);
+    return parseStoredPayload(JSON.parse(raw), nowMs);
   } catch {
-    return { date: today, videoIds: [], trackKeys: [] };
+    return parseStoredPayload(null, nowMs);
   }
+}
+
+function mergeRollingStates(
+  a: RollingServedStorage,
+  b: RollingServedStorage,
+  nowMs: number
+): RollingServedStorage {
+  const cutoff = nowMs - NO_REPEAT_WINDOW_MS;
+  const videoSeenAt: Record<string, number> = { ...a.videoSeenAt };
+  for (const [k, ts] of Object.entries(b.videoSeenAt)) {
+    if (ts >= cutoff && (!videoSeenAt[k] || ts > videoSeenAt[k])) {
+      videoSeenAt[k] = ts;
+    }
+  }
+  const trackKeySeenAt: Record<string, number> = { ...a.trackKeySeenAt };
+  for (const [k, ts] of Object.entries(b.trackKeySeenAt)) {
+    if (ts >= cutoff && (!trackKeySeenAt[k] || ts > trackKeySeenAt[k])) {
+      trackKeySeenAt[k] = ts;
+    }
+  }
+  return {
+    version: 2,
+    date: getLocalDateKey(new Date(nowMs)),
+    updatedAt: nowMs,
+    videoSeenAt: pruneMap(videoSeenAt, cutoff, MAX_WINDOW_VIDEO_IDS),
+    trackKeySeenAt: pruneMap(trackKeySeenAt, cutoff, MAX_WINDOW_TRACK_KEYS)
+  };
 }
 
 export function getTodayServedMusicState(now?: Date): {
@@ -88,12 +185,12 @@ export function getTodayServedMusicState(now?: Date): {
   videoIds: Set<string>;
   trackKeys: Set<string>;
 } {
-  const today = getLocalDateKey(now);
-  const state = readRawDailyState(today);
+  const nowMs = now ? now.getTime() : Date.now();
+  const state = readRawRollingState(nowMs);
   return {
-    date: state.date,
-    videoIds: new Set(state.videoIds),
-    trackKeys: new Set(state.trackKeys)
+    date: getLocalDateKey(new Date(nowMs)),
+    videoIds: new Set(Object.keys(state.videoSeenAt)),
+    trackKeys: new Set(Object.keys(state.trackKeySeenAt))
   };
 }
 
@@ -120,74 +217,67 @@ export function recordTodayServedTracks(
 ): void {
   if (typeof window === 'undefined' || !Array.isArray(tracks) || tracks.length === 0) return;
   try {
-    const today = getLocalDateKey(now);
-    const current = readRawDailyState(today);
-    const vidSet = new Set(current.videoIds);
-    const keySet = new Set(current.trackKeys);
+    const nowMs = now ? now.getTime() : Date.now();
+    const current = readRawRollingState(nowMs);
+    const cutoff = nowMs - NO_REPEAT_WINDOW_MS;
 
     for (const t of tracks) {
       const vid = String(t?.videoId || t?.video_id || '').trim();
-      if (vid) vidSet.add(vid);
+      if (vid) current.videoSeenAt[vid] = nowMs;
       if (t?.title) {
         for (const k of extractDailyTrackKeys(t.title)) {
-          keySet.add(k);
+          current.trackKeySeenAt[k] = nowMs;
         }
       }
     }
 
-    const next: DailyServedStorage = {
-      date: today,
-      videoIds: Array.from(vidSet).slice(-MAX_DAILY_VIDEO_IDS),
-      trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
+    const next: RollingServedStorage = {
+      version: 2,
+      date: getLocalDateKey(new Date(nowMs)),
+      updatedAt: nowMs,
+      videoSeenAt: pruneMap(current.videoSeenAt, cutoff, MAX_WINDOW_VIDEO_IDS),
+      trackKeySeenAt: pruneMap(current.trackKeySeenAt, cutoff, MAX_WINDOW_TRACK_KEYS)
     };
     window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(next));
-    schedulePushDailyServedToCloud(today);
+    schedulePushDailyServedToCloud();
   } catch {
     // ignore storage quota errors
   }
 }
 
-async function pushDailyServedToCloud(today: string): Promise<void> {
+async function pushDailyServedToCloud(): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
     const { data: sessionData } = await supabase.auth.getSession();
     const user = sessionData.session?.user;
     if (!user?.id || user.is_anonymous || !user.email) return;
 
-    const local = readRawDailyState(today);
+    const nowMs = Date.now();
+    const local = readRawRollingState(nowMs);
     const { data: existingRows } = await supabase
       .from('signal_stories')
-      .select('id, caption')
+      .select('id, signal_name, caption')
       .eq('author_user_id', user.id)
       .eq('signal_id', DAILY_SERVED_SIGNAL_ID)
-      .eq('signal_name', today)
       .order('created_at', { ascending: false })
-      .limit(1);
+      .limit(4);
 
-    const existing = Array.isArray(existingRows) && existingRows[0] ? existingRows[0] : null;
-    const vidSet = new Set<string>(local.videoIds);
-    const keySet = new Set<string>(local.trackKeys);
-    if (existing?.caption) {
-      try {
-        const remote = JSON.parse(String(existing.caption)) as Partial<DailyServedStorage>;
-        if (remote?.date === today) {
-          for (const v of Array.isArray(remote.videoIds) ? remote.videoIds : []) {
-            if (v) vidSet.add(String(v));
-          }
-          for (const k of Array.isArray(remote.trackKeys) ? remote.trackKeys : []) {
-            if (k) keySet.add(String(k));
-          }
+    let merged = local;
+    let rollingRowId: string | null = null;
+    for (const row of Array.isArray(existingRows) ? existingRows : []) {
+      if (row?.signal_name === ROLLING_SIGNAL_NAME && !rollingRowId) {
+        rollingRowId = String(row.id);
+      }
+      if (row?.caption) {
+        try {
+          const remote = parseStoredPayload(JSON.parse(String(row.caption)), nowMs);
+          merged = mergeRollingStates(merged, remote, nowMs);
+        } catch {
+          // ignore malformed json
         }
-      } catch {
-        // ignore malformed json
       }
     }
 
-    const merged: DailyServedStorage = {
-      date: today,
-      videoIds: Array.from(vidSet).slice(-MAX_DAILY_VIDEO_IDS),
-      trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
-    };
     try {
       window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
     } catch {
@@ -195,22 +285,22 @@ async function pushDailyServedToCloud(today: string): Promise<void> {
     }
 
     const serialized = JSON.stringify(merged);
-    if (existing?.id) {
+    const expiresAt = new Date(nowMs + 96 * 60 * 60 * 1000).toISOString();
+    if (rollingRowId) {
       await supabase
         .from('signal_stories')
-        .update({ caption: serialized })
-        .eq('id', existing.id)
+        .update({ caption: serialized, expires_at: expiresAt })
+        .eq('id', rollingRowId)
         .eq('author_user_id', user.id);
     } else {
-      const expiresAt = new Date(Date.now() + 36 * 60 * 60 * 1000).toISOString();
       await supabase.from('signal_stories').insert({
         author_user_id: user.id,
-        author_name: 'ATLAS Daily Music',
+        author_name: 'ATLAS 3-Day Music',
         signal_id: DAILY_SERVED_SIGNAL_ID,
-        signal_name: today,
+        signal_name: ROLLING_SIGNAL_NAME,
         media_type: 'text',
         caption: serialized,
-        is_permanent: false,
+        is_permanent: true,
         expires_at: expiresAt
       });
     }
@@ -219,20 +309,20 @@ async function pushDailyServedToCloud(today: string): Promise<void> {
   }
 }
 
-function schedulePushDailyServedToCloud(today: string): void {
+function schedulePushDailyServedToCloud(): void {
   if (typeof window === 'undefined') return;
   if (cloudPushTimer !== null) {
     window.clearTimeout(cloudPushTimer);
   }
   cloudPushTimer = window.setTimeout(() => {
     cloudPushTimer = null;
-    void pushDailyServedToCloud(today);
+    void pushDailyServedToCloud();
   }, 650);
 }
 
 /**
- * Descarga y fusiona el historial diario de canciones servidas hoy desde la nube
- * para evitar repeticiones incluso cuando el usuario cambia entre celular y PC.
+ * Descarga y fusiona el historial de los últimos 3 días (72 h) desde la nube
+ * para evitar repeticiones en todos los dispositivos (celular + PC).
  */
 export async function syncTodayServedMusicFromCloud(force = false): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -245,35 +335,26 @@ export async function syncTodayServedMusicFromCloud(force = false): Promise<void
     const user = sessionData.session?.user;
     if (!user?.id || user.is_anonymous || !user.email) return;
 
-    const today = getLocalDateKey();
     const { data: rows } = await supabase
       .from('signal_stories')
       .select('caption')
       .eq('author_user_id', user.id)
       .eq('signal_id', DAILY_SERVED_SIGNAL_ID)
-      .eq('signal_name', today)
       .order('created_at', { ascending: false })
-      .limit(1);
+      .limit(4);
 
-    const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
-    if (!row?.caption) return;
-    const remote = JSON.parse(String(row.caption)) as Partial<DailyServedStorage>;
-    if (!remote || remote.date !== today) return;
+    if (!Array.isArray(rows) || rows.length === 0) return;
 
-    const local = readRawDailyState(today);
-    const vidSet = new Set<string>(local.videoIds);
-    const keySet = new Set<string>(local.trackKeys);
-    for (const v of Array.isArray(remote.videoIds) ? remote.videoIds : []) {
-      if (v) vidSet.add(String(v));
+    let merged = readRawRollingState(nowMs);
+    for (const row of rows) {
+      if (!row?.caption) continue;
+      try {
+        const remote = parseStoredPayload(JSON.parse(String(row.caption)), nowMs);
+        merged = mergeRollingStates(merged, remote, nowMs);
+      } catch {
+        // ignore malformed json
+      }
     }
-    for (const k of Array.isArray(remote.trackKeys) ? remote.trackKeys : []) {
-      if (k) keySet.add(String(k));
-    }
-    const merged: DailyServedStorage = {
-      date: today,
-      videoIds: Array.from(vidSet).slice(-MAX_DAILY_VIDEO_IDS),
-      trackKeys: Array.from(keySet).slice(-MAX_DAILY_TRACK_KEYS)
-    };
     window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
   } catch {
     // non-fatal

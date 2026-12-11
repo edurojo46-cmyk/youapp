@@ -167,12 +167,9 @@ export function beginAtlasSpeechDucking(): () => void {
 }
 
 /**
- * Ritmo natural de locución adaptado a la hora del día:
- * Noche/madrugada: más íntimo y pausado (0.96x)
- * Mañana/tarde: ágil y cálido (1.01x)
+ * Velocidad natural 1.0x pura: evita el time-stretching del navegador que
+ * estira las erres y vocales cerradas (efecto nasal/afrancesado en Aura-2).
  */
 export function getStudioSpeechPlaybackRate(): number {
-  const h = new Date().getHours();
-  if (h >= 21 || h < 7) return 0.94;
-  return 0.97;
+  return 1.0;
 }

@@ -763,6 +763,34 @@ export default function Home() {
         void speakPiperHostLine(timeText, true);
         return;
       }
+      // 0C) Bóvedas exactas por subgénero/nivel ANTES del match genérico (ej. "cumbia villera", "cumbia santafesina", "cumbia colombiana", "cumbia chicha", "cuarteto", "trap", "urbano oro", "música diamante", "cine diamante")
+      const strippedEarlyVaultQuery = cleanRaw
+        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
+        .replace(
+          /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|tirame|tir[aá]|traeme|trae|lanzame|lanz[aá]|generame|gener[aá]|poneme|ponme|pon[eé]|poner|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|cre[aá]|crear|mostrame|abrime|abri|abrir)\s+/i,
+          ''
+        )
+        .replace(
+          /^(una?\s+|unas?\s+)?(nueva\s+|nuevo\s+|nuevas\s+)?(ondas?|onde|se[ñn]al(?:es)?|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo|\s+nuevas)?\s+(de\s+|con\s+|sobre\s+)?/i,
+          ''
+        )
+        .replace(/^(m[uú]sica\s+de|videos\s+de|algo\s+de)\s+/i, '')
+        .trim();
+      const earlyExactVault = matchVaultFromSpokenText(strippedEarlyVaultQuery);
+      if (earlyExactVault && !['oro', 'joyas'].includes(earlyExactVault.id)) {
+        setAtlasReplyText(`💎 Abriendo tu onda curada «${earlyExactVault.label}»…`);
+        const vaultSignal = await buildCuratedVaultSignal(earlyExactVault);
+        if (vaultSignal && vaultSignal.schedule?.length) {
+          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          const okMsg = `Te armé una nueva onda de ${vaultSignal.name}. Ya está al aire en tu señal.`;
+          setAtlasReplyText(`💎 ${okMsg}`);
+          pushAtlasVoiceTurn('atlas', okMsg);
+          void speakPiperHostLine(okMsg, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`);
+          return;
+        }
+      }
+
       const vaultDirectGenreMatch =
         !hasSpecificCulturalQualifier &&
         !/\b(documental|pelicula|cine|noticia|noticias|historia|biografia|tutorial|clase|clases|bailar paso|pasos de)\b/.test(low) &&

@@ -75,14 +75,17 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
   if (/\bcuarteto\b/.test(s) && s.split(' ').length <= 3) {
     return { id: 'cuarteto', label: 'Cuarteto Cordobés', tag: 'cuarteto-cordobes', maxOffset: 0, isMusic: true };
   }
-  if (/\btrap\b/.test(s) && s.split(' ').length <= 3) {
+  if (/\b(rap\s+(y\s+)?urbano|urbano\s+(y\s+)?rap|musica\s+urbana|hip\s*hop)\b/.test(s)) {
+    return { id: 'rap-urbano', label: 'Rap & Urbano', tag: 'urbano', maxOffset: 5500, isMusic: true };
+  }
+  if (/\btrap\b/.test(s) && s.split(' ').length <= 4) {
     return { id: 'trap', label: 'Trap Argentino', tag: 'trap-argentino', maxOffset: 0, isMusic: true };
   }
-  if (/\brap\b/.test(s) && s.split(' ').length <= 3) {
+  if (/\brap\b/.test(s) && s.split(' ').length <= 4) {
     return { id: 'rap', label: 'Rap Clásico', tag: 'rap-clasico', maxOffset: 0, isMusic: true };
   }
-  if (/\burbano\b/.test(s) && s.split(' ').length <= 3) {
-    return { id: 'urbano', label: 'Urbano Oro', tag: 'urbano-oro', maxOffset: 0, isMusic: true };
+  if (/\b(urbano|urbana)\b/.test(s) && s.split(' ').length <= 4) {
+    return { id: 'urbano', label: 'Urbano & Rap', tag: 'urbano', maxOffset: 5500, isMusic: true };
   }
 
   return null;
@@ -101,7 +104,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
 
   const fetchVaultPage = async (offset: number, limit = 250) => {
     const res = await fetch(
-      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
+      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
       {
         headers: {
           apikey: supabaseAnonKey,

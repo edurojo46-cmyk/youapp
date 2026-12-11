@@ -940,7 +940,7 @@ export default function Home() {
       const isDirectMediaTopic =
         !/\b(que es|quien|como|por que|cuando|donde|sabes|decime|contame|explicame|receta|cuanto)\b/i.test(low) &&
         !/[?¿]/.test(cleanRaw) &&
-        /^(noticias|peliculas?|cine|documentales?|musica|recitales?|futbol|deportes|comedia|suspenso|terror|accion|historia|ciencia|rock|cumbia|cuarteto|trap|folklore|tango)\b/i.test(
+        /^(noticias|peliculas?|cine|documentales?|musica|recitales?|futbol|deportes|comedia|suspenso|terror|accion|historia|ciencia|rock|cumbia|cuarteto|trap|rap|hip\s*hop|urbano|urbana|folklore|tango)\b/i.test(
           low
         );
       const wordCount = low.split(/\s+/).filter(Boolean).length;
@@ -1190,7 +1190,7 @@ export default function Home() {
               ? 'documental'
               : /\b(noticia|noticias|noticiero|actualidad|ultimo momento|ultimas noticias|lo ultimo|novedades|de hoy|economia|politica|deportes hoy)\b/.test(low)
                 ? 'noticias'
-                : /\b(musica|rock|recital|recitales|canciones|cumbia|cumbias|cuarteto|salsa|bachata|reggaeton|regueton|trap|rap|hip hop|funk|disco|soul|reggae|dub|ska|pop|metal|punk|indie|electronica|techno|house|trance|ambient|balada|baladas|bolero|boleros|ranchera|rancheras|mariachi|corrido|corridos|vallenato|merengue|chamame|zamba|chacarera|samba|bossa|mpb|flamenco|fado|country|gospel|opera|clasica|chanson|kpop|city pop|afrobeat|piano|guitarra|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|folclore|jazz|blues|rosana|roxana)\b/.test(
+                : /\b(musica|rock|recital|recitales|canciones|cumbia|cumbias|cuarteto|salsa|bachata|reggaeton|regueton|trap|rap|hip hop|urbano|urbana|funk|disco|soul|reggae|dub|ska|pop|metal|punk|indie|electronica|techno|house|trance|ambient|balada|baladas|bolero|boleros|ranchera|rancheras|mariachi|corrido|corridos|vallenato|merengue|chamame|zamba|chacarera|samba|bossa|mpb|flamenco|fado|country|gospel|opera|clasica|chanson|kpop|city pop|afrobeat|piano|guitarra|queen|redondos|guns|mercedes sosa|leon gieco|soda|charly|tango|folklore|folclore|jazz|blues|rosana|roxana)\b/.test(
                       low
                     )
                   ? 'musica'

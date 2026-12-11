@@ -208,13 +208,41 @@ export default function Home() {
     setAtlasReplyText(`📰 Armando tu Noticiero ATLAS de hoy en ${countryName}…`);
     try {
       // 1) Curador de Noticias ATLAS (< 0.4s) si el índice tiene noticias frescas de HOY (< 8 h)
-      const curated = await buildCuratedNewsSignal({
+      let curated = await buildCuratedNewsSignal({
         countryCode,
         countryName,
         countryKeywords: activeCountryProfile?.newsKeywords,
         section: 'all',
         targetCount: 12
       });
+      // Si el índice de noticias está desactualizado (> 8 h), refrescar RSS oficial en vivo al instante
+      if (!curated && supabaseUrl && supabaseAnonKey) {
+        try {
+          setAtlasReplyText(`📰 Actualizando noticieros en vivo de ${countryName}…`);
+          await fetch(`${supabaseUrl}/functions/v1/live-tv-rss-sync`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: supabaseAnonKey,
+              Authorization: `Bearer ${supabaseAnonKey}`
+            },
+            body: JSON.stringify({
+              force: true,
+              category: countryCode === 'AR' ? 'Cable & Noticias' : 'Internacional'
+            }),
+            signal: AbortSignal.timeout(7500)
+          });
+          curated = await buildCuratedNewsSignal({
+            countryCode,
+            countryName,
+            countryKeywords: activeCountryProfile?.newsKeywords,
+            section: 'all',
+            targetCount: 12
+          });
+        } catch {
+          // continuar con búsqueda en vivo si el sync demoró
+        }
+      }
       if (curated && curated.signal) {
         useSignalStore.getState().setSignal(curated.signal, { saveToOwn: false });
         void speakPiperHostLine(curated.curatorIntro, true);

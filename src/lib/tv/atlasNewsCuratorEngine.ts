@@ -167,7 +167,7 @@ export async function buildCuratedNewsSignal(opts?: {
   try {
     const qs = new URLSearchParams({
       select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,published_at,tags',
-      tags: 'cs.{noticias}',
+      tags: 'ov.{noticias,livecat-cable-noticias,livecat-tv-de-aire,livecat-internacional}',
       embeddable: 'eq.true',
       order: 'published_at.desc.nullslast',
       limit: '120'

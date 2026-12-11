@@ -1025,6 +1025,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     if (atlasCmdMutedPrevRef.current !== null) {
       try {
         usePlayerStore.getState().setIsMuted(atlasCmdMutedPrevRef.current, true);
+        postYtCommand('playVideo');
       } catch {
         // ignore
       }
@@ -2293,14 +2294,46 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       return;
     }
 
+    const launchProMicFallback = () => {
+      if (!isAtlasProMicSupported()) {
+        setAtlasCmdListening(false);
+        restoreAtlasCmdAudio();
+        showAtlasVoiceBanner('🎙️ Tu navegador no soporta micrófono en vivo.', undefined, 3500);
+        return;
+      }
+      atlasCmdRecRef.current = startAtlasProMic({
+        onStart: () => {
+          setAtlasCmdListening(true);
+          showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
+        },
+        onTranscribing: () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          showAtlasVoiceBanner('📡 Entendiendo tu orden…', undefined, 0);
+        },
+        onTranscript: (text) => {
+          showAtlasVoiceBanner(`📡 «${text}»`, undefined, 2500);
+          void handleAtlasInPlayerVoiceOrder(text);
+        },
+        onError: (_c, msg) => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+          showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
+        },
+        onEnd: () => {
+          setAtlasCmdListening(false);
+          restoreAtlasCmdAudio();
+        }
+      });
+    };
+
     const startPlayerWebSpeech = () => {
       const SpeechRec =
         typeof window !== 'undefined'
           ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
           : null;
       if (!SpeechRec) {
-        restoreAtlasCmdAudio();
-        setAtlasToast('Tu navegador no soporta voz en vivo');
+        launchProMicFallback();
         return;
       }
 
@@ -2314,12 +2347,28 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
 
         let latest = '';
         let handled = false;
+        let started = false;
+        const startWatchdog = window.setTimeout(() => {
+          if (!started && !handled) {
+            handled = true;
+            try {
+              rec.abort();
+            } catch {
+              // ignore
+            }
+            launchProMicFallback();
+          }
+        }, 2500);
 
         rec.onstart = () => {
+          started = true;
+          window.clearTimeout(startWatchdog);
           setAtlasCmdListening(true);
-          showAtlasVoiceBanner('📡 Escuchando… hablá ahora', undefined, 0);
+          showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
         };
         rec.onresult = (ev: any) => {
+          started = true;
+          window.clearTimeout(startWatchdog);
           let txt = '';
           let isFinal = false;
           for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
@@ -2336,6 +2385,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         };
         rec.onerror = (ev: any) => {
+          window.clearTimeout(startWatchdog);
+          if (handled) return;
           const code = String(ev?.error || '');
           setAtlasCmdListening(false);
           if (code === 'not-allowed' || code === 'permission-denied') {
@@ -2349,36 +2400,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             return;
           }
           // Si Web Speech falló por red/servicio/audio en móvil, caer automáticamente al micrófono Deepgram
-          if (isAtlasProMicSupported() && (code === 'network' || code === 'service-not-allowed' || code === 'audio-capture')) {
-            atlasCmdRecRef.current = startAtlasProMic({
-              onStart: () => {
-                setAtlasCmdListening(true);
-                showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
-              },
-              onTranscribing: () => {
-                setAtlasCmdListening(false);
-                restoreAtlasCmdAudio();
-                showAtlasVoiceBanner('📡 Entendiendo tu orden…', undefined, 0);
-              },
-              onTranscript: (text) => {
-                showAtlasVoiceBanner(`📡 «${text}»`, undefined, 2500);
-                void handleAtlasInPlayerVoiceOrder(text);
-              },
-              onError: (_c, msg) => {
-                setAtlasCmdListening(false);
-                restoreAtlasCmdAudio();
-                showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
-              },
-              onEnd: () => {
-                setAtlasCmdListening(false);
-                restoreAtlasCmdAudio();
-              }
-            });
+          if (code === 'network' || code === 'service-not-allowed' || code === 'audio-capture') {
+            handled = true;
+            launchProMicFallback();
             return;
           }
           restoreAtlasCmdAudio();
         };
         rec.onend = () => {
+          window.clearTimeout(startWatchdog);
           setAtlasCmdListening(false);
           restoreAtlasCmdAudio();
           if (latest && !handled) {
@@ -2388,19 +2418,24 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         };
         rec.start();
       } catch {
-        setAtlasCmdListening(false);
-        restoreAtlasCmdAudio();
-        showAtlasVoiceBanner('🎙️ No pude abrir el micrófono. Probá de nuevo.', undefined, 3500);
+        launchProMicFallback();
       }
     };
 
     const pst = usePlayerStore.getState();
     stopPiperHostLine();
-    playAtlasChime('start');
     atlasCmdMutedPrevRef.current = pst.isMuted;
     if (!pst.isMuted) pst.setIsMuted(true, true);
+    // Liberar foco de audio del iframe de YouTube en Android/iOS antes de abrir el micrófono
+    try {
+      postYtCommand('pauseVideo');
+    } catch {
+      // ignore
+    }
+    setAtlasCmdListening(true);
+    showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
 
-    // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo)
+    // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo) con watchdog a Deepgram
     const hasWebSpeech =
       typeof window !== 'undefined' &&
       Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
@@ -2409,36 +2444,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       return;
     }
 
-    // Respaldo Deepgram Nova-2 solo en navegadores sin Web Speech
-    if (isAtlasProMicSupported()) {
-      atlasCmdRecRef.current = startAtlasProMic({
-        onStart: () => {
-          setAtlasCmdListening(true);
-          showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
-        },
-        onTranscribing: () => {
-          setAtlasCmdListening(false);
-          restoreAtlasCmdAudio();
-          showAtlasVoiceBanner('📡 Entendiendo tu orden…', undefined, 0);
-        },
-        onTranscript: (text) => {
-          showAtlasVoiceBanner(`📡 «${text}»`, undefined, 2500);
-          void handleAtlasInPlayerVoiceOrder(text);
-        },
-        onError: (_code, msg) => {
-          setAtlasCmdListening(false);
-          restoreAtlasCmdAudio();
-          showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
-        },
-        onEnd: () => {
-          setAtlasCmdListening(false);
-          restoreAtlasCmdAudio();
-        }
-      });
-      return;
-    }
-
-    startPlayerWebSpeech();
+    launchProMicFallback();
   };
 
   const handleQuickSaveClick = () => {
@@ -3594,18 +3600,25 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         }
         .yapp-pcd-voice-banner {
+          position: fixed;
+          top: 62px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 9999;
           display: flex;
           align-items: center;
           justify-content: center;
           gap: 10px;
-          margin: 0 auto 6px;
-          padding: 6px 14px;
+          width: max-content;
+          max-width: min(92vw, 460px);
+          padding: 8px 16px;
           border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.45);
-          background: rgba(15, 23, 42, 0.88);
-          backdrop-filter: blur(14px);
+          border: 1px solid rgba(100, 210, 255, 0.55);
+          background: rgba(15, 23, 42, 0.94);
+          backdrop-filter: blur(16px);
+          box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
           color: #e0f2fe;
-          font-size: 12px;
+          font-size: 12.5px;
           font-weight: 600;
           max-width: 96%;
           width: fit-content;

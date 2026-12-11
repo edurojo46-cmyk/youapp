@@ -151,6 +151,47 @@ const AppleMiniProgressStrip: React.FC = () => {
     }
   };
 
+  const isLiveStream = safeDur > 43200; // > 12h = señal de TV 24/7 en vivo (evita mostrar 112213:26)
+
+  if (isLiveStream) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: '6px',
+          padding: '2px 12px 0',
+          height: '22px',
+          userSelect: 'none',
+          WebkitUserSelect: 'none'
+        }}
+        aria-label="Transmisión en vivo"
+      >
+        <span
+          style={{
+            width: '7px',
+            height: '7px',
+            borderRadius: '50%',
+            background: '#ef4444',
+            boxShadow: '0 0 8px rgba(239, 68, 68, 0.85)',
+            display: 'inline-block'
+          }}
+        />
+        <span
+          style={{
+            fontSize: '10.5px',
+            fontWeight: 700,
+            letterSpacing: '0.08em',
+            color: 'rgba(248, 250, 252, 0.9)'
+          }}
+        >
+          EN VIVO · 24/7
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{

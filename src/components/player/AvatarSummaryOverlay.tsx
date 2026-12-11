@@ -167,6 +167,16 @@ async function fetchAtlasEncyclopedicBeats(
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []);
 
+    // Nunca consultar Wikipedia "canción" para señales de TV en vivo / noticias 24/7
+    const isLiveBroadcast =
+      dur > 43200 ||
+      /\b(24\/7|en\s+vivo|todo\s+noticias|c5n|ln\+|cr[oó]nica\s+tv|a24|canal\s+26|telefe\s+noticias|urbana\s+play|gelatina|luzu\s+tv|olga\s+en\s+vivo)\b/i.test(
+        rawTitle
+      );
+    if (isLiveBroadcast) {
+      return null;
+    }
+
     const isLikelyMovie = dur >= 2700 || /\b(pel[ií]cula|film|movie|cinema)\b/i.test(rawTitle);
     const wikiWorkQuery = isLikelyMovie
       ? `${work} película`

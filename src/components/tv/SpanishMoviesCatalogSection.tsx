@@ -76,7 +76,7 @@ export function SpanishMoviesCatalogSection() {
     };
   }, []);
 
-  const fetchMoviesPage = async (offset: number, append: boolean) => {
+  const fetchMoviesPage = async (offset: number, append: boolean, signal?: AbortSignal) => {
     if (append) setLoadingMore(true);
     else setLoading(true);
     try {
@@ -95,9 +95,14 @@ export function SpanishMoviesCatalogSection() {
         offset: String(offset)
       });
 
-      const qTrim = query.trim();
+      const qTrim = query.trim().replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
       if (qTrim.length >= 2) {
-        qs.set('title', `ilike.*${qTrim}*`);
+        const qNoAccent = qTrim.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        if (qNoAccent.toLowerCase() !== qTrim.toLowerCase()) {
+          qs.set('or', `(title.ilike.*${qTrim}*,title.ilike.*${qNoAccent}*)`);
+        } else {
+          qs.set('title', `ilike.*${qTrim}*`);
+        }
       }
 
       const res = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
@@ -106,8 +111,10 @@ export function SpanishMoviesCatalogSection() {
           Authorization: `Bearer ${supabaseAnonKey}`,
           Accept: 'application/json',
           Prefer: 'count=exact'
-        }
+        },
+        signal
       });
+      if (signal?.aborted) return;
       if (!res.ok) {
         if (!append) setMovies([]);
         return;
@@ -116,6 +123,7 @@ export function SpanishMoviesCatalogSection() {
       const m = cr.match(/\/(\d+)$/);
       const count = m ? Number(m[1]) : undefined;
       const data = await res.json();
+      if (signal?.aborted) return;
 
       const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
         (row) => !isVideoMarkedUnplayable(row.video_id)
@@ -126,16 +134,27 @@ export function SpanishMoviesCatalogSection() {
         return [...prev, ...cleanRows.filter((r) => !seen.has(r.video_id))];
       });
       if (typeof count === 'number') setTotalForActive(count);
-    } catch {
+    } catch (err: any) {
+      if (err?.name === 'AbortError' || signal?.aborted) return;
       if (!append) setMovies([]);
     } finally {
-      setLoading(false);
-      setLoadingMore(false);
+      if (!signal?.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
     }
   };
 
   useEffect(() => {
-    void fetchMoviesPage(0, false);
+    const controller = new AbortController();
+    const delayMs = query.trim().length > 0 ? 280 : 0;
+    const timer = window.setTimeout(() => {
+      void fetchMoviesPage(0, false, controller.signal);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [genreId, query]);
 

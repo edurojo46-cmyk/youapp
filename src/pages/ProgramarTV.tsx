@@ -1845,16 +1845,6 @@ export default function ProgramarTV() {
           >
             REMOTE #{myTvCode}
           </button>
-          <button
-            type="button"
-            className="mitv-nav-btn"
-            onClick={() => navigate('/search')}
-            title="Buscar en YOUAPP"
-            aria-label="Buscar"
-            style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', padding: '7px 10px' }}
-          >
-            <Search size={16} />
-          </button>
         </nav>
 
         <TvUserSessionMenu variant="glass" />
@@ -2855,7 +2845,7 @@ export default function ProgramarTV() {
                   });
                 }}
                 aria-pressed={isViewingCine}
-                title={isViewingCine ? 'Volver a MiTV' : 'Ver catálogo de 4.967 películas en español'}
+                title={isViewingCine ? 'Volver a MiTV' : 'Ver catálogo de Cine completo en español'}
                 style={
                   isViewingCine
                     ? {
@@ -3939,7 +3929,7 @@ export default function ProgramarTV() {
           color: #ffffff;
         }
         .mitv-smartbar-slot .bv-native-scrub-row {
-          border-bottom-color: rgba(255, 255, 255, 0.14);
+          display: none !important;
         }
         .mitv-smartbar-slot .bv-mono-time,
         .mitv-smartbar-slot .bv-tl-time,
@@ -4439,6 +4429,11 @@ export default function ProgramarTV() {
         }
         .mitv-bookmarklet-pill:hover {
           background: #0071e3;
+        }
+        @media (max-width: 768px) {
+          .mitv-bookmarklet-pill {
+            display: none !important;
+          }
         }
         .mitv-grid-card {
           padding: 16px 20px 18px;

@@ -497,7 +497,12 @@ export const AvatarSummaryOverlay: React.FC = () => {
     }
     stopSpeechAndTimers();
     const myNonce = playNonceRef.current;
-    setBeatIdx(idx);
+    // Si la voz está silenciada, mostrar el texto de inmediato; si habla Antonia,
+    // sincronizar el cambio de texto con el milisegundo exacto de audio.onplaying (0 desfase).
+    if (voiceMutedRef.current) {
+      setBeatIdx(idx);
+      setLoading(false);
+    }
     setIsPaused(false);
     const beat = list[idx];
 
@@ -531,6 +536,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
 
     const speakWithBrowserFallback = () => {
       if (!openRef.current || playNonceRef.current !== myNonce) return;
+      setBeatIdx(idx);
+      setLoading(false);
       const canSpeak =
         !voiceMutedRef.current &&
         typeof window !== 'undefined' &&
@@ -577,7 +584,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
         void ensurePiperVoiceReady();
       }
       const prefetchAudioBlob = async (text: string): Promise<string | null> => {
-        const url = await synthesizePiperBlobUrl(text);
+        // Voz oficial de Antonia (Deepgram Aura-2 es-AR) siempre en el Resumen
+        const url = await synthesizePiperBlobUrl(text, 'Antonia');
         if (!url) return null;
         if (url.startsWith('blob:')) return url;
         try {
@@ -617,6 +625,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
         piperAudioRef.current = audio;
         audio.onplaying = () => {
           if (!openRef.current || playNonceRef.current !== myNonce) return;
+          setBeatIdx(idx);
+          setLoading(false);
           muteAndSyncVideoOnSpeechStart();
           setIsSpeaking(true);
         };
@@ -700,7 +710,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         SMART_SUMMARY_RAM_CACHE.set(vid, warmBeats);
         setBeats(warmBeats);
         beatsRef.current = warmBeats;
-        setLoading(false);
+        if (voiceMutedRef.current) setLoading(false);
         playBeat(0);
         return;
       }
@@ -716,7 +726,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         SMART_SUMMARY_RAM_CACHE.set(vid, warmBeats);
         setBeats(warmBeats);
         beatsRef.current = warmBeats;
-        setLoading(false);
+        if (voiceMutedRef.current) setLoading(false);
         playBeat(0);
         return;
       }

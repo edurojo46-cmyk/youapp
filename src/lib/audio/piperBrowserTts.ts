@@ -165,11 +165,11 @@ export function ensurePiperVoiceReady(): Promise<boolean> {
  * URL directa de audio MP3 en español claro (Edge Function `lecturas-rss?mode=tts`, US$ 0).
  * Funciona 100 % idéntico en iPhone, Android y PC sin depender de voces rotas del celular ni descargas WASM.
  */
-export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | null {
+export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR', voiceOverride?: string): string | null {
   const clean = normalizeSpanishForSpeech(text).slice(0, 720);
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!clean || !base) return null;
-  const voice = loadPiperProfileConfig().voice || 'Antonia';
+  const voice = voiceOverride || loadPiperProfileConfig().voice || 'Antonia';
   const effectiveLang = voice === 'Espana' ? 'es-ES' : voice === 'Mexico' ? 'es-MX' : lang;
   const edgeVoiceParam =
     voice === 'ElenaNeural'
@@ -185,9 +185,10 @@ export function buildCloudSpanishTtsUrl(text: string, lang = 'es-AR'): string | 
 /**
  * Sintetiza una frase en español con voz en la nube (o devuelve null para usar voz nativa Elena/Tomás del dispositivo).
  */
-export async function synthesizePiperBlobUrl(text: string): Promise<string | null> {
+export async function synthesizePiperBlobUrl(text: string, voiceOverride?: string): Promise<string | null> {
   const clean = normalizeSpanishForSpeech(text);
   if (!clean) return null;
+  if (voiceOverride) return buildCloudSpanishTtsUrl(clean, 'es-AR', voiceOverride);
   const v = loadPiperProfileConfig().voice;
   if (v === 'Dispositivo' || v === 'DispositivoMasculino') return null;
   return buildCloudSpanishTtsUrl(clean, 'es-AR');

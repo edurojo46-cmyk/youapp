@@ -2863,7 +2863,54 @@ export default function ProgramarTV() {
 
             {isViewingCine && (
               <div style={{ marginTop: 10 }}>
-                <SpanishMoviesCatalogSection />
+                <SpanishMoviesCatalogSection
+                  onSelectMovie={(movie) => {
+                    const incoming: MiTvItem = {
+                      id: `mitv-cine-${movie.videoId}-${Date.now().toString(36)}`,
+                      provider: 'youtube',
+                      providerId: movie.videoId,
+                      title: movie.title,
+                      author: movie.author || 'Cine YOUAPP',
+                      thumbnailUrl: movie.thumbnailUrl || `https://i.ytimg.com/vi/${movie.videoId}/hqdefault.jpg`,
+                      sourceUrl: `https://www.youtube.com/watch?v=${movie.videoId}`,
+                      slot: 'Ahora',
+                      addedAt: new Date().toISOString()
+                    };
+                    setWorkspace((prev) => {
+                      const targetChannelId = prev.channels.some((c) => c.id === prev.activeChannelId)
+                        ? prev.activeChannelId
+                        : prev.channels[0]?.id;
+                      const nextWs: MiTvWorkspace = {
+                        ...prev,
+                        activeChannelId: targetChannelId || prev.activeChannelId,
+                        channels: prev.channels.map((ch) => {
+                          if (ch.id !== targetChannelId) return ch;
+                          const existingIdx = ch.items.findIndex(
+                            (x) => x.provider === 'youtube' && x.providerId === movie.videoId
+                          );
+                          if (existingIdx >= 0) {
+                            const existing = ch.items[existingIdx];
+                            const rest = ch.items.filter((_, idx) => idx !== existingIdx);
+                            return { ...ch, items: [existing, ...rest], updatedAt: new Date().toISOString() };
+                          }
+                          return { ...ch, items: [incoming, ...ch.items], updatedAt: new Date().toISOString() };
+                        })
+                      };
+                      return saveMiTvWorkspace(nextWs);
+                    });
+                    setSharedChannel(null);
+                    setCastIncomingItem(null);
+                    setIsViewingOfficialLive(false);
+                    setIsViewingCine(false);
+                    setFilterMode('all');
+                    setCurrentIndex(0);
+                    setIsPlaying(true);
+                    usePlayerStore.getState().setIsMuted(false, true);
+                    setSearchParams({}, { replace: true });
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                    setToast(`▶ Reproduciendo película: «${movie.title}»`);
+                  }}
+                />
               </div>
             )}
 

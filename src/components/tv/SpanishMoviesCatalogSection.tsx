@@ -29,7 +29,18 @@ const GENRE_FILTERS = [
   { id: 'cine-mundo', label: 'Cine del Mundo', tag: 'cine-mundo' }
 ] as const;
 
-export function SpanishMoviesCatalogSection() {
+export interface SelectedSpanishMovie {
+  videoId: string;
+  title: string;
+  author: string;
+  thumbnailUrl: string;
+}
+
+interface SpanishMoviesCatalogSectionProps {
+  onSelectMovie?: (movie: SelectedSpanishMovie) => void;
+}
+
+export function SpanishMoviesCatalogSection({ onSelectMovie }: SpanishMoviesCatalogSectionProps = {}) {
   const navigate = useNavigate();
   const [genreId, setGenreId] = useState<string>('all');
   const [query, setQuery] = useState('');
@@ -224,17 +235,29 @@ export function SpanishMoviesCatalogSection() {
             {movies.map((m) => {
               const thumb = m.thumbnail_url || `https://i.ytimg.com/vi/${m.video_id}/hqdefault.jpg`;
               const watchUrl = `https://www.youtube.com/watch?v=${m.video_id}`;
+              const handlePlayMovie = () => {
+                if (onSelectMovie) {
+                  onSelectMovie({
+                    videoId: m.video_id,
+                    title: m.title,
+                    author: m.creator_name || 'Cine YOUAPP',
+                    thumbnailUrl: thumb
+                  });
+                } else {
+                  navigate(`/mitv?add=${encodeURIComponent(watchUrl)}`);
+                }
+              };
               return (
                 <article
                   key={m.video_id}
                   className="smov-card"
                   role="button"
                   tabIndex={0}
-                  onClick={() => navigate(`/mitv?add=${encodeURIComponent(watchUrl)}`)}
+                  onClick={handlePlayMovie}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
-                      navigate(`/mitv?add=${encodeURIComponent(watchUrl)}`);
+                      handlePlayMovie();
                     }
                   }}
                 >

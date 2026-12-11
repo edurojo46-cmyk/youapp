@@ -66,6 +66,34 @@ export interface PiperProfileConfig {
 
 const STORAGE_KEY = 'youapp_piper_profile_v1';
 
+export const VALID_PIPER_VOICES: readonly PiperStudioVoice[] = [
+  'DanielaAR',
+  'Elite',
+  'Leon',
+  'Valerio',
+  'Javier',
+  'Selena',
+  'Valentina',
+  'Antonia',
+  'Kore',
+  'Charon',
+  'Puck',
+  'Zephyr',
+  'Carina',
+  'Alvaro',
+  'Celeste',
+  'Estrella',
+  'Sirio',
+  'Nestor',
+  'Dispositivo',
+  'DispositivoMasculino',
+  'Argentina',
+  'Espana',
+  'Mexico',
+  'ElenaNeural',
+  'TomasNeural'
+];
+
 export const DEFAULT_PIPER_CONFIG: PiperProfileConfig = {
   userName: '',
   ageRange: '',
@@ -99,34 +127,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
       !parsed?.voiceExplicitV2 && (!parsed?.voice || parsed.voice === 'DanielaAR')
         ? 'Antonia'
         : String(parsed?.voice || 'Antonia');
-    const validVoices: PiperStudioVoice[] = [
-      'DanielaAR',
-      'Elite',
-      'Leon',
-      'Valerio',
-      'Javier',
-      'Selena',
-      'Valentina',
-      'Antonia',
-      'Kore',
-      'Charon',
-      'Puck',
-      'Zephyr',
-      'Carina',
-      'Alvaro',
-      'Celeste',
-      'Estrella',
-      'Sirio',
-      'Nestor',
-      'Dispositivo',
-      'DispositivoMasculino',
-      'Argentina',
-      'Espana',
-      'Mexico',
-      'ElenaNeural',
-      'TomasNeural'
-    ];
-    const voice: PiperStudioVoice = validVoices.includes(rawVoice as PiperStudioVoice)
+    const voice: PiperStudioVoice = VALID_PIPER_VOICES.includes(rawVoice as PiperStudioVoice)
       ? (rawVoice as PiperStudioVoice)
       : 'Antonia';
     const rawAge = String(parsed?.ageRange || '');
@@ -160,36 +161,13 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
 }
 
 export function savePiperProfileConfig(cfg: PiperProfileConfig): PiperProfileConfig {
-  const validVoices: PiperStudioVoice[] = [
-    'DanielaAR',
-    'Elite',
-    'Leon',
-    'Valerio',
-    'Javier',
-    'Selena',
-    'Valentina',
-    'Antonia',
-    'Carina',
-    'Alvaro',
-    'Celeste',
-    'Estrella',
-    'Sirio',
-    'Nestor',
-    'Dispositivo',
-    'DispositivoMasculino',
-    'Argentina',
-    'Espana',
-    'Mexico',
-    'ElenaNeural',
-    'TomasNeural'
-  ];
   const validAges: PiperAgeRange[] = ['', '13-17', '18-29', '30-44', '45-59', '60+'];
   const validGenders: PiperGender[] = ['', 'masculino', 'femenino', 'otro'];
   const clean: PiperProfileConfig = {
     userName: String(cfg.userName || '').trim().slice(0, 40),
     ageRange: validAges.includes(cfg.ageRange) ? cfg.ageRange : '',
     gender: validGenders.includes(cfg.gender) ? cfg.gender : '',
-    voice: validVoices.includes(cfg.voice) ? cfg.voice : 'Antonia',
+    voice: VALID_PIPER_VOICES.includes(cfg.voice) ? cfg.voice : 'Antonia',
     hostEnabled: cfg.hostEnabled !== false,
     city: ARGENTINA_CITIES[cfg.city] ? cfg.city : 'caba',
     includeWeather: Boolean(cfg.includeWeather),

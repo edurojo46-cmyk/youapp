@@ -23,6 +23,9 @@ const OFFICIAL_LIVE_TV_FEEDS: LiveTvChannelDef[] = [
   { channelId: "UC6pJGaMdx5Ter_8zYbLoRgA", name: "Blender", category: "Streams en Vivo" },
   { channelId: "UCWSfXECGo1qK_H7SXRaUSMg", name: "Gelatina", category: "Streams en Vivo" },
   { channelId: "UCC1kfsMJko54AqxtcFECt-A", name: "Urbana Play 104.3", category: "Streams en Vivo" },
+  { channelId: "UCvCTWHCbBC0b9UIeLeNs8ug", name: "Vorterix", category: "Streams en Vivo" },
+  { channelId: "UC-40U87JsevMIMn7PMw4jPw", name: "Neura Media", category: "Streams en Vivo" },
+  { channelId: "UCxHSIJgKZ8xVXwLGaGZEmKg", name: "Cenital", category: "Streams en Vivo" },
 
   // TV DE AIRE
   { channelId: "UChxGASjdNEYHhVKpl667Huw", name: "Telefe Noticias", category: "TV de Aire" },

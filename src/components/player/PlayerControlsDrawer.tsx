@@ -1548,7 +1548,8 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     // 0B. ENRUTADOR SEMÁNTICO UNIFICADO V2 (Saltos Inteligentes + Sub-bóvedas exactas + DJ Puente, 0 IA)
     const unifiedPlayerRoute = resolveAtlasUnifiedRoute(clean, {
       context: 'player',
-      currentTrackTitle: currentBlock?.contentItem?.title
+      currentTrackTitle:
+        quickSaveItem?.title || usePlayerStore.getState().currentBlock?.contentItem?.title
     });
     if (unifiedPlayerRoute.kind === 'smart_jump') {
       if (unifiedPlayerRoute.jump.kind === 'story') {

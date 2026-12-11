@@ -1411,7 +1411,7 @@ Deno.serve(async (req: Request) => {
                   }
                 }
               }),
-              signal: AbortSignal.timeout(12000)
+              signal: AbortSignal.timeout(24000)
             }
           );
 

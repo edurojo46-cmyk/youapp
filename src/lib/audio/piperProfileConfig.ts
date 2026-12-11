@@ -29,6 +29,9 @@ export type PiperStudioVoice =
   | 'Selena'
   | 'Valentina'
   | 'Antonia'
+  | 'Kore'
+  | 'Charon'
+  | 'Puck'
   | 'Carina'
   | 'Alvaro'
   | 'Celeste'
@@ -104,6 +107,9 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
       'Selena',
       'Valentina',
       'Antonia',
+      'Kore',
+      'Charon',
+      'Puck',
       'Carina',
       'Alvaro',
       'Celeste',

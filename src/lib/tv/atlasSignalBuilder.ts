@@ -851,7 +851,8 @@ async function queryAtlasSemanticRpc(
   limit = 36,
   minSec: number | null = null,
   maxSec: number | null = null,
-  requireSpanish = false
+  requireSpanish = false,
+  onlyMusic = false
 ): Promise<AtlasDraftVideo[]> {
   try {
     const res = await fetch(`${supabaseUrl}/rest/v1/rpc/atlas_semantic_search_v1`, {
@@ -872,8 +873,36 @@ async function queryAtlasSemanticRpc(
     if (!res.ok) return [];
     const rows = await res.json();
     if (!Array.isArray(rows)) return [];
+    const NON_MUSIC_BLOCK_TAGS = new Set([
+      'economia',
+      'economia-curada',
+      'deportes',
+      'deportes-curado',
+      'politica',
+      'noticias',
+      'cocina',
+      'salud',
+      'salud-curado',
+      'tutorial-curado',
+      'doc-curado',
+      'documentales',
+      'pensamiento-curado',
+      'cine-oro',
+      'gemini-rechazado-v1',
+      'hablado-excluido'
+    ]);
     return rows
-      .filter((r: any) => typeof r?.video_id === 'string' && /^[A-Za-z0-9_-]{11}$/.test(r.video_id))
+      .filter((r: any) => {
+        if (typeof r?.video_id !== 'string' || !/^[A-Za-z0-9_-]{11}$/.test(r.video_id)) return false;
+        if (onlyMusic) {
+          const tags: string[] = Array.isArray(r?.tags) ? r.tags : [];
+          const hasMusicTag = tags.includes('musica') || tags.includes('musica-curada') || tags.includes('joya-oculta');
+          if (!hasMusicTag && tags.some((t) => NON_MUSIC_BLOCK_TAGS.has(t))) return false;
+          if (tags.length > 0 && !hasMusicTag) return false;
+          if (isNonMusicTalkOrInterview(String(r.title || ''), String(r.creator_name || ''))) return false;
+        }
+        return true;
+      })
       .map((r: any): AtlasDraftVideo => {
         const ts = parsePublishedTimestamp(r.published_at);
         return {
@@ -2208,7 +2237,14 @@ export async function buildAtlasDraftSignal(opts: {
   const [rpcSemanticRows, curatedDocRows, officialChRows, styleIndexRows, baseIndexRows] = await Promise.all([
     isGenericMovieQuery || (effectiveStyle === 'noticias' && axes.era !== 'retro')
       ? Promise.resolve([])
-      : queryAtlasSemanticRpc(cleanTopic, 40, rpcMinSec, rpcMaxSec, preferredIndexLang === 'es'),
+      : queryAtlasSemanticRpc(
+          cleanTopic,
+          40,
+          rpcMinSec,
+          rpcMaxSec,
+          preferredIndexLang === 'es',
+          effectiveStyle === 'musica'
+        ),
     isGenericMovieQuery
       ? fastMoviesQuery()
       : effectiveStyle === 'documental'
@@ -2237,7 +2273,14 @@ export async function buildAtlasDraftSignal(opts: {
         : Promise.resolve([]),
     isGenericMovieQuery
       ? Promise.resolve([])
-      : queryYouAppIndexStrict(cleanTopic, keywords, 45, undefined, newsMaxAgeDays, preferredIndexLang)
+      : queryYouAppIndexStrict(
+          cleanTopic,
+          keywords,
+          45,
+          effectiveStyle === 'musica' ? 'musica' : undefined,
+          newsMaxAgeDays,
+          preferredIndexLang
+        )
   ]);
   pushSemanticUnique(curatedDocRows);
   pushSemanticUnique(officialChRows);
@@ -3125,6 +3168,13 @@ const NON_MUSIC_TALK_OR_INTERVIEW_RE =
  */
 export function isNonMusicTalkOrInterview(rawTitle: string, rawChannel = ''): boolean {
   const combined = `${String(rawTitle || '')} ${String(rawChannel || '')}`;
+  if (
+    /\b(trading|tradings|padel|p[aá]del|world\s+padel\s+tour|mejora\s+tu\s+padel|nutricionista|finanzas|cripto|compuestos\s+podcast|el\s+podcast\s+de|vivir\s+del\s+trading)\b/i.test(
+      combined
+    )
+  ) {
+    return true;
+  }
   return NON_MUSIC_TALK_OR_INTERVIEW_RE.test(combined);
 }
 

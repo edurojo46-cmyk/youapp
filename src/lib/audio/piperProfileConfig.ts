@@ -29,10 +29,6 @@ export type PiperStudioVoice =
   | 'Selena'
   | 'Valentina'
   | 'Antonia'
-  | 'Kore'
-  | 'Charon'
-  | 'Puck'
-  | 'Zephyr'
   | 'Carina'
   | 'Alvaro'
   | 'Celeste'
@@ -75,10 +71,6 @@ export const VALID_PIPER_VOICES: readonly PiperStudioVoice[] = [
   'Selena',
   'Valentina',
   'Antonia',
-  'Kore',
-  'Charon',
-  'Puck',
-  'Zephyr',
   'Carina',
   'Alvaro',
   'Celeste',

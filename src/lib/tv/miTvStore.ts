@@ -367,14 +367,13 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     id: 'live-luzu',
     provider: 'youtube_live',
     providerId: 'UCTHaNTsP7hsVgBxARZTuajw',
-    liveVideoId: 'KD962aPwewY',
     title: 'LUZU TV · En Vivo',
     author: 'LUZU TV',
-    thumbnailUrl: 'https://i.ytimg.com/vi/KD962aPwewY/hqdefault.jpg',
+    thumbnailUrl: '',
     sourceUrl: 'https://www.youtube.com/@luzutv/live',
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
-    addedAt: '2026-11-22T00:00:00.000Z'
+    addedAt: '2026-12-11T00:00:00.000Z'
   },
   {
     id: 'live-eldestape',
@@ -526,6 +525,42 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
     addedAt: '2026-12-07T00:00:00.000Z'
+  },
+  {
+    id: 'live-vorterix',
+    provider: 'youtube_live',
+    providerId: 'UCvCTWHCbBC0b9UIeLeNs8ug',
+    title: 'Vorterix · En Vivo',
+    author: 'Vorterix',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/@VorterixOficial/live',
+    slot: 'En vivo',
+    liveCategory: 'Streams en Vivo',
+    addedAt: '2026-12-11T00:00:00.000Z'
+  },
+  {
+    id: 'live-neura',
+    provider: 'youtube_live',
+    providerId: 'UC-40U87JsevMIMn7PMw4jPw',
+    title: 'Neura Media · En Vivo',
+    author: 'Neura Media',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/@NeuraMedia/live',
+    slot: 'En vivo',
+    liveCategory: 'Streams en Vivo',
+    addedAt: '2026-12-11T00:00:00.000Z'
+  },
+  {
+    id: 'live-cenital',
+    provider: 'youtube_live',
+    providerId: 'UCxHSIJgKZ8xVXwLGaGZEmKg',
+    title: 'Cenital · En Vivo',
+    author: 'Cenital',
+    thumbnailUrl: '',
+    sourceUrl: 'https://www.youtube.com/@cenitalcom/live',
+    slot: 'En vivo',
+    liveCategory: 'Streams en Vivo',
+    addedAt: '2026-12-11T00:00:00.000Z'
   }
 ];
 

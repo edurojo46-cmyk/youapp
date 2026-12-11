@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, SyntheticEvent } from 'react';
 
 interface SignalMosaicCoverProps {
   thumbs: string[];
@@ -6,11 +6,29 @@ interface SignalMosaicCoverProps {
 }
 
 /**
- * Convierte hqdefault.jpg (4:3 con barras negras arriba/abajo incrustadas por YouTube)
- * a mqdefault.jpg (16:9 puro SIN barras negras) para que el mosaico quede 100 % limpio.
+ * Normaliza miniaturas de YouTube a mqdefault.jpg (16:9 puro SIN barras negras
+ * y sin variantes custom que YouTube bloquea con ERR_BLOCKED_BY_ORB).
  */
 function toBorderlessThumb(url: string): string {
+  const ytCustom = url.match(/https?:\/\/i\.ytimg\.com\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\/(?:hq720_custom|hqdefault|sddefault|maxresdefault)[^"'\s]*/i);
+  if (ytCustom?.[1]) {
+    return `https://i.ytimg.com/vi/${ytCustom[1]}/mqdefault.jpg`;
+  }
   return url.replace(/\/hqdefault\.jpg(\?.*)?$/i, '/mqdefault.jpg$1');
+}
+
+function handleMosaicImgError(e: SyntheticEvent<HTMLImageElement>) {
+  const img = e.currentTarget;
+  const stage = img.dataset.fbStage || '0';
+  if (stage === '0') {
+    img.dataset.fbStage = '1';
+    const m = img.src.match(/\/vi(?:_webp)?\/([A-Za-z0-9_-]{11})\//);
+    if (m?.[1]) {
+      img.src = `https://i.ytimg.com/vi/${m[1]}/hqdefault.jpg`;
+      return;
+    }
+  }
+  img.style.visibility = 'hidden';
 }
 
 export function extractSignalScheduleThumbs(
@@ -61,7 +79,7 @@ export function SignalMosaicCover({ thumbs, alt }: SignalMosaicCoverProps) {
   if (clean.length === 0) return null;
 
   if (clean.length === 1) {
-    return <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />;
+    return <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />;
   }
 
   if (clean.length === 2) {
@@ -84,10 +102,10 @@ export function SignalMosaicCover({ thumbs, alt }: SignalMosaicCoverProps) {
             borderRight: '1px solid rgba(255, 255, 255, 0.24)'
           }}
         >
-          <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />
+          <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />
         </div>
         <div style={{ overflow: 'hidden', width: '100%', height: '100%' }}>
-          <img src={clean[1]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />
+          <img src={clean[1]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />
         </div>
       </div>
     );
@@ -112,7 +130,7 @@ export function SignalMosaicCover({ thumbs, alt }: SignalMosaicCoverProps) {
           borderRight: '1px solid rgba(255, 255, 255, 0.24)'
         }}
       >
-        <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />
+        <img src={clean[0]} alt={alt} loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />
       </div>
       <div
         style={{
@@ -132,10 +150,10 @@ export function SignalMosaicCover({ thumbs, alt }: SignalMosaicCoverProps) {
             borderBottom: '1px solid rgba(255, 255, 255, 0.24)'
           }}
         >
-          <img src={clean[1]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />
+          <img src={clean[1]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />
         </div>
         <div style={{ overflow: 'hidden', width: '100%', height: '100%' }}>
-          <img src={clean[2]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} />
+          <img src={clean[2]} alt="" loading="lazy" referrerPolicy="no-referrer" style={imgStyle} onError={handleMosaicImgError} />
         </div>
       </div>
     </div>

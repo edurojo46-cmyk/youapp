@@ -369,6 +369,7 @@ export default function ChannelProfile() {
       setExternalProfile(null);
       return;
     }
+    setActiveTab('senales');
     let cancelled = false;
     setExternalProfile({
       id: viewedUidParam,
@@ -747,6 +748,10 @@ export default function ChannelProfile() {
   };
 
   const handleToggleSignalLike = (sigId: string) => {
+    if (isViewingExternalUser && (!user?.id || user.isAnonymous || !user.email)) {
+      showProfileToast('Iniciá sesión para dar Me gusta y guardar tus reacciones');
+      return;
+    }
     const activeInteractions = isViewingExternalUser ? externalInteractions : cloudInteractions;
     const likedInCloudByMe = Boolean(
       user?.id &&
@@ -1865,7 +1870,7 @@ export default function ChannelProfile() {
                       {effectiveBio ||
                         (isGuest
                           ? 'Tu estudio personal de señales en YOUAPP TV.'
-                          : user?.email || 'Creador de señales temáticas en YOUAPP TV.')}
+                          : 'Creador de señales temáticas en YOUAPP TV.')}
                     </p>
                     {isOwner && (
                       <button
@@ -1920,6 +1925,17 @@ export default function ChannelProfile() {
               </div>
 
               <div className="fbp-cta-bar">
+                {isGuest && (
+                  <button
+                    type="button"
+                    className="fbp-btn-primary"
+                    onClick={() => navigate('/login')}
+                    title="Iniciar sesión o crear tu cuenta gratuita en YOUAPP TV"
+                  >
+                    <UserPlus size={13} />
+                    <span>Iniciar sesión</span>
+                  </button>
+                )}
                 {isOwner && (
                   <button
                     type="button"
@@ -2107,7 +2123,7 @@ export default function ChannelProfile() {
                 </span>
                 <em>·</em>
                 <span>
-                  <strong>{followedCount}</strong> seguidos
+                  <strong>{Math.max(followedCount, cloudFollowing.length)}</strong> seguidos
                 </span>
                 {recentCheckpoints.length > 0 && (
                   <>
@@ -2609,7 +2625,7 @@ export default function ChannelProfile() {
                                         signalName={sig.name}
                                         canPaste={isOwner}
                                         onNotice={showProfileToast}
-                                        style={{ position: 'absolute', top: 8, left: 8, zIndex: 8 }}
+                                        style={{ position: 'absolute', top: 8, right: 8, zIndex: 8 }}
                                       />
                                     )}
                                   <SignalCardMenu
@@ -2858,7 +2874,9 @@ export default function ChannelProfile() {
 
               {ownerNotes.length === 0 ? (
                 <p className="fbp-owner-empty">
-                  Todavía no publicaste comentarios. Todo lo que escribas acá lo ven tus visitantes como voz oficial del dueño del perfil.
+                  {isOwner
+                    ? 'Todavía no publicaste comentarios. Todo lo que escribas acá lo ven tus visitantes como voz oficial del dueño del perfil.'
+                    : 'Este creador todavía no publicó comentarios.'}
                 </p>
               ) : (
                 <div className="fbp-notes-list">
@@ -2993,7 +3011,7 @@ export default function ChannelProfile() {
                     }}
                   >
                     <div style={{ fontSize: '20px', fontWeight: 700, color: '#f472b6' }}>
-                      {myWaveSummary?.totalFollowers ?? 0}
+                      {Math.max(myWaveSummary?.totalFollowers ?? 0, cloudFollowers.length)}
                     </div>
                     <div style={{ fontSize: '11px', color: '#94a3b8' }}>Seguidores</div>
                   </div>

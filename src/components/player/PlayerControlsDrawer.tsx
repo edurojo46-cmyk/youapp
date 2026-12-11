@@ -1087,6 +1087,21 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     const words = low.split(/\s+/).filter(Boolean);
     const isShortCmd = words.length <= 4;
 
+    // -1) MODO ESCRIBIR POR VOZ ("escribir", "escrito", "modo escribir", "teclado")
+    if (
+      isShortCmd &&
+      /^(?:atlas\s+)?(?:quiero\s+|abrir\s+|pon(?:e|er)?\s+)?(?:modo\s+)?(?:escribir|escrito|teclado)(?:\s+a\s+atlas)?$/.test(
+        low.trim()
+      )
+    ) {
+      window.dispatchEvent(new CustomEvent('youapp:open-studio-write'));
+      const msg = 'Listo, escribí tu pedido.';
+      pushAtlasVoiceTurn('atlas', msg);
+      showAtlasVoiceBanner('⌨️ Modo escribir abierto — escribí tu pedido', undefined, 3200);
+      void speakPiperHostLine(msg, true);
+      return;
+    }
+
     // 0) AGENDA & MÚSICA-ALARMA POR VOZ ("agendame a las 18 horas psicólogo" -> avisa con música a las 17:00)
     const parsedAlarm = parseVoiceAlarmOrder(clean);
     if (parsedAlarm) {

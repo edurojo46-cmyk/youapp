@@ -881,7 +881,23 @@ export default function MiSenal1() {
   const [studioModeOpen, setStudioModeOpen] = useState(false);
   const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
   const [studioSearchText, setStudioSearchText] = useState('');
+  const studioWriteInputRef = useRef<HTMLInputElement | null>(null);
   const studioSwipeStartYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const onOpenStudioWrite = () => {
+      setStudioModeOpen(true);
+      window.setTimeout(() => {
+        const el = studioWriteInputRef.current;
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          el.focus();
+        }
+      }, 140);
+    };
+    window.addEventListener('youapp:open-studio-write', onOpenStudioWrite);
+    return () => window.removeEventListener('youapp:open-studio-write', onOpenStudioWrite);
+  }, []);
   const [studioBgTrack, setStudioBgTrack] = useState<BackgroundAudioTrack | null>(() =>
     getBackgroundAudioTrack()
   );
@@ -6085,6 +6101,7 @@ export default function MiSenal1() {
               >
                 <Search size={13} color="#38bdf8" style={{ flexShrink: 0 }} />
                 <input
+                  ref={studioWriteInputRef}
                   type="text"
                   value={studioSearchText}
                   onChange={(e) => setStudioSearchText(e.target.value)}

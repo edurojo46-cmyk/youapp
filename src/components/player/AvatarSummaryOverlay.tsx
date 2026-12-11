@@ -382,9 +382,45 @@ export const AvatarSummaryOverlay: React.FC = () => {
   const fallbackTimerRef = useRef<number | null>(null);
   const wasVideoMutedRef = useRef(false);
   const piperAudioRef = useRef<HTMLAudioElement | null>(null);
+  const sharedSummaryAudioRef = useRef<HTMLAudioElement | null>(null);
+  const summaryDspAttachedRef = useRef(false);
   const piperAudioUrlRef = useRef<string | null>(null);
   const playNonceRef = useRef(0);
   const piperPrefetchRef = useRef<Map<number, Promise<string | null>>>(new Map());
+
+  const SILENT_UNLOCK_WAV =
+    'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+
+  const getOrUnlockSummaryAudio = (): HTMLAudioElement => {
+    if (!sharedSummaryAudioRef.current) {
+      const el = new Audio();
+      el.preload = 'auto';
+      (el as any).playsInline = true;
+      sharedSummaryAudioRef.current = el;
+    }
+    return sharedSummaryAudioRef.current;
+  };
+
+  const unlockSummaryAudioInGesture = () => {
+    try {
+      const el = getOrUnlockSummaryAudio();
+      el.src = SILENT_UNLOCK_WAV;
+      el.volume = 0.01;
+      const p = el.play();
+      if (p && typeof p.then === 'function') {
+        void p
+          .then(() => {
+            el.pause();
+            el.volume = 1;
+          })
+          .catch(() => {
+            el.volume = 1;
+          });
+      }
+    } catch {
+      // ignore
+    }
+  };
 
   const currentPlayingBlock = usePlayerStore((s) => s.currentBlock);
 
@@ -619,9 +655,22 @@ export const AvatarSummaryOverlay: React.FC = () => {
           return;
         }
         piperAudioUrlRef.current = audioUrl.startsWith('blob:') ? audioUrl : null;
-        const audio = new Audio(audioUrl);
+        const audio = getOrUnlockSummaryAudio();
+        audio.onplaying = null;
+        audio.onended = null;
+        audio.onerror = null;
+        try {
+          audio.pause();
+        } catch {
+          // ignore
+        }
+        audio.volume = 1;
+        audio.src = audioUrl;
         audio.playbackRate = getStudioSpeechPlaybackRate();
-        const detachDsp = attachAtlasStudioMastering(audio, audioUrl);
+        if (!summaryDspAttachedRef.current && audioUrl.startsWith('blob:')) {
+          attachAtlasStudioMastering(audio, audioUrl);
+          summaryDspAttachedRef.current = true;
+        }
         piperAudioRef.current = audio;
         audio.onplaying = () => {
           if (!openRef.current || playNonceRef.current !== myNonce) return;
@@ -631,16 +680,13 @@ export const AvatarSummaryOverlay: React.FC = () => {
           setIsSpeaking(true);
         };
         audio.onended = () => {
-          detachDsp();
           setIsSpeaking(false);
           advanceNext();
         };
         audio.onerror = () => {
-          detachDsp();
           speakWithBrowserFallback();
         };
         void audio.play().catch(() => {
-          detachDsp();
           speakWithBrowserFallback();
         });
       });
@@ -859,6 +905,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         return;
       }
       const detail = (ev as CustomEvent<AvatarSummaryPayload>).detail || {};
+      unlockSummaryAudioInGesture();
       void buildAndLaunch(detail);
     };
     window.addEventListener(AVATAR_EVENT, handler);

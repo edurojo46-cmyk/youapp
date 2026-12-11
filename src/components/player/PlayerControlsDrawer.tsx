@@ -1612,6 +1612,26 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
     }
 
+    if (unifiedPlayerRoute.kind === 'genre_vault') {
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner(`💎 Abriendo tu onda curada de ${unifiedPlayerRoute.label}…`, undefined, 0);
+      try {
+        const gemRes = await buildExquisiteHiddenGemsSignal(12, unifiedPlayerRoute.theme);
+        if (gemRes && gemRes.signal?.schedule?.length) {
+          useSignalStore.getState().setSignal(gemRes.signal, { saveToOwn: false });
+          const okMsg = `Nueva onda de ${unifiedPlayerRoute.label} al aire (${gemRes.signal.schedule.length} temas).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 4500);
+          void speakPiperHostLine(`Te armé una nueva onda de ${unifiedPlayerRoute.label}. Ya está al aire.`, true);
+          return;
+        }
+      } catch {
+        // continuar al fallback
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+
     const directVaultCandidate = matchVaultFromSpokenText(
       clean
         .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
@@ -2303,8 +2323,47 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             void handleAtlasInPlayerVoiceOrder(latest);
           }
         };
-        rec.onerror = () => {
+        rec.onerror = (ev: any) => {
+          const code = String(ev?.error || '');
           setAtlasCmdListening(false);
+          if (code === 'not-allowed' || code === 'permission-denied') {
+            restoreAtlasCmdAudio();
+            showAtlasVoiceBanner('🎙️ Activá el permiso de micrófono en tu navegador.', undefined, 4000);
+            return;
+          }
+          if (code === 'no-speech') {
+            restoreAtlasCmdAudio();
+            showAtlasVoiceBanner('🎙️ No te escuché. Tocá el micrófono y hablá de nuevo.', undefined, 3200);
+            return;
+          }
+          // Si Web Speech falló por red/servicio/audio en móvil, caer automáticamente al micrófono Deepgram
+          if (isAtlasProMicSupported() && (code === 'network' || code === 'service-not-allowed' || code === 'audio-capture')) {
+            atlasCmdRecRef.current = startAtlasProMic({
+              onStart: () => {
+                setAtlasCmdListening(true);
+                showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
+              },
+              onTranscribing: () => {
+                setAtlasCmdListening(false);
+                restoreAtlasCmdAudio();
+                showAtlasVoiceBanner('📡 Entendiendo tu orden…', undefined, 0);
+              },
+              onTranscript: (text) => {
+                showAtlasVoiceBanner(`📡 «${text}»`, undefined, 2500);
+                void handleAtlasInPlayerVoiceOrder(text);
+              },
+              onError: (_c, msg) => {
+                setAtlasCmdListening(false);
+                restoreAtlasCmdAudio();
+                showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 3500);
+              },
+              onEnd: () => {
+                setAtlasCmdListening(false);
+                restoreAtlasCmdAudio();
+              }
+            });
+            return;
+          }
           restoreAtlasCmdAudio();
         };
         rec.onend = () => {
@@ -2319,6 +2378,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       } catch {
         setAtlasCmdListening(false);
         restoreAtlasCmdAudio();
+        showAtlasVoiceBanner('🎙️ No pude abrir el micrófono. Probá de nuevo.', undefined, 3500);
       }
     };
 

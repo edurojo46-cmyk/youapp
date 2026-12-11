@@ -3341,11 +3341,11 @@ export default function Home() {
           inset: -16px;
           z-index: 0;
           background-color: #0e1320;
-          background-image: url('/home-balloons-bg.jpg');
+          background-image: url('/home-waves-bg.jpg');
           background-size: cover;
-          background-position: center 35%;
+          background-position: center center;
           background-repeat: no-repeat;
-          filter: blur(2.5px) brightness(0.74) saturate(1.12);
+          filter: brightness(0.60) contrast(1.08);
           transform: scale(1.02);
           opacity: 1;
           pointer-events: none;
@@ -3357,9 +3357,9 @@ export default function Home() {
           z-index: 1;
           background: linear-gradient(
             180deg,
-            rgba(10, 12, 22, 0.36) 0%,
-            rgba(10, 12, 22, 0.30) 45%,
-            rgba(6, 9, 18, 0.72) 100%
+            rgba(8, 12, 22, 0.56) 0%,
+            rgba(10, 14, 24, 0.48) 45%,
+            rgba(6, 9, 18, 0.78) 100%
           );
           pointer-events: none;
         }

@@ -75,17 +75,11 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
   if (/\bcuarteto\b/.test(s) && s.split(' ').length <= 3) {
     return { id: 'cuarteto', label: 'Cuarteto Cordobés', tag: 'cuarteto-cordobes', maxOffset: 0, isMusic: true };
   }
-  if (/\b(rap\s+(y\s+)?urbano|urbano\s+(y\s+)?rap|musica\s+urbana|hip\s*hop)\b/.test(s)) {
-    return { id: 'rap-urbano', label: 'Rap & Urbano', tag: 'urbano', maxOffset: 5500, isMusic: true };
-  }
   if (/\btrap\b/.test(s) && s.split(' ').length <= 4) {
     return { id: 'trap', label: 'Trap Argentino', tag: 'trap-argentino', maxOffset: 0, isMusic: true };
   }
-  if (/\brap\b/.test(s) && s.split(' ').length <= 4) {
-    return { id: 'rap', label: 'Rap Clásico', tag: 'rap-clasico', maxOffset: 0, isMusic: true };
-  }
-  if (/\b(urbano|urbana)\b/.test(s) && s.split(' ').length <= 4) {
-    return { id: 'urbano', label: 'Urbano & Rap', tag: 'urbano', maxOffset: 5500, isMusic: true };
+  if (/\b(urbano\s+oro|musica\s+urbana|urbano|urbana)\b/.test(s) && !/\brap\b/.test(s) && s.split(' ').length <= 4) {
+    return { id: 'urbano', label: 'Urbano Oro', tag: 'urbano-oro', maxOffset: 0, isMusic: true };
   }
 
   return null;

@@ -124,6 +124,14 @@ import { SignalSecretDiscoveryBanner } from '../components/tv/SignalSecretDiscov
 import { CuratedSignalsDiscoverSection } from '../components/tv/CuratedSignalsDiscoverSection';
 import { SignalPollsDrawer } from '../components/tv/SignalPollsDrawer';
 import { SignalStationHubDrawer } from '../components/tv/SignalStationHubDrawer';
+import { WaveThoughtComposerModal } from '../components/tv/WaveThoughtComposerModal';
+import { WaveThoughtPlayerCard } from '../components/tv/WaveThoughtPlayerCard';
+import {
+  buildWaveThoughtBlock,
+  getWaveThoughtData,
+  isWaveThoughtBlock,
+  type WaveThoughtTemplateId
+} from '../lib/tv/waveThoughtTemplates';
 import {
   SignalClipboardBanner,
   useSignalClipboard
@@ -881,7 +889,63 @@ export default function MiSenal1() {
   const [studioModeOpen, setStudioModeOpen] = useState(false);
   const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
   const [studioSearchText, setStudioSearchText] = useState('');
+  const [thoughtComposerOpen, setThoughtComposerOpen] = useState(false);
+  const [thoughtInsertAfterId, setThoughtInsertAfterId] = useState<string | null>(null);
   const studioWriteInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handleInsertWaveThought = (payload: {
+    text: string;
+    templateId: WaveThoughtTemplateId;
+    speakWithAntonia: boolean;
+  }) => {
+    const liveSig = useSignalStore.getState().activeSignal;
+    if (!liveSig || !Array.isArray(liveSig.schedule)) return;
+    const targetAfterId = thoughtInsertAfterId || currentBlock?.id || liveSig.schedule[0]?.id || null;
+    const afterIdx = targetAfterId
+      ? liveSig.schedule.findIndex((b) => b.id === targetAfterId)
+      : -1;
+    const insertIdx = afterIdx >= 0 ? afterIdx + 1 : Math.min(1, liveSig.schedule.length);
+    const authorLabel =
+      (playerIdentity?.displayName || '').trim() ||
+      (activeSignal?.name ? `Creador de ${activeSignal.name}` : 'Creador YOUAPP');
+    const thoughtBlock = buildWaveThoughtBlock({
+      text: payload.text,
+      templateId: payload.templateId,
+      authorName: authorLabel,
+      speakWithAntonia: payload.speakWithAntonia,
+      position: insertIdx
+    });
+    const nextSchedule = [
+      ...liveSig.schedule.slice(0, insertIdx),
+      thoughtBlock,
+      ...liveSig.schedule.slice(insertIdx)
+    ].map((b, i) => ({ ...b, position: i }));
+    const updatedSig = {
+      ...liveSig,
+      schedule: nextSchedule,
+      updated_at: new Date().toISOString()
+    };
+    useSignalStore.getState().setSignal(updatedSig as any, {
+      saveToOwn: false,
+      preservePlayback: true
+    });
+    setThoughtInsertAfterId(null);
+    setCuratedToast('✨ Onda escrita agregada entre tus videos (tocála para verla ahora).');
+  };
+
+  const handleRemoveWaveThought = (blockId: string) => {
+    const liveSig = useSignalStore.getState().activeSignal;
+    if (!liveSig || !Array.isArray(liveSig.schedule)) return;
+    const nextSchedule = liveSig.schedule
+      .filter((b) => b.id !== blockId)
+      .map((b, i) => ({ ...b, position: i }));
+    if (nextSchedule.length === 0) return;
+    useSignalStore.getState().setSignal(
+      { ...liveSig, schedule: nextSchedule, updated_at: new Date().toISOString() } as any,
+      { saveToOwn: false, preservePlayback: true }
+    );
+    setCuratedToast('Onda escrita quitada de la grilla.');
+  };
   const studioSwipeStartYRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -4840,7 +4904,12 @@ export default function MiSenal1() {
                     nextLabel="⏭ Siguiente video"
                     prevLabel="⏮ Video anterior"
                   >
-                  {currentBlock.contentItem.provider === 'dailymotion' ||
+                  {isWaveThoughtBlock(currentBlock) ? (
+                    <WaveThoughtPlayerCard
+                      block={currentBlock}
+                      onComplete={handleVideoEndedWithContinuousMode}
+                    />
+                  ) : currentBlock.contentItem.provider === 'dailymotion' ||
                   Boolean(extractDailymotionVideoId(currentBlock.contentItem.videoUrl || '')) ? (
                     <DailymotionOfficialPlayer
                       videoIdOrUrl={
@@ -6691,6 +6760,33 @@ export default function MiSenal1() {
                   </button>
                 )}
 
+                <button
+                  type="button"
+                  className="ms-schedule-action-btn"
+                  onClick={() => {
+                    setThoughtInsertAfterId(currentBlock?.id || null);
+                    setThoughtComposerOpen(true);
+                  }}
+                  title="Insertar una Onda Escrita (pensamiento con plantilla) entre dos videos"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    padding: '5px 10px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(56, 189, 248, 0.42)',
+                    background: 'rgba(14, 165, 233, 0.14)',
+                    color: '#e0f2fe',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Sparkles size={12} color="#38bdf8" />
+                  <span>+ Onda escrita</span>
+                </button>
+
               </div>
             </div>
 
@@ -7269,6 +7365,106 @@ export default function MiSenal1() {
                           String((block as any).role || '') === 'repeater_podcast' ||
                           String(block.id || '').startsWith('repeater-podcast-');
 
+                        const thoughtData = getWaveThoughtData(block);
+                        if (thoughtData) {
+                          return (
+                            <div
+                              key={block.id}
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                jumpTo(block.id);
+                                setViewMode('single');
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  jumpTo(block.id);
+                                  setViewMode('single');
+                                }
+                              }}
+                              style={{
+                                position: 'relative',
+                                borderRadius: '18px',
+                                background: thoughtData.template.background,
+                                border: isCurrent
+                                  ? '2px solid #38bdf8'
+                                  : `1px solid ${thoughtData.template.borderColor}`,
+                                padding: '14px 16px',
+                                margin: '4px 0',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '6px',
+                                boxShadow: isCurrent
+                                  ? '0 0 0 3px rgba(56, 189, 248, 0.25), 0 10px 26px rgba(0,0,0,0.35)'
+                                  : '0 6px 18px rgba(0,0,0,0.22)'
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                                <span
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 5,
+                                    fontSize: '10.5px',
+                                    fontWeight: 800,
+                                    letterSpacing: '0.07em',
+                                    color: thoughtData.template.accentColor
+                                  }}
+                                >
+                                  <Sparkles size={11} />
+                                  {isCurrent ? 'EN PANTALLA · ONDA ESCRITA' : 'ONDA ESCRITA'}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label="Quitar Onda escrita"
+                                  title="Quitar de la grilla"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveWaveThought(block.id);
+                                  }}
+                                  style={{
+                                    width: 24,
+                                    height: 24,
+                                    borderRadius: 999,
+                                    border: `1px solid ${thoughtData.template.borderColor}`,
+                                    background: 'rgba(0, 0, 0, 0.24)',
+                                    color: thoughtData.template.textColor,
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
+                              <p
+                                style={{
+                                  margin: 0,
+                                  color: thoughtData.template.textColor,
+                                  fontFamily: thoughtData.template.fontFamily,
+                                  fontSize: '14.5px',
+                                  fontWeight: 700,
+                                  lineHeight: 1.38
+                                }}
+                              >
+                                «{thoughtData.text}»
+                              </p>
+                              <span
+                                style={{
+                                  fontSize: '11px',
+                                  fontWeight: 650,
+                                  color: thoughtData.template.accentColor
+                                }}
+                              >
+                                — {thoughtData.authorName} · {thoughtData.durationSec}s{thoughtData.speakWithAntonia ? ' · 🎙️ Antonia' : ''}
+                              </span>
+                            </div>
+                          );
+                        }
+
                         return (
                           <div
                             key={block.id}
@@ -7727,6 +7923,18 @@ export default function MiSenal1() {
             />
 
             {/* Capa 4 — Datos en vivo (Clima + Dólar AR), Editorial propia y Agenda (.ics) */}
+            <WaveThoughtComposerModal
+              open={thoughtComposerOpen}
+              authorName={
+                (playerIdentity?.displayName || '').trim() ||
+                activeSignal?.name ||
+                'Creador YOUAPP'
+              }
+              afterTitle={currentBlock?.contentItem?.title}
+              onClose={() => setThoughtComposerOpen(false)}
+              onSubmit={handleInsertWaveThought}
+            />
+
             <SignalStationHubDrawer
               signalId={activeSignalKey}
               signalName={activeSignal?.name || 'Mi Señal'}

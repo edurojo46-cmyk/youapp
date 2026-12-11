@@ -207,6 +207,7 @@ export const UserSearchBox: React.FC = () => {
       style={{
         position: 'relative',
         width: '100%',
+        marginTop: '4px',
         marginBottom: '12px',
         zIndex: 40
       }}
@@ -215,17 +216,17 @@ export const UserSearchBox: React.FC = () => {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: '9px',
-          padding: '9px 14px',
+          gap: '10px',
+          padding: '10px 15px',
           borderRadius: '999px',
-          border: '1px solid rgba(255, 255, 255, 0.16)',
-          background: 'rgba(15, 23, 42, 0.54)',
+          border: '1px solid rgba(56, 189, 248, 0.42)',
+          background: 'rgba(15, 23, 42, 0.84)',
           backdropFilter: 'blur(20px) saturate(160%)',
           WebkitBackdropFilter: 'blur(20px) saturate(160%)',
-          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 22px rgba(0, 0, 0, 0.22)'
+          boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 8px 24px rgba(0, 0, 0, 0.32)'
         }}
       >
-        <Search size={15} color="rgba(148, 163, 184, 0.9)" style={{ flexShrink: 0 }} />
+        <Search size={16} color="#38bdf8" style={{ flexShrink: 0 }} />
         <input
           type="text"
           value={query}

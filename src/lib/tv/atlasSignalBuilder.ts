@@ -2056,6 +2056,223 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
 
+  // 0B. Detección multi-artista (ej. "hazme una onda de leon gieco, mercedes sosa y fito paez"):
+  // buscar cada artista por separado (bóveda ATLAS + YouTube) e intercalarlos en round-robin equilibrado.
+  const extractRequestedMultiArtists = (rawInput: string): string[] => {
+    const cleaned = String(rawInput || '')
+      .replace(/^(?:atlas\s+)?(?:por\s+favor\s+)?(?:haceme|hazme|armame|arm[aá]|creame|cre[aá]|tirame|poneme|pon[eé]|quiero|dame|buscame|busc[aá]|pon)\s+/i, '')
+      .replace(/^(?:una?\s+)?(?:onda|se[ñn]al|lista|playlist|mix|m[uú]sica|temas|canciones|videos)\s+(?:de|con|sobre)\s+/i, '')
+      .replace(/^(?:de|con)\s+/i, '')
+      .replace(/[.!?]+$/g, '')
+      .trim();
+    if (!cleaned || !/(?:,|\s+\by\b\s+|\s+\be\b\s+|\s*&\s*)/i.test(cleaned)) return [];
+    // No activar en noticias, cine, deportes o recetas
+    if (/\b(noticias|diario|resumen|clima|d[oó]lar|econom[ií]a|pel[ií]cula|documental|receta|tutorial|partido|f[uú]tbol)\b/i.test(cleaned)) {
+      return [];
+    }
+    // Proteger dúos/bandas con "y" o "&" en su nombre
+    const protectedPairs: Array<[RegExp, string]> = [
+      [/\bGuns\s+N['’]?\s*Roses\b/gi, '__GUNSNROSES__'],
+      [/\bSimon\s*(?:&|y|and)\s*Garfunkel\b/gi, '__SIMONGARFUNKEL__'],
+      [/\bEarth[\s,]+Wind\s*(?:&|y|and)\s*Fire\b/gi, '__EWF__'],
+      [/\bWisin\s+y\s+Yandel\b/gi, '__WISINYANDEL__'],
+      [/\bChino\s+y\s+Nacho\b/gi, '__CHINONACHO__'],
+      [/\bMau\s+y\s+Ricky\b/gi, '__MAURICKY__'],
+      [/\bCali\s+y\s+El\s+Dandee\b/gi, '__CALIDANDEE__'],
+      [/\bRock\s*(?:&|and|y)\s*Roll\b/gi, '__ROCKROLL__'],
+      [/\bR\s*&\s*B\b/gi, '__RNB__']
+    ];
+    let safe = cleaned;
+    for (const [re, tok] of protectedPairs) safe = safe.replace(re, tok);
+
+    const restore = (s: string) =>
+      s
+        .replace(/__GUNSNROSES__/g, "Guns N' Roses")
+        .replace(/__SIMONGARFUNKEL__/g, 'Simon & Garfunkel')
+        .replace(/__EWF__/g, 'Earth Wind & Fire')
+        .replace(/__WISINYANDEL__/g, 'Wisin y Yandel')
+        .replace(/__CHINONACHO__/g, 'Chino y Nacho')
+        .replace(/__MAURICKY__/g, 'Mau y Ricky')
+        .replace(/__CALIDANDEE__/g, 'Cali y El Dandee')
+        .replace(/__ROCKROLL__/g, 'Rock and Roll')
+        .replace(/__RNB__/g, 'R&B');
+
+    const parts = safe
+      .split(/(?:\s*,\s*(?:y\s+|e\s+)?|\s+\by\b\s+|\s+\be\b\s+|\s*&\s*)/i)
+      .map((p) =>
+        restore(p)
+          .replace(/^(?:de|con|a|los|las|el|la)\s+(?=[a-záéíóúñ]{3,}\s+[a-záéíóúñ]{3,})/i, '')
+          .trim()
+      )
+      .filter((p) => {
+        if (p.length < 3 || p.length > 38) return false;
+        const wc = p.split(/\s+/).filter(Boolean).length;
+        if (wc < 1 || wc > 4) return false;
+        if (/^(?:en\s+vivo|oficial|musica|m[uú]sica|canciones|temas|artistas|bandas|tambien|tambi[eé]n|mas|m[aá]s)$/i.test(p)) {
+          return false;
+        }
+        return true;
+      });
+
+    const unique: string[] = [];
+    const seenArt = new Set<string>();
+    for (const p of parts) {
+      const k = normSemantic(p);
+      if (!k || seenArt.has(k)) continue;
+      seenArt.add(k);
+      unique.push(p);
+    }
+    return unique.length >= 2 && unique.length <= 5 ? unique : [];
+  };
+
+  const requestedMultiArtists =
+    effectiveStyle !== 'noticias' && effectiveStyle !== 'documental' && effectiveStyle !== 'pelicula'
+      ? extractRequestedMultiArtists(rawClean)
+      : [];
+
+  if (requestedMultiArtists.length >= 2) {
+    const prettyArtist = (s: string) =>
+      s
+        .split(/\s+/)
+        .map((w) => (w.length <= 2 ? w.toLowerCase() : w[0].toUpperCase() + w.slice(1)))
+        .join(' ');
+    const prettyLabels = requestedMultiArtists.map(prettyArtist);
+    opts.onProgress?.(1, `Armando onda equilibrada de ${prettyLabels.join(', ')}…`);
+
+    const perArtistTarget = Math.max(4, Math.ceil((targetCount + 4) / requestedMultiArtists.length));
+    const artistGroups = await Promise.all(
+      requestedMultiArtists.map(async (artist) => {
+        const artistOut: AtlasDraftVideo[] = [];
+        const localSeen = new Set<string>();
+        const artistNoAccent = artist.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const cleanQueryTerm = artist.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
+        const cleanNoAccent = artistNoAccent.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
+
+        // 1. Buscar en bóveda ATLAS (Supabase youapp_index) primero
+        if (supabaseUrl && supabaseAnonKey && cleanQueryTerm.length >= 3) {
+          try {
+            const orParts = [
+              `title.ilike.*${cleanQueryTerm}*`,
+              `creator_name.ilike.*${cleanQueryTerm}*`
+            ];
+            if (cleanNoAccent.toLowerCase() !== cleanQueryTerm.toLowerCase()) {
+              orParts.push(`title.ilike.*${cleanNoAccent}*`, `creator_name.ilike.*${cleanNoAccent}*`);
+            }
+            const qs = new URLSearchParams({
+              select: 'video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags',
+              provider: 'eq.youtube',
+              embeddable: 'eq.true',
+              tags: 'cs.{musica}',
+              or: `(${orParts.join(',')})`,
+              limit: String(perArtistTarget * 4)
+            });
+            const r = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+              headers: {
+                apikey: supabaseAnonKey,
+                Authorization: `Bearer ${supabaseAnonKey}`,
+                Accept: 'application/json'
+              },
+              signal: AbortSignal.timeout(3500)
+            });
+            if (r.ok) {
+              const rows = (await r.json().catch(() => [])) as any[];
+              for (const row of Array.isArray(rows) ? rows : []) {
+                const vid = String(row?.video_id || '').trim();
+                const title = String(row?.title || '').trim();
+                const ch = String(row?.creator_name || artist).trim();
+                if (!vid || localSeen.has(vid)) continue;
+                if (!isCleanCandidate(vid, title)) continue;
+                if (MUSIC_TV_STUDIO_TALK_RE.test(`${title} ${ch}`) || NEWS_NOTE_NOISE_RE.test(`${title} ${ch}`)) {
+                  continue;
+                }
+                localSeen.add(vid);
+                artistOut.push({
+                  videoId: vid,
+                  title: title.slice(0, 115),
+                  channelName: ch.slice(0, 60),
+                  thumbnailUrl: row?.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
+                  durationSec: Number(row?.duration_seconds || 240),
+                  viewsCount: Number(row?.views || 0),
+                  likesCount: Number(row?.likes || 0),
+                  tags: Array.isArray(row?.tags) ? row.tags : [],
+                  isVerified: true,
+                  role: 'explainer'
+                });
+              }
+            }
+          } catch {
+            // continuar con YouTube gratis
+          }
+        }
+
+        // 2. Completar con YouTube gratis si faltan temas de este artista
+        if (artistOut.length < perArtistTarget + 2) {
+          try {
+            const ytRows = await searchYouTubeVideos(`${cleanQueryTerm} canciones oficial`, perArtistTarget + 6);
+            for (const v of ytRows) {
+              if (!v.videoId || localSeen.has(v.videoId)) continue;
+              if (!isCleanCandidate(v.videoId, v.title)) continue;
+              const hay = `${v.title} ${v.channelTitle || ''}`;
+              if (MUSIC_TV_STUDIO_TALK_RE.test(hay) || NEWS_NOTE_NOISE_RE.test(hay)) continue;
+              localSeen.add(v.videoId);
+              artistOut.push({
+                videoId: v.videoId,
+                title: String(v.title || 'Video').trim().slice(0, 115),
+                channelName: String(v.channelTitle || artist).trim().slice(0, 60),
+                thumbnailUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+                durationSec: parseDurationString(v.durationText),
+                viewsCount: parseViewsCount(v.viewsText),
+                isVerified: Boolean(v.isVerified),
+                role: 'explainer'
+              });
+            }
+          } catch {
+            // ignorar error de red puntual
+          }
+        }
+
+        // Priorizar temas no servidos hoy para frescura real
+        const fresh = artistOut.filter((v) => !isMusicServedRecently(v.videoId, v.title, 3));
+        const rest = artistOut.filter((v) => isMusicServedRecently(v.videoId, v.title, 3));
+        return [...fresh, ...rest];
+      })
+    );
+
+    const nonEmptyGroups = artistGroups.filter((g) => g.length > 0);
+    if (nonEmptyGroups.length >= 2) {
+      const interleaved: AtlasDraftVideo[] = [];
+      const seenMultiArt = new Set<string>();
+      const maxLen = Math.max(0, ...artistGroups.map((g) => g.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const grp of artistGroups) {
+          const cand = grp[i];
+          if (!cand || seenMultiArt.has(cand.videoId)) continue;
+          seenMultiArt.add(cand.videoId);
+          interleaved.push(cand);
+        }
+      }
+
+      if (interleaved.length >= 3) {
+        const finalVideos = interleaved.slice(0, targetCount);
+        const reservePool = interleaved.slice(targetCount, targetCount + 12);
+        const titleMulti = prettyLabels.join(' · ');
+        const draftMultiArt: AtlasDraftSignal = {
+          id: `atlas-multiart-${Date.now().toString(36)}`,
+          title: titleMulti,
+          subtitle: `Onda multi-artista ATLAS (${finalVideos.length} temas · ${prettyLabels.join(', ')})`,
+          topic: cleanTopic,
+          style: 'musica',
+          coverVideoId: finalVideos[0]?.videoId || '',
+          videos: finalVideos,
+          reservePool
+        };
+        writeCachedDraft(draftCacheKey, draftMultiArt);
+        opts.onProgress?.(3, `¡Onda de ${prettyLabels.join(', ')} lista al aire!`);
+        return draftMultiArt;
+      }
+    }
+  }
+
   opts.onProgress?.(0, `Buscando videos reales sobre «${parsed.displayTopic}» en ATLAS…`);
   void ensureLearnedChannelReputation();
 

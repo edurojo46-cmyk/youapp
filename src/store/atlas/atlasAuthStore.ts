@@ -104,7 +104,17 @@ const USER_SCOPED_LOCAL_KEYS = [
   'youapp_search_likes_v1',
   'youapp_saved_custom_channels',
   'youapp_followed_community_signals_v1',
-  'youapp_last_own_signal_id_v1'
+  'youapp_last_own_signal_id_v1',
+  'youapp_profile_avatar_v1',
+  'youapp_profile_cover_v1',
+  'youapp_profile_bio_v1',
+  'youapp_followed_users_v1',
+  'youapp_owner_mood_v1',
+  'youapp_owner_notes_v1',
+  'youapp_signal_posts_v1',
+  'youapp_pinned_signal_v1',
+  'youapp_piper_profile_v1',
+  'youapp_ig_notif_seen_at_v1'
 ];
 
 function clearUserScopedLocalStorage(): void {

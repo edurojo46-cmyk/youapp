@@ -17,10 +17,17 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
   const isRecoveryHash =
     typeof window !== 'undefined' &&
     (window.location.hash.includes('type=recovery') ||
-      new URLSearchParams(window.location.search).get('type') === 'recovery');
+      new URLSearchParams(window.location.search).get('type') === 'recovery' ||
+      location.pathname === '/reset-password');
 
   const [mode, setMode] = useState<'login' | 'register' | 'forgot' | 'reset'>(
-    isRecoveryHash ? 'reset' : location.pathname === '/registro' ? 'register' : 'login'
+    isRecoveryHash
+      ? 'reset'
+      : location.pathname === '/registro' || location.pathname === '/register'
+        ? 'register'
+        : location.pathname === '/forgot-password'
+          ? 'forgot'
+          : 'login'
   );
 
   const [email, setEmail] = useState('');
@@ -57,8 +64,12 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
   };
 
   useEffect(() => {
-    if (location.pathname === '/registro') {
+    if (location.pathname === '/registro' || location.pathname === '/register') {
       setMode('register');
+    } else if (location.pathname === '/reset-password') {
+      setMode('reset');
+    } else if (location.pathname === '/forgot-password') {
+      setMode('forgot');
     } else if (location.pathname === '/login') {
       if (mode === 'register') setMode('login');
     }
@@ -124,7 +135,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
       try {
         setLoading(true);
         const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-          redirectTo: `${window.location.origin}/login`
+          redirectTo: `${window.location.origin}/login?type=recovery`
         });
         if (error) throw error;
         setSuccess('Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.');
@@ -168,10 +179,11 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
           navigate(destination);
         }
       } else if (mode === 'register') {
-        const { data, error } = await supabase.auth.signUp({ 
-          email: cleanEmail, 
+        const { data, error } = await supabase.auth.signUp({
+          email: cleanEmail,
           password,
           options: {
+            emailRedirectTo: `${window.location.origin}/login`,
             data: {
               full_name: cleanName || cleanEmail.split('@')[0]
             }
@@ -323,7 +335,14 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
                     type={showPassword ? 'text' : 'password'}
                     name="password"
                     autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                    placeholder={mode === 'reset' ? 'Nueva contraseña (mín. 6 caracteres)' : 'Contraseña'}
+                    placeholder={
+                      mode === 'reset'
+                        ? 'Nueva contraseña (mín. 6 caracteres)'
+                        : mode === 'register'
+                          ? 'Contraseña (mín. 6 caracteres)'
+                          : 'Contraseña'
+                    }
+                    minLength={mode === 'login' ? undefined : 6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="premium-input"
@@ -354,20 +373,33 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
               )}
 
               {(mode === 'register' || mode === 'reset') && (
-                <div className="input-wrapper">
-                  <Lock size={20} className="input-icon" />
-                  <input 
-                    id="auth-confirm-password"
-                    type={showPassword ? 'text' : 'password'}
-                    name="confirmPassword"
-                    autoComplete="new-password"
-                    placeholder="Confirmar contraseña" 
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    className="premium-input"
-                    required
-                  />
-                </div>
+                <>
+                  <div className="input-wrapper">
+                    <Lock size={20} className="input-icon" />
+                    <input
+                      id="auth-confirm-password"
+                      type={showPassword ? 'text' : 'password'}
+                      name="confirmPassword"
+                      autoComplete="new-password"
+                      placeholder="Confirmar contraseña"
+                      minLength={6}
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      className="premium-input"
+                      required
+                    />
+                  </div>
+                  {(password.length > 0 && password.length < 6) && (
+                    <p style={{ margin: '-4px 4px 0', fontSize: '12px', color: '#fbbf24' }}>
+                      La contraseña debe tener al menos 6 caracteres.
+                    </p>
+                  )}
+                  {(confirmPassword.length > 0 && password !== confirmPassword) && (
+                    <p style={{ margin: '-4px 4px 0', fontSize: '12px', color: '#f87171' }}>
+                      Las contraseñas no coinciden.
+                    </p>
+                  )}
+                </>
               )}
 
             </div>
@@ -455,7 +487,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
           <div className="auth-footer">
             {mode === 'login' && (
               <>
-                <p>¿No tienes una cuenta?</p>
+                <p>¿No tenés cuenta?</p>
                 <button type="button" onClick={() => switchTo('register')} className="toggle-btn">
                   Crear cuenta gratis
                 </button>
@@ -472,7 +504,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
 
             {mode === 'register' && (
               <>
-                <p>¿Ya tienes una cuenta?</p>
+                <p>¿Ya tenés cuenta?</p>
                 <button type="button" onClick={() => switchTo('login')} className="toggle-btn">
                   Inicia sesión aquí
                 </button>

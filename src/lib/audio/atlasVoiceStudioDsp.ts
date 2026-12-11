@@ -34,37 +34,37 @@ function getOrCreateStudioVoiceChain(): { ctx: AudioContext; input: GainNode } |
       hp.frequency.value = 85;
       hp.Q.value = 0.7;
 
-      // 2) Calidez de pecho de estudio (+2.5 dB @ 220 Hz)
+      // 2) Calidez de pecho de estudio FM (+4.2 dB @ 200 Hz, bien perceptible en celular y PC)
       const warmth = ctx.createBiquadFilter();
       warmth.type = 'peaking';
-      warmth.frequency.value = 220;
+      warmth.frequency.value = 200;
       warmth.Q.value = 1.0;
-      warmth.gain.value = 2.5;
+      warmth.gain.value = 4.2;
 
-      // 3) De-Esser suave (-2.2 dB @ 6.5 kHz) para quitar "s" metálicas
+      // 3) De-Esser suave (-2.6 dB @ 6.5 kHz) para quitar "s" metálicas
       const deEsser = ctx.createBiquadFilter();
       deEsser.type = 'peaking';
       deEsser.frequency.value = 6500;
       deEsser.Q.value = 1.8;
-      deEsser.gain.value = -2.2;
+      deEsser.gain.value = -2.6;
 
-      // 4) Aire / presencia limpia (+1.8 dB @ 10.5 kHz)
+      // 4) Aire / presencia limpia (+2.0 dB @ 10.5 kHz)
       const air = ctx.createBiquadFilter();
       air.type = 'highshelf';
       air.frequency.value = 10500;
-      air.gain.value = 1.8;
+      air.gain.value = 2.0;
 
-      // 5) Compresor de locutora FM (voz pareja y firme)
+      // 5) Compresor de locutora FM (voz pareja, cálida y con cuerpo)
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -18;
       comp.knee.value = 12;
-      comp.ratio.value = 3.2;
+      comp.ratio.value = 3.4;
       comp.attack.value = 0.008;
       comp.release.value = 0.18;
 
       // 6) Ganancia de salida controlada
       const out = ctx.createGain();
-      out.gain.value = 1.08;
+      out.gain.value = 1.12;
 
       input.connect(hp);
       hp.connect(warmth);
@@ -173,6 +173,6 @@ export function beginAtlasSpeechDucking(): () => void {
  */
 export function getStudioSpeechPlaybackRate(): number {
   const h = new Date().getHours();
-  if (h >= 21 || h < 7) return 0.96;
-  return 1.01;
+  if (h >= 21 || h < 7) return 0.94;
+  return 0.97;
 }

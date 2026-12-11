@@ -95,6 +95,25 @@ export function markExplicitSignOut(active: boolean): void {
   explicitSignOutActive = active;
 }
 
+/** Borra de forma garantizada todos los tokens de sesión de localStorage e IndexedDB */
+export async function clearAllAuthStorageHard(): Promise<void> {
+  explicitSignOutActive = true;
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(SUPABASE_AUTH_STORAGE_KEY);
+    // Limpiar cualquier key residual sb-*-auth-token*
+    for (let i = window.localStorage.length - 1; i >= 0; i -= 1) {
+      const k = window.localStorage.key(i);
+      if (k && /^sb-.*-auth-token/i.test(k)) {
+        window.localStorage.removeItem(k);
+      }
+    }
+  } catch {
+    // noop
+  }
+  await idbRemove(SUPABASE_AUTH_STORAGE_KEY);
+}
+
 export const SUPABASE_AUTH_STORAGE_KEY = (() => {
   try {
     const ref = new URL(supabaseUrl).hostname.split('.')[0];

@@ -3,6 +3,7 @@ import {
   supabase,
   hasStoredAuthSession,
   markExplicitSignOut,
+  clearAllAuthStorageHard,
   SUPABASE_AUTH_STORAGE_KEY
 } from '../../lib/supabase';
 import { useWatchContinuityStore } from '../../lib/tv/watchContinuityStore';
@@ -26,6 +27,7 @@ export interface AtlasAuthState {
 
 let authSubscriptionInitialized = false;
 let authLifecycleListenersInitialized = false;
+let explicitSignOutInProgress = false;
 const LOCAL_GUEST_STORAGE_KEY = 'youapp_guest_session_id_v1';
 const LOCAL_PROFILE_OVERRIDE_PREFIX = 'youapp_profile_override_v1:';
 const LAST_REGISTERED_USER_KEY = 'youapp_last_registered_user_v1';
@@ -335,9 +337,15 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
           recordAuthDiag(`event:${event}`);
           set({ user: nextUser, loading: false });
         } else if (event === 'SIGNED_OUT') {
+          if (explicitSignOutInProgress) {
+            writeCachedRegisteredUser(null);
+            recordAuthDiag('event:SIGNED_OUT_explicit');
+            set({ user: getOrCreateLocalGuestUser(), loading: false });
+            return;
+          }
           // Verificar si otra pestaña conservó una sesión válida antes de pasar a Invitado TV
           void hasStoredAuthSession().then((stillValid) => {
-            if (stillValid) {
+            if (stillValid && !explicitSignOutInProgress) {
               void recoverSessionWithRetry('signed_out_check');
               return;
             }
@@ -414,11 +422,16 @@ export const useAtlasAuthStore = create<AtlasAuthState>((set, get) => ({
 
   signOut: async () => {
     const prev = get().user;
+    explicitSignOutInProgress = true;
     markExplicitSignOut(true);
     try {
-      await supabase.auth.signOut();
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await clearAllAuthStorageHard();
     } finally {
-      markExplicitSignOut(false);
+      window.setTimeout(() => {
+        explicitSignOutInProgress = false;
+        markExplicitSignOut(false);
+      }, 1500);
     }
     writeCachedRegisteredUser(null);
     recordAuthDiag('explicit_sign_out');

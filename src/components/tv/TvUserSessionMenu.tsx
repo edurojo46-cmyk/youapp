@@ -1142,6 +1142,7 @@ export function TvUserSessionMenu({ compact = false, variant = 'light' }: TvUser
                     onClick={async () => {
                       setOpen(false);
                       await signOut();
+                      navigate('/login');
                     }}
                     style={{
                       width: '100%',

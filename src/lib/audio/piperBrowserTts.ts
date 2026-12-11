@@ -14,6 +14,7 @@ import {
   beginAtlasSpeechDucking,
   getStudioSpeechPlaybackRate
 } from './atlasVoiceStudioDsp';
+import { applyAtlasPhoneticDictionary } from './atlasPhoneticDictionary';
 
 export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 
@@ -22,7 +23,7 @@ const PREFERRED_VOICES = ['es_AR-daniela-high', 'es_ES-davefx-medium', 'es_MX-al
 
 /** Limpia y normaliza texto en español para pronunciación natural en Piper y TTS */
 export function normalizeSpanishForSpeech(raw: string): string {
-  return String(raw || '')
+  const htmlClean = String(raw || '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/&aacute;/gi, 'á')
     .replace(/&eacute;/gi, 'é')
@@ -35,37 +36,9 @@ export function normalizeSpanishForSpeech(raw: string): string {
     .replace(/&apos;|&#39;|&rsquo;/gi, ' ')
     .replace(/&amp;/gi, ' y ')
     .replace(/&#\d+;/g, ' ')
-    .replace(/https?:\/\/\S+/gi, ' ')
-    .replace(/\bCABA\b/g, 'Ciudad de Buenos Aires')
-    .replace(/\bEE\.?\s?UU\.?\b/gi, 'Estados Unidos')
-    .replace(/\bBCRA\b/g, 'Banco Central')
-    .replace(/\bARCA\b/g, 'Arca')
-    .replace(/\bANSES\b/g, 'Anses')
-    .replace(/\bAFA\b/g, 'Afa')
-    .replace(/\bYPF\b/g, 'Y P F')
-    .replace(/\bYOUAPP\b/gi, 'Iu Ap')
-    .replace(/\bYouTube\b/gi, 'Yutub')
-    .replace(/\bDJ\b/g, 'di yei')
-    // Diccionario fonético musical (pronunciación natural en español rioplatense)
-    .replace(/\bTiny\s+Desk\b/gi, 'Taini Desk')
-    .replace(/\bRolling\s+Stones\b/gi, 'Rolin Stouns')
-    .replace(/\bThe\s+Beatles\b/gi, 'Los Bitels')
-    .replace(/\bBeatles\b/gi, 'Bitels')
-    .replace(/\bPink\s+Floyd\b/gi, 'Pink Floid')
-    .replace(/\bQueen\b/gi, 'Cuin')
-    .replace(/\bLed\s+Zeppelin\b/gi, 'Led Sepelin')
-    .replace(/\bDeep\s+Purple\b/gi, 'Dip Perpel')
-    .replace(/\bBlues\b/gi, 'blus')
-    .replace(/\bJazz\b/gi, 'yas')
-    .replace(/\bSoul\b/gi, 'soul')
-    .replace(/\bGroove\b/gi, 'gruv')
-    .replace(/\bUnplugged\b/gi, 'desenchufado')
-    .replace(/\bLive\b/gi, 'en vivo')
-    .replace(/\bRemastered\b/gi, 'remasterizado')
-    .replace(/\bOfficial\s+Video\b/gi, 'video oficial')
-    .replace(/\bOfficial\s+Audio\b/gi, 'audio oficial')
-    .replace(/\bFeat\.?\b/gi, 'con')
-    .replace(/\bFt\.?\b/gi, 'con')
+    .replace(/https?:\/\/\S+/gi, ' ');
+
+  return applyAtlasPhoneticDictionary(htmlClean)
     .replace(/°\s?C\b/gi, ' grados')
     .replace(/°/g, ' grados')
     .replace(/%/g, ' por ciento')

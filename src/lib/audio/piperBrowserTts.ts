@@ -9,6 +9,11 @@
 
 import { supabaseUrl } from '../supabase';
 import { loadPiperProfileConfig } from './piperProfileConfig';
+import {
+  attachAtlasStudioMastering,
+  beginAtlasSpeechDucking,
+  getStudioSpeechPlaybackRate
+} from './atlasVoiceStudioDsp';
 
 export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 
@@ -38,10 +43,36 @@ export function normalizeSpanishForSpeech(raw: string): string {
     .replace(/\bANSES\b/g, 'Anses')
     .replace(/\bAFA\b/g, 'Afa')
     .replace(/\bYPF\b/g, 'Y P F')
+    .replace(/\bYOUAPP\b/gi, 'Iu Ap')
+    .replace(/\bYouTube\b/gi, 'Yutub')
+    .replace(/\bDJ\b/g, 'di yei')
+    // Diccionario fonético musical (pronunciación natural en español rioplatense)
+    .replace(/\bTiny\s+Desk\b/gi, 'Taini Desk')
+    .replace(/\bRolling\s+Stones\b/gi, 'Rolin Stouns')
+    .replace(/\bThe\s+Beatles\b/gi, 'Los Bitels')
+    .replace(/\bBeatles\b/gi, 'Bitels')
+    .replace(/\bPink\s+Floyd\b/gi, 'Pink Floid')
+    .replace(/\bQueen\b/gi, 'Cuin')
+    .replace(/\bLed\s+Zeppelin\b/gi, 'Led Sepelin')
+    .replace(/\bDeep\s+Purple\b/gi, 'Dip Perpel')
+    .replace(/\bBlues\b/gi, 'blus')
+    .replace(/\bJazz\b/gi, 'yas')
+    .replace(/\bSoul\b/gi, 'soul')
+    .replace(/\bGroove\b/gi, 'gruv')
+    .replace(/\bUnplugged\b/gi, 'desenchufado')
+    .replace(/\bLive\b/gi, 'en vivo')
+    .replace(/\bRemastered\b/gi, 'remasterizado')
+    .replace(/\bOfficial\s+Video\b/gi, 'video oficial')
+    .replace(/\bOfficial\s+Audio\b/gi, 'audio oficial')
+    .replace(/\bFeat\.?\b/gi, 'con')
+    .replace(/\bFt\.?\b/gi, 'con')
     .replace(/°\s?C\b/gi, ' grados')
     .replace(/°/g, ' grados')
     .replace(/%/g, ' por ciento')
-    .replace(/[«»""''•·|—–_#*~^<>[\]{}]/g, ' ')
+    // Pausas naturales de respiración en separadores editoriales
+    .replace(/\s*[·•|—–]\s*/g, ', ')
+    .replace(/[«»""''_#*~^<>[\]{}]/g, ' ')
+    .replace(/,\s*,+/g, ', ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -218,7 +249,40 @@ export function stopPiperHostLine(): void {
 }
 
 /**
- * Reproduce una intervención corta de la voz anfitriona (con caché RAM para cuidar cuota gratuita US$ 0).
+ * Precarga anticipada en RAM del MP3 de una frase para que suene sin cortes (0 ms de silencio).
+ */
+export async function prefetchPiperHostLine(text: string): Promise<void> {
+  if (typeof window === 'undefined') return;
+  const cfg = loadPiperProfileConfig();
+  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') return;
+  const clean = normalizeSpanishForSpeech(text).slice(0, 260);
+  if (!clean) return;
+  const cacheKey = `${cfg.voice}:${clean}`;
+  if (HOST_AUDIO_RAM_CACHE.has(cacheKey)) return;
+  const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
+  if (!rawUrl) return;
+  try {
+    const r = await fetch(rawUrl, { signal: AbortSignal.timeout(7000) });
+    if (!r.ok) return;
+    const b = await r.blob();
+    const blobUrl = URL.createObjectURL(b);
+    if (HOST_AUDIO_RAM_CACHE.size > 24) {
+      const oldest = HOST_AUDIO_RAM_CACHE.keys().next().value;
+      if (oldest) {
+        const oldUrl = HOST_AUDIO_RAM_CACHE.get(oldest);
+        if (oldUrl) URL.revokeObjectURL(oldUrl);
+        HOST_AUDIO_RAM_CACHE.delete(oldest);
+      }
+    }
+    HOST_AUDIO_RAM_CACHE.set(cacheKey, blobUrl);
+  } catch {
+    // non-fatal prefetch
+  }
+}
+
+/**
+ * Reproduce una intervención corta de la voz anfitriona con Mastering de Estudio FM,
+ * Ducking Musical suave y caché RAM (US$ 0).
  */
 export async function speakPiperHostLine(text: string, force = false): Promise<void> {
   if (typeof window === 'undefined') return;
@@ -302,15 +366,18 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
     }
   }
 
+  const releaseDuck = beginAtlasSpeechDucking();
   try {
     const audio = new Audio(playUrl);
-    audio.playbackRate = 1.02;
+    audio.playbackRate = getStudioSpeechPlaybackRate();
+    const detachDsp = attachAtlasStudioMastering(audio, playUrl);
     activeHostAudio = audio;
     await new Promise<void>((resolve, reject) => {
       let done = false;
       const finish = () => {
         if (done) return;
         done = true;
+        detachDsp();
         if (activeHostAudio === audio) activeHostAudio = null;
         if (activeHostResolve === finish) activeHostResolve = null;
         resolve();
@@ -320,6 +387,7 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
       audio.onerror = () => {
         if (!done) {
           done = true;
+          detachDsp();
           if (activeHostAudio === audio) activeHostAudio = null;
           if (activeHostResolve === finish) activeHostResolve = null;
           reject(new Error('audio_error'));
@@ -329,6 +397,7 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
       audio.play().catch((err) => {
         if (!done) {
           done = true;
+          detachDsp();
           if (activeHostAudio === audio) activeHostAudio = null;
           if (activeHostResolve === finish) activeHostResolve = null;
           reject(err);
@@ -338,5 +407,7 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
   } catch {
     // Si el navegador bloqueó el autoplay de Audio(), caer a speechSynthesis nativo para que ATLAS SIEMPRE hable
     await speakWithBrowserFallback(false);
+  } finally {
+    releaseDuck();
   }
 }

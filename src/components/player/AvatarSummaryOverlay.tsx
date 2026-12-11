@@ -11,6 +11,10 @@ import {
   synthesizePiperBlobUrl,
   type PiperTtsStatus
 } from '../../lib/audio/piperBrowserTts';
+import {
+  attachAtlasStudioMastering,
+  getStudioSpeechPlaybackRate
+} from '../../lib/audio/atlasVoiceStudioDsp';
 
 const AVATAR_EVENT = 'youapp:avatar-summary-toggle';
 const AVATAR_STATE_EVENT = 'youapp:avatar-summary-state';
@@ -578,7 +582,7 @@ export const AvatarSummaryOverlay: React.FC = () => {
         return url;
       };
 
-      const cachedPromise = piperPrefetchRef.current.get(idx) || synthesizePiperBlobUrl(beat.text);
+      const cachedPromise = piperPrefetchRef.current.get(idx) || prefetchAudioBlob(beat.text);
       piperPrefetchRef.current.delete(idx);
 
       // Prefetch REAL del MP3 en RAM del siguiente bloque mientras suena este (0 ms de silencio entre partes)
@@ -598,7 +602,8 @@ export const AvatarSummaryOverlay: React.FC = () => {
         }
         piperAudioUrlRef.current = audioUrl.startsWith('blob:') ? audioUrl : null;
         const audio = new Audio(audioUrl);
-        audio.playbackRate = 1.02;
+        audio.playbackRate = getStudioSpeechPlaybackRate();
+        const detachDsp = attachAtlasStudioMastering(audio, audioUrl);
         piperAudioRef.current = audio;
         audio.onplaying = () => {
           if (!openRef.current || playNonceRef.current !== myNonce) return;
@@ -606,13 +611,16 @@ export const AvatarSummaryOverlay: React.FC = () => {
           setIsSpeaking(true);
         };
         audio.onended = () => {
+          detachDsp();
           setIsSpeaking(false);
           advanceNext();
         };
         audio.onerror = () => {
+          detachDsp();
           speakWithBrowserFallback();
         };
         void audio.play().catch(() => {
+          detachDsp();
           speakWithBrowserFallback();
         });
       });

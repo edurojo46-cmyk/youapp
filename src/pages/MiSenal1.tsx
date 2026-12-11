@@ -6662,6 +6662,33 @@ export default function MiSenal1() {
                     </button>
                   );
                 })()}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThoughtInsertAfterId(currentBlock?.id || null);
+                    setThoughtComposerOpen(true);
+                  }}
+                  title="Insertar una Onda Escrita (pensamiento con plantilla) entre dos videos"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    height: 26,
+                    padding: '0 9px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(56, 189, 248, 0.42)',
+                    background: 'rgba(14, 165, 233, 0.16)',
+                    color: '#e0f2fe',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Sparkles size={11} color="#38bdf8" />
+                  <span>+ Escrita</span>
+                </button>
               </div>
             </div>
 
@@ -6759,33 +6786,6 @@ export default function MiSenal1() {
                     )}
                   </button>
                 )}
-
-                <button
-                  type="button"
-                  className="ms-schedule-action-btn"
-                  onClick={() => {
-                    setThoughtInsertAfterId(currentBlock?.id || null);
-                    setThoughtComposerOpen(true);
-                  }}
-                  title="Insertar una Onda Escrita (pensamiento con plantilla) entre dos videos"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 5,
-                    padding: '5px 10px',
-                    borderRadius: 999,
-                    border: '1px solid rgba(56, 189, 248, 0.42)',
-                    background: 'rgba(14, 165, 233, 0.14)',
-                    color: '#e0f2fe',
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  <Sparkles size={12} color="#38bdf8" />
-                  <span>+ Onda escrita</span>
-                </button>
 
               </div>
             </div>

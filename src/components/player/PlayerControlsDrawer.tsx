@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   Bookmark,
   CalendarPlus,
@@ -347,6 +348,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   quickSaveItem = null,
   handleVariant = 'white-dot'
 }) => {
+  const navigate = useNavigate();
+  const activateVoiceWaveSignal = (sig: any) => {
+    if (!sig) return;
+    useSignalStore.getState().setSignal(sig, { saveToOwn: false, preservePlayback: false });
+    usePlayerStore.getState().setIsMuted(false, true);
+    const nextUrl = `/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`;
+    const alreadyInMiSenal =
+      typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1');
+    navigate(nextUrl, { replace: alreadyInMiSenal });
+  };
   const [isOpen, setIsOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return defaultOpenDesktop;
     return window.innerWidth > 768 ? defaultOpenDesktop : false;
@@ -1579,12 +1590,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         }
         if (finalNewsSignal && finalNewsSignal.schedule?.length) {
-          useSignalStore.getState().setSignal(finalNewsSignal, { saveToOwn: false });
-          usePlayerStore.getState().setIsMuted(false, true);
-          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
-            const nextUrl = `/misenal1?signal=${encodeURIComponent(finalNewsSignal.id)}&autoplay=1`;
-            window.history.replaceState(null, '', nextUrl);
-          }
+          activateVoiceWaveSignal(finalNewsSignal);
           const okMsg = `Últimas noticias de ${countryName} al aire (${finalNewsSignal.schedule.length} bloques).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`📰 ${okMsg}`, undefined, 5000);
@@ -1618,7 +1624,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       try {
         const jumpRes = await executeAtlasSmartJump(unifiedPlayerRoute.jump, 12);
         if (jumpRes && jumpRes.signal.schedule.length > 0) {
-          useSignalStore.getState().setSignal(jumpRes.signal, { saveToOwn: false });
+          activateVoiceWaveSignal(jumpRes.signal);
           const okMsg = `${jumpRes.bannerLabel} al aire (${jumpRes.signal.schedule.length} temas).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`✨ ${okMsg}`, undefined, 4500);
@@ -1637,7 +1643,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       try {
         const djRes = await buildGenerationalBridgeDjSignal(12);
         if (djRes && djRes.signal.schedule.length > 0) {
-          useSignalStore.getState().setSignal(djRes.signal, { saveToOwn: false });
+          activateVoiceWaveSignal(djRes.signal);
           const okMsg = `Nueva onda «${djRes.signal.name}» al aire (${djRes.signal.schedule.length} temas).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`🎛️ ${okMsg}`, undefined, 4500);
@@ -1656,7 +1662,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       try {
         const vaultSignal = await buildCuratedVaultSignal(unifiedPlayerRoute.vault);
         if (vaultSignal && vaultSignal.schedule?.length) {
-          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          activateVoiceWaveSignal(vaultSignal);
           const okMsg = `Nueva onda «${vaultSignal.name}» al aire (${vaultSignal.schedule.length} bloques · 0 repeticiones).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 4500);
@@ -1676,11 +1682,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       try {
         const gemRes = await buildExquisiteHiddenGemsSignal(12, unifiedPlayerRoute.theme);
         if (gemRes && gemRes.signal?.schedule?.length) {
-          useSignalStore.getState().setSignal(gemRes.signal, { saveToOwn: false });
-          usePlayerStore.getState().setIsMuted(false, true);
-          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
-            window.history.replaceState(null, '', `/misenal1?signal=${encodeURIComponent(gemRes.signal.id)}&autoplay=1`);
-          }
+          activateVoiceWaveSignal(gemRes.signal);
           const okMsg = `Nueva onda de ${unifiedPlayerRoute.label} al aire (${gemRes.signal.schedule.length} temas).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 4500);
@@ -1744,12 +1746,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             void speakPiperHostLine(msg, true);
             return;
           }
-          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
-          usePlayerStore.getState().setIsMuted(false, true);
-          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
-            const nextUrl = `/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`;
-            window.history.replaceState(null, '', nextUrl);
-          }
+          activateVoiceWaveSignal(vaultSignal);
           const okMsg = `Nueva onda «${vaultSignal.name}» al aire (${vaultSignal.schedule.length} bloques · 0 repeticiones).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 5000);
@@ -2000,12 +1997,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           ...rawSignal,
           schedule: finalSchedule
         };
-        useSignalStore.getState().setSignal(newSignal, { saveToOwn: false });
-        usePlayerStore.getState().setIsMuted(false, true);
-        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
-          const nextUrl = `/misenal1?signal=${encodeURIComponent(newSignal.id)}&autoplay=1`;
-          window.history.replaceState(null, '', nextUrl);
-        }
+        activateVoiceWaveSignal(newSignal);
         const okMsg = `Nueva onda «${newSignal.name}» al aire en tu señal (${newSignal.schedule.length} bloques).`;
         pushAtlasVoiceTurn('atlas', okMsg);
         showAtlasVoiceBanner(`📡 ${okMsg}`, undefined, 5000);

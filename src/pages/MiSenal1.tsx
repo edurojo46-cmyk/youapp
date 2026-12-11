@@ -56,7 +56,10 @@ import {
   RetroTvScreenOverlay
 } from '../components/player/RetroTvCabinetDeck';
 import { recordTodayServedTracks, syncTodayServedMusicFromCloud } from '../lib/tv/dailyServedMusicTracker';
-import { adaptUpcomingWaveBlocks } from '../lib/tv/atlasLiveIntelligence';
+import {
+  adaptUpcomingWaveBlocks,
+  findAnotherTrackBySameArtist
+} from '../lib/tv/atlasLiveIntelligence';
 import {
   DailymotionOfficialPlayer,
   extractDailymotionVideoId
@@ -2108,6 +2111,7 @@ export default function MiSenal1() {
 
   const [findingSimilarTrack, setFindingSimilarTrack] = useState(false);
   const [swappingBlockId, setSwappingBlockId] = useState<string | null>(null);
+  const [addingArtistBlockId, setAddingArtistBlockId] = useState<string | null>(null);
   const [activeLinerNote, setActiveLinerNote] = useState<ArtistLinerNote | null>(null);
   const [launchingBridgeArtist, setLaunchingBridgeArtist] = useState<string | null>(null);
 
@@ -2221,6 +2225,89 @@ export default function MiSenal1() {
       }
     },
     [activeSignal, replace, swappingBlockId]
+  );
+
+  const handleAddMoreFromSameArtist = useCallback(
+    async (block: ScheduleBlock) => {
+      if (!activeSignal || addingArtistBlockId) return;
+      const sourceTitle = String(block.contentItem?.title || '').trim();
+      const sourceChannel = String(
+        block.contentItem?.channelTitle || (block.contentItem as any)?.channelName || ''
+      ).trim();
+
+      setAddingArtistBlockId(block.id);
+      recordAtlasEarFeedback({ title: sourceTitle, channelName: sourceChannel }, 'complete');
+      setCuratedToast('➕ Buscando otro tema del mismo autor/banda…');
+      try {
+        const sched = Array.isArray(activeSignal.schedule) ? [...activeSignal.schedule] : [];
+        const excludeVideoIds = sched
+          .map((b) => String(b.contentItem?.providerId || b.contentItem?.id || '').trim())
+          .filter(Boolean);
+        const excludeTitles = sched.map((b) => String(b.contentItem?.title || '').trim()).filter(Boolean);
+
+        const picked = await findAnotherTrackBySameArtist({
+          sourceTitle,
+          sourceChannel,
+          excludeVideoIds,
+          excludeTitles
+        });
+
+        if (!picked) {
+          setCuratedToast('No encontré otro tema distinto de este artista ahora mismo.');
+          return;
+        }
+
+        const insertAfterIdx = sched.findIndex((b) => b.id === block.id);
+        const insertAt = insertAfterIdx >= 0 ? insertAfterIdx + 1 : sched.length;
+        const newBlock: ScheduleBlock = {
+          id: `same-artist-${picked.videoId}-${Date.now().toString(36)}`,
+          position: insertAt,
+          startOffsetSec: 0,
+          durationSec: picked.durationSec,
+          topic: `➕ Más de ${picked.artistName}`,
+          role: 'desarrollo',
+          contentItem: {
+            id: picked.videoId,
+            providerId: picked.videoId,
+            provider: 'youtube',
+            type: 'video',
+            title: picked.title,
+            channelTitle: picked.channelName,
+            channelName: picked.channelName,
+            thumbnailUrl: picked.thumbnailUrl,
+            thumbnail: picked.thumbnailUrl,
+            videoUrl: `https://www.youtube.com/watch?v=${picked.videoId}`,
+            durationSec: picked.durationSec,
+            isVerified: true
+          } as any
+        };
+
+        sched.splice(insertAt, 0, newBlock);
+        let offsetSec = 0;
+        const normalized = sched.map((b, idx) => {
+          const dur = Math.max(60, Number(b.durationSec || 240));
+          const updated = { ...b, position: idx, startOffsetSec: offsetSec, durationSec: dur };
+          offsetSec += dur;
+          return updated;
+        });
+
+        setSignal(
+          {
+            ...activeSignal,
+            schedule: normalized,
+            totalDurationSec: offsetSec,
+            updatedAt: new Date().toISOString()
+          },
+          { preservePlayback: true, saveToOwn: false }
+        );
+        setCuratedToast(`➕ Sumado de ${picked.artistName}: ${picked.title.slice(0, 52)}`);
+      } catch {
+        setCuratedToast('No se pudo sumar otro tema de este artista.');
+      } finally {
+        setAddingArtistBlockId(null);
+      }
+    },
+    [activeSignal, addingArtistBlockId, setSignal]
   );
 
   const refreshMemberships = useCallback(() => {
@@ -7292,6 +7379,31 @@ export default function MiSenal1() {
                                   >
                                     <RotateCcw size={11} />
                                     <span>{swappingBlockId === block.id ? '…' : 'Otro'}</span>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    className="ms-program-swap-btn"
+                                    disabled={addingArtistBlockId === block.id}
+                                    title="Sumar otro tema de este mismo autor o banda"
+                                    aria-label={`Sumar otro tema del mismo autor o banda que ${block.contentItem.title}`}
+                                    style={{
+                                      minWidth: 26,
+                                      padding: '0 7px',
+                                      justifyContent: 'center',
+                                      color: '#7dd3fc',
+                                      borderColor: 'rgba(56, 189, 248, 0.38)'
+                                    }}
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      void handleAddMoreFromSameArtist(block);
+                                    }}
+                                  >
+                                    {addingArtistBlockId === block.id ? (
+                                      <span>…</span>
+                                    ) : (
+                                      <Plus size={12} strokeWidth={2.5} />
+                                    )}
                                   </button>
 
                                   <button

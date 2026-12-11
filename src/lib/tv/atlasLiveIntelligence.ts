@@ -25,6 +25,7 @@ import {
 import { selectWithGenerationalCountryBridge } from './generationalBridgeSequencer';
 import { isNonMusicTalkOrInterview } from './atlasSignalBuilder';
 import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
+import { searchYouTubeVideos } from '../youtubeChannelSearch';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 export type AtlasSmartJumpIntent =
@@ -478,4 +479,136 @@ export async function adaptUpcomingWaveBlocks(params: {
         ? `🧠 ATLAS Oído Vivo: cambié los próximos ${replaced} temas a otra vibra`
         : `🧠 ATLAS Oído Vivo: sumé ${replaced} joyas afines más adelante`
   };
+}
+
+/**
+ * Extrae el nombre limpio del autor/banda a partir del título ("Artista - Tema") o del canal.
+ */
+export function extractCleanArtistName(title?: string, channelName?: string): string {
+  const cleanChannel = String(channelName || '')
+    .replace(/\s*-\s*topic$/i, '')
+    .replace(/\b(vevo|official|oficial|music|records|tv|channel)\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const rawTitle = String(title || '').trim();
+  const dashMatch = rawTitle.match(/^([^-–—|]{2,42})\s*[-–—|]\s*.+$/);
+  if (dashMatch) {
+    const candidate = dashMatch[1]
+      .replace(/\([^)]*\)|\[[^\]]*\]/g, '')
+      .replace(/[^\p{L}\p{N}\s.&']/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (candidate.length >= 2 && candidate.length <= 36 && !/^(official|video|audio|hd|4k|en vivo)$/i.test(candidate)) {
+      return candidate;
+    }
+  }
+  return cleanChannel || rawTitle.slice(0, 32).trim();
+}
+
+/**
+ * Botón «+» junto a «Otro»: busca otro tema único del MISMO autor o banda
+ * (primero en `youapp_index`, luego respaldo YouTube), sin repetir canciones
+ * ni meter entrevistas/videos hablados.
+ */
+export async function findAnotherTrackBySameArtist(params: {
+  sourceTitle: string;
+  sourceChannel: string;
+  excludeVideoIds: string[];
+  excludeTitles: string[];
+}): Promise<{
+  artistName: string;
+  videoId: string;
+  title: string;
+  channelName: string;
+  thumbnailUrl: string;
+  durationSec: number;
+} | null> {
+  const artistName = extractCleanArtistName(params.sourceTitle, params.sourceChannel);
+  if (!artistName || artistName.length < 2) return null;
+
+  const excludeIds = new Set(params.excludeVideoIds.filter(Boolean));
+  const excludeKeys = new Set<string>();
+  for (const t of params.excludeTitles) {
+    for (const k of extractDailyTrackKeys(t)) excludeKeys.add(k);
+  }
+  const served3d = getTodayServedMusicState();
+
+  const isFreshAndUnique = (vid: string, title: string, allowSeen3d: boolean): boolean => {
+    if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || excludeIds.has(vid)) return false;
+    if (!title || SPOKEN_RE.test(title) || isNonMusicTalkOrInterview(title, artistName)) return false;
+    const keys = extractDailyTrackKeys(title);
+    if (keys.some((k) => excludeKeys.has(k))) return false;
+    if (!allowSeen3d && isTrackServedToday(vid, title, served3d)) return false;
+    return true;
+  };
+
+  // 1) Buscar primero en nuestra bóveda curada `youapp_index` (instantáneo, US$ 0)
+  if (supabaseUrl && supabaseAnonKey) {
+    try {
+      const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+      const cleanToken = artistName.replace(/[%*,()]/g, ' ').trim();
+      const qs = new URLSearchParams({
+        select: 'video_id,provider_content_id,title,creator_name,duration_seconds,thumbnail_url,tags',
+        embeddable: 'eq.true',
+        or: `(title.ilike.*${cleanToken}*,creator_name.ilike.*${cleanToken}*)`,
+        limit: '45'
+      });
+      const res = await fetch(`${base}/rest/v1/youapp_index?${qs.toString()}`, {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+          Accept: 'application/json'
+        },
+        signal: AbortSignal.timeout(4000)
+      });
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        const cleanRows = filterCleanMusicRows(Array.isArray(rows) ? rows : []).sort(
+          () => Math.random() - 0.5
+        );
+        for (const allowSeen of [false, true]) {
+          for (const r of cleanRows) {
+            const vid = String(r.provider_content_id || r.video_id || '').trim();
+            const title = String(r.title || '').trim();
+            if (!isFreshAndUnique(vid, title, allowSeen)) continue;
+            recordTodayServedTracks([{ videoId: vid, title }]);
+            return {
+              artistName,
+              videoId: vid,
+              title,
+              channelName: String(r.creator_name || artistName).trim(),
+              thumbnailUrl: String(r.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+              durationSec: Math.max(90, Number(r.duration_seconds || 240))
+            };
+          }
+        }
+      }
+    } catch {
+      // continuar al respaldo YouTube
+    }
+  }
+
+  // 2) Respaldo directo YouTube si el artista no tenía más temas sin ver en el índice
+  const ytHits = await searchYouTubeVideos(`${artistName} canciones oficial`, 18, { gl: 'AR' }).catch(
+    () => []
+  );
+  for (const allowSeen of [false, true]) {
+    for (const h of ytHits) {
+      const vid = String(h?.videoId || '').trim();
+      const title = String(h?.title || '').trim();
+      if (!isFreshAndUnique(vid, title, allowSeen)) continue;
+      recordTodayServedTracks([{ videoId: vid, title }]);
+      return {
+        artistName,
+        videoId: vid,
+        title,
+        channelName: String(h?.channelTitle || artistName).trim(),
+        thumbnailUrl: String(h?.thumbnail || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
+        durationSec: 240
+      };
+    }
+  }
+
+  return null;
 }

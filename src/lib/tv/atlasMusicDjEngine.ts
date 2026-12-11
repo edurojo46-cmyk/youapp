@@ -1748,30 +1748,30 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },
   { match: /\b(brasil|brasileno|brasilena|bossa|mpb|samba)\b/i, label: 'Brasil · MPB, Bossa & Boogie', tags: ['brasil-culto', 'far-out', 'mr-bongo'] },
   { match: /\b(soul|funk|boogie|motown|stax)\b/i, label: 'Rare Soul, Deep Funk & Boogie', tags: ['rare-soul', 'southern-soul', 'northern-soul', 'sweet-soul', 'modern-soul', 'neo-soul', 'deep-funk', 'boogie-funk', 'numero-group', 'daptone', 'big-crown', 'colemine', 'athens-of-the-north'] },
-  { match: /\b(jazz)\b/i, label: 'Spiritual & UK Jazz', tags: ['spiritual-jazz', 'uk-jazz', 'jazz-funk', 'black-jazz', 'strata-east', 'jazzman-records', 'cti-records', 'impulse-records', 'ecm-records'] },
+  { match: /\b(jazz)\b/i, label: 'Spiritual & UK Jazz', tags: ['jazz', 'spiritual-jazz', 'uk-jazz', 'jazz-funk', 'black-jazz', 'strata-east', 'jazzman-records', 'cti-records', 'impulse-records', 'ecm-records'] },
   { match: /\b(africa|africano|afrobeat|habibi|arabe|turco|anatolia)\b/i, label: 'África, Anatolia & Habibi Funk', tags: ['afrobeat', 'afro-groove', 'analog-africa', 'soundway', 'habibi-funk', 'zamrock', 'anatolian', 'ostinato-records'] },
   { match: /\b(tango|milonga)\b/i, label: 'Tango Argentino de Oro', tags: ['tango', 'tango-culto'] },
-  { match: /\b(argentina|argentino|uruguay|rioplatense|folklore)\b/i, label: 'Culto Rioplatense & Folklore', tags: ['rioplatense-culto', 'folklore-culto', 'encuentro-estudio'] },
+  { match: /\b(argentina|argentino|uruguay|rioplatense|folklore)\b/i, label: 'Culto Rioplatense & Folklore', tags: ['folklore', 'rioplatense-culto', 'folklore-culto', 'encuentro-estudio'] },
   { match: /\b(flamenco|espanol|espana|paco de lucia|camaron)\b/i, label: 'Flamenco Puro & Jazz-Flamenco', tags: ['flamenco-culto'] },
-  { match: /\b(blues)\b/i, label: 'Blues de Archivo', tags: ['blues-archivo'] },
-  { match: /\b(cumbia|cumbias)\b/i, label: 'Cumbia · Clásicos & Fiesta', tags: ['latam-cumbia', 'chicha-peru'] },
-  { match: /\b(cuarteto)\b/i, label: 'Cuarteto Cordobés', tags: ['latam-cuarteto'] },
-  { match: /\b(salsa)\b/i, label: 'Salsa Brava & Clásica', tags: ['latam-salsa', 'fania-rare', 'latin-groove'] },
-  { match: /\b(bachata)\b/i, label: 'Bachata · Clásicos & Romántica', tags: ['latam-bachata'] },
-  { match: /\b(reggaeton|regueton|urbano)\b/i, label: 'Reggaetón & Urbano Latino', tags: ['latam-urbano'] },
-  { match: /\b(trap)\b/i, label: 'Trap & Rap en Español', tags: ['latam-trap'] },
+  { match: /\b(blues)\b/i, label: 'Blues de Archivo', tags: ['blues', 'blues-archivo'] },
+  { match: /\b(cumbia|cumbias)\b/i, label: 'Cumbia · Clásicos & Fiesta', tags: ['cumbia', 'latam-cumbia', 'cumbia-santafesina', 'cumbia-colombiana', 'chicha-peru'] },
+  { match: /\b(cuarteto)\b/i, label: 'Cuarteto Cordobés', tags: ['cuarteto', 'cuarteto-cordobes', 'latam-cuarteto'] },
+  { match: /\b(salsa)\b/i, label: 'Salsa Brava & Clásica', tags: ['salsa', 'latam-salsa', 'fania-rare'] },
+  { match: /\b(bachata)\b/i, label: 'Bachata · Clásicos & Romántica', tags: ['bachata', 'latam-bachata'] },
+  { match: /\b(reggaeton|regueton|urbano)\b/i, label: 'Reggaetón & Urbano Latino', tags: ['latam-urbano', 'urbano-oro'] },
+  { match: /\b(trap)\b/i, label: 'Trap & Rap en Español', tags: ['latam-trap', 'trap-argentino'] },
   { match: /\b(balada|baladas)\b/i, label: 'Baladas Inolvidables', tags: ['latam-baladas'] },
   { match: /\b(ranchera|rancheras|mariachi)\b/i, label: 'Rancheras & Regional Clásico', tags: ['latam-regional-clasico'] },
   { match: /\b(corrido|corridos)\b/i, label: 'Corridos & Regional Mexicano', tags: ['latam-corridos'] },
-  { match: /\b(rock nacional|rock argentino|rock latino|rock en espanol)\b/i, label: 'Rock en Español & Nacional', tags: ['latam-rock-es', 'rioplatense-culto'] },
-  { match: /\b(folklore|folclore|chamame|zamba|chacarera)\b/i, label: 'Folklore Argentino & Raíz', tags: ['latam-folklore', 'folklore-culto'] },
-  { match: /\b(bolero|boleros)\b/i, label: 'Boleros de Oro', tags: ['latam-boleros', 'bolero-culto'] },
+  { match: /\b(rock nacional|rock argentino|rock latino|rock en espanol)\b/i, label: 'Rock en Español & Nacional', tags: ['rock-nacional', 'latam-rock-es', 'rioplatense-culto'] },
+  { match: /\b(folklore|folclore|chamame|zamba|chacarera)\b/i, label: 'Folklore Argentino & Raíz', tags: ['folklore', 'latam-folklore', 'folklore-culto'] },
+  { match: /\b(bolero|boleros)\b/i, label: 'Boleros de Oro', tags: ['bolero', 'latam-boleros', 'bolero-culto'] },
   { match: /\b(latino|peru|colombia|cuba)\b/i, label: 'Boogaloo & Groove Latino', tags: ['bolero-culto', 'latin-soul', 'latin-groove', 'latin-culto', 'chicha-peru', 'vampisoul', 'fania-rare'] },
   { match: /\b(clasica|piano|barroco|bach|chopin|satie)\b/i, label: 'Clásica Íntima & Piano', tags: ['clasica-intima', 'neoclassical'] },
   { match: /\b(correr|running|entrenar|gimnasio|trotar|cardio|arriba|ritmo|bailar)\b/i, label: 'Modo Correr · Alta Energía', tags: ['deep-funk', 'boogie-funk', 'afrobeat', 'joyas-peak', 'modern-soul', 'latin-groove', 'uk-jazz'] },
   { match: /\b(tranquilo|calmo|relajar|dormir|descansar|estudiar|ambient|balearic|downtempo|noche)\b/i, label: 'Ambient, Balearic & Downtempo', tags: ['krautrock-ambient', 'balearic', 'downtempo', 'electronic-jazz', 'music-from-memory', 'clasica-intima', 'joyas-outro'] },
   { match: /\b(francia|frances|italia|italiano|cine|soundtrack|chanson)\b/i, label: 'Cine Europeo, Chanson & Library', tags: ['chanson-cine', 'italian-library', 'italian-groove', 'french-groove'] },
-  { match: /\b(reggae|dub|jamaica)\b/i, label: 'Dub & Roots Reggae', tags: ['dub-reggae'] },
+  { match: /\b(reggae|dub|jamaica)\b/i, label: 'Dub & Roots Reggae', tags: ['reggae', 'dub-reggae'] },
   { match: /\b(tailandia|tailandes|molam|siam)\b/i, label: 'Tailandia · Molam & Thai Funk 70s', tags: ['tailandia-molam'] },
   { match: /\b(camboya|camboyano|khmer)\b/i, label: 'Camboya · Psych-Soul 60s-70s', tags: ['camboya-psych'] },
   { match: /\b(polonia|polaco|europa del este|soviet|rusia|checo|georgia)\b/i, label: 'Europa del Este · Jazz & Groove 70s', tags: ['europa-este-jazz'] },
@@ -1991,10 +1991,32 @@ async function fetchHiddenGemsFromVault(params: {
     ]);
     const NON_MUSIC_SPOKEN_TITLE_RE =
       /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|an[aá]lisis\s+de|masterclass|clase\s+magistral)\b/i;
+    // Filtro general de pureza por género: cuando el usuario pide un género específico
+    // (salsa, tango, folklore, blues, jazz, bolero, cumbia, cuarteto, rock, etc.),
+    // bloquear cruces invasores de reggaetón/trap/urbano y notas de prensa tipo Billboard.
+    const isUrbanOrBroadTheme =
+      !resolvedTheme ||
+      /\b(reggaet[oó]n|urbano|trap|rap|edad-|correr|oro|diamante|platino|joyas)\b/i.test(
+        `${theme || ''} ${resolvedTheme.label}`
+      );
+    const URBAN_CROSS_POLLUTION_RE =
+      /\b(bad bunny|daddy yankee|anuel|cosculluela|myke towers|residente|arc[aá]ngel|don omar|tego calder[oó]n|ozuna|feid|karol g|j balvin|maluma|rauw alejandro|bizarrap|duki|l-gante|reggaet[oó]n|freestyle|\btrap\b)\b/i;
+    const PRESS_CLIP_RE = /\b(billboard|no\.\s*1 with|premi[oó]s?|entrevista|interview|news|podcast)\b/i;
+
     const pureMusicData = rawData.filter((row) => {
       const tags = Array.isArray(row.tags) ? row.tags : [];
       if (tags.some((t) => NON_MUSIC_SPOKEN_TAGS.has(t))) return false;
-      if (NON_MUSIC_SPOKEN_TITLE_RE.test(String(row.title || ''))) return false;
+      const titleStr = String(row.title || '');
+      const creatorStr = String(row.creator_name || '');
+      const hay = `${titleStr} ${creatorStr}`;
+      if (NON_MUSIC_SPOKEN_TITLE_RE.test(titleStr)) return false;
+      if (PRESS_CLIP_RE.test(hay)) return false;
+      if (!isUrbanOrBroadTheme) {
+        if (URBAN_CROSS_POLLUTION_RE.test(hay)) return false;
+        if (tags.some((t) => t === 'latam-urbano' || t === 'latam-trap' || t === 'urbano-oro' || t === 'trap-argentino')) {
+          return false;
+        }
+      }
       return true;
     });
     const musicSource = pureMusicData.length >= 4 ? pureMusicData : rawData;

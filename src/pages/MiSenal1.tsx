@@ -56,6 +56,7 @@ import {
   RetroTvScreenOverlay
 } from '../components/player/RetroTvCabinetDeck';
 import { recordTodayServedTracks, syncTodayServedMusicFromCloud } from '../lib/tv/dailyServedMusicTracker';
+import { adaptUpcomingWaveBlocks } from '../lib/tv/atlasLiveIntelligence';
 import {
   DailymotionOfficialPlayer,
   extractDailymotionVideoId
@@ -1714,6 +1715,22 @@ export default function MiSenal1() {
     void syncTodayServedMusicFromCloud().catch(() => undefined);
   }, []);
 
+  const liveEarRef = useRef<{
+    signalId: string;
+    blockId: string;
+    startedAtMs: number;
+    quickSkips: number;
+    lastAdaptAtMs: number;
+    deepenedSignalId: string;
+  }>({
+    signalId: '',
+    blockId: '',
+    startedAtMs: 0,
+    quickSkips: 0,
+    lastAdaptAtMs: 0,
+    deepenedSignalId: ''
+  });
+
   useEffect(() => {
     if (!currentBlock) return;
     const ci = currentBlock.contentItem as any;
@@ -1722,6 +1739,67 @@ export default function MiSenal1() {
     if (vid || title) {
       recordTodayServedTracks([{ videoId: vid, title }]);
     }
+
+    // #1 OÍDO VIVO EN TIEMPO REAL (0 IA): adapta los bloques futuros según skips rápidos (< 20s) o escucha profunda (>= 90s)
+    const sig = activeSignal;
+    const sigId = sig?.id || '';
+    const nowMs = Date.now();
+    const prev = liveEarRef.current;
+
+    if (prev.signalId === sigId && prev.blockId && prev.blockId !== currentBlock.id && sig && isMusicInfiniteEligible) {
+      const elapsedMs = nowMs - prev.startedAtMs;
+      if (elapsedMs > 2200 && elapsedMs < 20000) {
+        prev.quickSkips += 1;
+        if (prev.quickSkips >= 2 && nowMs - prev.lastAdaptAtMs > 45000) {
+          prev.quickSkips = 0;
+          prev.lastAdaptAtMs = nowMs;
+          void adaptUpcomingWaveBlocks({
+            signal: sig,
+            currentIndex: currentBlockIndex,
+            mode: 'pivot_fresh',
+            replaceCount: 3
+          }).then((res) => {
+            if (!res) return;
+            const liveSig = useSignalStore.getState().activeSignal;
+            if (liveSig?.id === sigId) {
+              useSignalStore.getState().setSignal(res.updatedSignal, {
+                preservePlayback: true,
+                saveToOwn: false
+              });
+              setCuratedToast(res.message);
+            }
+          });
+        }
+      } else if (elapsedMs >= 90000) {
+        prev.quickSkips = 0;
+        if (prev.deepenedSignalId !== sigId && nowMs - prev.lastAdaptAtMs > 60000) {
+          prev.deepenedSignalId = sigId;
+          prev.lastAdaptAtMs = nowMs;
+          void adaptUpcomingWaveBlocks({
+            signal: sig,
+            currentIndex: currentBlockIndex,
+            mode: 'deepen_vibe',
+            replaceCount: 2
+          }).then((res) => {
+            if (!res) return;
+            const liveSig = useSignalStore.getState().activeSignal;
+            if (liveSig?.id === sigId) {
+              useSignalStore.getState().setSignal(res.updatedSignal, {
+                preservePlayback: true,
+                saveToOwn: false
+              });
+              setCuratedToast(res.message);
+            }
+          });
+        }
+      }
+    } else if (prev.signalId !== sigId) {
+      prev.quickSkips = 0;
+    }
+
+    prev.signalId = sigId;
+    prev.blockId = currentBlock.id;
+    prev.startedAtMs = nowMs;
   }, [currentBlock?.id]);
 
   const isMusicInfiniteEligible = useMemo(() => {

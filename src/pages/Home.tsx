@@ -111,6 +111,10 @@ import {
   matchVaultFromSpokenText
 } from '../lib/tv/atlasVaultLauncher';
 import {
+  executeAtlasSmartJump,
+  parseAtlasSmartJumpCommand
+} from '../lib/tv/atlasLiveIntelligence';
+import {
   buildCuratedNewsSignal,
   getSeenNewsIdsToday,
   recordSeenNewsIdsToday
@@ -1191,6 +1195,21 @@ export default function Home() {
                     )
                   ? 'musica'
                   : 'general');
+
+      // Saltos Inteligentes por Voz (0 IA): más tranqui / más arriba / salto de década / salto de país
+      const homeSmartJump = parseAtlasSmartJumpCommand(cleanRaw);
+      if (homeSmartJump && homeSmartJump.kind !== 'story') {
+        setAtlasReplyText('🧠 ATLAS preparando tu salto inteligente…');
+        const jumpRes = await executeAtlasSmartJump(homeSmartJump, 12).catch(() => null);
+        if (jumpRes && jumpRes.signal.schedule.length > 0) {
+          useSignalStore.getState().setSignal(jumpRes.signal, { saveToOwn: false });
+          setAtlasReplyText(`✨ ${jumpRes.spokenReply}`);
+          pushAtlasVoiceTurn('atlas', jumpRes.spokenReply);
+          void speakPiperHostLine(jumpRes.spokenReply, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(jumpRes.signal.id)}&autoplay=1`);
+          return;
+        }
+      }
 
       // Bóvedas curadas por nombre (Diamante, Platino, Oro, Joyas, Cine Diamante/Oro, Cumbias, Cuarteto, Trap, Rap, Urbano)
       const directHomeVault = matchVaultFromSpokenText(finalTopic);

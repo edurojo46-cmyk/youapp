@@ -77,6 +77,10 @@ import {
   matchVaultFromSpokenText
 } from '../../lib/tv/atlasVaultLauncher';
 import {
+  executeAtlasSmartJump,
+  parseAtlasSmartJumpCommand
+} from '../../lib/tv/atlasLiveIntelligence';
+import {
   extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
@@ -1534,6 +1538,33 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         }
       } catch {
         // continuar al fallback general si algo falla
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+
+    // 0B. SALTOS INTELIGENTES POR VOZ (0 IA): "más tranqui", "más arriba", "20 años atrás", "a los 70", "en Japón/Brasil/Francia", "historia de este tema"
+    const smartJump = parseAtlasSmartJumpCommand(clean, currentBlock?.contentItem?.title);
+    if (smartJump) {
+      if (smartJump.kind === 'story') {
+        showAtlasVoiceBanner('🎙️ Antonia te cuenta la historia de este tema…', undefined, 3200);
+        triggerLiveAvatarSummary();
+        return;
+      }
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner('🧠 ATLAS preparando salto inteligente…', undefined, 0);
+      try {
+        const jumpRes = await executeAtlasSmartJump(smartJump, 12);
+        if (jumpRes && jumpRes.signal.schedule.length > 0) {
+          useSignalStore.getState().setSignal(jumpRes.signal, { saveToOwn: false });
+          const okMsg = `${jumpRes.bannerLabel} al aire (${jumpRes.signal.schedule.length} temas).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`✨ ${okMsg}`, undefined, 4500);
+          void speakPiperHostLine(jumpRes.spokenReply, true);
+          return;
+        }
+      } catch {
+        // continuar al fallback si falló la consulta
       } finally {
         setAtlasCmdBusy(false);
       }

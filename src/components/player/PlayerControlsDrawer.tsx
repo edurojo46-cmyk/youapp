@@ -1619,6 +1619,10 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         const gemRes = await buildExquisiteHiddenGemsSignal(12, unifiedPlayerRoute.theme);
         if (gemRes && gemRes.signal?.schedule?.length) {
           useSignalStore.getState().setSignal(gemRes.signal, { saveToOwn: false });
+          usePlayerStore.getState().setIsMuted(false, true);
+          if (typeof window !== 'undefined' && window.location.pathname.startsWith('/misenal1')) {
+            window.history.replaceState(null, '', `/misenal1?signal=${encodeURIComponent(gemRes.signal.id)}&autoplay=1`);
+          }
           const okMsg = `Nueva onda de ${unifiedPlayerRoute.label} al aire (${gemRes.signal.schedule.length} temas).`;
           pushAtlasVoiceTurn('atlas', okMsg);
           showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 4500);
@@ -1648,18 +1652,26 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .trim()
     );
 
+    // Solo sumar 1 video a la onda actual si dijo explícitamente "agregame / sumame / meteme";
+    // si dijo un artista, canción o tema directo (ej. "Fito Páez", "rap urbano", "Despacito"), armar onda nueva de 12 temas igual que en Inicio.
+    const wantsOnlyAppendOne =
+      /\b(agregame|agrega|agregar|sumame|suma|sumar|anadime|anadi|anadir|meteme|mete|meter)\b/i.test(low) &&
+      !/\b(nueva\s+(onda|senal)|armame|haceme|tirame|creame)\b/i.test(low);
+
     const wantsNewSignal =
-      Boolean(directVaultCandidate) ||
-      /\b(armame|arma|armar|arme|haceme|hace|hacer|hazme|haz|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|traeme|trae|poneme|ponme|pone|poner|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|ondas?|onde|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
-        low
-      ) ||
-      /\b(nueva\s+(senal|ondas?|onde|radio|lista)|nuevo\s+canal|(senal|ondas?|onde|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(
-        low
-      ) ||
-      /^(una\s+)?(onda|onde)\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low) ||
-      /\b(armame|haceme|hazme|creame|tirame|poneme|ponme|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(
-        low
-      );
+      !wantsOnlyAppendOne &&
+      (unifiedPlayerRoute.kind === 'direct_topic' ||
+        Boolean(directVaultCandidate) ||
+        /\b(armame|arma|armar|arme|haceme|hace|hacer|hazme|haz|creame|crea|crear|generame|genera|lanzame|lanza|tirame|tira|traeme|trae|poneme|ponme|pone|poner|quiero|dame)\s+(una\s+)?(nueva\s+|nuevo\s+)?(senal|ondas?|onde|canal|radio|lista)(\s+nueva|\s+nuevo)?\b/i.test(
+          low
+        ) ||
+        /\b(nueva\s+(senal|ondas?|onde|radio|lista)|nuevo\s+canal|(senal|ondas?|onde|radio|lista)\s+nueva|canal\s+nuevo)\b/i.test(
+          low
+        ) ||
+        /^(una\s+)?(onda|onde)\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(low) ||
+        /\b(armame|haceme|hazme|creame|tirame|poneme|ponme|dame|quiero)?\s*(una\s+)?nueva\s+(de|con|sobre)\s+[a-z0-9]{2,}/i.test(
+          low
+        ));
 
     if (wantsNewSignal) {
       if (directVaultCandidate) {

@@ -2093,14 +2093,14 @@ export default function Home() {
         {/* ── 1. HERO PROTAGONISTA ── */}
         <section className="home-hero home-hero-voice-first" aria-label="Hablar con ATLAS">
           <div className="home-hero-copy">
-            {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA ONDA DJ PUENTE DE GENERACIONES) + MICRÓFONO AZUL ATLAS AL CENTRO */}
+            {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA JOYAS OCULTAS) + MICRÓFONO AZUL ATLAS AL CENTRO */}
             <HomeVinylHeroDeck
               listening={atlasListening}
               busy={atlasVoiceBusy}
               launchingWave={buildingSurprise || buildingGems || buildingDj}
               voiceLevel={voiceLevel}
               onToggleMic={toggleAtlasVoiceListener}
-              onLaunchWave={() => void handleLaunchAgeDj()}
+              onLaunchWave={() => void handleLaunchHiddenGems()}
             />
 
             <h1 className="home-hero-title home-hero-voice-title">

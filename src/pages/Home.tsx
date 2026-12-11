@@ -114,6 +114,7 @@ import {
   executeAtlasSmartJump,
   parseAtlasSmartJumpCommand
 } from '../lib/tv/atlasLiveIntelligence';
+import { resolveAtlasUnifiedRoute } from '../lib/audio/atlasUnifiedRouter';
 import {
   buildCuratedNewsSignal,
   getSeenNewsIdsToday,
@@ -763,23 +764,42 @@ export default function Home() {
         void speakPiperHostLine(timeText, true);
         return;
       }
-      // 0C) Bóvedas exactas por subgénero/nivel ANTES del match genérico (ej. "cumbia villera", "cumbia santafesina", "cumbia colombiana", "cumbia chicha", "cuarteto", "trap", "urbano oro", "música diamante", "cine diamante")
-      const strippedEarlyVaultQuery = cleanRaw
-        .replace(/^(hola\s+atlas[,.\s]*|atlas[,.\s]*|che\s+atlas[,.\s]*)/i, '')
-        .replace(
-          /^(armame|arm[aá]|armar|arme|haceme|hac[eé]|hacer|hazme|haz|tirame|tir[aá]|traeme|trae|lanzame|lanz[aá]|generame|gener[aá]|poneme|ponme|pon[eé]|poner|quiero ver|quiero escuchar|quiero|buscame|busca|dame|pasame|creame|cre[aá]|crear|mostrame|abrime|abri|abrir)\s+/i,
-          ''
-        )
-        .replace(
-          /^(una?\s+|unas?\s+)?(nueva\s+|nuevo\s+|nuevas\s+)?(ondas?|onde|se[ñn]al(?:es)?|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo|\s+nuevas)?\s+(de\s+|con\s+|sobre\s+)?/i,
-          ''
-        )
-        .replace(/^(m[uú]sica\s+de|videos\s+de|algo\s+de)\s+/i, '')
-        .trim();
-      const earlyExactVault = matchVaultFromSpokenText(strippedEarlyVaultQuery);
-      if (earlyExactVault && !['oro', 'joyas'].includes(earlyExactVault.id)) {
-        setAtlasReplyText(`💎 Abriendo tu onda curada «${earlyExactVault.label}»…`);
-        const vaultSignal = await buildCuratedVaultSignal(earlyExactVault);
+      // 0C) ENRUTADOR SEMÁNTICO UNIFICADO V2 (Única fuente de verdad: Específico -> General, 0 IA)
+      const unifiedRoute = resolveAtlasUnifiedRoute(cleanRaw, { context: 'home' });
+      if (unifiedRoute.kind === 'news_latest') {
+        await handleLaunchLatestNews();
+        return;
+      }
+      if (unifiedRoute.kind === 'dj_bridge') {
+        const msg = 'Prendiendo ATLAS DJ · Puente de Generaciones y Países para vos.';
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
+        await handleLaunchAgeDj();
+        return;
+      }
+      if (unifiedRoute.kind === 'smart_jump' && unifiedRoute.jump.kind !== 'story') {
+        setAtlasReplyText('🧠 ATLAS preparando tu salto inteligente…');
+        const jumpRes = await executeAtlasSmartJump(unifiedRoute.jump, 12).catch(() => null);
+        if (jumpRes && jumpRes.signal.schedule.length > 0) {
+          useSignalStore.getState().setSignal(jumpRes.signal, { saveToOwn: false });
+          setAtlasReplyText(`✨ ${jumpRes.spokenReply}`);
+          pushAtlasVoiceTurn('atlas', jumpRes.spokenReply);
+          void speakPiperHostLine(jumpRes.spokenReply, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(jumpRes.signal.id)}&autoplay=1`);
+          return;
+        }
+      }
+      if (unifiedRoute.kind === 'exact_vault') {
+        if (unifiedRoute.vault.id === 'oro') {
+          await handleLaunchHiddenGems('musica oro');
+          return;
+        }
+        if (unifiedRoute.vault.id === 'joyas') {
+          await handleLaunchHiddenGems();
+          return;
+        }
+        setAtlasReplyText(`💎 Abriendo tu onda curada «${unifiedRoute.vault.label}»…`);
+        const vaultSignal = await buildCuratedVaultSignal(unifiedRoute.vault);
         if (vaultSignal && vaultSignal.schedule?.length) {
           useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
           const okMsg = `Te armé una nueva onda de ${vaultSignal.name}. Ya está al aire en tu señal.`;
@@ -789,6 +809,13 @@ export default function Home() {
           navigate(`/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`);
           return;
         }
+      }
+      if (unifiedRoute.kind === 'genre_vault') {
+        const msg = `Abriendo tu bóveda curada de ${unifiedRoute.label}.`;
+        setAtlasReplyText(msg);
+        pushAtlasVoiceTurn('atlas', msg);
+        await handleLaunchHiddenGems(unifiedRoute.theme);
+        return;
       }
 
       const vaultDirectGenreMatch =

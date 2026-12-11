@@ -248,6 +248,19 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'ATLAS Semantic Router V2: 52 frases reales (cumbia villera, rap urbano, onda, saltos, artistas)',
+    run() {
+      const r = spawnSync(process.execPath, ['scripts/qa/atlas-semantic-router-test.mjs'], {
+        cwd: root,
+        encoding: 'utf8'
+      });
+      if (r.status !== 0) {
+        return (r.stderr || r.stdout || 'atlas-semantic-router-test falló').trim().slice(0, 260);
+      }
+      return null;
+    }
   }
 ];
 

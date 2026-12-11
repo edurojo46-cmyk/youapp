@@ -80,6 +80,7 @@ import {
   executeAtlasSmartJump,
   parseAtlasSmartJumpCommand
 } from '../../lib/tv/atlasLiveIntelligence';
+import { resolveAtlasUnifiedRoute } from '../../lib/audio/atlasUnifiedRouter';
 import {
   extractDailyTrackKeys,
   getTodayServedMusicState,
@@ -1543,10 +1544,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
     }
 
-    // 0B. SALTOS INTELIGENTES POR VOZ (0 IA): "más tranqui", "más arriba", "20 años atrás", "a los 70", "en Japón/Brasil/Francia", "historia de este tema"
-    const smartJump = parseAtlasSmartJumpCommand(clean, currentBlock?.contentItem?.title);
-    if (smartJump) {
-      if (smartJump.kind === 'story') {
+    // 0B. ENRUTADOR SEMÁNTICO UNIFICADO V2 (Saltos Inteligentes + Sub-bóvedas exactas + DJ Puente, 0 IA)
+    const unifiedPlayerRoute = resolveAtlasUnifiedRoute(clean, {
+      context: 'player',
+      currentTrackTitle: currentBlock?.contentItem?.title
+    });
+    if (unifiedPlayerRoute.kind === 'smart_jump') {
+      if (unifiedPlayerRoute.jump.kind === 'story') {
         showAtlasVoiceBanner('🎙️ Antonia te cuenta la historia de este tema…', undefined, 3200);
         triggerLiveAvatarSummary();
         return;
@@ -1554,7 +1558,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       setAtlasCmdBusy(true);
       showAtlasVoiceBanner('🧠 ATLAS preparando salto inteligente…', undefined, 0);
       try {
-        const jumpRes = await executeAtlasSmartJump(smartJump, 12);
+        const jumpRes = await executeAtlasSmartJump(unifiedPlayerRoute.jump, 12);
         if (jumpRes && jumpRes.signal.schedule.length > 0) {
           useSignalStore.getState().setSignal(jumpRes.signal, { saveToOwn: false });
           const okMsg = `${jumpRes.bannerLabel} al aire (${jumpRes.signal.schedule.length} temas).`;
@@ -1565,6 +1569,44 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         }
       } catch {
         // continuar al fallback si falló la consulta
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+    if (unifiedPlayerRoute.kind === 'dj_bridge') {
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner('🎛️ Armando Onda DJ · Puente de Generaciones y Países…', undefined, 0);
+      try {
+        const djRes = await buildGenerationalBridgeDjSignal(12);
+        if (djRes && djRes.signal.schedule.length > 0) {
+          useSignalStore.getState().setSignal(djRes.signal, { saveToOwn: false });
+          const okMsg = `Nueva onda «${djRes.signal.name}» al aire (${djRes.signal.schedule.length} temas).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`🎛️ ${okMsg}`, undefined, 4500);
+          void speakPiperHostLine('Arranca tu nueva Onda Puente de Generaciones y Países.', true);
+          return;
+        }
+      } catch {
+        // continuar al fallback
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+    if (unifiedPlayerRoute.kind === 'exact_vault') {
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner(`💎 Armando nueva onda «${unifiedPlayerRoute.vault.label}»…`, undefined, 0);
+      try {
+        const vaultSignal = await buildCuratedVaultSignal(unifiedPlayerRoute.vault);
+        if (vaultSignal && vaultSignal.schedule?.length) {
+          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          const okMsg = `Nueva onda «${vaultSignal.name}» al aire (${vaultSignal.schedule.length} bloques · 0 repeticiones).`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 4500);
+          void speakPiperHostLine(`Te armé una nueva onda de ${vaultSignal.name}. Ya está al aire en tu señal.`, true);
+          return;
+        }
+      } catch {
+        // continuar al fallback
       } finally {
         setAtlasCmdBusy(false);
       }

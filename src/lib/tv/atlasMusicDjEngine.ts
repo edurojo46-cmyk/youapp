@@ -1919,13 +1919,14 @@ async function fetchHiddenGemsFromVault(params: {
       rawData = [...taggedPop, ...taggedGem];
       error = rawData.length === 0 ? new Error('empty_age_band_vault') : null;
     } else if (isOroMode && resolvedTheme) {
-      // Música Oro supera las 2.500 joyas verificadas; usamos REST público anti-JWT vencido
-      // en 3 ventanas en paralelo (0..999, 1000..1999, 2000..2999) para traer siempre 12/12 en celular.
+      // Música Oro supera las 17.600 joyas verificadas; usamos REST público anti-JWT vencido
+      // con ventanas aleatorias en paralelo para que NUNCA se agote ni repita el mismo lote.
       // (compat guard: .range(2000, 2999))
+      const baseOff = Math.floor(Math.random() * 12000);
       const pages = await Promise.all([
-        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 0, rangeTo: 999 }),
-        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 1000, rangeTo: 1999 }),
-        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: 2000, rangeTo: 2999 })
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: baseOff, rangeTo: baseOff + 599 }),
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: (baseOff + 3500) % 14000, rangeTo: ((baseOff + 3500) % 14000) + 599 }),
+        fetchPublicVaultRows({ overlapsTags: resolvedTheme.tags, rangeFrom: (baseOff + 7500) % 14000, rangeTo: ((baseOff + 7500) % 14000) + 599 })
       ]);
       const combined: any[] = [];
       for (const p of pages) {
@@ -1934,19 +1935,40 @@ async function fetchHiddenGemsFromVault(params: {
       rawData = combined;
       error = combined.length === 0 ? new Error('empty_oro_vault') : null;
     } else if (resolvedTheme) {
-      rawData = await fetchPublicVaultRows({
-        overlapsTags: resolvedTheme.tags,
-        rangeFrom: 0,
-        rangeTo: 299
-      });
+      // Ventana aleatoria + respaldo en 0..299 para que ningún tema (Diamante/Platino/Rock/Jazz/Tango) repita siempre los primeros 300
+      const themeRand = Math.floor(Math.random() * 1200);
+      const [pageA, pageB] = await Promise.all([
+        fetchPublicVaultRows({
+          overlapsTags: resolvedTheme.tags,
+          rangeFrom: themeRand,
+          rangeTo: themeRand + 299
+        }),
+        fetchPublicVaultRows({
+          overlapsTags: resolvedTheme.tags,
+          rangeFrom: 0,
+          rangeTo: 299
+        })
+      ]);
+      const seenThemeVids = new Set<string>();
+      const mergedTheme: any[] = [];
+      for (const r of [...pageA, ...pageB]) {
+        const vid = String(r?.video_id || '').trim();
+        if (vid && !seenThemeVids.has(vid)) {
+          seenThemeVids.add(vid);
+          mergedTheme.push(r);
+        }
+      }
+      rawData = mergedTheme;
       error = rawData.length === 0 ? new Error('empty_theme_vault') : null;
     } else {
-      // Ventana aleatoria sobre la bóveda de 18.000+ joyas vía REST público anti-JWT
-      const randomOffset = Math.floor(Math.random() * 12000);
-      rawData = await fetchPublicVaultRows({
-        rangeFrom: randomOffset,
-        rangeTo: randomOffset + 139
-      });
+      // 2 ventanas aleatorias sobre la bóveda de 19.000+ joyas vía REST público anti-JWT
+      const randomOffset1 = Math.floor(Math.random() * 14000);
+      const randomOffset2 = (randomOffset1 + 5200) % 16000;
+      const [jA, jB] = await Promise.all([
+        fetchPublicVaultRows({ rangeFrom: randomOffset1, rangeTo: randomOffset1 + 179 }),
+        fetchPublicVaultRows({ rangeFrom: randomOffset2, rangeTo: randomOffset2 + 179 })
+      ]);
+      rawData = [...jA, ...jB];
       error = rawData.length === 0 ? new Error('empty_random_vault') : null;
     }
     if (error || !Array.isArray(rawData) || rawData.length < 4) return null;
@@ -3061,13 +3083,16 @@ export async function buildGenerationalBridgeDjSignal(
     list: BridgeItem[],
     maxTake: number,
     allowRepeatChannel = false,
-    maxPerCountry = 2
+    maxPerCountry = 2,
+    allowSeenFallback = false
   ): BridgeItem[] => {
     const picked: BridgeItem[] = [];
+    // Ley estricta 3 días: NUNCA elegir videos ya vistos salvo que allowSeenFallback === true
+    const filteredList = allowSeenFallback ? list : list.filter((it) => it.unseen3d);
     // Primera pasada: priorizar países todavía no representados en la onda (máximo cruce internacional)
     // Segunda pasada: permitir hasta maxPerCountry por país
     for (const countryCap of [1, maxPerCountry]) {
-      for (const item of list) {
+      for (const item of filteredList) {
         if (picked.length >= maxTake) break;
         if (usedIds.has(item.videoId)) continue;
         const keys = extractDailyTrackKeys(item.title);
@@ -3089,10 +3114,10 @@ export async function buildGenerationalBridgeDjSignal(
   };
 
   const perEraQuota = Math.max(1, Math.floor(targetCount / 4));
-  const pickedPuente = takeUniqueFrom(buckets.puente, perEraQuota);
-  const pickedActual = takeUniqueFrom(buckets.actual, perEraQuota);
-  const pickedRaices = takeUniqueFrom(buckets.raices, perEraQuota);
-  const pickedJoyas = takeUniqueFrom(buckets.joya, perEraQuota);
+  const pickedPuente = takeUniqueFrom(buckets.puente, perEraQuota, false, 2, false);
+  const pickedActual = takeUniqueFrom(buckets.actual, perEraQuota, false, 2, false);
+  const pickedRaices = takeUniqueFrom(buckets.raices, perEraQuota, false, 2, false);
+  const pickedJoyas = takeUniqueFrom(buckets.joya, perEraQuota, false, 2, false);
 
   // Secuencia entrelazada de DJ (Puente → Actual → Raíces → Joya) evitando dos temas seguidos del mismo país
   const rawInterleaved: BridgeItem[] = [];
@@ -3103,14 +3128,19 @@ export async function buildGenerationalBridgeDjSignal(
     if (pickedJoyas[round]) rawInterleaved.push(pickedJoyas[round]);
   }
 
-  // Si alguna generación trajo < 3, completar hasta targetCount con el resto sin duplicar canciones ni canales
+  // Si alguna generación trajo < 3 NO vistos, completar SOLO con no vistos de las otras generaciones
   if (rawInterleaved.length < targetCount) {
     const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
-    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, false, 3));
+    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, false, 3, false));
   }
   if (rawInterleaved.length < targetCount) {
     const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
-    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, true, 6));
+    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, true, 6, false));
+  }
+  // Último recurso absoluto (solo si se agotó toda la ventana): permitir fallback
+  if (rawInterleaved.length < targetCount) {
+    const allLeft = [...buckets.joya, ...buckets.puente, ...buckets.raices, ...buckets.actual];
+    rawInterleaved.push(...takeUniqueFrom(allLeft, targetCount - rawInterleaved.length, true, 12, true));
   }
 
   if (rawInterleaved.length < 4) return null;

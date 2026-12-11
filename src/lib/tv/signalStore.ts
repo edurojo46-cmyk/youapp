@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 import { persistSignal, persistScheduleMutation, logSignalEvent } from './signalPersistence';
+import { recordTodayServedTracks } from './dailyServedMusicTracker';
 
 export interface SignalState {
   activeSignal: CustomSignal | null;
@@ -94,6 +95,18 @@ export const useSignalStore = create<SignalState>()(
 
       setSignal: (signal, options) => {
         const shouldSave = options?.saveToOwn !== false;
+        // Ley Universal de No-Repetición (3 días): registrar automáticamente TODOS los bloques de cada onda activada
+        if (Array.isArray(signal?.schedule) && signal.schedule.length > 0) {
+          const toRecord = signal.schedule
+            .map((b) => ({
+              videoId: String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim(),
+              title: String(b?.contentItem?.title || '').trim()
+            }))
+            .filter((x) => x.videoId);
+          if (toRecord.length > 0) {
+            recordTodayServedTracks(toRecord);
+          }
+        }
         set((state) => {
           const isSameSignal = Boolean(
             state.activeSignal && state.activeSignal.id === signal.id

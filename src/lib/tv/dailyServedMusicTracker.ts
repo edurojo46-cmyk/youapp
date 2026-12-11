@@ -32,7 +32,7 @@ interface RollingServedStorage {
 }
 
 const TRACK_NOISE_RE =
-  /\b(official|oficial|video|audio|lyric|lyrics|letra|hd|hq|4k|remastered|remaster|live|en vivo|vivo|session|sesion|version|original|full|completo|completa|topic|vevo|vinyl|vinilo|rip|album|track|feat|ft|with|con|y|and|the|el|la|los|las|de|del|music|musica)\b/g;
+  /\b(official|oficial|video|audio|lyric|lyrics|letra|hd|hq|4k|remastered|remasterizado|remaster|live|en vivo|vivo|acustico|acoustic|unplugged|mtv|session|sesion|version|original|full|completo|completa|topic|vevo|vinyl|vinilo|rip|album|track|feat|ft|with|con|y|and|the|el|la|los|las|de|del|music|musica|19\d\d|20\d\d)\b/g;
 
 export function getLocalDateKey(now: Date = new Date()): string {
   const y = now.getFullYear();
@@ -319,7 +319,7 @@ function schedulePushDailyServedToCloud(): void {
   cloudPushTimer = window.setTimeout(() => {
     cloudPushTimer = null;
     void pushDailyServedToCloud();
-  }, 650);
+  }, 150);
 }
 
 /**
@@ -329,7 +329,7 @@ function schedulePushDailyServedToCloud(): void {
 export async function syncTodayServedMusicFromCloud(force = false): Promise<void> {
   if (typeof window === 'undefined') return;
   const nowMs = Date.now();
-  if (!force && nowMs - lastCloudHydrateAtMs < 15000) return;
+  if (!force && nowMs - lastCloudHydrateAtMs < 4000) return;
   lastCloudHydrateAtMs = nowMs;
 
   try {

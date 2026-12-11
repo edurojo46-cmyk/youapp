@@ -16,7 +16,8 @@ import {
   extractDailyTrackKeys,
   getTodayServedMusicState,
   isTrackServedToday,
-  recordTodayServedTracks
+  recordTodayServedTracks,
+  syncTodayServedMusicFromCloud
 } from './dailyServedMusicTracker';
 import { getActiveCountryProfile } from '../geo/userCountry';
 import {
@@ -2907,6 +2908,11 @@ export async function buildAtlasDraftSignal(opts: {
     ...directorFinal,
     ...effectiveFinal.filter((v) => !directorIds.has(v.videoId))
   ];
+  // Sincronizar historial 3 días desde la nube antes de filtrar (máx 700 ms para no frenar)
+  await Promise.race([
+    syncTodayServedMusicFromCloud().catch(() => undefined),
+    new Promise<void>((resolve) => setTimeout(resolve, 700))
+  ]);
   const served3d = getTodayServedMusicState();
   const unseen3d = fullCandidatePool.filter((v) => !isTrackServedToday(v.videoId, v.title, served3d));
   const seen3dFallback = fullCandidatePool.filter((v) => isTrackServedToday(v.videoId, v.title, served3d));

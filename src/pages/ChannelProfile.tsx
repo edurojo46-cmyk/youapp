@@ -2005,6 +2005,20 @@ export default function ChannelProfile() {
                     <span>Reintentar nube</span>
                   </button>
                 )}
+                {isOwner && user?.id && !user.isAnonymous && user.email && (
+                  <button
+                    type="button"
+                    className="fbp-btn-secondary"
+                    onClick={async () => {
+                      await useStore.getState().signOut();
+                      window.location.replace('/login?logout=1');
+                    }}
+                    title="Cerrar sesión y cambiar de cuenta"
+                    style={{ borderColor: 'rgba(248, 113, 113, 0.35)', color: '#fca5a5' }}
+                  >
+                    <span>Cerrar sesión</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   className="fbp-btn-secondary"

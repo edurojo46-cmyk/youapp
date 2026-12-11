@@ -88,11 +88,32 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
     };
   }, []);
 
+  const isLogoutParam =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('logout') === '1';
+  const [logoutCleared, setLogoutCleared] = useState(!isLogoutParam);
+
   useEffect(() => {
-    if (!social && mode !== 'reset' && user && user.email) {
+    if (!isLogoutParam) return;
+    let alive = true;
+    void (async () => {
+      try {
+        await useStore.getState().signOut();
+      } catch {
+        // noop
+      }
+      if (alive) setLogoutCleared(true);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [isLogoutParam]);
+
+  useEffect(() => {
+    if (!social && mode !== 'reset' && logoutCleared && !isLogoutParam && user && user.email) {
       navigate(destination);
     }
-  }, [user, navigate, destination, social, mode]);
+  }, [user, navigate, destination, social, mode, logoutCleared, isLogoutParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

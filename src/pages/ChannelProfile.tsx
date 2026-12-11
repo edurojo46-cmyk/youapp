@@ -1607,8 +1607,11 @@ export default function ChannelProfile() {
     for (const it of displayedInteractions) {
       const sid = String(it.signalId || '').trim();
       const sname = String(it.signalName || '').trim().toLowerCase();
-      if (sid) addEntry(sid, it);
-      if (sname) addEntry(`name:${sname}`, it);
+      if (sid) {
+        addEntry(sid, it);
+      } else if (sname) {
+        addEntry(`name:${sname}`, it);
+      }
     }
     for (const [sid, actors] of Object.entries(likeActorsBySig)) {
       if (map[sid]) map[sid].likes = actors.size;
@@ -2539,7 +2542,7 @@ export default function ChannelProfile() {
                             const normSigName = String(sig.name || '').trim().toLowerCase();
                             const cloudPost =
                               cloudPostStatsBySig[sig.id] ||
-                              (normSigName ? cloudPostStatsBySig[`name:${normSigName}`] : undefined);
+                              (!sig.id && normSigName ? cloudPostStatsBySig[`name:${normSigName}`] : undefined);
                             const mergedComments = (() => {
                               const out = [...(localPost?.comments || [])];
                               const seen = new Set(out.map((c) => `${c.author}:${c.text}`));

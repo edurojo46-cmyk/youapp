@@ -1181,7 +1181,7 @@ Deno.serve(async (req: Request) => {
       const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 950);
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';
       const reqVoice = (urlObj.searchParams.get('voice') || 'Celeste').trim();
-      const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck']);
+      const allowedGeminiVoices = new Set(['Aoede', 'Charon', 'Kore', 'Puck', 'Zephyr']);
       const isMaleVoice =
         reqVoice === 'Elite' ||
         reqVoice === 'Leon' ||
@@ -1396,8 +1396,8 @@ Deno.serve(async (req: Request) => {
                       {
                         text:
                           reqVoice === 'Elite' || reqVoice === 'Charon'
-                            ? `Leé exactamente el siguiente texto en español neutro elegante con voz masculina grave, serena, precisa y cinematográfica, al estilo de un asistente de inteligencia artificial de alta gama (sin agregar ni quitar palabras):\n\n${rawText}`
-                            : `Leé exactamente el siguiente texto en español de Argentina con tono natural, cálido y fluido de locutor profesional de radio (sin agregar ni quitar palabras):\n\n${rawText}`
+                            ? `Leé exactamente el siguiente texto en español argentino porteño con voz masculina grave, serena, precisa y elegante estilo asistente de estudio, pronunciando fuerte la R (sin agregar ni quitar palabras):\n\n${rawText}`
+                            : `Leé exactamente el siguiente texto en español argentino porteño con tono natural, cálido y fluido de locutor profesional de radio FM, pronunciando fuerte la R (sin agregar ni quitar palabras):\n\n${rawText}`
                       }
                     ]
                   }

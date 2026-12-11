@@ -195,6 +195,7 @@ export const PiperEditorModal: React.FC<PiperEditorModalProps> = ({ open, onClos
                     { id: 'Javier', label: 'Javier · Masculino calmo' },
                     { id: 'Selena', label: 'Selena · Latina neutra y calma' },
                     { id: 'Valentina', label: 'Gloria · Latina suave natural' },
+                    { id: 'Zephyr', label: 'Zephyr · FM Fresca Argentina (Gemini 2.5)' },
                     { id: 'Kore', label: 'Kore · Radio Argentina (Gemini 2.5)' },
                     { id: 'Charon', label: 'Charon · JARVIS Argentino (Gemini 2.5)' },
                     { id: 'Puck', label: 'Puck · Conductor Argentino (Gemini 2.5)' },

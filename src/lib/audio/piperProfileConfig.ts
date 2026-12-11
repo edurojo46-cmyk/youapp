@@ -32,6 +32,7 @@ export type PiperStudioVoice =
   | 'Kore'
   | 'Charon'
   | 'Puck'
+  | 'Zephyr'
   | 'Carina'
   | 'Alvaro'
   | 'Celeste'
@@ -110,6 +111,7 @@ export function loadPiperProfileConfig(): PiperProfileConfig {
       'Kore',
       'Charon',
       'Puck',
+      'Zephyr',
       'Carina',
       'Alvaro',
       'Celeste',

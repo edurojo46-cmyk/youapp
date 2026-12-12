@@ -14,7 +14,46 @@
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
+import { loadPiperProfileConfig, type PiperAgeRange } from '../audio/piperProfileConfig';
 import type { ScheduleBlock } from './signalTypes';
+
+const GENZ_URBAN_POP_RE =
+  /\b(tini|bizarrap|bzrp|duki|emilia\s+mernes|mar[ií]a\s+becerra|nicki\s+nicole|lali\b|milo\s+j|trueno|tiago\s+pzk|l-gante|bad\s+bunny|karol\s+g|feid|rauw\s+alejandro|peso\s+pluma|quevedo|myke\s+towers|anuel|ozuna|maluma|j\s+balvin|daddy\s+yankee|reggaet[oó]n|perreo|dembow|\btrap\b)\b/i;
+
+const GENZ_URBAN_TAGS = new Set(['latam-urbano', 'latam-trap', 'urbano-oro', 'trap-argentino']);
+
+/**
+ * Ley 13 — Afinidad Generacional por Edad (US$ 0 · 0 IA):
+ *  - Si el usuario pidió explícitamente un artista o género urbano/trap, siempre se respeta.
+ *  - Para 13-17 y 18-29, entra todo el espectro actual + clásicos.
+ *  - Para 45-59, 60+ e Invitados (perfil Universal Elegante), evita Tini/Bizarrap/trap/reggaetón
+ *    en Ondas automáticas (Sorprendeme, DJ Puente, Música Oro, géneros clásicos).
+ */
+export function isTrackAgeAppropriateForAutoWave(
+  v: { title?: string; channelTitle?: string; channelName?: string; tags?: string[] },
+  opts?: { ageRange?: PiperAgeRange; explicitTopic?: string }
+): boolean {
+  const explicit = String(opts?.explicitTopic || '');
+  if (explicit && (GENZ_URBAN_POP_RE.test(explicit) || /\b(urbano|trap|reggaet[oó]n|rap|edad-16-20|edad-21-30)\b/i.test(explicit))) {
+    return true;
+  }
+  let ageRange: PiperAgeRange = opts?.ageRange ?? '';
+  if (!ageRange && typeof window !== 'undefined') {
+    try {
+      ageRange = loadPiperProfileConfig().ageRange || '';
+    } catch {
+      ageRange = '';
+    }
+  }
+  if (ageRange === '13-17' || ageRange === '18-29') return true;
+  const hay = `${v.title || ''} ${v.channelTitle || v.channelName || ''}`;
+  const tags = Array.isArray(v.tags) ? v.tags.map((t) => String(t).toLowerCase()) : [];
+  const isGenZUrban = GENZ_URBAN_POP_RE.test(hay) || tags.some((t) => GENZ_URBAN_TAGS.has(t));
+  if (!isGenZUrban) return true;
+  // Para 45-59, 60+ y perfil invitado universal: filtrar en ondas automáticas
+  if (ageRange === '45-59' || ageRange === '60+' || ageRange === '') return false;
+  return true;
+}
 
 export type SonicFamily =
   | 'intima'
@@ -363,6 +402,16 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     }
   }
 
+  // 1c. Ley 13 — Afinidad Generacional por Edad en ondas musicales automáticas
+  if (opts.style === 'musica') {
+    const ageFit = workingPool.filter((c) =>
+      isTrackAgeAppropriateForAutoWave(c, { explicitTopic: opts.topic })
+    );
+    if (ageFit.length >= Math.min(opts.targetCount, 4)) {
+      workingPool = ageFit;
+    }
+  }
+
   // 2. Deduplicar y puntuar editorialmente + perfil emocional
   const seenVid = new Set<string>();
   const scored = workingPool
@@ -557,10 +606,27 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
  * de Consagrados + 7 Familias Sonoras Compatibles + Δ Energía <= 1 + 0 canales consecutivos)
  * de forma síncrona (< 1 ms, US$ 0) sobre cualquier lista de 12 `ScheduleBlock[]`.
  */
-export function applyDjRegulationToScheduleBlocks(blocks: ScheduleBlock[]): ScheduleBlock[] {
+export function applyDjRegulationToScheduleBlocks(
+  blocks: ScheduleBlock[],
+  opts?: { explicitTopic?: string }
+): ScheduleBlock[] {
   if (!Array.isArray(blocks) || blocks.length <= 2) return blocks;
 
-  const enriched = blocks.map((block, originalIndex) => {
+  // Ley 13 — Afinidad Generacional por Edad (mantiene al menos 4 bloques si el pool es exclusivo)
+  const ageFiltered = blocks.filter((b) => {
+    const ci: any = b.contentItem || {};
+    return isTrackAgeAppropriateForAutoWave(
+      {
+        title: String(ci.title || b.topic || ''),
+        channelTitle: String(ci.channelTitle || ci.channelName || ''),
+        tags: Array.isArray(ci.tags) ? ci.tags : []
+      },
+      { explicitTopic: opts?.explicitTopic }
+    );
+  });
+  const workingBlocks = ageFiltered.length >= Math.min(blocks.length, 4) ? ageFiltered : blocks;
+
+  const enriched = workingBlocks.map((block, originalIndex) => {
     const ci: any = block.contentItem || {};
     const emotion = computeTrackEmotionProfile({
       videoId: String(ci.providerId || ci.id || block.id),

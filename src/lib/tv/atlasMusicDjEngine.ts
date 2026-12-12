@@ -2363,10 +2363,12 @@ async function fetchHiddenGemsFromVault(params: {
       subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
       visibility: 'public'
     });
-    // Aplicar Reglamento DJ V1 (Calidad + Reloj 1-2-3 + 7 Familias + Δ Energía <= 1) en géneros puros/climas
+    // Aplicar Reglamento DJ V1 (Calidad + Reloj 1-2-3 + 7 Familias + Δ Energía <= 1 + Ley 13 Edad)
     // sin alterar el reloj geográfico propio de Música Diamante (cuando !resolvedTheme)
     if (resolvedTheme) {
-      signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || []);
+      signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || [], {
+        explicitTopic: `${themeFilter || ''} ${resolvedTheme.label}`
+      });
     }
     signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
       signalName: signalTitle,

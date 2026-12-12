@@ -78,8 +78,16 @@
 ### Ley 12 — Auditoría Automática Obligatoria de 5.000 Ondas (0 Cuota)
 - Toda modificación al motor musical o al router semántico debe pasar antes de producción:
   1. `node scripts/qa/atlas-wave-trainer-5000.mjs` → **0 crashes**, **Nota global ≥ 90/100**, **Géneros puros 100 %**.
-  2. `npm.cmd run check:guard:full` → **19/19 contratos PASS** + `tsc --noEmit` PASS.
+  2. `npm.cmd run check:guard:full` → **20/20 contratos PASS** (incluyendo el Test Real de 8 Géneros sin simulación) + `tsc --noEmit` PASS.
   3. `npm.cmd run build` → compilación limpia sin errores.
+
+### Ley 13 — Afinidad Generacional por Edad (`ageRange`)
+- **El pedido explícito siempre manda:** si cualquier usuario pide un artista o género urbano/trap por nombre, se reproduce sin censura.
+- **En Ondas automáticas** (*Sorprendeme, DJ Puente, Música Oro, Tirame una onda, géneros clásicos*):
+  - **`45-59`, `60+` e Invitados (perfil Universal Elegante):** excluye automáticamente el bloque Urbano/Trap/Pop Teen (*Tini, Bizarrap, Duki, Emilia, María Becerra, Nicki Nicole, Lali, Bad Bunny, Karol G, Feid, Peso Pluma, Milo J, Quevedo*) para evitar choques generacionales.
+  - **`30-44`:** equilibrio puente 90s–2010s.
+  - **`13-17` y `18-29`:** habilita todo el espectro urbano/pop actual combinado con clásicos eternos.
+- Implementación: `isTrackAgeAppropriateForAutoWave` en `src/lib/tv/atlasEditorialRanker.ts`.
 
 ---
 

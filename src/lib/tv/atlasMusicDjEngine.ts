@@ -14,7 +14,7 @@ import {
   type AtlasDraftSignal
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
-import { applyDjRegulationToScheduleBlocks } from './atlasEditorialRanker';
+import { applyDjRegulationToScheduleBlocks, getLocalCountryAffinityBonus } from './atlasEditorialRanker';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
@@ -452,7 +452,14 @@ function classifyDiamanteClockBucket(row: {
   ) {
     return 'brasil';
   }
+  // Puesto #5 del Reloj Diamante = "Tu País" (Perú en PE, México en MX, Colombia en CO, Argentina en AR, etc.)
+  // con respaldo suave en clásicos rioplatenses/argentinos si el país activo tiene pocas joyas en el lote.
   if (
+    getLocalCountryAffinityBonus({
+      title: row.title || '',
+      channelTitle: row.creator_name || '',
+      tags
+    }) > 0 ||
     tags.some((t) => ['top100-argentina', 'rioplatense-culto', 'tango', 'tango-culto', 'folklore-culto'].includes(t)) ||
     /\b(spinetta|charly garc[ií]a|ser[uú] gir[aá]n|pescado rabioso|invisible|gustavo cerati|soda stereo|piazzolla|gardel|troilo|pugliese|goyeneche|mercedes sosa|atahualpa yupanqui|le[oó]n gieco|fito p[aá]ez|juana molina|litto nebbia|crucis|gato barbieri|amelita baltar|tango)\b/i.test(
       hay

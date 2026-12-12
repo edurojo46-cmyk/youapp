@@ -117,9 +117,17 @@ const ROCK_RE =
 const AUTHENTIC_VERSION_RE =
   /\b(en\s+vivo|live\s+session|tiny\s+desk|kexp|ac[uú]stico|unplugged|estudio|remaster(?:ed|izado)?|oficial|official|vinilo|vinyl|concierto|session|recital)\b/i;
 const HIGH_TECH_QUALITY_RE =
-  /(\b4k\b|\b1080p\b|\bhd\b|\bhi-?fi\b|\bremaster(?:ed|izado)?\b|\bofficial\s+(?:video|audio|music\s+video)\b|\b(?:video|audio)\s+oficial\b|\bvevo\b|\s-\s*topic$|\bstudio\s+version\b)/i;
+  /(\b4k\b|\b1080p\b|\bhd\b|\bhi-?fi\b|\bremaster(?:ed|izado)?\b|\bofficial\s+(?:video|audio|music\s+video|live)\b|\b(?:video|audio)\s+oficial\b|\bvevo\b|\s-\s*topic$|\bstudio\s+version\b|\btiny\s+desk\b|\bkexp\b|\bcolors\b|\barte\s+concert\b|\bcanal\s+encuentro\b|\bmtv\s+unplugged\b)/i;
 const LOW_TECH_QUALITY_RE =
-  /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b)/i;
+  /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bslowed\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b|\baudio\s+bajo\b|\bkaraoke\b|\bfan\s*made\b|\b8d\s+audio\b|\bcover\s+ac[uú]stico\s+de\b|\btutorial\b)/i;
+
+/** Detecta si un video proviene de canal/edición oficial o sesión profesional de estudio/TV */
+export function isOfficialHighQualityTrack(v: { title?: string; channelTitle?: string; channelName?: string }): boolean {
+  const title = String(v.title || '');
+  const ch = String(v.channelTitle || v.channelName || '');
+  if (LOW_TECH_QUALITY_RE.test(`${title} ${ch}`)) return false;
+  return HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch) || /\boficial\b|\bofficial\b/i.test(ch);
+}
 const INTIMATE_ENERGY_RE =
   /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|clasica|chopin|satie|bill evans|chet baker)\b/i;
 const HIGH_ENERGY_RE =
@@ -169,8 +177,8 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     else if (views >= 5000 && ratio < 0.007) goosebump -= 18;
   }
   if (AUTHENTIC_VERSION_RE.test(combined)) goosebump += 12;
-  if (HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch)) goosebump += 12;
-  if (LOW_TECH_QUALITY_RE.test(combined)) goosebump -= 30;
+  if (isOfficialHighQualityTrack({ title, channelTitle: ch })) goosebump += 24;
+  if (LOW_TECH_QUALITY_RE.test(combined)) goosebump -= 45;
   if (PREMIUM_CHANNEL_OR_FORMAT_RE.test(combined)) goosebump += 8;
   if (tags.includes('indice:diamante') || tags.includes('calidad:oro')) goosebump += 10;
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) goosebump -= 35;
@@ -303,9 +311,9 @@ function scoreEditorialCandidate(
   const dur = Number(v.durationSec || 0);
 
   // 1. Penalizar ruido / clickbait / shorts / baja calidad técnica (fancam, celular, audio saturado)
-  if (CLICKBAIT_OR_NOISE_RE.test(combined)) score -= 34;
-  if (LOW_TECH_QUALITY_RE.test(combined)) score -= 30;
-  if (HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch)) score += 12;
+  if (CLICKBAIT_OR_NOISE_RE.test(combined)) score -= 40;
+  if (LOW_TECH_QUALITY_RE.test(combined)) score -= 45;
+  if (isOfficialHighQualityTrack({ title, channelTitle: ch })) score += 24;
   if (dur > 0 && dur < 65) score -= 28;
   // Penalizar exceso de mayúsculas gritonas estilo clickbait
   const letters = title.replace(/[^a-zA-ZÁÉÍÓÚÑáéíóúñ]/g, '');
@@ -411,8 +419,14 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     }
   }
 
-  // 1c. Ley 13 — Afinidad Generacional por Edad en ondas musicales automáticas
+  // 1c. Ley 13 — Afinidad Generacional por Edad + Descarte duro de baja calidad técnica (fancam/celular/karaoke)
   if (opts.style === 'musica') {
+    const cleanTech = workingPool.filter(
+      (c) => !LOW_TECH_QUALITY_RE.test(`${c.title || ''} ${c.channelTitle || ''}`)
+    );
+    if (cleanTech.length >= Math.min(opts.targetCount, 4)) {
+      workingPool = cleanTech;
+    }
     const ageFit = workingPool.filter((c) =>
       isTrackAgeAppropriateForAutoWave(c, { explicitTopic: opts.topic })
     );
@@ -621,8 +635,13 @@ export function applyDjRegulationToScheduleBlocks(
 ): ScheduleBlock[] {
   if (!Array.isArray(blocks) || blocks.length <= 2) return blocks;
 
-  // Ley 13 — Afinidad Generacional por Edad (mantiene al menos 4 bloques si el pool es exclusivo)
-  const ageFiltered = blocks.filter((b) => {
+  // Ley 13 — Afinidad Generacional por Edad + Descarte duro de baja calidad técnica
+  const cleanTechBlocks = blocks.filter((b) => {
+    const ci: any = b.contentItem || {};
+    return !LOW_TECH_QUALITY_RE.test(`${ci.title || b.topic || ''} ${ci.channelTitle || ci.channelName || ''}`);
+  });
+  const techBase = cleanTechBlocks.length >= Math.min(blocks.length, 4) ? cleanTechBlocks : blocks;
+  const ageFiltered = techBase.filter((b) => {
     const ci: any = b.contentItem || {};
     return isTrackAgeAppropriateForAutoWave(
       {
@@ -633,7 +652,7 @@ export function applyDjRegulationToScheduleBlocks(
       { explicitTopic: opts?.explicitTopic }
     );
   });
-  const workingBlocks = ageFiltered.length >= Math.min(blocks.length, 4) ? ageFiltered : blocks;
+  const workingBlocks = ageFiltered.length >= Math.min(techBase.length, 4) ? ageFiltered : techBase;
 
   const enriched = workingBlocks.map((block, originalIndex) => {
     const ci: any = block.contentItem || {};

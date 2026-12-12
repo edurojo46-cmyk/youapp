@@ -97,8 +97,8 @@ Base inicial: **50 puntos** (acotado al rango **0 – 100**).
 
 | Bloque | Criterio | Puntos |
 |---|---|---:|
-| **1. Calidad Técnica (Audio & Video)** | Canal oficial (`- Topic`, `VEVO`, `Oficial`), `4K`, `HD`, `1080p`, `Remastered`, `Audio Oficial`, `Official Video`, `Studio`, `Tiny Desk`, `KEXP`, `Hi-Fi` | **+12 a +18** |
-| | Grabación casera/celular (`fancam`, `desde el público`, `bootleg`, `camrip`, `bass boosted`, `sped up`, `slowed`, `240p`, audio saturado) | **-30 a -45** |
+| **1. Calidad Técnica Oficial (Audio & Video)** | Canal oficial (`- Topic`, `VEVO`, `Oficial`), `4K`, `HD`, `1080p`, `Remastered`, `Audio Oficial`, `Official Video`, `Studio`, `Tiny Desk`, `KEXP`, `Colors`, `Canal Encuentro`, `MTV Unplugged` | **+24 (prioridad absoluta)** |
+| | Grabación casera/celular (`fancam`, `desde el público`, `bootleg`, `camrip`, `bass boosted`, `sped up`, `slowed`, `240p`, `karaoke`, `8D`) | **Descarte duro (-45)** |
 | **2. Piel de Gallina (`likes / vistas`)** | `>= 4,5 %` (obra maestra adorada) | **+30** |
 | | `3,0 % – 4,4 %` (muy querida) | **+22** |
 | | `1,8 % – 2,9 %` (buena conexión) | **+12** |

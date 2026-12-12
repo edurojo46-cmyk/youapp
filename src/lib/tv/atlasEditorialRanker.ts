@@ -15,17 +15,56 @@ import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
 
+export type SonicFamily =
+  | 'intima'
+  | 'jazz_soul'
+  | 'raiz_sur'
+  | 'fiesta_latina'
+  | 'rock'
+  | 'metal_punk'
+  | 'urbana';
+
 export interface TrackEmotionProfile {
   goosebumpIndex: number; // 0..100 (likes/views + autenticidad + sello de culto)
   fameTier: 'himno' | 'clasico' | 'joya';
   /** Reloj 1-2-3 de Consagrados: 1 = Consagrado Famoso, 2 = Consagrado No Tan Famoso, 3 = Consagrado No Famoso (Joya) */
   consagradoTier: 1 | 2 | 3;
   energy: 1 | 2 | 3 | 4 | 5;
+  sonicFamily: SonicFamily;
   emotionScore: number; // 0..100
+}
+
+/** Matriz de Familias Sonoras Compatibles (0 cambios bruscos: un lento nunca salta a heavy metal) */
+export const COMPATIBLE_SONIC_FAMILIES: Record<SonicFamily, readonly SonicFamily[]> = {
+  intima: ['intima', 'jazz_soul', 'raiz_sur'],
+  jazz_soul: ['jazz_soul', 'intima', 'raiz_sur', 'rock', 'fiesta_latina'],
+  raiz_sur: ['raiz_sur', 'intima', 'jazz_soul', 'rock'],
+  fiesta_latina: ['fiesta_latina', 'jazz_soul', 'urbana'],
+  rock: ['rock', 'jazz_soul', 'raiz_sur', 'metal_punk', 'urbana'],
+  metal_punk: ['metal_punk', 'rock'],
+  urbana: ['urbana', 'fiesta_latina', 'jazz_soul', 'rock']
+};
+
+export function isSmoothTransition(prev: TrackEmotionProfile, next: TrackEmotionProfile): boolean {
+  if (Math.abs(prev.energy - next.energy) > 1) return false;
+  return COMPATIBLE_SONIC_FAMILIES[prev.sonicFamily].includes(next.sonicFamily);
 }
 
 /** Reloj exacto 1-2-3 de 12 puestos (5 Nivel 1 · 5 Nivel 2 · máx 2 Nivel 3 en #4 y #8, nunca dos Nivel 3 seguidos) */
 export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 2, 1];
+
+const METAL_PUNK_RE =
+  /\b(heavy\s+metal|thrash|death\s+metal|metal\b|metallica|iron\s+maiden|megadeth|slayer|pantera|black\s+sabbath|judas\s+priest|hermetica|alma\s+fuerte|rata\s+blanca|punk|ramones|sex\s+pistols|hardcore)\b/i;
+const FIESTA_LATINA_RE =
+  /\b(salsa|cumbia|cuarteto|bachata|merengue|son\s+cubano|fania|palmeras|damas\s+gratis|gilda|rodrigo|mona\s+jimenez|lavoe|celia\s+cruz|willie\s+colon|grupo\s+niche|joe\s+arroyo)\b/i;
+const RAIZ_SUR_RE =
+  /\b(folklore|folclore|chamame|zamba|chacarera|tango|milonga|mercedes\s+sosa|atahualpa|guarany|cafrune|chalchaleros|piazzolla|gardel|troilo|pugliese|goyeneche)\b/i;
+const JAZZ_SOUL_RE =
+  /\b(jazz|blues|soul|funk|bossa|mpb|motown|boogie|miles\s+davis|coltrane|bill\s+evans|chet\s+baker|aretha|marvin\s+gaye|stevie\s+wonder|jobim|elis\s+regina|caetano|chico\s+buarque|b\.?\s*b\.?\s*king)\b/i;
+const URBANA_RE =
+  /\b(reggaet[oó]n|trap|hip\s+hop|rap\b|dembow|perreo|reggae|dub\b|bob\s+marley|duki|bizarrap|bad\s+bunny|wos|trueno)\b/i;
+const ROCK_RE =
+  /\b(rock|soda\s+stereo|cerati|charly\s+garcia|spinetta|fito\s+paez|patricio\s+rey|calamaro|divididos|sumo|pappo|beatles|rolling\s+stones|pink\s+floyd|queen|led\s+zeppelin|david\s+bowie|ac\/dc)\b/i;
 
 const AUTHENTIC_VERSION_RE =
   /\b(en\s+vivo|live\s+session|tiny\s+desk|kexp|ac[uú]stico|unplugged|estudio|remaster(?:ed|izado)?|oficial|official|vinilo|vinyl|concierto|session|recital)\b/i;
@@ -82,11 +121,30 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) goosebump -= 35;
   goosebump = Math.max(0, Math.min(100, Math.round(goosebump)));
 
-  // 3. Temperatura / Energía (1..5)
+  // 3. Familia Sonora + Temperatura / Energía (1..5)
+  let sonicFamily: SonicFamily = 'rock';
+  if (METAL_PUNK_RE.test(combined) || tags.some((t) => /metal|punk|hard-rock/.test(t))) {
+    sonicFamily = 'metal_punk';
+  } else if (FIESTA_LATINA_RE.test(combined) || tags.some((t) => /salsa|cumbia|cuarteto|bachata|fania/.test(t))) {
+    sonicFamily = 'fiesta_latina';
+  } else if (RAIZ_SUR_RE.test(combined) || tags.some((t) => /tango|folklore|chamame/.test(t))) {
+    sonicFamily = 'raiz_sur';
+  } else if (JAZZ_SOUL_RE.test(combined) || tags.some((t) => /jazz|blues|soul|funk|brasil|bossa/.test(t))) {
+    sonicFamily = 'jazz_soul';
+  } else if (URBANA_RE.test(combined) || tags.some((t) => /urbano|trap|reggae|dub|hip-hop/.test(t))) {
+    sonicFamily = 'urbana';
+  } else if (INTIMATE_ENERGY_RE.test(combined) || tags.some((t) => /bolero|clasica-intima|solo-piano|downtempo|ambient/.test(t))) {
+    sonicFamily = 'intima';
+  } else if (ROCK_RE.test(combined) || tags.some((t) => /rock/.test(t))) {
+    sonicFamily = 'rock';
+  }
+
   let energy: 1 | 2 | 3 | 4 | 5 = 3;
-  if (INTIMATE_ENERGY_RE.test(combined) || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano'].includes(t))) {
-    energy = 2;
-  } else if (HIGH_ENERGY_RE.test(combined) || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
+  if (sonicFamily === 'metal_punk') {
+    energy = 5;
+  } else if (INTIMATE_ENERGY_RE.test(combined) || sonicFamily === 'intima' || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano'].includes(t))) {
+    energy = /\b(piano|ambient|nocturn|lento|slow|balada|bolero)\b/i.test(combined) ? 1 : 2;
+  } else if (HIGH_ENERGY_RE.test(combined) || sonicFamily === 'fiesta_latina' || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
     energy = 4;
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
   }
@@ -95,7 +153,7 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
   const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4))));
 
-  return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, emotionScore };
+  return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, sonicFamily, emotionScore };
 }
 
 export interface EditorialRankableVideo {
@@ -417,6 +475,24 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   const pickByPredicates = (predicates: Array<(it: (typeof mainPool)[number]) => boolean>) => {
     const prev = sequenced[sequenced.length - 1];
     const prevCh = prev?.chKey;
+    const prevEmo = prev?.emotion;
+    // 1) Óptimo: distinto canal + transición suave (misma/vecina familia Y Δ energía <= 1) + tier del reloj
+    if (prevEmo && opts.style === 'musica') {
+      for (const pred of predicates) {
+        const idx = remaining.findIndex(
+          (it) => it.chKey !== prevCh && isSmoothTransition(prevEmo, it.emotion) && pred(it)
+        );
+        if (idx >= 0) return remaining.splice(idx, 1)[0];
+      }
+      // 2) Muy bueno: distinto canal + Δ energía <= 1 + tier del reloj
+      for (const pred of predicates) {
+        const idx = remaining.findIndex(
+          (it) => it.chKey !== prevCh && Math.abs(prevEmo.energy - it.emotion.energy) <= 1 && pred(it)
+        );
+        if (idx >= 0) return remaining.splice(idx, 1)[0];
+      }
+    }
+    // 3) Fallback: distinto canal + tier del reloj
     for (const pred of predicates) {
       const idxDiffCh = remaining.findIndex((it) => it.chKey !== prevCh && pred(it));
       if (idxDiffCh >= 0) return remaining.splice(idxDiffCh, 1)[0];

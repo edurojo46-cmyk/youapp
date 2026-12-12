@@ -80,3 +80,38 @@
   1. `node scripts/qa/atlas-wave-trainer-5000.mjs` → **0 crashes**, **Nota global ≥ 90/100**, **Géneros puros 100 %**.
   2. `npm.cmd run check:guard:full` → **19/19 contratos PASS** + `tsc --noEmit` PASS.
   3. `npm.cmd run build` → compilación limpia sin errores.
+
+---
+
+## Anexo A — Baremo Oficial de Puntuación por Tema (0 a 100)
+
+Base inicial: **50 puntos** (acotado al rango **0 – 100**).
+
+| Bloque | Criterio | Puntos |
+|---|---|---:|
+| **1. Calidad Técnica (Audio & Video)** | Canal oficial (`- Topic`, `VEVO`, `Oficial`), `4K`, `HD`, `1080p`, `Remastered`, `Audio Oficial`, `Official Video`, `Studio`, `Tiny Desk`, `KEXP`, `Hi-Fi` | **+12 a +18** |
+| | Grabación casera/celular (`fancam`, `desde el público`, `bootleg`, `camrip`, `bass boosted`, `sped up`, `slowed`, `240p`, audio saturado) | **-30 a -45** |
+| **2. Piel de Gallina (`likes / vistas`)** | `>= 4,5 %` (obra maestra adorada) | **+30** |
+| | `3,0 % – 4,4 %` (muy querida) | **+22** |
+| | `1,8 % – 2,9 %` (buena conexión) | **+12** |
+| | `< 0,7 %` con > 5.000 vistas (frío / clickbait) | **-18** |
+| **3. Autenticidad de Versión** | En vivo profesional, acústico, sesión de estudio, vinilo, sello de bóveda (`Diamante` / `Oro`) | **+10 a +22** |
+| | Karaoke, cover amateur, short (< 65s), reacción, 8D, entrevista | **-35 a -60** |
+| **4. Duración de Radio** | Canción completa (`2:30` a `10:00` min) | **+10** |
+| | Sesión / concierto (`10` a `60` min, ideal para cierre) | **+6** |
+| | Fragmento corto (`< 65s`) | **-28** |
+| **5. Fama Calibrada (Reloj 1-2-3)** | **Nivel 1** Consagrado Famoso (`>= 3M` vistas) — puestos `#1, #3, #6, #9, #12` | **+12** |
+| | **Nivel 2** Consagrado No Tan Famoso (`250k – 3M`) — puestos `#2, #5, #7, #10, #11` | **+8** |
+| | **Nivel 3** Consagrado No Famoso / Joya (`< 250k`) — máx. 2, puestos `#4` y `#8` | **+6** |
+| **6. Pulso Real de YOUAPP** | Escuchado completo (`> 80 %`) | **+8** |
+| | Guardado en Mi Señal / Mis Listas | **+12** |
+| | Compartido en una Onda | **+15** |
+| | Salteado antes de 20s o botón **«Otro»** | **-20** |
+| | Error 150 / no embebible | **0 (Descalificado)** |
+
+### Semáforo Final
+- **💎 90 – 100 (Diamante):** prioridad máxima (Apertura, Clímax o Broche de Oro).
+- **🥇 75 – 89 (Oro):** columna vertebral de toda Onda emocionante.
+- **🥈 60 – 74 (Plata):** apoyo o pedido exacto de un artista con catálogo chico.
+- **🚫 < 60 (Fuera del aire):** no se programa.
+

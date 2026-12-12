@@ -68,6 +68,10 @@ const ROCK_RE =
 
 const AUTHENTIC_VERSION_RE =
   /\b(en\s+vivo|live\s+session|tiny\s+desk|kexp|ac[uú]stico|unplugged|estudio|remaster(?:ed|izado)?|oficial|official|vinilo|vinyl|concierto|session|recital)\b/i;
+const HIGH_TECH_QUALITY_RE =
+  /(\b4k\b|\b1080p\b|\bhd\b|\bhi-?fi\b|\bremaster(?:ed|izado)?\b|\bofficial\s+(?:video|audio|music\s+video)\b|\b(?:video|audio)\s+oficial\b|\bvevo\b|\s-\s*topic$|\bstudio\s+version\b)/i;
+const LOW_TECH_QUALITY_RE =
+  /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b)/i;
 const INTIMATE_ENERGY_RE =
   /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|clasica|chopin|satie|bill evans|chet baker)\b/i;
 const HIGH_ENERGY_RE =
@@ -116,6 +120,8 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     else if (views >= 5000 && ratio < 0.007) goosebump -= 18;
   }
   if (AUTHENTIC_VERSION_RE.test(combined)) goosebump += 12;
+  if (HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch)) goosebump += 12;
+  if (LOW_TECH_QUALITY_RE.test(combined)) goosebump -= 30;
   if (PREMIUM_CHANNEL_OR_FORMAT_RE.test(combined)) goosebump += 8;
   if (tags.includes('indice:diamante') || tags.includes('calidad:oro')) goosebump += 10;
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) goosebump -= 35;
@@ -247,8 +253,10 @@ function scoreEditorialCandidate(
   const combined = `${title} ${ch}`;
   const dur = Number(v.durationSec || 0);
 
-  // 1. Penalizar ruido / clickbait / shorts
+  // 1. Penalizar ruido / clickbait / shorts / baja calidad técnica (fancam, celular, audio saturado)
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) score -= 34;
+  if (LOW_TECH_QUALITY_RE.test(combined)) score -= 30;
+  if (HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch)) score += 12;
   if (dur > 0 && dur < 65) score -= 28;
   // Penalizar exceso de mayúsculas gritonas estilo clickbait
   const letters = title.replace(/[^a-zA-ZÁÉÍÓÚÑáéíóúñ]/g, '');

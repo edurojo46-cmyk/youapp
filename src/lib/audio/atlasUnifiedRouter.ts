@@ -344,10 +344,10 @@ export function resolveAtlasUnifiedRoute(
 
   // NIVEL 1A: Noticias de hoy / Noticiero geo-localizado
   if (
-    /^(resumen de noticias|ultimas noticias|noticias ultimas|noticias de hoy|noticias hoy|noticiero|informativo|noticias argentina|ultimo momento)$/.test(
+    /^(resumen de noticias|ultimas noticias|noticias ultimas|noticias de hoy|noticias hoy|noticias en vivo|noticias ahora|noticiero|informativo|noticias argentina|ultimo momento)$/.test(
       u.cleanTopicNorm || u.norm
     ) ||
-    /\b(resumen de noticias|ultimas noticias|noticias de hoy|noticiero)\b/.test(u.norm)
+    /\b(resumen de noticias|ultimas noticias|noticias de hoy|noticias en vivo|noticias ahora|noticiero)\b/.test(u.norm)
   ) {
     return { kind: 'news_latest' };
   }
@@ -387,16 +387,39 @@ export function resolveAtlasUnifiedRoute(
     }
   }
 
-  // NIVEL 5: Tema directo / Artista / Canción / Rap Urbano (si tiene comando explícito o es un tema corto 1..4 palabras)
+  // NIVEL 5: Tema directo / Artista / Canción / Multi-artista / Clima musical
   const wordCount = topicKey.split(' ').filter(Boolean).length;
-  const isUtilityOrNav =
-    /\b(onda viva|ondas vivas|ver ondas|abrir ondas|ver senales|las 100 senales|youmusic|mitv|reels|lecturas|donde deje|retomar|continuar viendo|lluvia|llover|pronostico|temperatura|ruta|como llegar|agendame|recordame|alarma|temporizador|apagate|modo radio|locutor|charlar|hablemos)\b/.test(
+  const hasExplicitMediaCue =
+    u.wantsNewWave ||
+    /\b(musica|temas|canciones|playlist|mix|onda|senal|radio|escuchar|poneme|pone|dame|tirame|armame|haceme|hazme|pelicula|peliculas|cine|documental|documentales)\b/.test(
       u.norm
     );
+  const looksLikeMultiArtistList =
+    /(?:,|\s+\by\b\s+|\s+\be\b\s+|\s*&\s*)/i.test(rawInput) &&
+    wordCount >= 3 &&
+    wordCount <= 12 &&
+    !/\b(clima|pronostico|temperatura|como llegar|agendame|recordame|alarma|temporizador|apagate|charlar|hablemos)\b/.test(
+      u.norm
+    );
+  const isUtilityOrNav =
+    /\b(onda viva|ondas vivas|ver ondas|abrir ondas|ver senales|las 100 senales|youmusic|mitv|reels|lecturas|donde deje|retomar|continuar viendo|pronostico|temperatura|como llegar|agendame|recordame|alarma|temporizador|apagate|modo radio|locutor|charlar|hablemos)\b/.test(
+      u.norm
+    ) ||
+    (!hasExplicitMediaCue && /\b(lluvia|llover|ruta)\b/.test(u.norm));
+  const looksLikeMediaDecadeOrMood =
+    wordCount >= 3 &&
+    wordCount <= 8 &&
+    (/\b(musica|rock|clasicos|exitos|canciones|temas|peliculas|cine|documental|documentales|futbol|salsa|cumbia|folklore|tango|jazz|blues|boleros)\b/.test(
+      u.norm
+    ) ||
+      /\bde los (50|60|70|80|90|2000)s?\b/.test(u.norm)) &&
+    !/\b(parecido a|recomendame|sugerime|estoy|tengo|me siento|necesito)\b/.test(u.norm);
   if (
     !isUtilityOrNav &&
     topicKey.length >= 2 &&
     (u.wantsNewWave ||
+      looksLikeMultiArtistList ||
+      looksLikeMediaDecadeOrMood ||
       (wordCount >= 1 && wordCount <= 5 && !/\b(parecido a|para un dia|recomendame|sugerime|estoy|tengo|me siento|necesito)\b/.test(u.norm)))
   ) {
     const cleanFinalTopic = u.cleanTopic || u.raw;

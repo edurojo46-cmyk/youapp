@@ -2243,20 +2243,24 @@ export default function Home() {
             {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
               <p
                 style={{
-                  margin: '4px 0 2px',
-                  maxWidth: '560px',
-                  fontSize: '14px',
-                  lineHeight: 1.5,
+                  margin: '2px auto 0',
+                  width: '100%',
+                  maxWidth: '520px',
+                  padding: '0 8px',
+                  boxSizing: 'border-box',
+                  textAlign: 'center',
+                  textWrap: 'balance',
+                  fontSize: 'clamp(12px, 3.1vw, 13.5px)',
+                  lineHeight: 1.36,
                   letterSpacing: '-0.01em',
-                  color: 'rgba(226, 232, 240, 0.8)',
+                  color: 'rgba(226, 232, 240, 0.82)',
                   fontWeight: 420,
                   textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
                 }}
               >
                 <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 600 }}>
                   Una buena canción mejora el mundo. No escuches cualquiera.
-                </span>
-                <br />
+                </span>{' '}
                 Pedile a ATLAS lo que quieras o tocá el disco:{' '}
                 <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
                   creá tu Señal y dejá que tu Onda viaje lejos.

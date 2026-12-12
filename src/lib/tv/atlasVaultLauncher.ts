@@ -156,19 +156,14 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   if (clean.length === 0) return null;
 
   const pool = fresh.length >= Math.min(8, targetLen) ? fresh : [...fresh, ...clean];
-  // Puente Universal de Generaciones y Países + 0 duplicados + 12 artistas distintos
-  const chosen = selectWithGenerationalCountryBridge(pool, targetLen, {
+  // Ampliar ventana de pre-selección a 44 candidatos en música para que el Reglamento DJ V1
+  // elija los mejores 12 (Apertura #1 VEVO/Oficial, Cierre #12 memorable, >70% Oficial HD, 0 doble Nivel 3)
+  const preselectCount = vault.isMusic ? Math.min(44, Math.max(targetLen, 36), pool.length) : targetLen;
+  const chosen = selectWithGenerationalCountryBridge(pool, preselectCount, {
     isMusic: vault.isMusic
   });
 
   if (chosen.length === 0) return null;
-
-  recordTodayServedTracks(
-    chosen.map((c) => ({
-      videoId: String(c.provider_content_id || c.video_id),
-      title: String(c.title || '')
-    }))
-  );
 
   let offsetSec = 0;
   let schedule: ScheduleBlock[] = chosen.map((item, idx) => {
@@ -202,14 +197,29 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   });
 
   if (vault.isMusic) {
-    // Aplicar Reglamento DJ V1 completo (4 consagrados famosos + Alta Calidad Oficial +24 + 7 Familias + Ley 13 + Ley 14)
+    // Aplicar Reglamento DJ V1 completo (Apertura #1 VEVO/Oficial + 4 consagrados + Alta Calidad + Cierre #12 + Ley 13/14)
     schedule = applyDjRegulationToScheduleBlocks(schedule, {
-      explicitTopic: `${vault.id} ${vault.label}`
-    }).slice(0, 12);
+      explicitTopic: `${vault.id} ${vault.label}`,
+      targetCount: targetLen
+    });
+    // Registrar solo los 12 temas finalmente emitidos en el tracker de 3 días sin repetir
+    recordTodayServedTracks(
+      schedule.map((blk) => ({
+        videoId: String((blk.contentItem as any)?.providerId || blk.contentItem?.id || ''),
+        title: String(blk.contentItem?.title || '')
+      }))
+    );
     schedule = await interleaveRepeaterPodcasts12x1(schedule, {
       signalName: vault.label,
       prompt: vault.label
     });
+  } else {
+    recordTodayServedTracks(
+      chosen.map((c) => ({
+        videoId: String(c.provider_content_id || c.video_id),
+        title: String(c.title || '')
+      }))
+    );
   }
 
   const nowIso = new Date().toISOString();

@@ -186,8 +186,12 @@ async function main() {
     let smoothEnergyTransitions = 0;
     let smoothFullTransitions = 0;
     let zeroConsecChannelWaves = 0;
+    let zeroConsecArtistWaves = 0;
+    let zeroDupSongWaves = 0;
     let zeroBackToBackT3Waves = 0;
     let openerIsTier1Or2Waves = 0;
+    let openerIsOfficialWaves = 0;
+    let closerIsTier1Or2Waves = 0;
     let cleanTechWaves = 0;
     let ageCleanAutoWaves = 0;
     let sumT1 = 0, sumT2 = 0, sumT3 = 0;
@@ -205,10 +209,10 @@ async function main() {
       const sc = pools[w % pools.length];
       if (sc.arr.length < 12) continue;
 
-      // Muestrear 24 candidatos reales al azar del pool del escenario
+      // Muestrear 44 candidatos reales al azar del pool del escenario (ventana de producción)
       const sample = [];
       const usedIdx = new Set();
-      while (sample.length < Math.min(24, sc.arr.length)) {
+      while (sample.length < Math.min(44, sc.arr.length)) {
         const idx = Math.floor(nextRand() * sc.arr.length);
         if (usedIdx.has(idx)) continue;
         usedIdx.add(idx);
@@ -217,7 +221,7 @@ async function main() {
 
       let out;
       try {
-        out = applyDjRegulationToScheduleBlocks(sample, { explicitTopic: sc.topic }).slice(0, 12);
+        out = applyDjRegulationToScheduleBlocks(sample, { explicitTopic: sc.topic, targetCount: 12 });
       } catch {
         crashed++;
         continue;
@@ -225,10 +229,14 @@ async function main() {
 
       const profiles = out.map((b) => {
         const ci = b.contentItem;
+        const sig = ranker.extractArtistAndSongSignature(ci.title, ci.channelTitle);
         return {
           ch: String(ci.channelTitle || '').toLowerCase().replace(/\s*-\s*topic$/i, '').trim(),
+          artistKey: sig.artistKey,
+          songKey: sig.songKey,
           title: ci.title,
           channel: ci.channelTitle,
+          isOfficial: ranker.isOfficialHighQualityTrack({ title: ci.title, channelTitle: ci.channelTitle }),
           emo: computeTrackEmotionProfile({
             videoId: ci.providerId,
             title: ci.title,
@@ -244,11 +252,21 @@ async function main() {
       if (profiles[0] && (profiles[0].emo.consagradoTier === 1 || profiles[0].emo.consagradoTier === 2)) {
         openerIsTier1Or2Waves++;
       }
+      if (profiles[0] && profiles[0].isOfficial) {
+        openerIsOfficialWaves++;
+      }
+      const lastP = profiles[profiles.length - 1];
+      if (lastP && (lastP.emo.consagradoTier === 1 || lastP.emo.consagradoTier === 2)) {
+        closerIsTier1Or2Waves++;
+      }
 
       let hasConsecCh = false;
+      let hasConsecArtist = false;
+      let hasDupSong = false;
       let hasBackToBackT3 = false;
       let hasLowTech = false;
       let hasGenZLeak = false;
+      const seenSongs = new Set();
 
       for (let i = 0; i < profiles.length; i++) {
         const p = profiles[i];
@@ -257,8 +275,10 @@ async function main() {
         else if (p.emo.consagradoTier === 2) sumT2++;
         else sumT3++;
 
-        if (ranker.isOfficialHighQualityTrack({ title: p.title, channelTitle: p.channel })) {
-          sumOfficialTracks++;
+        if (p.isOfficial) sumOfficialTracks++;
+        if (p.songKey.length >= 5) {
+          if (seenSongs.has(p.songKey)) hasDupSong = true;
+          seenSongs.add(p.songKey);
         }
         if (LOW_TECH_CHECK_RE.test(`${p.title} ${p.channel}`)) hasLowTech = true;
         if (GENZ_URBAN_CHECK_RE.test(`${p.title} ${p.channel}`)) hasGenZLeak = true;
@@ -269,11 +289,14 @@ async function main() {
           if (Math.abs(prev.emo.energy - p.emo.energy) <= 1) smoothEnergyTransitions++;
           if (isSmoothTransition(prev.emo, p.emo)) smoothFullTransitions++;
           if (prev.ch && prev.ch === p.ch) hasConsecCh = true;
+          if (prev.artistKey && prev.artistKey === p.artistKey) hasConsecArtist = true;
           if (prev.emo.consagradoTier === 3 && p.emo.consagradoTier === 3) hasBackToBackT3 = true;
         }
       }
 
       if (!hasConsecCh) zeroConsecChannelWaves++;
+      if (!hasConsecArtist) zeroConsecArtistWaves++;
+      if (!hasDupSong) zeroDupSongWaves++;
       if (!hasBackToBackT3) zeroBackToBackT3Waves++;
       if (!hasLowTech) cleanTechWaves++;
       if (!hasGenZLeak) ageCleanAutoWaves++;
@@ -284,9 +307,13 @@ async function main() {
     console.log('\n=========== RESULTADO REAL 5.000 ONDAS (CÓDIGO DE PRODUCCIÓN) ===========');
     console.log(`⏱️  Tiempo ejecución 5.000 ondas reales: ${((tSim1 - tSim0) / 1000).toFixed(2)}s (total: ${((tSim1 - t0) / 1000).toFixed(2)}s)`);
     console.log(`💥 Crashes: ${crashed} / ${TOTAL_WAVES}`);
-    console.log(`🎯 Apertura Nivel 1 o 2 (nunca abre con desconocido): ${pct(openerIsTier1Or2Waves, TOTAL_WAVES)}% (${openerIsTier1Or2Waves}/${TOTAL_WAVES})`);
+    console.log(`🎯 Apertura #1 Nivel 1 o 2 (nunca abre con desconocido): ${pct(openerIsTier1Or2Waves, TOTAL_WAVES)}% (${openerIsTier1Or2Waves}/${TOTAL_WAVES})`);
+    console.log(`🎬 Apertura #1 Oficial HD / VEVO: ${pct(openerIsOfficialWaves, TOTAL_WAVES)}% (${openerIsOfficialWaves}/${TOTAL_WAVES})`);
+    console.log(`🏁 Cierre #12 Memorable Nivel 1 o 2: ${pct(closerIsTier1Or2Waves, TOTAL_WAVES)}% (${closerIsTier1Or2Waves}/${TOTAL_WAVES})`);
     console.log(`⚖️  Distribución promedio por Onda de 12 temas: Nivel 1 (Conocidos) = ${(sumT1 / TOTAL_WAVES).toFixed(1)} · Nivel 2 (Culto) = ${(sumT2 / TOTAL_WAVES).toFixed(1)} · Nivel 3 (Joyas) = ${(sumT3 / TOTAL_WAVES).toFixed(1)}`);
     console.log(`🚫 Sin doble Nivel 3 seguido (anti-aburrimiento): ${pct(zeroBackToBackT3Waves, TOTAL_WAVES)}% (${zeroBackToBackT3Waves}/${TOTAL_WAVES})`);
+    console.log(`🎵 0 canciones duplicadas por Onda: ${pct(zeroDupSongWaves, TOTAL_WAVES)}% (${zeroDupSongWaves}/${TOTAL_WAVES})`);
+    console.log(`🎤 0 artistas consecutivos repetidos: ${pct(zeroConsecArtistWaves, TOTAL_WAVES)}% (${zeroConsecArtistWaves}/${TOTAL_WAVES})`);
     console.log(`🌊 Transiciones suaves Δ Energía ≤ 1: ${pct(smoothEnergyTransitions, totalTransitions)}%`);
     console.log(`🎼 Transiciones suaves completas (ΔE≤1 + 7 Familias): ${pct(smoothFullTransitions, totalTransitions)}%`);
     console.log(`📺 0 canales consecutivos repetidos: ${pct(zeroConsecChannelWaves, TOTAL_WAVES)}% (${zeroConsecChannelWaves}/${TOTAL_WAVES})`);

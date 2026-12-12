@@ -2271,8 +2271,10 @@ async function fetchHiddenGemsFromVault(params: {
       }
     }
 
-    // 3) Completar la mezcla 60% Reconocidos · 25% Joyas · 15% Sorpresas
-    const remainingSlots = Math.max(0, targetCount - pickedRows.length);
+    // 3) Completar ventana amplia de pre-selección (hasta 44 candidatos) para que el Reglamento DJ V1
+    // elija los mejores `targetCount` (Apertura #1 VEVO/Oficial, Cierre #12 memorable, >70% Oficial HD, 0 doble Nivel 3)
+    const preselectCap = Math.min(44, Math.max(targetCount * 3, 36), dedupedByTrack.length);
+    const remainingSlots = Math.max(0, preselectCap - pickedRows.length);
     const quotas: Array<[DjCuratorTier, number]> = [
       ['reconocido', Math.round(remainingSlots * 0.6)],
       ['joya', Math.round(remainingSlots * 0.25)],
@@ -2283,10 +2285,10 @@ async function fetchHiddenGemsFromVault(params: {
       pushUniqueFrom(tierBuckets[tier], quota, true);
     }
     // Completar si algún bucket tenía menos del cupo (siempre sin repetir creador ni tema)
-    if (pickedRows.length < targetCount) {
-      pushUniqueFrom(dedupedByTrack, targetCount - pickedRows.length, true);
+    if (pickedRows.length < preselectCap) {
+      pushUniqueFrom(dedupedByTrack, preselectCap - pickedRows.length, true);
     }
-    // Si aún faltan pocos para completar targetCount, relajamos solo creador único (NUNCA tema repetido)
+    // Si aún faltan para completar targetCount, relajamos solo creador único (NUNCA tema repetido)
     if (pickedRows.length < targetCount) {
       pushUniqueFrom(dedupedByTrack, targetCount - pickedRows.length, false);
     }
@@ -2315,28 +2317,13 @@ async function fetchHiddenGemsFromVault(params: {
         channelName: sanitizeVaultChannelName(row.creator_name, cleanTitle),
         thumbnailUrl: String(row.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`),
         durationSec: Number(row.duration_seconds || 260),
+        views: Number((row as any).views || 0) || undefined,
+        likes: Number((row as any).likes || 0) || undefined,
+        tags: Array.isArray((row as any).tags) ? (row as any).tags : undefined,
         role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo',
         djReason: reasonWithBridge
       } as AtlasDraftSignal['videos'][number];
     });
-
-    const playedIds = finalVideos.map((v) => v.videoId);
-    writeLocalList(
-      DJ_SEEN_VIDEOS_KEY,
-      [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...playedIds],
-      180
-    );
-    recordSeen48hVideos(playedIds);
-    recordSeenArtists72h(finalVideos);
-    recordTodayServedTracks(finalVideos);
-
-    const artists = Array.from(
-      new Set(
-        finalVideos
-          .map((v) => String(v.channelName || '').replace(/\s*-\s*Topic$/i, '').trim())
-          .filter(Boolean)
-      )
-    ).slice(0, 4);
 
     const sessionLabel = resolvedTheme
       ? `Bóveda · ${resolvedTheme.label}`
@@ -2346,10 +2333,6 @@ async function fetchHiddenGemsFromVault(params: {
           ? 'Bóveda de mañana · Vinilos de culto (14.600+ joyas)'
           : 'Bóveda de tarde · Vinilos de culto (14.600+ joyas)';
 
-    const curatorIntro = resolvedTheme
-      ? `Abriendo tu bóveda de ${resolvedTheme.label}: arranca ${artists.slice(0, 3).join(', ')}. Disfrutá el viaje.`
-      : `Directo de tu bóveda de joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
-
     const signalTitle = resolvedTheme
       ? `💎 Joyas · ${resolvedTheme.label}`
       : '💎 Joyas Ocultas · DJ Exquisito';
@@ -2357,21 +2340,62 @@ async function fetchHiddenGemsFromVault(params: {
     const draftStub: AtlasDraftSignal = {
       id: `vault-gems-${Date.now()}`,
       title: signalTitle,
-      subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
+      subtitle: sessionLabel,
       topic: signalTitle,
       style: 'musica',
       videos: finalVideos
     } as AtlasDraftSignal;
 
     const signal = convertAtlasDraftToCustomSignal(draftStub, signalTitle, {
-      subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
+      subtitle: sessionLabel,
       visibility: 'public'
     });
-    // Aplicar Reglamento DJ V1 completo (4 consagrados famosos + Alta Calidad Oficial +24 + 7 Familias + Ley 13 + Ley 14)
-    // en TODAS las ondas de bóveda: Oro, Joyas y Géneros Puros
+    // Preservar views/likes/tags reales en contentItem para el motor de Piel de Gallina y Calidad Oficial
+    const metaById = new Map<string, any>(finalVideos.map((v: any) => [v.videoId, v]));
+    for (const blk of signal.schedule || []) {
+      const ci: any = blk.contentItem;
+      const m = ci ? metaById.get(String(ci.providerId || ci.id || '')) : null;
+      if (ci && m) {
+        if (m.views) ci.views = m.views;
+        if (m.likes) ci.likes = m.likes;
+        if (m.tags) ci.tags = m.tags;
+      }
+    }
+    // Aplicar Reglamento DJ V1 completo (Apertura #1 VEVO/Oficial + 4 consagrados + Alta Calidad + Cierre #12 + Ley 13/14)
     signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || [], {
-      explicitTopic: resolvedTheme ? `${themeFilter || ''} ${resolvedTheme.label}` : 'joyas ocultas'
+      explicitTopic: resolvedTheme ? `${themeFilter || ''} ${resolvedTheme.label}` : 'joyas ocultas',
+      targetCount
     });
+
+    // Registrar en memoria de 3 días SOLO los `targetCount` temas finalmente emitidos
+    const emittedFinalVideos = (signal.schedule || []).map((blk) => ({
+      videoId: String((blk.contentItem as any)?.providerId || blk.contentItem?.id || ''),
+      title: String(blk.contentItem?.title || ''),
+      channelName: String(blk.contentItem?.channelTitle || (blk.contentItem as any)?.channelName || '')
+    }));
+    const playedIds = emittedFinalVideos.map((v) => v.videoId).filter(Boolean);
+    writeLocalList(
+      DJ_SEEN_VIDEOS_KEY,
+      [...readLocalList(DJ_SEEN_VIDEOS_KEY), ...playedIds],
+      180
+    );
+    recordSeen48hVideos(playedIds);
+    recordSeenArtists72h(emittedFinalVideos);
+    recordTodayServedTracks(emittedFinalVideos);
+
+    const artists = Array.from(
+      new Set(
+        emittedFinalVideos
+          .map((v) => String(v.channelName || '').replace(/\s*-\s*Topic$/i, '').trim())
+          .filter(Boolean)
+      )
+    ).slice(0, 4);
+
+    const curatorIntro = resolvedTheme
+      ? `Abriendo tu bóveda de ${resolvedTheme.label}: arranca ${artists.slice(0, 3).join(', ')}. Disfrutá el viaje.`
+      : `Directo de tu bóveda de joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
+    signal.subtitle = `${sessionLabel} · ${artists.join(' · ')}`;
+
     signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
       signalName: signalTitle,
       prompt: sessionLabel

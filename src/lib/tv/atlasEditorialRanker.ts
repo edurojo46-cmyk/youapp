@@ -188,12 +188,147 @@ const HIGH_TECH_QUALITY_RE =
 const LOW_TECH_QUALITY_RE =
   /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bslowed\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b|\baudio\s+bajo\b|\bkaraoke\b|\bfan\s*made\b|\b8d\s+audio\b|\bcover\s+ac[uú]stico\s+de\b|\btutorial\b)/i;
 
+const VEVO_OR_OFFICIAL_VIDEO_RE =
+  /(vevo\b|\bofficial\s+(?:music\s+)?video\b|\bvideo\s+oficial\b|\bvideoclip\s+oficial\b|\bofficial\s+audio\b|\baudio\s+oficial\b|\b4k\b|\bremaster(?:ed|izado)?\b|\btiny\s+desk\b|\bkexp\b|\bmtv\s+unplugged\b|\bcolors\b|\barte\s+concert\b)/i;
+
+const MEMORABLE_CLOSER_RE =
+  /(\ben\s+vivo\b|\blive\b|\bunplugged\b|\bconcierto\b|\bestadio\b|\brecital\b|\bremaster(?:ed|izado)?\b|\btiny\s+desk\b|\bmtv\s+unplugged\b|\bofficial\s+(?:music\s+)?video\b|\bvevo\b)/i;
+
 /** Detecta si un video proviene de canal/edición oficial o sesión profesional de estudio/TV */
 export function isOfficialHighQualityTrack(v: { title?: string; channelTitle?: string; channelName?: string }): boolean {
   const title = String(v.title || '');
   const ch = String(v.channelTitle || v.channelName || '');
   if (LOW_TECH_QUALITY_RE.test(`${title} ${ch}`)) return false;
   return HIGH_TECH_QUALITY_RE.test(title) || HIGH_TECH_QUALITY_RE.test(ch) || /\boficial\b|\bofficial\b/i.test(ch);
+}
+
+/** Detecta edición oficial destacada / VEVO / 4K / Remastered / Tiny Desk ideal para Apertura #1 */
+export function isVevoOrOfficialVideoTrack(v: { title?: string; channelTitle?: string; channelName?: string }): boolean {
+  const title = String(v.title || '');
+  const ch = String(v.channelTitle || v.channelName || '');
+  if (LOW_TECH_QUALITY_RE.test(`${title} ${ch}`)) return false;
+  return VEVO_OR_OFFICIAL_VIDEO_RE.test(title) || VEVO_OR_OFFICIAL_VIDEO_RE.test(ch);
+}
+
+/** Detecta si un tema tiene perfil de Cierre Memorable #12 (clásico/vivo/oficial de 3 a 7 min) */
+function isMemorableCloserTrack(v: { title?: string; channelTitle?: string; channelName?: string; durationSec?: number }): boolean {
+  const title = String(v.title || '');
+  const ch = String(v.channelTitle || v.channelName || '');
+  if (LOW_TECH_QUALITY_RE.test(`${title} ${ch}`)) return false;
+  const dur = Number(v.durationSec || 0);
+  const idealDur = dur === 0 || (dur >= 180 && dur <= 450);
+  return idealDur && (MEMORABLE_CLOSER_RE.test(title) || MEMORABLE_CLOSER_RE.test(ch));
+}
+
+/**
+ * Normaliza firma de Artista + Canción para deduplicar distintas subidas del mismo tema
+ * (ej. «Mil Horas» en Topic vs VEVO vs archivo) y evitar 2 temas seguidos del mismo artista.
+ */
+export function extractArtistAndSongSignature(
+  rawTitle?: string,
+  rawChannel?: string
+): { artistKey: string; songKey: string } {
+  const decode = (s: string) =>
+    s
+      .replace(/&quot;|&#34;|&apos;|&#39;/gi, ' ')
+      .replace(/&amp;/gi, ' and ')
+      .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
+      .replace(
+        /\b(official\s+(?:music\s+)?video|video\s+oficial|videoclip\s+oficial|official\s+audio|audio\s+oficial|lyric\s+video|letra|lyrics|remastered|remasterizado|hd|4k|1080p|hq|en\s+vivo|live|unplugged|full\s+album|audio|video)\b/gi,
+        ' '
+      )
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const chClean = decode(
+    String(rawChannel || '')
+      .replace(/\s*-\s*topic$/i, '')
+      .replace(/\b(vevo|official|oficial|records|music|tv|channel|canal)\b/gi, ' ')
+  );
+  const titleRaw = String(rawTitle || '').replace(/&quot;|&#34;|&apos;|&#39;/gi, ' ');
+  const parts = titleRaw.split(/\s+[-–—|:]\s+/);
+  let artistKey = chClean;
+  let songKey = decode(titleRaw);
+
+  if (parts.length >= 2) {
+    const left = decode(parts[0]);
+    const right = decode(parts.slice(1).join(' '));
+    if (left.length >= 2 && right.length >= 2) {
+      artistKey = left.slice(0, 32);
+      songKey = right.slice(0, 44);
+    }
+  } else {
+    artistKey = chClean.slice(0, 32);
+    songKey = songKey.slice(0, 44);
+  }
+  if (!artistKey) artistKey = songKey.slice(0, 24) || 'unknown';
+  return { artistKey, songKey };
+}
+
+/**
+ * Memoria Viva de Gustos del Oyente (US$ 0 · 0 IA):
+ * Lee el historial real de `youapp_atlas_ear_taste_v1` (likes ❤️, escuchas completas y fast_skips < 15s)
+ * para premiar hasta +15 pts artistas/familias amadas y atenuar hasta -12 pts las salteadas.
+ */
+const SONIC_FAMILY_TO_TEXTURES: Record<SonicFamily, string[]> = {
+  intima: ['intimo', 'acustico', 'nocturno'],
+  jazz_soul: ['nocturno', 'groove', 'intimo'],
+  raiz_sur: ['acustico', 'intimo'],
+  fiesta_latina: ['groove'],
+  rock: ['guitarrero'],
+  metal_punk: ['guitarrero'],
+  urbana: ['groove', 'electronico']
+};
+
+export function getListenerTasteBonus(
+  v: { title?: string; channelTitle?: string; channelName?: string },
+  sonicFamily: SonicFamily
+): number {
+  if (typeof window === 'undefined' || !window.localStorage) return 0;
+  try {
+    const raw = window.localStorage.getItem('youapp_atlas_ear_taste_v1');
+    if (!raw) return 0;
+    const state = JSON.parse(raw);
+    if (!state || typeof state !== 'object') return 0;
+    let bonus = 0;
+    const { artistKey } = extractArtistAndSongSignature(v.title, v.channelTitle || v.channelName);
+    if (artistKey && state.lovedArtists && typeof state.lovedArtists === 'object') {
+      const exact = Number(state.lovedArtists[artistKey] || 0);
+      if (exact > 0) {
+        bonus += Math.min(12, exact * 3);
+      } else {
+        for (const [k, val] of Object.entries(state.lovedArtists)) {
+          if (k.length >= 4 && (artistKey.includes(k) || k.includes(artistKey))) {
+            bonus += Math.min(10, Number(val || 0) * 2.5);
+            break;
+          }
+        }
+      }
+    }
+    if (state.textures && typeof state.textures === 'object') {
+      const texList = SONIC_FAMILY_TO_TEXTURES[sonicFamily] || [];
+      let sum = 0;
+      let count = 0;
+      for (const tex of texList) {
+        const val = Number(state.textures[tex] || 0);
+        if (val !== 0) {
+          sum += val;
+          count++;
+        }
+      }
+      if (count > 0) {
+        const avg = sum / count;
+        bonus += Math.max(-12, Math.min(10, avg * 1.4));
+      }
+    }
+    return Math.max(-12, Math.min(15, Math.round(bonus)));
+  } catch {
+    return 0;
+  }
 }
 const INTIMATE_ENERGY_RE =
   /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|clasica|chopin|satie|bill evans|chet baker)\b/i;
@@ -291,10 +426,14 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
   }
 
-  // 4. Puntaje Emocional compuesto (0..100) + Ley 14 Afinidad Local (+12 pts al país del usuario)
+  // 4. Puntaje Emocional compuesto (0..100) + Ley 14 Afinidad Local (+12 pts) + Memoria Viva de Gustos (-12..+15 pts)
   const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
   const localBonus = getLocalCountryAffinityBonus({ title, channelTitle: ch, tags });
-  const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4) + localBonus * 0.75)));
+  const tasteBonus = getListenerTasteBonus({ title, channelTitle: ch }, sonicFamily);
+  const emotionScore = Math.max(
+    0,
+    Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4) + localBonus * 0.75 + tasteBonus * 0.8))
+  );
 
   return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, sonicFamily, emotionScore };
 }
@@ -706,15 +845,17 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
 }
 
 /**
- * Aplica el Reglamento Profesional DJ V1 (Calidad Técnica + Piel de Gallina + Reloj 1-2-3
- * de Consagrados + 7 Familias Sonoras Compatibles + Δ Energía <= 1 + 0 canales consecutivos)
- * de forma síncrona (< 1 ms, US$ 0) sobre cualquier lista de 12 `ScheduleBlock[]`.
+ * Aplica el Reglamento Profesional DJ V1 (Calidad Técnica Oficial + Apertura #1 VEVO/Oficial +
+ * Cierre Memorable #12 + Deduplicación Artista/Canción + Reloj 4-6-2 + 7 Familias + Δ Energía <= 1 +
+ * 0 canales/artistas consecutivos + Memoria Viva de Gustos + Ley 13 + Ley 14)
+ * de forma síncrona (< 1 ms, US$ 0) sobre cualquier lista de `ScheduleBlock[]`.
  */
 export function applyDjRegulationToScheduleBlocks(
   blocks: ScheduleBlock[],
-  opts?: { explicitTopic?: string }
+  opts?: { explicitTopic?: string; targetCount?: number }
 ): ScheduleBlock[] {
   if (!Array.isArray(blocks) || blocks.length <= 2) return blocks;
+  const desiredTotal = Math.min(blocks.length, Math.max(4, Number(opts?.targetCount || blocks.length)));
 
   // Ley 13 — Afinidad Generacional por Edad + Descarte duro de baja calidad técnica
   const cleanTechBlocks = blocks.filter((b) => {
@@ -737,80 +878,186 @@ export function applyDjRegulationToScheduleBlocks(
 
   const enriched = workingBlocks.map((block, originalIndex) => {
     const ci: any = block.contentItem || {};
+    const title = String(ci.title || block.topic || '');
+    const channelTitle = String(ci.channelTitle || ci.channelName || '');
+    const durationSec = Number(block.durationSec || ci.durationSec || 0);
     const emotion = computeTrackEmotionProfile({
       videoId: String(ci.providerId || ci.id || block.id),
-      title: String(ci.title || block.topic || ''),
-      channelTitle: String(ci.channelTitle || ci.channelName || ''),
-      durationSec: Number(block.durationSec || ci.durationSec || 0),
+      title,
+      channelTitle,
+      durationSec,
       viewsCount: Number(ci.viewCount || ci.views || ci.viewsCount || 0),
       likesCount: Number(ci.likesCount || ci.likes || 0),
       tags: Array.isArray(ci.tags) ? ci.tags : []
     });
+    const sig = extractArtistAndSongSignature(title, channelTitle);
+    const isOfficial = isOfficialHighQualityTrack({ title, channelTitle });
+    const isVevoOfficial = isVevoOrOfficialVideoTrack({ title, channelTitle });
+    const isCloser = isMemorableCloserTrack({ title, channelTitle, durationSec });
     return {
       block,
-      chKey: normalizeChannelKey(ci.channelTitle || ci.channelName || ''),
+      chKey: normalizeChannelKey(channelTitle),
+      artistKey: sig.artistKey,
+      songKey: sig.songKey,
+      isOfficial,
+      isVevoOfficial,
+      isCloser,
       emotion,
       originalIndex
     };
   });
 
-  // Orden base por puntaje emocional (Calidad Técnica + Piel de Gallina) preservando empates
-  const pool = [...enriched].sort((a, b) => b.emotion.emotionScore - a.emotion.emotionScore || a.originalIndex - b.originalIndex);
+  // Orden base por puntaje emocional + prioridad Oficial HD en empates
+  const sortedAll = [...enriched].sort(
+    (a, b) =>
+      b.emotion.emotionScore - a.emotion.emotionScore ||
+      Number(b.isVevoOfficial) - Number(a.isVevoOfficial) ||
+      Number(b.isOfficial) - Number(a.isOfficial) ||
+      a.originalIndex - b.originalIndex
+  );
 
-  // #1 Apertura: priorizar Nivel 1 (Consagrado Famoso), fallback a Nivel 2
-  let openerIdx = pool.findIndex((it) => it.emotion.consagradoTier === 1);
-  if (openerIdx < 0) openerIdx = pool.findIndex((it) => it.emotion.consagradoTier === 2);
+  // Deduplicación real por Canción (si hay 2 versiones del mismo tema, gana la Oficial HD de mayor puntaje)
+  const seenSongs = new Set<string>();
+  const dedupedPool: typeof sortedAll = [];
+  const songOverflow: typeof sortedAll = [];
+  for (const item of sortedAll) {
+    if (item.songKey.length >= 5 && seenSongs.has(item.songKey)) {
+      songOverflow.push(item);
+      continue;
+    }
+    if (item.songKey.length >= 5) seenSongs.add(item.songKey);
+    dedupedPool.push(item);
+  }
+  const pool =
+    dedupedPool.length >= Math.min(desiredTotal, 6)
+      ? dedupedPool
+      : [...dedupedPool, ...songOverflow.slice(0, Math.max(0, desiredTotal - dedupedPool.length))];
+
+  const targetLen = Math.min(desiredTotal, pool.length);
+
+  // #1 Apertura: MUY BUENA y Oficial / VEVO (Nivel 1 VEVO/Oficial > Nivel 1 Oficial > Nivel 2 VEVO/Oficial > Nivel 1 > Nivel 2)
+  const openerPredicates: Array<(it: (typeof pool)[number]) => boolean> = [
+    (it) => it.emotion.consagradoTier === 1 && it.isVevoOfficial && it.emotion.emotionScore >= 70,
+    (it) => it.emotion.consagradoTier === 1 && it.isVevoOfficial,
+    (it) => it.emotion.consagradoTier === 1 && it.isOfficial,
+    (it) => it.emotion.consagradoTier === 2 && it.isVevoOfficial,
+    (it) => it.emotion.consagradoTier === 2 && it.isOfficial,
+    (it) => it.emotion.consagradoTier === 1,
+    (it) => it.emotion.consagradoTier === 2
+  ];
+  let openerIdx = -1;
+  for (const pred of openerPredicates) {
+    openerIdx = pool.findIndex(pred);
+    if (openerIdx >= 0) break;
+  }
   if (openerIdx < 0) openerIdx = 0;
   const [opener] = pool.splice(openerIdx, 1);
 
-  // #12 Cierre (Broche de Oro): priorizar Nivel 1 distinto de apertura
+  // #12 Cierre Memorable (Broche de Oro): Nivel 1 icónico/en vivo/oficial distinto de apertura (canal y artista)
   let closer: (typeof pool)[number] | null = null;
-  if (pool.length >= 3) {
-    let closeIdx = pool.findIndex((it) => it.emotion.consagradoTier === 1 && it.chKey !== opener.chKey);
-    if (closeIdx < 0) closeIdx = pool.findIndex((it) => it.emotion.consagradoTier === 2 && it.chKey !== opener.chKey);
+  if (pool.length >= 3 && targetLen >= 4) {
+    const diffFromOpener = (it: (typeof pool)[number]) => it.chKey !== opener.chKey && it.artistKey !== opener.artistKey;
+    const closerPredicates: Array<(it: (typeof pool)[number]) => boolean> = [
+      (it) => it.emotion.consagradoTier === 1 && it.isCloser && it.isOfficial && diffFromOpener(it),
+      (it) => it.emotion.consagradoTier === 1 && it.isCloser && diffFromOpener(it),
+      (it) => it.emotion.consagradoTier === 1 && it.isOfficial && diffFromOpener(it),
+      (it) => it.emotion.consagradoTier === 1 && diffFromOpener(it),
+      (it) => it.emotion.consagradoTier === 2 && it.isCloser && it.isOfficial && diffFromOpener(it),
+      (it) => it.emotion.consagradoTier === 2 && diffFromOpener(it)
+    ];
+    let closeIdx = -1;
+    for (const pred of closerPredicates) {
+      closeIdx = pool.findIndex(pred);
+      if (closeIdx >= 0) break;
+    }
     if (closeIdx >= 0) [closer] = pool.splice(closeIdx, 1);
   }
 
   const sequenced: typeof pool = [opener];
   let tier3Used = opener.emotion.consagradoTier === 3 ? 1 : 0;
+  const middleLimit = closer ? targetLen - 1 : targetLen;
 
-  const pick = (predicates: Array<(it: (typeof pool)[number]) => boolean>) => {
+  const pick = (predicates: Array<(it: (typeof pool)[number]) => boolean>, forbidTier3: boolean) => {
     const prev = sequenced[sequenced.length - 1];
-    // 1) Distinto canal + transición suave (familia compatible + Δ energía <= 1) + tier
+    const diffArtistAndCh = (it: (typeof pool)[number]) => it.chKey !== prev.chKey && it.artistKey !== prev.artistKey;
+    const allowTier = (it: (typeof pool)[number]) => !forbidTier3 || it.emotion.consagradoTier !== 3;
+
+    // 1) Óptimo: distinto canal/artista + transición suave (familia compatible + ΔE <= 1) + tier + prioridad Oficial HD
     for (const pred of predicates) {
-      const i = pool.findIndex((it) => it.chKey !== prev.chKey && isSmoothTransition(prev.emotion, it.emotion) && pred(it));
+      const i = pool.findIndex(
+        (it) => diffArtistAndCh(it) && allowTier(it) && isSmoothTransition(prev.emotion, it.emotion) && pred(it)
+      );
       if (i >= 0) return pool.splice(i, 1)[0];
     }
-    // 2) Distinto canal + Δ energía <= 1 + tier
+    // 2) Muy bueno: distinto canal/artista + Δ energía <= 1 + tier
     for (const pred of predicates) {
-      const i = pool.findIndex((it) => it.chKey !== prev.chKey && Math.abs(prev.emotion.energy - it.emotion.energy) <= 1 && pred(it));
+      const i = pool.findIndex(
+        (it) => diffArtistAndCh(it) && allowTier(it) && Math.abs(prev.emotion.energy - it.emotion.energy) <= 1 && pred(it)
+      );
       if (i >= 0) return pool.splice(i, 1)[0];
     }
-    // 3) Distinto canal + tier
+    // 3) Bueno: distinto canal (relaja artista si es playlist de 1 artista) + transición suave + tier
     for (const pred of predicates) {
-      const i = pool.findIndex((it) => it.chKey !== prev.chKey && pred(it));
+      const i = pool.findIndex(
+        (it) => it.chKey !== prev.chKey && allowTier(it) && isSmoothTransition(prev.emotion, it.emotion) && pred(it)
+      );
       if (i >= 0) return pool.splice(i, 1)[0];
+    }
+    // 4) Distinto canal + tier permitido
+    for (const pred of predicates) {
+      const i = pool.findIndex((it) => it.chKey !== prev.chKey && allowTier(it) && pred(it));
+      if (i >= 0) return pool.splice(i, 1)[0];
+    }
+    // 5) Respetar anti-doble-Nivel-3 incluso en fallback si queda algún Nivel 1/2
+    if (forbidTier3) {
+      const nonT3Diff = pool.findIndex((it) => it.chKey !== prev.chKey && it.emotion.consagradoTier !== 3);
+      if (nonT3Diff >= 0) return pool.splice(nonT3Diff, 1)[0];
+      const nonT3Any = pool.findIndex((it) => it.emotion.consagradoTier !== 3);
+      if (nonT3Any >= 0) return pool.splice(nonT3Any, 1)[0];
     }
     const diffCh = pool.findIndex((it) => it.chKey !== prev.chKey);
     return pool.splice(diffCh >= 0 ? diffCh : 0, 1)[0];
   };
 
-  while (pool.length > 0) {
+  while (pool.length > 0 && sequenced.length < middleLimit) {
     const slot = sequenced.length;
     const desiredTier = CONSAGRADO_12_CLOCK[slot % CONSAGRADO_12_CLOCK.length];
     const prevWasTier3 = sequenced[sequenced.length - 1]?.emotion.consagradoTier === 3;
     let chosen: (typeof pool)[number];
     if (desiredTier === 3 && !prevWasTier3 && tier3Used < 2) {
-      chosen = pick([
-        (it) => it.emotion.consagradoTier === 3 && it.emotion.goosebumpIndex >= 60,
-        (it) => it.emotion.consagradoTier === 3,
-        (it) => it.emotion.consagradoTier === 2,
-        (it) => it.emotion.consagradoTier === 1
-      ]);
+      chosen = pick(
+        [
+          (it) => it.emotion.consagradoTier === 3 && it.isOfficial && it.emotion.goosebumpIndex >= 60,
+          (it) => it.emotion.consagradoTier === 3 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 3 && it.emotion.goosebumpIndex >= 60,
+          (it) => it.emotion.consagradoTier === 3,
+          (it) => it.emotion.consagradoTier === 2 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 2,
+          (it) => it.emotion.consagradoTier === 1 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 1
+        ],
+        false
+      );
     } else if (desiredTier === 1) {
-      chosen = pick([(it) => it.emotion.consagradoTier === 1, (it) => it.emotion.consagradoTier === 2]);
+      chosen = pick(
+        [
+          (it) => it.emotion.consagradoTier === 1 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 1,
+          (it) => it.emotion.consagradoTier === 2 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 2
+        ],
+        prevWasTier3
+      );
     } else {
-      chosen = pick([(it) => it.emotion.consagradoTier === 2, (it) => it.emotion.consagradoTier === 1]);
+      chosen = pick(
+        [
+          (it) => it.emotion.consagradoTier === 2 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 2,
+          (it) => it.emotion.consagradoTier === 1 && it.isOfficial,
+          (it) => it.emotion.consagradoTier === 1
+        ],
+        prevWasTier3
+      );
     }
     if (chosen.emotion.consagradoTier === 3) tier3Used++;
     sequenced.push(chosen);

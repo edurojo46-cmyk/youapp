@@ -7668,8 +7668,8 @@ export default function MiSenal1() {
                                     title="Sumar otro tema de este mismo autor o banda"
                                     aria-label={`Sumar otro tema del mismo autor o banda que ${block.contentItem.title}`}
                                     style={{
-                                      minWidth: 26,
-                                      padding: '0 7px',
+                                      minWidth: 32,
+                                      padding: '0 9px',
                                       justifyContent: 'center',
                                       color: '#7dd3fc',
                                       borderColor: 'rgba(56, 189, 248, 0.38)'
@@ -9793,17 +9793,21 @@ export default function MiSenal1() {
         .ms-schedule-panel.is-pro-grid .ms-program-badge.live {
           color: #38bdf8;
         }
+        .ms-schedule-panel.is-pro-grid .ms-program-card-actions {
+          gap: 10px;
+        }
         .ms-schedule-panel.is-pro-grid .ms-program-swap-btn {
-          height: 21px;
-          padding: 0 6px;
-          font-size: 10px;
+          height: 26px;
+          padding: 0 9px;
+          font-size: 10.5px;
           background: rgba(255, 255, 255, 0.08);
           border-color: rgba(255, 255, 255, 0.14);
           color: #e2e8f0;
         }
         .ms-schedule-panel.is-pro-grid .ms-program-remove-btn {
-          width: 21px;
-          height: 21px;
+          width: 26px;
+          height: 26px;
+          margin-left: 2px;
           background: rgba(255, 255, 255, 0.06);
           color: rgba(148, 163, 184, 0.85);
         }
@@ -9830,14 +9834,18 @@ export default function MiSenal1() {
           .ms-schedule-panel.is-pro-grid .ms-program-topic {
             font-size: 11.5px;
           }
+          .ms-schedule-panel.is-pro-grid .ms-program-card-actions {
+            gap: 12px;
+          }
           .ms-schedule-panel.is-pro-grid .ms-program-swap-btn {
-            height: 24px;
-            padding: 0 8px;
-            font-size: 11px;
+            height: 32px;
+            padding: 0 11px;
+            font-size: 11.5px;
           }
           .ms-schedule-panel.is-pro-grid .ms-program-remove-btn {
-            width: 24px;
-            height: 24px;
+            width: 32px;
+            height: 32px;
+            margin-left: 4px;
           }
         }
         .ms-timeline-track::-webkit-scrollbar { width: 4px; }
@@ -10183,12 +10191,12 @@ export default function MiSenal1() {
         .ms-program-card-actions {
           display: inline-flex;
           align-items: center;
-          gap: 5px;
+          gap: 10px;
           flex-shrink: 0;
         }
         .ms-program-swap-btn {
-          height: 24px;
-          padding: 0 8px;
+          height: 28px;
+          padding: 0 10px;
           border-radius: 999px;
           border: 1px solid rgba(0, 113, 227, 0.16);
           background: rgba(0, 113, 227, 0.08);
@@ -10214,8 +10222,9 @@ export default function MiSenal1() {
           cursor: wait;
         }
         .ms-program-remove-btn {
-          width: 24px;
-          height: 24px;
+          width: 28px;
+          height: 28px;
+          margin-left: 2px;
           border-radius: 999px;
           border: 1px solid rgba(0, 0, 0, 0.06);
           background: rgba(118, 118, 128, 0.08);

@@ -275,6 +275,35 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Últimas Noticias Blindado: cero directos programados, refresco RSS en segundo plano y timeout >= 10s',
+    run() {
+      const engine = readRel('src/lib/tv/atlasNewsCuratorEngine.ts');
+      const home = readRel('src/pages/Home.tsx');
+      const ingester = readRel('scripts/index/curate-argentina-news-rss.mjs');
+      if (!engine.includes('LIVE_STREAM_REJECT_RE')) {
+        return 'atlasNewsCuratorEngine.ts perdió LIVE_STREAM_REJECT_RE (riesgo de pantalla gris en directos)';
+      }
+      if (!engine.includes('if (LIVE_STREAM_REJECT_RE.test(title)) return false;')) {
+        return 'atlasNewsCuratorEngine.ts no aplica LIVE_STREAM_REJECT_RE en cleanRows';
+      }
+      if (!engine.includes('triggerBackgroundRssRefresh')) {
+        return 'atlasNewsCuratorEngine.ts perdió triggerBackgroundRssRefresh';
+      }
+      if (!ingester.includes('LIVE_STREAM_REJECT_RE')) {
+        return 'curate-argentina-news-rss.mjs perdió LIVE_STREAM_REJECT_RE en origen';
+      }
+      const timeoutMatch = home.match(/live-tv-rss-sync[\s\S]{0,420}?AbortSignal\.timeout\((\d+)\)/);
+      const timeoutMs = timeoutMatch ? Number(timeoutMatch[1]) : 0;
+      if (!timeoutMs || timeoutMs < 10000) {
+        return `Home.tsx tiene timeout RSS muy bajo (${timeoutMs} ms < 10000 ms)`;
+      }
+      if (!home.includes('allowStaleFallback: true')) {
+        return 'Home.tsx perdió el respaldo garantizado allowStaleFallback en Últimas noticias';
+      }
+      return null;
+    }
   }
 ];
 

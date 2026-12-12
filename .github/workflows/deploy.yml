@@ -30,6 +30,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Regression Guard (21 Contracts)
+        env:
+          VITE_SUPABASE_URL: https://jtnurafmngaxdwlzpvxv.supabase.co
+          VITE_SUPABASE_ANON_KEY: sb_publishable_IWSDC0aWUR8cvOPrwYSaqg_JU8aASm8
+        run: npm run check:guard
+
       - name: Build Project
         env:
           VITE_SUPABASE_URL: https://jtnurafmngaxdwlzpvxv.supabase.co

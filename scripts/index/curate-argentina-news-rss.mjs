@@ -41,6 +41,10 @@ const NEWS_CHANNELS = [
 const FLUFF_REJECT_RE =
   /\b(hor[oó]scopo|astrolog[ií]a|receta|cocina|chisme|far[aá]ndula|gran hermano|bailando|masterchef|embaraz[oa]|espera su (primer|segundo|tercer) hijo|en pareja|cl[ií]nica de mu[nñ]ecas|restaura juguetes|velocidad de la moda|look de|alfombra roja|viral de tiktok|reto viral|signo del zod[ií]aco|test de personalidad|tutorial de maquillaje|#shorts)\b/i;
 
+// Filtro «Cero Directos Programados»: evita ingerir streams 24/7 o placas grises "This live event has not yet started"
+const LIVE_STREAM_REJECT_RE =
+  /(?:^|[\s|🔴⚡🌍🚨🟡🟢•\-–—])(?:directo\b|en directo\b|live\s*(?:\||now\b|stream\b)|en vivo\s*(?:las\s*24|24\s*(?:hs|horas)|ahora|gratis|hd|\||$)|\|\s*en vivo\b|24\/7|transmisi[oó]n en vivo|se[nñ]al en vivo|streaming en vivo)/i;
+
 function classifyNewsSection(title, region) {
   const t = String(title || '');
   if (
@@ -105,6 +109,7 @@ async function fetchChannelRss(ch) {
       if (!vid || !title) continue;
       if (/\/shorts\//i.test(link)) continue;
       if (FLUFF_REJECT_RE.test(title)) continue;
+      if (LIVE_STREAM_REJECT_RE.test(title)) continue;
       const pubMs = Date.parse(published);
       if (Number.isFinite(pubMs) && pubMs < cutoffMs) continue;
 

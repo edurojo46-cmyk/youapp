@@ -2232,8 +2232,9 @@ export async function buildAtlasDraftSignal(opts: {
         }
 
         // Priorizar temas no servidos hoy para frescura real
-        const fresh = artistOut.filter((v) => !isMusicServedRecently(v.videoId, v.title, 3));
-        const rest = artistOut.filter((v) => isMusicServedRecently(v.videoId, v.title, 3));
+        const servedToday = getTodayServedMusicState();
+        const fresh = artistOut.filter((v) => !isTrackServedToday(v.videoId, v.title, servedToday));
+        const rest = artistOut.filter((v) => isTrackServedToday(v.videoId, v.title, servedToday));
         return [...fresh, ...rest];
       })
     );

@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   Globe,
   Headphones,
+  MessageSquare,
   Play,
   Radio,
   RefreshCw,
@@ -22,6 +23,7 @@ import {
 } from '../lib/tv/atlasLiveSyncEngine';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { openSpotifyAudioDrawer } from '../components/player/SpotifyAudioBar';
+import LiveChat from '../components/LiveChat';
 
 const HOST_FLAG_PREFIX = 'youapp_vivo_host_';
 
@@ -56,6 +58,7 @@ export default function VivoRoomPage() {
   const [isHost, setIsHost] = useState<boolean>(() => isLocalHostOfRoom(roomId));
   const [listenersCount, setListenersCount] = useState<number>(1);
   const [isPublicGeo, setIsPublicGeo] = useState<boolean>(true);
+  const [chatOpen, setChatOpen] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
 
   // Única fuente de verdad del reproductor (sin localStorage ni stores cruzados)
@@ -333,6 +336,15 @@ export default function VivoRoomPage() {
           </span>
         </div>
         <div className="vivo-top-actions">
+          <button
+            type="button"
+            className="vivo-btn"
+            onClick={() => setChatOpen((prev) => !prev)}
+            style={chatOpen ? { borderColor: 'rgba(56,189,248,0.55)', color: '#7dd3fc' } : undefined}
+          >
+            <MessageSquare size={13} />
+            <span>Chat</span>
+          </button>
           <button type="button" className="vivo-btn" onClick={openSpotifyAudioDrawer}>
             <Headphones size={13} />
             <span>Audio 24/7</span>
@@ -447,6 +459,15 @@ export default function VivoRoomPage() {
             </div>
           </aside>
         </main>
+      )}
+
+      {!loading && !notFound && roomId && (
+        <LiveChat
+          channelId={`vivo-${roomId}`}
+          channelName={station?.station_name || 'Sala en Vivo YOUAPP'}
+          isOpen={chatOpen}
+          onClose={() => setChatOpen(false)}
+        />
       )}
 
       <style>{`

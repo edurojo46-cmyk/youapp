@@ -27,6 +27,8 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
   });
   const [isEditingName, setIsEditingName] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const realtimeChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const isUuidChannel = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(channelId);
 
   useEffect(() => {
     if (!channelId) return;
@@ -40,11 +42,32 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
         return [];
       }
     };
+    const saveLocal = (list: Message[]) => {
+      try {
+        localStorage.setItem(localKey, JSON.stringify(list.slice(-80)));
+      } catch {
+        // ignore quota
+      }
+    };
 
-    // 1. Cargar historial inicial de mensajes (nube + respaldo local)
+    const appendIncoming = (newMsg: Message) => {
+      if (!newMsg?.id || !newMsg?.content) return;
+      setMessages((prev) => {
+        if (prev.some((m) => m.id === newMsg.id)) return prev;
+        const filtered = prev.filter(
+          (m) => !(m.id.startsWith('local-') && m.content === newMsg.content && m.user_name === newMsg.user_name)
+        );
+        const next = [...filtered, newMsg].slice(-80);
+        saveLocal(next);
+        return next;
+      });
+    };
+
+    // 1. Cargar historial inicial de mensajes (local + nube solo si channelId es UUID válido)
     const fetchInitialMessages = async () => {
       const cached = readLocal();
       if (cached.length > 0) setMessages(cached);
+      if (!isUuidChannel) return;
       const { data, error } = await supabase
         .from('chat_messages')
         .select('*')
@@ -63,12 +86,19 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
       }
     };
 
-    fetchInitialMessages();
+    void fetchInitialMessages();
 
-    // 2. Suscribirse a nuevos mensajes en tiempo real vía WebSockets
-    const channel = supabase
-      .channel(`chat_${channelId}`)
-      .on(
+    // 2. Canal Realtime universal (Broadcast instantáneo PC <-> Celular para /vivo/:roomId + postgres_changes para UUID)
+    let channel = supabase
+      .channel(`chat_${channelId}`, { config: { broadcast: { self: false } } })
+      .on('broadcast', { event: 'chat_msg' }, ({ payload }) => {
+        if (payload && typeof payload === 'object') {
+          appendIncoming(payload as Message);
+        }
+      });
+
+    if (isUuidChannel) {
+      channel = channel.on(
         'postgres_changes',
         {
           event: 'INSERT',
@@ -77,22 +107,19 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
           filter: `channel_id=eq.${channelId}`
         },
         (payload) => {
-          const newMsg = payload.new as Message;
-          setMessages((prev) => {
-            if (prev.some((m) => m.id === newMsg.id)) return prev;
-            const filtered = prev.filter(
-              (m) => !(m.id.startsWith('local-') && m.content === newMsg.content && m.user_name === newMsg.user_name)
-            );
-            return [...filtered, newMsg];
-          });
+          appendIncoming(payload.new as Message);
         }
-      )
-      .subscribe();
+      );
+    }
+
+    channel.subscribe();
+    realtimeChannelRef.current = channel;
 
     return () => {
+      realtimeChannelRef.current = null;
       supabase.removeChannel(channel);
     };
-  }, [channelId]);
+  }, [channelId, isUuidChannel]);
 
   // Auto-scroll al último mensaje
   useEffect(() => {
@@ -110,7 +137,7 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
     setInputMessage('');
 
     const optimistic: Message = {
-      id: `local-${Date.now().toString(36)}`,
+      id: `msg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       channel_id: channelId,
       user_name: senderName,
       content,
@@ -126,6 +153,19 @@ export default function LiveChat({ channelId, channelName, isOpen, onClose }: Li
       }
       return next;
     });
+
+    // Enviar en vivo a todos los dispositivos conectados en la sala (PC <-> Celular < 100 ms)
+    try {
+      void realtimeChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'chat_msg',
+        payload: optimistic
+      });
+    } catch {
+      // ignore broadcast error
+    }
+
+    if (!isUuidChannel) return;
 
     try {
       const { data, error } = await supabase

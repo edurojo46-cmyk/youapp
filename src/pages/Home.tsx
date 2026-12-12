@@ -191,6 +191,32 @@ export default function Home() {
   const buildingSurpriseRef = useRef(false);
   const [buildingDj, setBuildingDj] = useState(false);
   const [buildingGems, setBuildingGems] = useState(false);
+  const [buildingDiamante, setBuildingDiamante] = useState(false);
+  const handleLaunchDiamante = async () => {
+    if (buildingDiamante || buildingGems || buildingDj || buildingSurpriseRef.current) return;
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    setBuildingDiamante(true);
+    void speakPiperHostLine('Abriendo tu bóveda de Música Diamante.', true);
+    try {
+      const route = resolveAtlasUnifiedRoute('música diamante', { context: 'home' });
+      if (route.kind === 'exact_vault') {
+        const vaultSignal = await buildCuratedVaultSignal(route.vault);
+        if (vaultSignal && vaultSignal.schedule?.length) {
+          useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
+          void speakPiperHostLine('Listo, tu onda de Música Diamante ya está al aire.', true);
+          navigate(`/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`);
+          return;
+        }
+      }
+      await handleLaunchHiddenGems('diamante');
+    } catch {
+      // silent
+    } finally {
+      setBuildingDiamante(false);
+    }
+  };
   const [timeMachineOpen, setTimeMachineOpen] = useState(false);
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
   const [buildingCineOro, setBuildingCineOro] = useState(false);
@@ -2672,7 +2698,7 @@ export default function Home() {
               <button
                 type="button"
                 className="home-crystal-tile is-center-gold"
-                disabled={buildingGems || buildingDj || buildingSurprise}
+                disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
                 title="1.068 joyas HD curadas · cero repeticiones en el día"
               >
@@ -2680,6 +2706,19 @@ export default function Home() {
                   <Gem size={19} strokeWidth={1.6} color="#fde68a" />
                 </span>
                 <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
+              </button>
+
+              <button
+                type="button"
+                className="home-crystal-tile is-center-diamond"
+                disabled={buildingDiamante || buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchDiamante()}
+                title="Música Diamante · La élite curada de YOUAPP (Brasil de Culto, Soul, Blues, Jazz y Argentina)"
+              >
+                <span className="home-crystal-dot-ring is-diamond" aria-hidden="true">
+                  <Gem size={19} strokeWidth={1.6} color="#7dd3fc" />
+                </span>
+                <span className="home-crystal-label">{buildingDiamante ? 'Abriendo…' : 'Diamante'}</span>
               </button>
 
               <button
@@ -3971,6 +4010,28 @@ export default function Home() {
             0 12px 28px rgba(251, 191, 36, 0.12),
             0 10px 24px rgba(0, 0, 0, 0.28);
         }
+        .home-crystal-tile.is-center-diamond {
+          width: 102px;
+          height: 86px;
+          border-color: rgba(125, 211, 252, 0.36);
+          background: linear-gradient(
+            160deg,
+            rgba(56, 189, 248, 0.16) 0%,
+            rgba(255, 255, 255, 0.04) 58%,
+            rgba(125, 211, 252, 0.09) 100%
+          );
+          box-shadow:
+            inset 0 1px 0 rgba(224, 242, 254, 0.42),
+            0 10px 24px rgba(0, 0, 0, 0.24);
+          color: #e0f2fe;
+        }
+        .home-crystal-tile.is-center-diamond:hover:not(:disabled) {
+          border-color: rgba(125, 211, 252, 0.54);
+          box-shadow:
+            inset 0 1px 0 rgba(224, 242, 254, 0.58),
+            0 12px 28px rgba(56, 189, 248, 0.16),
+            0 10px 24px rgba(0, 0, 0, 0.28);
+        }
         .home-crystal-dot-ring {
           width: 32px;
           height: 32px;
@@ -3989,6 +4050,13 @@ export default function Home() {
           border-color: rgba(251, 191, 36, 0.28);
           background: rgba(251, 191, 36, 0.1);
           box-shadow: inset 0 1px 0 rgba(254, 243, 199, 0.34);
+        }
+        .home-crystal-dot-ring.is-diamond {
+          width: 34px;
+          height: 34px;
+          border-color: rgba(125, 211, 252, 0.32);
+          background: rgba(56, 189, 248, 0.12);
+          box-shadow: inset 0 1px 0 rgba(224, 242, 254, 0.38);
         }
         .home-crystal-label {
           font-size: 10.5px;
@@ -4009,6 +4077,10 @@ export default function Home() {
             gap: 7px;
           }
           .home-crystal-tile.is-center-gold {
+            width: 90px;
+            height: 78px;
+          }
+          .home-crystal-tile.is-center-diamond {
             width: 90px;
             height: 78px;
           }

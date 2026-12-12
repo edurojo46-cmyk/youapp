@@ -61,12 +61,63 @@ export function normalizePlain(s: string): string {
 }
 
 /**
+ * Corrector fonético instantáneo (US$ 0 · 0 IA) para errores típicos del micrófono / dictado por voz
+ * en nombres de artistas icónicos (ej. "fito paes" -> "Fito Páez", "mercede sosa" -> "Mercedes Sosa").
+ */
+const VOICE_ARTIST_TYPO_RULES: Array<[RegExp, string]> = [
+  [/\bfito\s+pa[eé]s\b/gi, 'Fito Páez'],
+  [/\bmercede\s+sosa\b|\bmercedes\s+sossa\b/gi, 'Mercedes Sosa'],
+  [/\bcharl[iy]\s+gar[cs][ií]a\b/gi, 'Charly García'],
+  [/\ble[oó]n\s+(?:gieko|yieco|jeco|giecco)\b/gi, 'León Gieco'],
+  [/\bgustavo\s+(?:ceratti|serati|seratti)\b/gi, 'Gustavo Cerati'],
+  [/\b(?:ceratti|serati|seratti)\b/gi, 'Cerati'],
+  [/\b(?:espinetta|espineta|spineta)\b/gi, 'Spinetta'],
+  [/\bastor\s+piaz+ol+a\b/gi, 'Astor Piazzolla'],
+  [/\bpiaz+ola\b/gi, 'Piazzolla'],
+  [/\bcarlos\s+gardel+\b/gi, 'Carlos Gardel'],
+  [/\ban[ií]bal\s+troylo\b/gi, 'Aníbal Troilo'],
+  [/\bosvaldo\s+puglise\b/gi, 'Osvaldo Pugliese'],
+  [/\bata[uh]?alpa\s+yupan[qk]i\b/gi, 'Atahualpa Yupanqui'],
+  [/\bhoracio\s+guaran[ií]\b/gi, 'Horacio Guarany'],
+  [/\bh[eé]ctor\s+(?:la\s*voe|laboe)\b/gi, 'Héctor Lavoe'],
+  [/\brub[eé]n\s+(?:blade|blay)\b/gi, 'Rubén Blades'],
+  [/\bwill?[iy]\s+col[oó]n\b/gi, 'Willie Colón'],
+  [/\bselia\s+cruz\b/gi, 'Celia Cruz'],
+  [/\blos\s+palmera\b/gi, 'Los Palmeras'],
+  [/\bleo\s+matioli\b/gi, 'Leo Mattioli'],
+  [/\bla\s+mona\s+jim[eé]nes\b/gi, 'La Mona Jiménez'],
+  [/\bsui\s*generis\b/gi, 'Sui Generis'],
+  [/\bser[uú]\s+gir[aá]n\b/gi, 'Serú Girán'],
+  [/\bjoaqu[ií]n\s+sabinas?\b/gi, 'Joaquín Sabina'],
+  [/\bjoan\s+manuel\s+serra\b/gi, 'Joan Manuel Serrat'],
+  [/\bcaetano\s+velozo\b/gi, 'Caetano Veloso'],
+  [/\btom\s+(?:yobim|jobin)\b/gi, 'Tom Jobim'],
+  [/\bbob\s+(?:marlei|marly)\b/gi, 'Bob Marley'],
+  [/\b(?:los\s+)?bitles\b/gi, 'The Beatles'],
+  [/\brol+ing\s+(?:stons|estons|stone)\b/gi, 'Rolling Stones'],
+  [/\bpin[ck]?\s+floy[dt]?\b/gi, 'Pink Floyd'],
+  [/\bled\s+(?:cepelin|zepelin)\b/gi, 'Led Zeppelin'],
+  [/\bdavid\s+(?:bowi|bawi)\b/gi, 'David Bowie'],
+  [/\bfran\s+sinatra\b/gi, 'Frank Sinatra'],
+  [/\bluis\s+migel\b/gi, 'Luis Miguel'],
+  [/\bchavela\s+bargas\b/gi, 'Chavela Vargas']
+];
+
+export function correctVoiceArtistTypos(input: string): string {
+  let out = String(input || '');
+  for (const [re, replacement] of VOICE_ARTIST_TYPO_RULES) {
+    out = out.replace(re, replacement);
+  }
+  return out;
+}
+
+/**
  * Normalizador único de comandos hablados/escritos en todo YOUAPP.
  * Limpia muletillas ("tirame una onda de", "armame una señal nueva de", "poneme música de")
  * UNA SOLA VEZ para que ningún buscador vuelva a buscar "onda" o "señal" literal.
  */
 export function normalizeAtlasUtterance(rawInput: string): NormalizedUtterance {
-  const raw = String(rawInput || '').trim();
+  const raw = correctVoiceArtistTypos(String(rawInput || '').trim());
   const norm = normalizePlain(raw);
   const isQuestion =
     /[?¿]/.test(raw) ||

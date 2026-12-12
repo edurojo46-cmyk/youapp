@@ -346,21 +346,45 @@ function extractRequestedMultiArtists(rawInput) {
   return unique.length >= 2 && unique.length <= 5 ? unique : [];
 }
 
-// Selección con límite por canal (Ritmo de Director)
+// Selección con Ritmo de Director: límite por canal + 0 canales consecutivos repetidos
 function pickWithChannelDiversity(candidates, target = 12, maxPerChannel = 3) {
+  const pool = [...candidates];
   const out = [];
   const seen = new Set();
   const chCount = new Map();
-  for (const c of candidates) {
-    if (seen.has(c.vid)) continue;
-    const chKey = c.normChannel || 'unknown';
-    const cur = chCount.get(chKey) || 0;
-    if (cur >= maxPerChannel) continue;
-    seen.add(c.vid);
-    chCount.set(chKey, cur + 1);
-    out.push(c);
-    if (out.length >= target) break;
+
+  while (out.length < target) {
+    const lastCh = out.length > 0 ? out[out.length - 1].normChannel : '';
+    let pickedIdx = -1;
+    // Primero intentar un candidato cuyo canal sea distinto al anterior y respete maxPerChannel
+    for (let i = 0; i < pool.length; i++) {
+      const c = pool[i];
+      if (seen.has(c.vid)) continue;
+      const chKey = c.normChannel || 'unknown';
+      if ((chCount.get(chKey) || 0) >= maxPerChannel) continue;
+      if (lastCh && chKey === lastCh) continue;
+      pickedIdx = i;
+      break;
+    }
+    // Si no hubo distinto al anterior, relajar solo consecutividad manteniendo maxPerChannel
+    if (pickedIdx === -1) {
+      for (let i = 0; i < pool.length; i++) {
+        const c = pool[i];
+        if (seen.has(c.vid)) continue;
+        const chKey = c.normChannel || 'unknown';
+        if ((chCount.get(chKey) || 0) >= maxPerChannel) continue;
+        pickedIdx = i;
+        break;
+      }
+    }
+    if (pickedIdx === -1) break;
+    const chosen = pool[pickedIdx];
+    seen.add(chosen.vid);
+    const chKey = chosen.normChannel || 'unknown';
+    chCount.set(chKey, (chCount.get(chKey) || 0) + 1);
+    out.push(chosen);
   }
+
   // Si faltaron para llegar a target, relajar límite de canal
   if (out.length < target) {
     for (const c of candidates) {
@@ -777,12 +801,22 @@ function simulateAndAuditWave(tc, index) {
     issues.push(`VAULT_PARTIAL_${videos.length}`);
   }
 
-  // Variedad de canales (en géneros/bóvedas)
+  // Variedad de canales + Ritmo de Director (0 canales consecutivos repetidos) en géneros/bóvedas
+  let backToBackRepeats = 0;
   if (videos.length >= 6 && (route.kind === 'genre_vault' || route.kind === 'exact_vault')) {
     const uniqueCh = new Set(videos.map((v) => v.normChannel)).size;
     if (uniqueCh < 4) {
       score -= 15;
       issues.push(`LOW_CHANNEL_DIVERSITY_${uniqueCh}`);
+    }
+    for (let i = 1; i < videos.length; i++) {
+      if (videos[i].normChannel && videos[i].normChannel === videos[i - 1].normChannel) {
+        backToBackRepeats++;
+      }
+    }
+    if (backToBackRepeats > 1) {
+      score -= 8;
+      issues.push(`BACK_TO_BACK_CHANNEL_${backToBackRepeats}`);
     }
   }
 

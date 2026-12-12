@@ -26,6 +26,12 @@ import {
   scoreCandidateForUserTaste
 } from './userTasteProfile';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
+import {
+  buildWaveThoughtBlock,
+  getWaveThoughtData,
+  isWaveThoughtBlock,
+  type WaveThoughtTemplateId
+} from './waveThoughtTemplates';
 import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 // Memoria viva de reputación de canales aprendida por ATLAS (`public.atlas_channel_reputation`)
@@ -3615,6 +3621,68 @@ function extractCleanYouTubeIdFromBlock(b: ScheduleBlock | null | undefined): st
   return '';
 }
 
+function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
+  const items: Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1 }> = [];
+  let ytPos = 0;
+  for (const blk of schedule) {
+    if (isWaveThoughtBlock(blk)) {
+      const d = getWaveThoughtData(blk);
+      if (d && d.text) {
+        items.push({
+          p: ytPos,
+          t: d.text.slice(0, 140),
+          k: d.template.id,
+          a: d.authorName.slice(0, 32),
+          s: d.speakWithAntonia ? 1 : 0
+        });
+        if (items.length >= 3) break;
+      }
+    } else {
+      const id = extractCleanYouTubeIdFromBlock(blk);
+      if (/^[A-Za-z0-9_-]{11}$/.test(id)) ytPos++;
+    }
+  }
+  if (items.length === 0) return '';
+  try {
+    const json = JSON.stringify(items);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (const b of bytes) bin += String.fromCharCode(b);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  } catch {
+    return '';
+  }
+}
+
+function decodeWaveThoughtsParam(
+  raw: string | null
+): Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1 }> {
+  const clean = String(raw || '').trim();
+  if (!clean) return [];
+  try {
+    const b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
+    const pad = b64.length % 4 ? '='.repeat(4 - (b64.length % 4)) : '';
+    const bin = atob(b64 + pad);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter((x) => x && typeof x.t === 'string' && x.t.trim().length > 0)
+      .slice(0, 3)
+      .map((x) => ({
+        p: Math.max(0, Math.min(20, Number(x.p || 0))),
+        t: String(x.t).trim().slice(0, 140),
+        k: (x.k || 'vinilo') as WaveThoughtTemplateId,
+        a: String(x.a || 'Creador YOUAPP').trim().slice(0, 32),
+        s: x.s === 0 ? 0 : 1
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export function buildShareableSignalUrl(
   signal: {
     id: string;
@@ -3651,6 +3719,8 @@ export function buildShareableSignalUrl(
   params.set('sharedSignal', '1');
   if (signal.name) params.set('t', signal.name.slice(0, 80));
   if (ids.length > 0) params.set('ids', ids.join(','));
+  const encodedNotes = encodeWaveThoughtsParam(signal.schedule || []);
+  if (encodedNotes) params.set('notes', encodedNotes);
   if (signal.bgVideoId && /^[A-Za-z0-9_-]{11}$/.test(signal.bgVideoId)) {
     params.set('bgVid', signal.bgVideoId);
     params.set('bgVol', String(Math.round(signal.bgVolume || 22)));
@@ -3712,6 +3782,27 @@ export function hydrateSharedSignalFromParams(
     offset += dur;
     return block;
   });
+
+  // Re-insertar placas "Tu Onda en Escrita" compartidas en su posición exacta entre videos
+  const sharedNotes = decodeWaveThoughtsParam(searchParams.get('notes'));
+  if (sharedNotes.length > 0) {
+    let inserted = 0;
+    for (const note of sharedNotes) {
+      const idx = Math.max(0, Math.min(schedule.length, note.p + inserted));
+      const thoughtBlk = buildWaveThoughtBlock({
+        text: note.t,
+        templateId: note.k,
+        authorName: note.a,
+        speakWithAntonia: note.s === 1,
+        position: idx
+      });
+      schedule.splice(idx, 0, thoughtBlk);
+      inserted++;
+    }
+    schedule.forEach((b, i) => {
+      b.position = i;
+    });
+  }
 
   return {
     id: sigId,

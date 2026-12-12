@@ -80,7 +80,7 @@ async function fetchVaultSnapshot(supabaseUrl, supabaseKey) {
   for (let i = 0; i < tasks.length; i += concurrency) {
     const batch = tasks.slice(i, i + concurrency).map(({ filter, offset }) => {
       const qs = new URLSearchParams({
-        select: 'video_id,title,creator_name,duration_seconds,views,tags,published_at,created_at',
+        select: 'video_id,title,creator_name,duration_seconds,views,likes,tags,published_at,created_at',
         provider: 'eq.youtube',
         embeddable: 'eq.true',
         ...filter,
@@ -189,6 +189,19 @@ function buildMemoryIndex(rows) {
     const channel = String(r?.creator_name || '').trim();
     const dur = Number(r?.duration_seconds || 0);
     const views = Number(r?.views || 0);
+    const likes = Number(r?.likes || 0);
+    const loveRatio = views >= 300 && likes > 0 ? likes / views : 0;
+    const isAuthentic = /\b(en\s+vivo|live|ac[uú]stico|unplugged|tiny\s+desk|kexp|estudio|remaster|oficial|official|vinilo)\b/i.test(`${title} ${channel}`);
+    const goosebump = Math.max(
+      0,
+      Math.min(
+        100,
+        52 +
+          (loveRatio >= 0.045 ? 30 : loveRatio >= 0.03 ? 22 : loveRatio >= 0.018 ? 12 : views >= 5000 && likes > 0 && loveRatio < 0.007 ? -18 : 0) +
+          (isAuthentic ? 12 : 0)
+      )
+    );
+    const fameTier = views >= 4_000_000 ? 'himno' : views > 0 && views < 250_000 ? 'joya' : 'clasico';
     const tags = Array.isArray(r?.tags) ? r.tags.map((t) => String(t).toLowerCase()) : [];
     const normTitle = normalizePlain(title);
     const normChannel = normalizePlain(channel);
@@ -201,6 +214,9 @@ function buildMemoryIndex(rows) {
       channel,
       dur,
       views,
+      likes,
+      goosebump,
+      fameTier,
       tags,
       tagSet: new Set(tags),
       normTitle,
@@ -824,11 +840,31 @@ function simulateAndAuditWave(tc, index) {
     score -= 20;
   }
 
+  // 4) Índice de Emoción de Onda (0..100): apertura fuerte + joyas + 0 canales consecutivos + piel de gallina promedio
+  let waveEmotion = 0;
+  if (videos.length >= 4) {
+    const avgGoose = videos.reduce((acc, v) => acc + (v.goosebump || 52), 0) / videos.length;
+    const hasGem = videos.some((v) => v.fameTier === 'joya' || (v.goosebump || 0) >= 70);
+    const hasHymnOrClassic = videos.some((v) => v.fameTier === 'himno' || v.fameTier === 'clasico');
+    let consec = 0;
+    for (let i = 1; i < videos.length; i++) {
+      if (videos[i].normChannel && videos[i].normChannel === videos[i - 1].normChannel) consec++;
+    }
+    waveEmotion = Math.max(
+      0,
+      Math.min(
+        100,
+        Math.round(avgGoose * 0.72 + (hasGem ? 14 : 0) + (hasHymnOrClassic ? 10 : 0) + (consec === 0 ? 12 : Math.max(0, 10 - consec * 4)))
+      )
+    );
+  }
+
   score = Math.max(0, Math.min(100, score));
   return {
     ok: score >= 75 && routeMatch,
     crashed: false,
     score,
+    waveEmotion,
     routeKind: route.kind,
     videoCount: videos.length,
     intrusosUrbanos,
@@ -864,6 +900,8 @@ async function main() {
   const vaultGaps = new Map();
   const genreIntruders = new Map();
   let totalScore = 0;
+  let totalEmotion = 0;
+  let emotionCount = 0;
   let passed = 0;
   let crashed = 0;
   let full12 = 0;
@@ -871,6 +909,10 @@ async function main() {
   for (const tc of prompts) {
     const res = simulateAndAuditWave(tc, index);
     totalScore += res.score;
+    if (res.waveEmotion > 0) {
+      totalEmotion += res.waveEmotion;
+      emotionCount++;
+    }
     if (res.ok) passed++;
     if (res.crashed) crashed++;
     if (res.videoCount >= 12) full12++;
@@ -909,6 +951,7 @@ async function main() {
 
   const tEnd = performance.now();
   const avgScore = +(totalScore / prompts.length).toFixed(2);
+  const avgEmotion = emotionCount > 0 ? +(totalEmotion / emotionCount).toFixed(2) : 0;
   const passRate = +((passed / prompts.length) * 100).toFixed(2);
 
   const topRouteMismatches = [...routeMismatches.entries()]
@@ -933,6 +976,7 @@ async function main() {
     totalWaves: prompts.length,
     crashed,
     avgScore,
+    avgWaveEmotion: avgEmotion,
     passRatePct: passRate,
     full12Count: full12,
     byFamily: Object.fromEntries(
@@ -957,7 +1001,7 @@ async function main() {
   console.log('\n================ RESULTADO AUDITORÍA 5.000 ONDAS ================');
   console.log(`⏱️  Tiempo total: ${report.durationSec}s (simulación 5.000 ondas: ${report.simulationSec}s)`);
   console.log(`📦 Bóveda real auditada: ${rows.length} videos embebibles (0 cuota YT · 0 cuota IA)`);
-  console.log(`🎯 Nota global: ${avgScore}/100 | Aprobadas: ${passed}/${prompts.length} (${passRate}%) | Crashes: ${crashed}`);
+  console.log(`🎯 Nota global: ${avgScore}/100 | Índice de Emoción de Onda: ${avgEmotion}/100 | Aprobadas: ${passed}/${prompts.length} (${passRate}%) | Crashes: ${crashed}`);
   console.log('\n📊 Por familia:');
   for (const [fam, st] of Object.entries(report.byFamily)) {
     console.log(`   - ${fam.padEnd(16)} | ${String(st.count).padStart(4)} ondas | PASS ${String(st.passRatePct).padStart(5)}% | Score ${String(st.avgScore).padStart(5)} | >=12 vid: ${st.full12} | 0 vid: ${st.empty0}`);

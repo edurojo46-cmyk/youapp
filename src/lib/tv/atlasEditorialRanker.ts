@@ -15,6 +15,77 @@ import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
 
+export interface TrackEmotionProfile {
+  goosebumpIndex: number; // 0..100 (likes/views + autenticidad + sello de culto)
+  fameTier: 'himno' | 'clasico' | 'joya';
+  energy: 1 | 2 | 3 | 4 | 5;
+  emotionScore: number; // 0..100
+}
+
+const AUTHENTIC_VERSION_RE =
+  /\b(en\s+vivo|live\s+session|tiny\s+desk|kexp|ac[uú]stico|unplugged|estudio|remaster(?:ed|izado)?|oficial|official|vinilo|vinyl|concierto|session|recital)\b/i;
+const INTIMATE_ENERGY_RE =
+  /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|clasica|chopin|satie|bill evans|chet baker)\b/i;
+const HIGH_ENERGY_RE =
+  /\b(salsa|cumbia|cuarteto|funk|disco|rock|punk|ska|fiesta|bailar|boogie|afrobeat|groove|carnaval|estadio|river|obras|velez|luna park)\b/i;
+
+/**
+ * Motor de Puntuación Emocional por Tema y Artista (US$ 0 · 0 IA).
+ * Calcula 4 dimensiones reales usando metadatos de `youapp_index`:
+ *  - Índice de «Piel de Gallina» (`likes/views` + autenticidad de versión)
+ *  - Nivel de Fama calibrado (`himno` / `clasico` / `joya`)
+ *  - Temperatura / Energía (1..5)
+ *  - Puntaje emocional compuesto (0..100)
+ */
+export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmotionProfile {
+  const title = String(v.title || '');
+  const ch = String(v.channelTitle || v.channelName || '');
+  const combined = `${title} ${ch}`;
+  const views = Number(v.viewsCount || v.views || 0);
+  const likes = Number(v.likesCount || v.likes || 0);
+  const tags: string[] = Array.isArray(v.tags) ? v.tags.map((t) => String(t).toLowerCase()) : [];
+
+  // 1. Nivel de Fama calibrado
+  let fameTier: 'himno' | 'clasico' | 'joya' = 'clasico';
+  if (views >= 4_000_000) fameTier = 'himno';
+  else if (
+    (views > 0 && views < 250_000) ||
+    tags.some((t) => ['indice:diamante', 'folklore-culto', 'bolero-culto', 'blues-archivo', 'brasil-culto', 'rare-soul', 'latam-rarezas'].includes(t))
+  ) {
+    fameTier = 'joya';
+  }
+
+  // 2. Índice de «Piel de Gallina» (0..100)
+  let goosebump = 52;
+  if (views >= 300 && likes > 0) {
+    const ratio = likes / views;
+    if (ratio >= 0.045) goosebump += 30;
+    else if (ratio >= 0.03) goosebump += 22;
+    else if (ratio >= 0.018) goosebump += 12;
+    else if (views >= 5000 && ratio < 0.007) goosebump -= 18;
+  }
+  if (AUTHENTIC_VERSION_RE.test(combined)) goosebump += 12;
+  if (PREMIUM_CHANNEL_OR_FORMAT_RE.test(combined)) goosebump += 8;
+  if (tags.includes('indice:diamante') || tags.includes('calidad:oro')) goosebump += 10;
+  if (CLICKBAIT_OR_NOISE_RE.test(combined)) goosebump -= 35;
+  goosebump = Math.max(0, Math.min(100, Math.round(goosebump)));
+
+  // 3. Temperatura / Energía (1..5)
+  let energy: 1 | 2 | 3 | 4 | 5 = 3;
+  if (INTIMATE_ENERGY_RE.test(combined) || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano'].includes(t))) {
+    energy = 2;
+  } else if (HIGH_ENERGY_RE.test(combined) || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
+    energy = 4;
+    if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
+  }
+
+  // 4. Puntaje Emocional compuesto (0..100)
+  const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
+  const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4))));
+
+  return { goosebumpIndex: goosebump, fameTier, energy, emotionScore };
+}
+
 export interface EditorialRankableVideo {
   videoId: string;
   title: string;
@@ -213,7 +284,7 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     }
   }
 
-  // 2. Deduplicar y puntuar editorialmente
+  // 2. Deduplicar y puntuar editorialmente + perfil emocional
   const seenVid = new Set<string>();
   const scored = workingPool
     .filter((v) => {
@@ -221,12 +292,16 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
       seenVid.add(v.videoId);
       return true;
     })
-    .map((v, originalIndex) => ({
-      video: v,
-      chKey: normalizeChannelKey(v.channelTitle),
-      score: scoreEditorialCandidate(v, topicTokens, opts.style),
-      originalIndex
-    }))
+    .map((v, originalIndex) => {
+      const emotion = computeTrackEmotionProfile(v);
+      return {
+        video: v,
+        chKey: normalizeChannelKey(v.channelTitle),
+        score: scoreEditorialCandidate(v, topicTokens, opts.style) + (opts.style === 'musica' ? Math.round((emotion.emotionScore - 50) * 0.25) : 0),
+        emotion,
+        originalIndex
+      };
+    })
     .sort((a, b) => b.score - a.score || a.originalIndex - b.originalIndex);
 
   // 3. Diversidad por canal (máximo `maxPerChannel` por canal y nunca 2 seguidos del mismo canal)
@@ -301,14 +376,37 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     }
   }
 
-  // Actos 2 y 3 (Alternancia de canales: nunca dos seguidos del mismo canal si hay alternativa)
+  // Actos 2 y 3 (Arco Dramático de 12 puestos + 0 canales seguidos repetidos):
+  //   - #1 Apertura (Gancho)
+  //   - #2-#3 Inmersión (Clásicos queridos)
+  //   - #4-#5 Sorpresa (Joya Oculta con alto Índice de Piel de Gallina)
+  //   - #6-#8 Clímax Emocional (mayor energía + emoción)
+  //   - #9-#10 Respiro / Profundidad (energía <= 3 para limpiar el oído antes del cierre)
+  //   - #11-#12 Broche de Oro (closer)
   const sequenced: typeof mainPool = [opener];
   const remaining = [...mainPool];
-  while (remaining.length > 0) {
+  const pickMatching = (predicate: (it: (typeof mainPool)[number]) => boolean) => {
     const prevCh = sequenced[sequenced.length - 1]?.chKey;
-    const diffIdx = remaining.findIndex((it) => it.chKey !== prevCh);
-    const pickIdx = diffIdx >= 0 ? diffIdx : 0;
-    sequenced.push(remaining.splice(pickIdx, 1)[0]);
+    let idx = remaining.findIndex((it) => it.chKey !== prevCh && predicate(it));
+    if (idx < 0) idx = remaining.findIndex((it) => it.chKey !== prevCh);
+    if (idx < 0) idx = 0;
+    return remaining.splice(idx, 1)[0];
+  };
+
+  while (remaining.length > 0) {
+    const slot = sequenced.length; // 1-based next index (slot 1 = track #2)
+    if (opts.style === 'musica' && (slot === 3 || slot === 4)) {
+      // Puestos #4-#5: Sorpresa (Joya Oculta con alto Índice de Piel de Gallina)
+      sequenced.push(pickMatching((it) => it.emotion.fameTier === 'joya' && it.emotion.goosebumpIndex >= 60));
+    } else if (opts.style === 'musica' && slot >= 5 && slot <= 7) {
+      // Puestos #6-#8: Clímax Emocional (alta energía o emoción pico)
+      sequenced.push(pickMatching((it) => it.emotion.energy >= 4 || it.emotion.emotionScore >= 75));
+    } else if (opts.style === 'musica' && (slot === 8 || slot === 9)) {
+      // Puestos #9-#10: Respiro / Profundidad
+      sequenced.push(pickMatching((it) => it.emotion.energy <= 3));
+    } else {
+      sequenced.push(pickMatching(() => true));
+    }
   }
   if (closer) sequenced.push(closer);
 

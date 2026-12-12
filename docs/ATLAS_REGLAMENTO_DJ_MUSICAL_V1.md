@@ -16,11 +16,11 @@
 
 ### Ley 2 — Reloj 1-2-3 de Consagrados (Anti-Aburrimiento)
 - Todos los temas pertenecen a artistas consagrados o grabaciones de calidad editorial (cero relleno amateur), calibrados en **3 niveles de familiaridad**:
-  - **Nivel 1 — Consagrado Famoso** (`>= 3M` vistas / himno inconfundible): **5 temas (42 %)**.
-  - **Nivel 2 — Consagrado No Tan Famoso** (`250k – 3M` vistas / clásico querido, lado B de oro): **5 temas (42 %)**.
-  - **Nivel 3 — Consagrado No Famoso / Joya de Culto** (`< 250k` vistas + alto `likes/views` o sello de culto): **máximo 2 temas (16 %)**.
-- **Secuencia obligatoria de 12 puestos:** `1 · 2 · 1 · 3 · 2 · 1 · 2 · 3 · 1 · 2 · 2 · 1`.
-- **Reglas duras:** los puestos **#1 (Apertura)** y **#12 (Cierre)** priorizan siempre **Nivel 1**; **Nivel 3** aparece solo en **#4 y #8** y **NUNCA van dos Nivel 3 seguidos**.
+  - **Nivel 1 — Consagrado Famoso / Conocido** (`>= 3M` vistas / himno inconfundible): **4 temas (33 %)**.
+  - **Nivel 2 — Consagrado No Tan Famoso** (`250k – 3M` vistas / clásico querido, lado B de oro): **6 temas (50 %)**.
+  - **Nivel 3 — Consagrado No Famoso / Joya de Culto** (`< 250k` vistas + alto `likes/views` o sello de culto): **máximo 2 temas (17 %)**.
+- **Secuencia obligatoria de 12 puestos:** `1 · 2 · 2 · 3 · 1 · 2 · 2 · 3 · 1 · 2 · 2 · 1`.
+- **Reglas duras:** exactamente **4 temas conocidos (Nivel 1)** distribuidos en **#1, #5, #9 y #12** (abre, sostiene cada 3 temas y cierra); **Nivel 3** aparece solo en **#4 y #8** y **NUNCA van dos Nivel 3 seguidos**.
 - Implementación: `CONSAGRADO_12_CLOCK` en `src/lib/tv/atlasEditorialRanker.ts`.
 
 ### Ley 3 — Cero Cambio Brusco (`Δ Energía ≤ 1` + 7 Familias Sonoras Compatibles)
@@ -100,9 +100,9 @@ Base inicial: **50 puntos** (acotado al rango **0 – 100**).
 | **4. Duración de Radio** | Canción completa (`2:30` a `10:00` min) | **+10** |
 | | Sesión / concierto (`10` a `60` min, ideal para cierre) | **+6** |
 | | Fragmento corto (`< 65s`) | **-28** |
-| **5. Fama Calibrada (Reloj 1-2-3)** | **Nivel 1** Consagrado Famoso (`>= 3M` vistas) — puestos `#1, #3, #6, #9, #12` | **+12** |
-| | **Nivel 2** Consagrado No Tan Famoso (`250k – 3M`) — puestos `#2, #5, #7, #10, #11` | **+8** |
-| | **Nivel 3** Consagrado No Famoso / Joya (`< 250k`) — máx. 2, puestos `#4` y `#8` | **+6** |
+| **5. Fama Calibrada (Reloj 1-2-3)** | **Nivel 1** Consagrado Famoso / Conocido (`>= 3M` vistas) — **4 temas**: `#1, #5, #9, #12` | **+12** |
+| | **Nivel 2** Consagrado No Tan Famoso (`250k – 3M`) — **6 temas**: `#2, #3, #6, #7, #10, #11` | **+8** |
+| | **Nivel 3** Consagrado No Famoso / Joya (`< 250k`) — **máx. 2 temas**: `#4` y `#8` | **+6** |
 | **6. Pulso Real de YOUAPP** | Escuchado completo (`> 80 %`) | **+8** |
 | | Guardado en Mi Señal / Mis Listas | **+12** |
 | | Compartido en una Onda | **+15** |

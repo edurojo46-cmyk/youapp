@@ -51,8 +51,8 @@ export function isSmoothTransition(prev: TrackEmotionProfile, next: TrackEmotion
   return COMPATIBLE_SONIC_FAMILIES[prev.sonicFamily].includes(next.sonicFamily);
 }
 
-/** Reloj exacto 1-2-3 de 12 puestos (5 Nivel 1 · 5 Nivel 2 · máx 2 Nivel 3 en #4 y #8, nunca dos Nivel 3 seguidos) */
-export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 2, 1];
+/** Reloj exacto 1-2-3 de 12 puestos (4 Nivel 1 conocidos en #1,#5,#9,#12 · 6 Nivel 2 · máx 2 Nivel 3 en #4 y #8) */
+export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 2, 1];
 
 const METAL_PUNK_RE =
   /\b(heavy\s+metal|thrash|death\s+metal|metal\b|metallica|iron\s+maiden|megadeth|slayer|pantera|black\s+sabbath|judas\s+priest|hermetica|alma\s+fuerte|rata\s+blanca|punk|ramones|sex\s+pistols|hardcore)\b/i;

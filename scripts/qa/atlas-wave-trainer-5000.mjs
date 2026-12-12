@@ -378,7 +378,7 @@ function extractRequestedMultiArtists(rawInput) {
 }
 
 // Selección con Reglamento DJ V1: Calidad + Piel de Gallina + Reloj 1-2-3 + Δ Energía <= 1 + 0 canales consecutivos
-const CLOCK_123 = [1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 2, 1];
+const CLOCK_123 = [1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 2, 1];
 function pickWithChannelDiversity(candidates, target = 12, maxPerChannel = 3) {
   const pool = [...candidates].sort((a, b) => (b.goosebump || 50) - (a.goosebump || 50));
   const out = [];

@@ -1752,6 +1752,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\bedad-71-80\b/i, label: '🎧 71–80 años · Tango Clásico, Boleros, Folklore, Rancheras & Clásica', tags: ['latam-tango', 'latam-boleros', 'latam-folklore', 'latam-regional-clasico', 'latam-baladas', 'clasica-intima'] },
   { match: /\b(conciertos|concierto-vivo|sets largos|full performance|conciertos en vivo)\b/i, label: '🎬 Conciertos & Sets Completos (> 15 min)', tags: ['concierto-vivo'] },
   { match: /\b(expertos 2|expertos-2|encuentro en el estudio|blue note|daptone|analog africa|soundway|mr bongo|numero group|ninja tune|warp records|ecm records|radio 3)\b/i, label: '🎙️ Expertos 2 · Sellos de Culto & Sesiones Latinas', tags: ['expertos-2'] },
+  { match: /\b(especialistas 4|especialistas-4|expertos 4|expertos-4)\b/i, label: '🎙️ Especialistas 4 · Alto Impacto Emocional (+700k)', tags: ['especialistas-4'] },
   { match: /\b(expertos 3|expertos-3|bbc radio|live lounge|triple j|like a version|arte concert|mahogany|dekmantel|jazz night|paste studio|kcrw)\b/i, label: '🎙️ Expertos 3 · BBC, Triple J, ARTE & Festivales', tags: ['expertos-3'] },
   { match: /\b(expertos 1|sesiones|expertos|sesiones expertos|curadores)\b/i, label: '🎙️ Expertos 1 · KEXP, Tiny Desk, COLORS & Más', tags: ['sesiones-expertos', 'expertos-musica'] },
   { match: /\b(japon|japones|japonesa|city pop|tokio|tokyo)\b/i, label: 'Japón · City Pop & Jazz', tags: ['city-pop', 'japan-jazz', 'japan-ambient', 'three-blind-mice'] },

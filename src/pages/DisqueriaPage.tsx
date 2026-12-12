@@ -264,6 +264,15 @@ const EXPERT_CURATORS: ShelfItem[] = [
     accent: '#a78bfa'
   },
   {
+    id: 'esp-4',
+    title: 'Especialistas 4',
+    subtitle: 'Selección por impacto emocional · +700k vistas reales, alto ratio Piel de Gallina y 0 duplicados',
+    badge: 'ESPECIALISTAS 4',
+    themeQuery: 'especialistas 4',
+    vaultTag: 'especialistas-4',
+    accent: '#38bdf8'
+  },
+  {
     id: 'exp-conciertos',
     title: 'Conciertos & Sets',
     subtitle: '1.291 shows y sets completos en vivo (> 15 min) separados de las señales de canciones',

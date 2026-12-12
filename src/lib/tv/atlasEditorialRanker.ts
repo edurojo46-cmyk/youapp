@@ -18,9 +18,14 @@ import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusic
 export interface TrackEmotionProfile {
   goosebumpIndex: number; // 0..100 (likes/views + autenticidad + sello de culto)
   fameTier: 'himno' | 'clasico' | 'joya';
+  /** Reloj 1-2-3 de Consagrados: 1 = Consagrado Famoso, 2 = Consagrado No Tan Famoso, 3 = Consagrado No Famoso (Joya) */
+  consagradoTier: 1 | 2 | 3;
   energy: 1 | 2 | 3 | 4 | 5;
   emotionScore: number; // 0..100
 }
+
+/** Reloj exacto 1-2-3 de 12 puestos (5 Nivel 1 · 5 Nivel 2 · máx 2 Nivel 3 en #4 y #8, nunca dos Nivel 3 seguidos) */
+export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 2, 1];
 
 const AUTHENTIC_VERSION_RE =
   /\b(en\s+vivo|live\s+session|tiny\s+desk|kexp|ac[uú]stico|unplugged|estudio|remaster(?:ed|izado)?|oficial|official|vinilo|vinyl|concierto|session|recital)\b/i;
@@ -45,14 +50,21 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   const likes = Number(v.likesCount || v.likes || 0);
   const tags: string[] = Array.isArray(v.tags) ? v.tags.map((t) => String(t).toLowerCase()) : [];
 
-  // 1. Nivel de Fama calibrado
+  // 1. Nivel de Fama calibrado + Reloj 1-2-3 de Consagrados
   let fameTier: 'himno' | 'clasico' | 'joya' = 'clasico';
-  if (views >= 4_000_000) fameTier = 'himno';
-  else if (
-    (views > 0 && views < 250_000) ||
+  let consagradoTier: 1 | 2 | 3 = 2;
+  if (views >= 3_000_000) {
+    fameTier = 'himno';
+    consagradoTier = 1;
+  } else if (views > 0 && views < 250_000) {
+    fameTier = 'joya';
+    consagradoTier = 3;
+  } else if (
+    views === 0 &&
     tags.some((t) => ['indice:diamante', 'folklore-culto', 'bolero-culto', 'blues-archivo', 'brasil-culto', 'rare-soul', 'latam-rarezas'].includes(t))
   ) {
     fameTier = 'joya';
+    consagradoTier = 3;
   }
 
   // 2. Índice de «Piel de Gallina» (0..100)
@@ -83,7 +95,7 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
   const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4))));
 
-  return { goosebumpIndex: goosebump, fameTier, energy, emotionScore };
+  return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, emotionScore };
 }
 
 export interface EditorialRankableVideo {
@@ -332,9 +344,18 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   const mainPool = topSlice.slice(0, Math.min(opts.targetCount, topSlice.length));
   const reserveRest = topSlice.slice(mainPool.length);
 
-  // Acto 1 (Gancho #1): priorizar rol:apertura del Cerebro 18D, o duración limpia de apertura (2.5 a 22 min)
+  // Acto 1 (Gancho #1): en música priorizar Nivel 1 (Consagrado Famoso), luego rol:apertura o duración limpia
   let openerIdx = 0;
-  if (opts.style !== 'pelicula') {
+  if (opts.style === 'musica') {
+    const tier1Idx = mainPool.findIndex(
+      (it) => it.emotion.consagradoTier === 1 && !CLICKBAIT_OR_NOISE_RE.test(it.video.title || '')
+    );
+    const tier2Idx = mainPool.findIndex(
+      (it) => it.emotion.consagradoTier === 2 && !CLICKBAIT_OR_NOISE_RE.test(it.video.title || '')
+    );
+    if (tier1Idx >= 0) openerIdx = tier1Idx;
+    else if (tier2Idx >= 0) openerIdx = tier2Idx;
+  } else if (opts.style !== 'pelicula') {
     const semOpenerIdx = mainPool.findIndex((it) => {
       const t: string[] = Array.isArray(it.video.tags) ? it.video.tags : [];
       return t.includes('rol:apertura') && !t.includes('calidad:spam');
@@ -351,9 +372,18 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   }
   const [opener] = mainPool.splice(openerIdx, 1);
 
-  // Acto 4 (Cierre memorable): priorizar rol:cierre 18D o un especial largo (>= 18 min)
+  // Acto 4 (Cierre memorable #12): en música priorizar Nivel 1 (Consagrado Famoso) como Broche de Oro
   let closer: (typeof mainPool)[number] | null = null;
-  if (mainPool.length >= 3 && opts.style !== 'pelicula') {
+  if (mainPool.length >= 3 && opts.style === 'musica') {
+    const tier1CloseIdx = mainPool.findIndex(
+      (it) => it.emotion.consagradoTier === 1 && it.chKey !== opener.chKey
+    );
+    const tier2CloseIdx = mainPool.findIndex(
+      (it) => it.emotion.consagradoTier === 2 && it.chKey !== opener.chKey
+    );
+    if (tier1CloseIdx >= 0) [closer] = mainPool.splice(tier1CloseIdx, 1);
+    else if (tier2CloseIdx >= 0) [closer] = mainPool.splice(tier2CloseIdx, 1);
+  } else if (mainPool.length >= 3 && opts.style !== 'pelicula') {
     const semCloserIdx = mainPool.findIndex((it) => {
       const t: string[] = Array.isArray(it.video.tags) ? it.video.tags : [];
       return t.includes('rol:cierre') && !t.includes('calidad:spam');
@@ -376,36 +406,60 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     }
   }
 
-  // Actos 2 y 3 (Arco Dramático de 12 puestos + 0 canales seguidos repetidos):
-  //   - #1 Apertura (Gancho)
-  //   - #2-#3 Inmersión (Clásicos queridos)
-  //   - #4-#5 Sorpresa (Joya Oculta con alto Índice de Piel de Gallina)
-  //   - #6-#8 Clímax Emocional (mayor energía + emoción)
-  //   - #9-#10 Respiro / Profundidad (energía <= 3 para limpiar el oído antes del cierre)
-  //   - #11-#12 Broche de Oro (closer)
+  // Actos 2 y 3 — Reloj Exacto 1-2-3 de Consagrados (1·2·1·3·2·1·2·3·1·2·2·1):
+  //   - Máximo 2 Nivel 3 (Consagrado No Famoso / Joya) por Onda (puestos #4 y #8)
+  //   - NUNCA dos Nivel 3 seguidos (anti-aburrimiento)
+  //   - 0 canales consecutivos repetidos
   const sequenced: typeof mainPool = [opener];
   const remaining = [...mainPool];
-  const pickMatching = (predicate: (it: (typeof mainPool)[number]) => boolean) => {
-    const prevCh = sequenced[sequenced.length - 1]?.chKey;
-    let idx = remaining.findIndex((it) => it.chKey !== prevCh && predicate(it));
-    if (idx < 0) idx = remaining.findIndex((it) => it.chKey !== prevCh);
-    if (idx < 0) idx = 0;
-    return remaining.splice(idx, 1)[0];
+  let tier3Used = opener.emotion.consagradoTier === 3 ? 1 : 0;
+
+  const pickByPredicates = (predicates: Array<(it: (typeof mainPool)[number]) => boolean>) => {
+    const prev = sequenced[sequenced.length - 1];
+    const prevCh = prev?.chKey;
+    for (const pred of predicates) {
+      const idxDiffCh = remaining.findIndex((it) => it.chKey !== prevCh && pred(it));
+      if (idxDiffCh >= 0) return remaining.splice(idxDiffCh, 1)[0];
+    }
+    for (const pred of predicates) {
+      const idxAny = remaining.findIndex((it) => pred(it));
+      if (idxAny >= 0) return remaining.splice(idxAny, 1)[0];
+    }
+    const diffCh = remaining.findIndex((it) => it.chKey !== prevCh);
+    return remaining.splice(diffCh >= 0 ? diffCh : 0, 1)[0];
   };
 
   while (remaining.length > 0) {
-    const slot = sequenced.length; // 1-based next index (slot 1 = track #2)
-    if (opts.style === 'musica' && (slot === 3 || slot === 4)) {
-      // Puestos #4-#5: Sorpresa (Joya Oculta con alto Índice de Piel de Gallina)
-      sequenced.push(pickMatching((it) => it.emotion.fameTier === 'joya' && it.emotion.goosebumpIndex >= 60));
-    } else if (opts.style === 'musica' && slot >= 5 && slot <= 7) {
-      // Puestos #6-#8: Clímax Emocional (alta energía o emoción pico)
-      sequenced.push(pickMatching((it) => it.emotion.energy >= 4 || it.emotion.emotionScore >= 75));
-    } else if (opts.style === 'musica' && (slot === 8 || slot === 9)) {
-      // Puestos #9-#10: Respiro / Profundidad
-      sequenced.push(pickMatching((it) => it.emotion.energy <= 3));
+    const slot = sequenced.length; // 1 = puesto #2, ..., 10 = puesto #11
+    if (opts.style === 'musica') {
+      const desiredTier = CONSAGRADO_12_CLOCK[slot % CONSAGRADO_12_CLOCK.length];
+      const prevWasTier3 = sequenced[sequenced.length - 1]?.emotion.consagradoTier === 3;
+      let picked: (typeof mainPool)[number];
+      if (desiredTier === 3 && !prevWasTier3 && tier3Used < 2) {
+        // Puestos #4 y #8: Joya de Culto (Nivel 3) con mayor Índice de Piel de Gallina; fallback a Nivel 2
+        picked = pickByPredicates([
+          (it) => it.emotion.consagradoTier === 3 && it.emotion.goosebumpIndex >= 60,
+          (it) => it.emotion.consagradoTier === 3,
+          (it) => it.emotion.consagradoTier === 2,
+          (it) => it.emotion.consagradoTier === 1
+        ]);
+      } else if (desiredTier === 1) {
+        // Ancla de Consagrado Famoso (Nivel 1); fallback a Nivel 2 (evita Nivel 3 en puestos de ancla)
+        picked = pickByPredicates([
+          (it) => it.emotion.consagradoTier === 1,
+          (it) => it.emotion.consagradoTier === 2
+        ]);
+      } else {
+        // Consagrado No Tan Famoso (Nivel 2); fallback a Nivel 1
+        picked = pickByPredicates([
+          (it) => it.emotion.consagradoTier === 2,
+          (it) => it.emotion.consagradoTier === 1
+        ]);
+      }
+      if (picked.emotion.consagradoTier === 3) tier3Used++;
+      sequenced.push(picked);
     } else {
-      sequenced.push(pickMatching(() => true));
+      sequenced.push(pickByPredicates([() => true]));
     }
   }
   if (closer) sequenced.push(closer);

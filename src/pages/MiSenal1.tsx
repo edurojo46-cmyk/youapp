@@ -906,7 +906,7 @@ export default function MiSenal1() {
       : -1;
     const insertIdx = afterIdx >= 0 ? afterIdx + 1 : Math.min(1, liveSig.schedule.length);
     const authorLabel =
-      (playerIdentity?.displayName || '').trim() ||
+      (youappPlayerUser?.displayName || '').trim() ||
       (activeSignal?.name ? `Creador de ${activeSignal.name}` : 'Creador YOUAPP');
     const thoughtBlock = buildWaveThoughtBlock({
       text: payload.text,
@@ -8208,7 +8208,7 @@ export default function MiSenal1() {
       <WaveThoughtComposerModal
         open={thoughtComposerOpen}
         authorName={
-          (playerIdentity?.displayName || '').trim() ||
+          (youappPlayerUser?.displayName || '').trim() ||
           activeSignal?.name ||
           'Creador YOUAPP'
         }

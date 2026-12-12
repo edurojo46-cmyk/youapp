@@ -45,7 +45,10 @@ import {
   MapPin,
   Mic,
   Disc3,
-  Gift
+  Gift,
+  Star,
+  Gem,
+  Film
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -89,6 +92,7 @@ import {
   recordAtlasEarFeedback
 } from '../lib/tv/atlasMusicDjEngine';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
+import { buildCuratedVaultSignal, matchVaultFromSpokenText } from '../lib/tv/atlasVaultLauncher';
 import {
   MusicTimeMachineModal,
   type TimeMachineSelection
@@ -1571,7 +1575,7 @@ export default function MiSenal1() {
   const [isGeneratingSurprise, setIsGeneratingSurprise] = useState(false);
   const [msTimeMachineOpen, setMsTimeMachineOpen] = useState(false);
   const [msBuildingQuickDot, setMsBuildingQuickDot] = useState<
-    null | 'timemachine' | 'cine' | 'oro' | 'sorprendeme'
+    null | 'timemachine' | 'cine' | 'oro' | 'sorprendeme' | 'diamante' | 'joyas'
   >(null);
 
   const handleMsLaunchTimeMachine = useCallback(
@@ -1679,22 +1683,88 @@ export default function MiSenal1() {
     }
   }, [msBuildingQuickDot, navigate]);
 
+  const handleMsLaunchDiamante = useCallback(async () => {
+    if (msBuildingQuickDot) return;
+    setMsBuildingQuickDot('diamante');
+    setCuratedToast('💎 Abriendo Música Diamante · la élite curada de YOUAPP…');
+    try {
+      const spec = matchVaultFromSpokenText('música diamante');
+      const sig = spec ? await buildCuratedVaultSignal(spec) : null;
+      if (sig && sig.schedule?.length) {
+        useSignalStore.getState().setSignal(sig, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
+      } else {
+        setCuratedToast('No se pudo abrir Música Diamante ahora.');
+      }
+    } catch {
+      setCuratedToast('No se pudo abrir Música Diamante ahora.');
+    } finally {
+      setMsBuildingQuickDot(null);
+    }
+  }, [msBuildingQuickDot, navigate]);
+
+  const handleMsLaunchJoyas = useCallback(async () => {
+    if (msBuildingQuickDot) return;
+    setMsBuildingQuickDot('joyas');
+    setCuratedToast('✨ Abriendo Joyas · bóveda curada en vinilo…');
+    try {
+      const res = await buildExquisiteHiddenGemsSignal(12);
+      if (res && res.signal) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+      } else {
+        setCuratedToast('No se pudo abrir Joyas en este momento.');
+      }
+    } catch {
+      setCuratedToast('No se pudo abrir Joyas en este momento.');
+    } finally {
+      setMsBuildingQuickDot(null);
+    }
+  }, [msBuildingQuickDot, navigate]);
+
   const msCrystalDotsBlock = (
     <div className="ms-crystal-tiles" aria-label="Accesos rápidos de ATLAS">
       <button
         type="button"
         className="ms-crystal-tile"
         disabled={Boolean(msBuildingQuickDot)}
-        onClick={() => setMsTimeMachineOpen(true)}
-        title="Máquina del Tiempo Musical · Elegí país y década"
+        onClick={() => void handleMsLaunchJoyas()}
+        title="Bóveda completa de 20.900+ joyas ocultas en vinilo"
       >
         <span className="ms-crystal-dot-ring" aria-hidden="true">
-          <span
-            className="ms-crystal-dot"
-            style={{ background: '#38bdf8', boxShadow: '0 0 12px rgba(56, 189, 248, 0.9)' }}
-          />
+          <Star size={16} strokeWidth={1.6} />
         </span>
-        <span className="ms-crystal-label">País × Década</span>
+        <span className="ms-crystal-label">
+          {msBuildingQuickDot === 'joyas' ? 'Abriendo…' : 'Joyas'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="ms-crystal-tile is-diamond"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => void handleMsLaunchDiamante()}
+        title="Música Diamante · La élite curada de YOUAPP"
+      >
+        <span className="ms-crystal-dot-ring is-diamond" aria-hidden="true">
+          <Gem size={16} strokeWidth={1.6} color="#7dd3fc" />
+        </span>
+        <span className="ms-crystal-label">
+          {msBuildingQuickDot === 'diamante' ? 'Abriendo…' : 'Diamante'}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        className="ms-crystal-tile"
+        disabled={Boolean(msBuildingQuickDot)}
+        onClick={() => navigate('/disqueria')}
+        title="Explorar Disquería YOUAPP · géneros, décadas y países"
+      >
+        <span className="ms-crystal-dot-ring" aria-hidden="true">
+          <Disc3 size={16} strokeWidth={1.6} />
+        </span>
+        <span className="ms-crystal-label">Disquería</span>
       </button>
 
       <button
@@ -1705,49 +1775,10 @@ export default function MiSenal1() {
         title="ATLAS Cinéfilo · películas y documentales completos verificados"
       >
         <span className="ms-crystal-dot-ring" aria-hidden="true">
-          <span
-            className="ms-crystal-dot"
-            style={{ background: '#a78bfa', boxShadow: '0 0 12px rgba(167, 139, 250, 0.9)' }}
-          />
+          <Film size={16} strokeWidth={1.6} />
         </span>
         <span className="ms-crystal-label">
-          {msBuildingQuickDot === 'cine' ? 'Abriendo…' : 'Cine Oro'}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        className="ms-crystal-tile is-center-gold"
-        disabled={Boolean(msBuildingQuickDot)}
-        onClick={() => void handleMsLaunchMusicaOro()}
-        title="1.000+ obras maestras curadas · cero repeticiones en el día"
-      >
-        <span className="ms-crystal-dot-ring is-gold" aria-hidden="true">
-          <span
-            className="ms-crystal-dot"
-            style={{ background: '#fbbf24', boxShadow: '0 0 14px rgba(251, 191, 36, 0.95)' }}
-          />
-        </span>
-        <span className="ms-crystal-label">
-          {msBuildingQuickDot === 'oro' ? 'Abriendo…' : 'Música Oro'}
-        </span>
-      </button>
-
-      <button
-        type="button"
-        className="ms-crystal-tile"
-        disabled={Boolean(msBuildingQuickDot)}
-        onClick={() => void handleMsLaunchSorprendeme()}
-        title="ATLAS arma al instante una señal curada para vos"
-      >
-        <span className="ms-crystal-dot-ring" aria-hidden="true">
-          <span
-            className="ms-crystal-dot"
-            style={{ background: '#fb7185', boxShadow: '0 0 12px rgba(251, 113, 133, 0.9)' }}
-          />
-        </span>
-        <span className="ms-crystal-label">
-          {msBuildingQuickDot === 'sorprendeme' ? 'Armando…' : 'Sorprendeme'}
+          {msBuildingQuickDot === 'cine' ? 'Abriendo…' : 'Cine'}
         </span>
       </button>
     </div>
@@ -13039,25 +13070,21 @@ export default function MiSenal1() {
           opacity: 0.65;
           cursor: wait;
         }
-        .ms-crystal-tile.is-center-gold {
-          width: 104px;
-          height: 88px;
-          border-color: rgba(251, 191, 36, 0.48);
+        .ms-crystal-tile.is-diamond {
+          border-color: rgba(125, 211, 252, 0.38);
           background: linear-gradient(
             155deg,
-            rgba(251, 191, 36, 0.22) 0%,
-            rgba(255, 255, 255, 0.07) 55%,
-            rgba(251, 191, 36, 0.12) 100%
+            rgba(56, 189, 248, 0.16) 0%,
+            rgba(255, 255, 255, 0.05) 55%,
+            rgba(125, 211, 252, 0.09) 100%
           );
           box-shadow:
-            inset 0 1px 1.5px rgba(254, 243, 199, 0.55),
-            0 12px 30px rgba(251, 191, 36, 0.16),
-            0 10px 26px rgba(0, 0, 0, 0.28);
-          color: #fef3c7;
+            inset 0 1px 1.5px rgba(224, 242, 254, 0.45),
+            0 8px 22px rgba(56, 189, 248, 0.14);
         }
         .ms-crystal-dot-ring {
-          width: 28px;
-          height: 28px;
+          width: 30px;
+          height: 30px;
           border-radius: 999px;
           border: 1px solid rgba(255, 255, 255, 0.22);
           background: rgba(255, 255, 255, 0.08);
@@ -13065,12 +13092,11 @@ export default function MiSenal1() {
           display: inline-flex;
           align-items: center;
           justify-content: center;
+          color: rgba(248, 250, 252, 0.92);
         }
-        .ms-crystal-dot-ring.is-gold {
-          width: 30px;
-          height: 30px;
-          border-color: rgba(251, 191, 36, 0.42);
-          background: rgba(251, 191, 36, 0.14);
+        .ms-crystal-dot-ring.is-diamond {
+          border-color: rgba(125, 211, 252, 0.36);
+          background: rgba(56, 189, 248, 0.14);
         }
         .ms-crystal-dot {
           width: 10px;

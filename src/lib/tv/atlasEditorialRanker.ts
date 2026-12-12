@@ -925,7 +925,7 @@ export function applyDjRegulationToScheduleBlocks(
 
   // Deduplicación real por Canción (si hay 2 versiones del mismo tema, gana la Oficial HD de mayor puntaje)
   const seenSongs = new Set<string>();
-  const dedupedPool: typeof sortedAll = [];
+  const dedupedBySong: typeof sortedAll = [];
   const songOverflow: typeof sortedAll = [];
   for (const item of sortedAll) {
     if (item.songKey.length >= 5 && seenSongs.has(item.songKey)) {
@@ -933,12 +933,28 @@ export function applyDjRegulationToScheduleBlocks(
       continue;
     }
     if (item.songKey.length >= 5) seenSongs.add(item.songKey);
-    dedupedPool.push(item);
+    dedupedBySong.push(item);
+  }
+
+  // Máximo 1 tema por artista en toda la Onda (12 artistas distintos en 12 temas) cuando hay variedad disponible.
+  // Si el usuario pidió explícitamente un solo artista (pool con < desiredTotal artistas distintos), se respeta.
+  const seenArtists = new Set<string>();
+  const uniqueArtistPool: typeof sortedAll = [];
+  const artistOverflow: typeof sortedAll = [];
+  for (const item of dedupedBySong) {
+    if (item.artistKey && item.artistKey !== 'unknown' && seenArtists.has(item.artistKey)) {
+      artistOverflow.push(item);
+      continue;
+    }
+    if (item.artistKey && item.artistKey !== 'unknown') seenArtists.add(item.artistKey);
+    uniqueArtistPool.push(item);
   }
   const pool =
-    dedupedPool.length >= Math.min(desiredTotal, 6)
-      ? dedupedPool
-      : [...dedupedPool, ...songOverflow.slice(0, Math.max(0, desiredTotal - dedupedPool.length))];
+    uniqueArtistPool.length >= desiredTotal
+      ? uniqueArtistPool
+      : dedupedBySong.length >= Math.min(desiredTotal, 6)
+        ? [...uniqueArtistPool, ...artistOverflow.slice(0, Math.max(0, desiredTotal - uniqueArtistPool.length))]
+        : [...dedupedBySong, ...songOverflow.slice(0, Math.max(0, desiredTotal - dedupedBySong.length))];
 
   const targetLen = Math.min(desiredTotal, pool.length);
   const isYouthExplicit = /\bedad-(16-20|21-30)\b/i.test(String(opts?.explicitTopic || ''));

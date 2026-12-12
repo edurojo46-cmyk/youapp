@@ -94,7 +94,9 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!base || !supabaseAnonKey) return null;
 
-  const encTag = encodeURIComponent(`{${vault.tag}}`);
+  const encTag = encodeURIComponent(
+    vault.id === 'diamante' ? `{${vault.tag},joya-oculta}` : `{${vault.tag}}`
+  );
   const durFilter = vault.minDurSec
     ? `&duration_seconds=gte.${vault.minDurSec}`
     : vault.isMusic
@@ -123,15 +125,31 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
     rows = await fetchVaultPage(0, 250);
   }
 
+  const NON_MUSIC_TAGS = new Set([
+    'hablado-excluido',
+    'gemini-rechazado-v1',
+    'pelicula',
+    'pelicula-espanol',
+    'pelicula-verificada',
+    'cine',
+    'cine-oro',
+    'cine-diamante',
+    'documental',
+    'documentales',
+    'historia',
+    'ciencia',
+    'noticias',
+    'cable-noticias'
+  ]);
   const SPOKEN_NON_MUSIC_RE =
-    /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|masterclass|clase\s+magistral)\b/i;
+    /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documental(?:es)?|pel[ií]cula\s+completa|biograf[ií]a|podcast|rese[ñn]a|masterclass|clase\s+magistral|hitler|segunda\s+guerra)\b/i;
   const toClean = (list: any[]) =>
     (Array.isArray(list) ? list : []).filter((x: any) => {
       const vid = String(x?.provider_content_id || x?.video_id || '').trim();
       if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || !x?.title) return false;
       if (vault.isMusic) {
-        const tags: string[] = Array.isArray(x?.tags) ? x.tags : [];
-        if (tags.includes('hablado-excluido') || tags.includes('gemini-rechazado-v1')) return false;
+        const tags: string[] = Array.isArray(x?.tags) ? x.tags.map((t: any) => String(t).toLowerCase()) : [];
+        if (tags.some((t) => NON_MUSIC_TAGS.has(t))) return false;
         if (SPOKEN_NON_MUSIC_RE.test(String(x.title))) return false;
       }
       return true;

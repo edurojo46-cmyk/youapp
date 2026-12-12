@@ -44,7 +44,8 @@ import {
   BellRing,
   MapPin,
   Mic,
-  Disc3
+  Disc3,
+  Gift
 } from 'lucide-react';
 import { RemoteBridge } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
@@ -890,6 +891,7 @@ export default function MiSenal1() {
   const [studioManualKind, setStudioManualKind] = useState<'vinyl' | 'tv' | null>(null);
   const [studioSearchText, setStudioSearchText] = useState('');
   const [thoughtComposerOpen, setThoughtComposerOpen] = useState(false);
+  const [thoughtComposerMode, setThoughtComposerMode] = useState<'thought' | 'dedicate'>('thought');
   const [thoughtInsertAfterId, setThoughtInsertAfterId] = useState<string | null>(null);
   const studioWriteInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -897,14 +899,21 @@ export default function MiSenal1() {
     text: string;
     templateId: WaveThoughtTemplateId;
     speakWithAntonia: boolean;
+    dedicatedTo?: string;
+    shareNow?: boolean;
   }) => {
     const liveSig = useSignalStore.getState().activeSignal;
     if (!liveSig || !Array.isArray(liveSig.schedule)) return;
+    const isDedicated = Boolean(payload.dedicatedTo);
     const targetAfterId = thoughtInsertAfterId || currentBlock?.id || liveSig.schedule[0]?.id || null;
     const afterIdx = targetAfterId
       ? liveSig.schedule.findIndex((b) => b.id === targetAfterId)
       : -1;
-    const insertIdx = afterIdx >= 0 ? afterIdx + 1 : Math.min(1, liveSig.schedule.length);
+    const insertIdx = isDedicated
+      ? 0
+      : afterIdx >= 0
+        ? afterIdx + 1
+        : Math.min(1, liveSig.schedule.length);
     const authorLabel =
       (youappPlayerUser?.displayName || '').trim() ||
       (activeSignal?.name ? `Creador de ${activeSignal.name}` : 'Creador YOUAPP');
@@ -912,6 +921,7 @@ export default function MiSenal1() {
       text: payload.text,
       templateId: payload.templateId,
       authorName: authorLabel,
+      dedicatedTo: payload.dedicatedTo,
       speakWithAntonia: payload.speakWithAntonia,
       position: insertIdx
     });
@@ -930,7 +940,17 @@ export default function MiSenal1() {
       preservePlayback: true
     });
     setThoughtInsertAfterId(null);
-    setCuratedToast('✨ Tu Onda en Escrita agregada entre tus videos (tocála para verla ahora).');
+    if (isDedicated && payload.shareNow) {
+      const shareUrl = buildShareableSignalUrl(updatedSig as any);
+      setCuratedToast(`🎁 Onda dedicada para ${payload.dedicatedTo} lista para compartir.`);
+      void shareContentUniversal({
+        title: `🎁 Onda dedicada para ${payload.dedicatedTo} · ${liveSig.name || 'YOUAPP TV'}`,
+        text: `🎁 Te dediqué esta Onda en YOUAPP TV (para ${payload.dedicatedTo}): «${payload.text.slice(0, 90)}». Abrila para ver la dedicatoria y escucharla al aire:`,
+        url: shareUrl
+      });
+    } else {
+      setCuratedToast('✨ Tu Onda en Escrita agregada entre tus videos (tocála para verla ahora).');
+    }
   };
 
   const handleRemoveWaveThought = (blockId: string) => {
@@ -6665,6 +6685,7 @@ export default function MiSenal1() {
                 <button
                   type="button"
                   onClick={() => {
+                    setThoughtComposerMode('thought');
                     setThoughtInsertAfterId(currentBlock?.id || null);
                     setThoughtComposerOpen(true);
                   }}
@@ -6688,6 +6709,34 @@ export default function MiSenal1() {
                 >
                   <Sparkles size={11} color="#38bdf8" />
                   <span>Tu Onda en Escrita</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThoughtComposerMode('dedicate');
+                    setThoughtInsertAfterId(null);
+                    setThoughtComposerOpen(true);
+                  }}
+                  title="Dedicar esta Onda: quien abra tu link verá tu placa primero y Antonia la leerá antes del tema #1"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 4,
+                    height: 26,
+                    padding: '0 9px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(251, 191, 36, 0.48)',
+                    background: 'rgba(245, 158, 11, 0.18)',
+                    color: '#fef3c7',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Gift size={11} color="#fbbf24" />
+                  <span>Dedicar</span>
                 </button>
               </div>
             </div>
@@ -7413,8 +7462,12 @@ export default function MiSenal1() {
                                     color: thoughtData.template.accentColor
                                   }}
                                 >
-                                  <Sparkles size={11} />
-                                  {isCurrent ? 'EN PANTALLA · TU ONDA EN ESCRITA' : 'TU ONDA EN ESCRITA'}
+                                  {thoughtData.dedicatedTo ? <Gift size={11} /> : <Sparkles size={11} />}
+                                  {thoughtData.dedicatedTo
+                                    ? `${isCurrent ? 'EN PANTALLA · ' : ''}ONDA DEDICADA · PARA ${thoughtData.dedicatedTo.toUpperCase()}`
+                                    : isCurrent
+                                      ? 'EN PANTALLA · TU ONDA EN ESCRITA'
+                                      : 'TU ONDA EN ESCRITA'}
                                 </span>
                                 <button
                                   type="button"
@@ -8207,6 +8260,7 @@ export default function MiSenal1() {
 
       <WaveThoughtComposerModal
         open={thoughtComposerOpen}
+        mode={thoughtComposerMode}
         authorName={
           (youappPlayerUser?.displayName || '').trim() ||
           activeSignal?.name ||

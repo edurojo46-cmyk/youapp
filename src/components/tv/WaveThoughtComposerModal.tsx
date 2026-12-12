@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Sparkles, Volume2, X } from 'lucide-react';
+import { Gift, Sparkles, Volume2, X } from 'lucide-react';
 import {
   WAVE_THOUGHT_TEMPLATES,
   getWaveThoughtTemplate,
@@ -8,6 +8,7 @@ import {
 
 interface WaveThoughtComposerModalProps {
   open: boolean;
+  mode?: 'thought' | 'dedicate';
   authorName: string;
   afterTitle?: string;
   onClose: () => void;
@@ -15,30 +16,43 @@ interface WaveThoughtComposerModalProps {
     text: string;
     templateId: WaveThoughtTemplateId;
     speakWithAntonia: boolean;
+    dedicatedTo?: string;
+    shareNow?: boolean;
   }) => void;
 }
 
 export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> = ({
   open,
+  mode = 'thought',
   authorName,
   afterTitle,
   onClose,
   onSubmit
 }) => {
   const [text, setText] = useState('');
-  const [templateId, setTemplateId] = useState<WaveThoughtTemplateId>('vinilo');
+  const [dedicatedTo, setDedicatedTo] = useState('');
+  const [templateId, setTemplateId] = useState<WaveThoughtTemplateId>(mode === 'dedicate' ? 'atardecer' : 'vinilo');
   const [speakWithAntonia, setSpeakWithAntonia] = useState(true);
 
   if (!open) return null;
 
+  const isDedicate = mode === 'dedicate';
   const tpl = getWaveThoughtTemplate(templateId);
   const trimmed = text.trim();
+  const cleanRecipient = dedicatedTo.trim();
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!trimmed) return;
-    onSubmit({ text: trimmed, templateId, speakWithAntonia });
+    onSubmit({
+      text: trimmed,
+      templateId,
+      speakWithAntonia,
+      dedicatedTo: isDedicate ? cleanRecipient || 'vos' : undefined,
+      shareNow: isDedicate
+    });
     setText('');
+    setDedicatedTo('');
     onClose();
   };
 
@@ -80,13 +94,17 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <Sparkles size={17} color="#38bdf8" />
+            {isDedicate ? <Gift size={18} color="#fbbf24" /> : <Sparkles size={17} color="#38bdf8" />}
             <div>
-              <strong style={{ fontSize: '15px', display: 'block' }}>Tu Onda en Escrita · Pensamiento</strong>
+              <strong style={{ fontSize: '15px', display: 'block' }}>
+                {isDedicate ? 'Dedicar esta Onda · Placa de Apertura' : 'Tu Onda en Escrita · Pensamiento'}
+              </strong>
               <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
-                {afterTitle
-                  ? `Aparecerá después de «${afterTitle.slice(0, 40)}»`
-                  : 'Aparece como placa entre video y video en tu Onda'}
+                {isDedicate
+                  ? 'Quien abra tu link verá esta placa primero y Antonia la leerá antes del tema #1'
+                  : afterTitle
+                    ? `Aparecerá después de «${afterTitle.slice(0, 40)}»`
+                    : 'Aparece como placa entre video y video en tu Onda'}
               </span>
             </div>
           </div>
@@ -128,6 +146,22 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)'
           }}
         >
+          {isDedicate && (
+            <span
+              style={{
+                fontSize: '10.5px',
+                fontWeight: 800,
+                letterSpacing: '0.08em',
+                color: tpl.accentColor,
+                padding: '3px 10px',
+                borderRadius: 999,
+                border: `1px solid ${tpl.borderColor}`,
+                background: 'rgba(0,0,0,0.18)'
+              }}
+            >
+              🎁 ONDA DEDICADA · PARA {(cleanRecipient || 'VOS').toUpperCase()}
+            </span>
+          )}
           <p
             style={{
               margin: 0,
@@ -139,7 +173,11 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
               wordBreak: 'break-word'
             }}
           >
-            {trimmed ? `«${trimmed}»` : '«Escribí un pensamiento, recuerdo o dedicatoria para tu Onda…»'}
+            {trimmed
+              ? `«${trimmed}»`
+              : isDedicate
+                ? '«Armé esta Onda pensando en vos. Subí el volumen y disfrutala…»'
+                : '«Escribí un pensamiento, recuerdo o dedicatoria para tu Onda…»'}
           </p>
           <span
             style={{
@@ -149,7 +187,7 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
               letterSpacing: '0.03em'
             }}
           >
-            — {authorName} · TU ONDA EN ESCRITA
+            {isDedicate ? `— De ${authorName} · YOUAPP TV` : `— ${authorName} · TU ONDA EN ESCRITA`}
           </span>
         </div>
 
@@ -188,6 +226,27 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             </button>
           ))}
         </div>
+
+        {isDedicate && (
+          <input
+            type="text"
+            value={dedicatedTo}
+            onChange={(e) => setDedicatedTo(e.target.value.slice(0, 36))}
+            maxLength={36}
+            placeholder="¿Para quién es esta Onda? (ej. Mamá, Juan, Mi amor, La ruta con amigos…)"
+            style={{
+              width: '100%',
+              boxSizing: 'border-box',
+              borderRadius: '12px',
+              border: '1px solid rgba(251, 191, 36, 0.36)',
+              background: 'rgba(2, 6, 23, 0.65)',
+              color: '#fef3c7',
+              padding: '9px 13px',
+              fontSize: '13px',
+              outline: 'none'
+            }}
+          />
+        )}
 
         {/* Campo de texto */}
         <div style={{ position: 'relative' }}>
@@ -269,14 +328,18 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
               padding: '9px 18px',
               borderRadius: 999,
               border: 'none',
-              background: trimmed ? 'linear-gradient(135deg, #0284c7, #38bdf8)' : 'rgba(100,116,139,0.35)',
-              color: '#ffffff',
+              background: trimmed
+                ? isDedicate
+                  ? 'linear-gradient(135deg, #d97706, #fbbf24)'
+                  : 'linear-gradient(135deg, #0284c7, #38bdf8)'
+                : 'rgba(100,116,139,0.35)',
+              color: isDedicate && trimmed ? '#0f172a' : '#ffffff',
               fontSize: '12.5px',
               fontWeight: 750,
               cursor: trimmed ? 'pointer' : 'not-allowed'
             }}
           >
-            Insertar en mi Onda
+            {isDedicate ? '🎁 Crear y compartir Onda Dedicada' : 'Insertar en mi Onda'}
           </button>
         </div>
       </form>

@@ -80,15 +80,18 @@ export function isWaveThoughtBlock(block?: ScheduleBlock | null): boolean {
 export function getWaveThoughtData(block?: ScheduleBlock | null): {
   text: string;
   authorName: string;
+  dedicatedTo?: string;
   template: WaveThoughtTemplate;
   speakWithAntonia: boolean;
   durationSec: number;
 } | null {
   if (!isWaveThoughtBlock(block) || !block) return null;
   const ci = (block.contentItem || {}) as any;
+  const dedicatedTo = String(ci.dedicatedTo || '').trim() || undefined;
   return {
     text: String(ci.title || block.topic || '').trim(),
     authorName: String(ci.channelTitle || ci.channelName || 'Creador YOUAPP').trim(),
+    dedicatedTo,
     template: getWaveThoughtTemplate(ci.thoughtTemplateId),
     speakWithAntonia: Boolean(ci.speakWithAntonia),
     durationSec: Math.max(5, Math.min(16, Number(block.durationSec || 8)))
@@ -99,21 +102,23 @@ export function buildWaveThoughtBlock(params: {
   text: string;
   templateId: WaveThoughtTemplateId;
   authorName: string;
+  dedicatedTo?: string;
   speakWithAntonia?: boolean;
   position: number;
 }): ScheduleBlock {
   const cleanText = String(params.text || '').trim().slice(0, 180);
   const cleanAuthor = String(params.authorName || 'Creador YOUAPP').trim().slice(0, 48);
+  const cleanDedicatedTo = String(params.dedicatedTo || '').trim().slice(0, 40) || undefined;
   const id = `thought-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const durationSec = params.speakWithAntonia ? 10 : 8;
+  const durationSec = params.speakWithAntonia ? 11 : 8;
 
   return {
     id,
     position: params.position,
     startOffsetSec: 0,
     durationSec,
-    topic: cleanText,
-    role: 'context',
+    topic: cleanDedicatedTo ? `Para ${cleanDedicatedTo}: ${cleanText}` : cleanText,
+    role: params.position === 0 ? 'apertura' : 'context',
     contentItem: {
       id,
       providerId: id,
@@ -130,6 +135,7 @@ export function buildWaveThoughtBlock(params: {
       isLive: false,
       isVerified: true,
       thoughtTemplateId: params.templateId,
+      dedicatedTo: cleanDedicatedTo,
       speakWithAntonia: Boolean(params.speakWithAntonia)
     } as any
   };

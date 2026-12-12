@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { SkipForward, Sparkles } from 'lucide-react';
+import { Gift, SkipForward, Sparkles } from 'lucide-react';
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { getWaveThoughtData } from '../../lib/tv/waveThoughtTemplates';
 import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
@@ -42,7 +42,9 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
       window.clearTimeout(fallbackTimer);
       fallbackTimer = window.setTimeout(finishOnce, Math.max(totalMs, 18000));
       const cleanBody = data.text.replace(/[.!?…\s]+$/g, '');
-      const spokenLine = `${cleanBody}. Seguimos al aire.`;
+      const spokenLine = data.dedicatedTo
+        ? `Esta Onda es para ${data.dedicatedTo}. ${cleanBody}. Seguimos al aire.`
+        : `${cleanBody}. Seguimos al aire.`;
       void speakPiperHostLine(spokenLine, true).then(() => {
         window.setTimeout(finishOnce, 700);
       });
@@ -56,7 +58,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
   }, [block.id, data?.text, data?.durationSec, data?.speakWithAntonia]);
 
   if (!data) return null;
-  const { template, text, authorName } = data;
+  const { template, text, authorName, dedicatedTo } = data;
 
   return (
     <div
@@ -92,8 +94,8 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
           marginBottom: '16px'
         }}
       >
-        <Sparkles size={12} />
-        <span>TU ONDA EN ESCRITA</span>
+        {dedicatedTo ? <Gift size={13} /> : <Sparkles size={12} />}
+        <span>{dedicatedTo ? `ONDA DEDICADA · PARA ${dedicatedTo.toUpperCase()}` : 'TU ONDA EN ESCRITA'}</span>
       </div>
 
       <blockquote

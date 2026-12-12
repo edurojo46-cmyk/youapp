@@ -3628,7 +3628,7 @@ function extractCleanYouTubeIdFromBlock(b: ScheduleBlock | null | undefined): st
 }
 
 function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
-  const items: Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1 }> = [];
+  const items: Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string }> = [];
   let ytPos = 0;
   for (const blk of schedule) {
     if (isWaveThoughtBlock(blk)) {
@@ -3639,7 +3639,8 @@ function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
           t: d.text.slice(0, 140),
           k: d.template.id,
           a: d.authorName.slice(0, 32),
-          s: d.speakWithAntonia ? 1 : 0
+          s: d.speakWithAntonia ? 1 : 0,
+          ...(d.dedicatedTo ? { d: d.dedicatedTo.slice(0, 32) } : {})
         });
         if (items.length >= 3) break;
       }
@@ -3662,7 +3663,7 @@ function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
 
 function decodeWaveThoughtsParam(
   raw: string | null
-): Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1 }> {
+): Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string }> {
   const clean = String(raw || '').trim();
   if (!clean) return [];
   try {
@@ -3682,7 +3683,8 @@ function decodeWaveThoughtsParam(
         t: String(x.t).trim().slice(0, 140),
         k: (x.k || 'vinilo') as WaveThoughtTemplateId,
         a: String(x.a || 'Creador YOUAPP').trim().slice(0, 32),
-        s: x.s === 0 ? 0 : 1
+        s: x.s === 0 ? 0 : 1,
+        ...(typeof x.d === 'string' && x.d.trim() ? { d: x.d.trim().slice(0, 32) } : {})
       }));
   } catch {
     return [];
@@ -3799,6 +3801,7 @@ export function hydrateSharedSignalFromParams(
         text: note.t,
         templateId: note.k,
         authorName: note.a,
+        dedicatedTo: note.d,
         speakWithAntonia: note.s === 1,
         position: idx
       });

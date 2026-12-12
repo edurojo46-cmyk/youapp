@@ -7923,18 +7923,6 @@ export default function MiSenal1() {
             />
 
             {/* Capa 4 — Datos en vivo (Clima + Dólar AR), Editorial propia y Agenda (.ics) */}
-            <WaveThoughtComposerModal
-              open={thoughtComposerOpen}
-              authorName={
-                (playerIdentity?.displayName || '').trim() ||
-                activeSignal?.name ||
-                'Creador YOUAPP'
-              }
-              afterTitle={currentBlock?.contentItem?.title}
-              onClose={() => setThoughtComposerOpen(false)}
-              onSubmit={handleInsertWaveThought}
-            />
-
             <SignalStationHubDrawer
               signalId={activeSignalKey}
               signalName={activeSignal?.name || 'Mi Señal'}
@@ -8215,6 +8203,18 @@ export default function MiSenal1() {
         onGreetCity={(city) =>
           handleSendLiveGreeting('👋', `¡Saludos para ${city} desde ${liveCity}!`)
         }
+      />
+
+      <WaveThoughtComposerModal
+        open={thoughtComposerOpen}
+        authorName={
+          (playerIdentity?.displayName || '').trim() ||
+          activeSignal?.name ||
+          'Creador YOUAPP'
+        }
+        afterTitle={currentBlock?.contentItem?.title}
+        onClose={() => setThoughtComposerOpen(false)}
+        onSubmit={handleInsertWaveThought}
       />
 
       <style>{`

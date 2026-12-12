@@ -1743,8 +1743,8 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(solo-piano|solo piano|piano acustico|piano jazz|piano)\b/i, label: '🎹 Solo Piano & Acústico', tags: ['solo-piano', 'clasica-intima'] },
   { match: /\b(vinilo-puro|vinilo puro|vinilo|vinyl rip|vinyl mix|vinyl set|rare groove)\b/i, label: '💿 Vinilo Puro · Rips & Sets', tags: ['vinilo-puro'] },
   { match: /\b(voces-femeninas|voces femeninas|cantantes mujeres|divas)\b/i, label: '🎤 Voces Femeninas · Blues, Jazz & Soul', tags: ['voces-femeninas'] },
-  { match: /\bedad-16-20\b/i, label: '🎧 16–20 años · Trap, Rap, Reggaetón, Corridos & Pop Urbano', tags: ['latam-trap', 'latam-urbano', 'latam-corridos', 'latam-brasil-fiesta', 'latam-pop'] },
-  { match: /\bedad-21-30\b/i, label: '🎧 21–30 años · Rap/Trap, Urbano, Cumbia, Cuarteto & Pop Latino', tags: ['latam-trap', 'latam-urbano', 'latam-cumbia', 'latam-cuarteto', 'latam-pop', 'latam-bachata'] },
+  { match: /\bedad-16-20\b/i, label: '🎧 16–20 años · Trap, Rap, Reggaetón, Corridos & Urbano', tags: ['latam-trap', 'trap-argentino', 'latam-urbano', 'urbano-oro', 'latam-corridos'] },
+  { match: /\bedad-21-30\b/i, label: '🎧 21–30 años · Rap/Trap, Urbano, Cumbia, Cuarteto & Pop Latino', tags: ['latam-trap', 'trap-argentino', 'latam-urbano', 'urbano-oro', 'latam-cumbia', 'latam-cuarteto', 'latam-bachata'] },
   { match: /\bedad-31-40\b/i, label: '🎧 31–40 años · Rock Latino, Cumbia, Pop, Urbano & Salsa', tags: ['latam-rock-es', 'latam-cumbia', 'latam-pop', 'latam-urbano', 'latam-salsa', 'latam-bachata'] },
   { match: /\bedad-41-50\b/i, label: '🎧 41–50 años · Rock Nacional, Salsa Brava, Cumbia, Baladas & Folklore', tags: ['latam-rock-es', 'latam-salsa', 'latam-cumbia', 'latam-pop', 'latam-baladas', 'latam-folklore'] },
   { match: /\bedad-51-60\b/i, label: '🎧 51–60 años · Rock Fundacional, Baladas, Salsa, MPB & Folklore', tags: ['latam-rock-es', 'latam-baladas', 'latam-salsa', 'latam-brasil-mpb', 'latam-folklore', 'oro-soul'] },
@@ -1796,8 +1796,8 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
 ];
 
 const AGE_BAND_COMPATIBLE_GEMS: Record<string, string[]> = {
-  'edad-16-20': ['exp-colors', 'exp-stones-throw', 'neo-soul', 'uk-jazz', 'city-pop'],
-  'edad-21-30': ['neo-soul', 'uk-jazz', 'latin-groove', 'exp-kexp', 'exp-colors', 'deep-funk'],
+  'edad-16-20': ['exp-colors', 'urbano-oro'],
+  'edad-21-30': ['exp-colors', 'exp-kexp', 'latin-groove', 'urbano-oro'],
   'edad-31-40': ['downtempo', 'neo-soul', 'latin-culto', 'brasil-culto', 'expertos-2', 'oro-soul'],
   'edad-41-50': ['blues-archivo', 'brasil-culto', 'oro-soul', 'rioplatense-culto', 'indice:diamante'],
   'edad-51-60': ['oro-soul', 'oro-maestros', 'blues-archivo', 'brasil-culto', 'indice:diamante'],
@@ -2232,7 +2232,9 @@ async function fetchHiddenGemsFromVault(params: {
       }
     }
 
-    // 0.5) En Franjas de Edad (16–80): mezclar 7 temas populares de esa edad + 5 joyas compatibles que no desentonen
+    // 0.5) En Franjas de Edad (16–80): en juveniles (16-20 / 21-30) priorizar hits actuales (máx 2 joyas modernas);
+    // en 31–80 mezclar populares de esa edad + joyas compatibles que no desentonen
+    const isYouthAgeBand = ageBandKey === 'edad-16-20' || ageBandKey === 'edad-21-30';
     if (ageBandKey && targetCount >= 10) {
       const popPool = dedupedByTrack.filter((r: any) => r._agePool === 'popular');
       const gemPool = dedupedByTrack
@@ -2246,8 +2248,10 @@ async function fetchHiddenGemsFromVault(params: {
             (Math.random() - 0.5) * 4;
           return sb - sa;
         });
-      const gemQuota = Math.min(5, Math.floor(targetCount * 0.42));
-      const popQuota = targetCount - gemQuota;
+      const gemQuota = isYouthAgeBand
+        ? Math.min(2, Math.floor(targetCount * 0.17))
+        : Math.min(5, Math.floor(targetCount * 0.42));
+      const popQuota = isYouthAgeBand ? Math.min(36, popPool.length) : targetCount - gemQuota;
       pushUniqueFrom(popPool, popQuota, true);
       pushUniqueFrom(gemPool, gemQuota, true);
     }
@@ -2396,10 +2400,12 @@ async function fetchHiddenGemsFromVault(params: {
       : `Directo de tu bóveda de joyas en vinilo: hoy suenan ${artists.slice(0, 3).join(', ')}. Subí el volumen.`;
     signal.subtitle = `${sessionLabel} · ${artists.join(' · ')}`;
 
-    signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
-      signalName: signalTitle,
-      prompt: sessionLabel
-    });
+    if (!isYouthAgeBand) {
+      signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
+        signalName: signalTitle,
+        prompt: sessionLabel
+      });
+    }
 
     return {
       signal,

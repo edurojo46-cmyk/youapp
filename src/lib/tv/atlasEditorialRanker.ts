@@ -186,7 +186,7 @@ const AUTHENTIC_VERSION_RE =
 const HIGH_TECH_QUALITY_RE =
   /(\b4k\b|\b1080p\b|\bhd\b|\bhi-?fi\b|\bremaster(?:ed|izado)?\b|\bofficial\s+(?:video|audio|music\s+video|live)\b|\b(?:video|audio)\s+oficial\b|\bvevo\b|\s-\s*topic$|\bstudio\s+version\b|\btiny\s+desk\b|\bkexp\b|\bcolors\b|\barte\s+concert\b|\bcanal\s+encuentro\b|\bmtv\s+unplugged\b)/i;
 const LOW_TECH_QUALITY_RE =
-  /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bslowed\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b|\baudio\s+bajo\b|\bkaraoke\b|\bfan\s*made\b|\b8d\s+audio\b|\bcover\s+ac[uú]stico\s+de\b|\btutorial\b)/i;
+  /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bgrabado\s+con\b|\bbass\s+boosted\b|\bearrape\b|\bsped\s+up\b|\bslowed\b|\bpitch\s+shifted\b|\b240p\b|\b360p\b|\bmala\s+calidad\b|\baudio\s+bajo\b|\bkaraoke\b|\bfan\s*made\b|\b8d\s+audio\b|\bcover\s+ac[uú]stico\s+de\b|\btutorial\b|\boraci[oó]n\s+poderosa\b|(?:^|\s)#\w+\s+#\w+\s+#\w+)/i;
 
 const VEVO_OR_OFFICIAL_VIDEO_RE =
   /(vevo\b|\bofficial\s+(?:music\s+)?video\b|\bvideo\s+oficial\b|\bvideoclip\s+oficial\b|\bofficial\s+audio\b|\baudio\s+oficial\b|\b4k\b|\bremaster(?:ed|izado)?\b|\btiny\s+desk\b|\bkexp\b|\bmtv\s+unplugged\b|\bcolors\b|\barte\s+concert\b)/i;
@@ -934,9 +934,27 @@ export function applyDjRegulationToScheduleBlocks(
       : [...dedupedPool, ...songOverflow.slice(0, Math.max(0, desiredTotal - dedupedPool.length))];
 
   const targetLen = Math.min(desiredTotal, pool.length);
+  const isYouthExplicit = /\bedad-(16-20|21-30)\b/i.test(String(opts?.explicitTopic || ''));
+  const isYouthHit = (it: (typeof pool)[number]) => {
+    const ci: any = it.block.contentItem || {};
+    const hay = `${ci.title || ''} ${ci.channelTitle || ci.channelName || ''}`;
+    const tags: string[] = Array.isArray(ci.tags) ? ci.tags.map((t: any) => String(t).toLowerCase()) : [];
+    return (
+      it.emotion.sonicFamily === 'urbana' ||
+      GENZ_URBAN_POP_RE.test(hay) ||
+      tags.some((t) => ['latam-trap', 'trap-argentino', 'latam-urbano', 'urbano-oro', 'jovenes', 'latam-corridos'].includes(t))
+    );
+  };
 
-  // #1 Apertura: MUY BUENA y Oficial / VEVO (Nivel 1 VEVO/Oficial > Nivel 1 Oficial > Nivel 2 VEVO/Oficial > Nivel 1 > Nivel 2)
+  // #1 Apertura: MUY BUENA y Oficial / VEVO (en franjas juveniles 16-30 prioriza hit moderno Oficial/VEVO)
   const openerPredicates: Array<(it: (typeof pool)[number]) => boolean> = [
+    ...(isYouthExplicit
+      ? [
+          (it: (typeof pool)[number]) => isYouthHit(it) && it.emotion.consagradoTier === 1 && it.isVevoOfficial,
+          (it: (typeof pool)[number]) => isYouthHit(it) && it.isVevoOfficial,
+          (it: (typeof pool)[number]) => isYouthHit(it) && it.isOfficial
+        ]
+      : []),
     (it) => it.emotion.consagradoTier === 1 && it.isVevoOfficial && it.emotion.emotionScore >= 70,
     (it) => it.emotion.consagradoTier === 1 && it.isVevoOfficial,
     (it) => it.emotion.consagradoTier === 1 && it.isOfficial,
@@ -958,6 +976,12 @@ export function applyDjRegulationToScheduleBlocks(
   if (pool.length >= 3 && targetLen >= 4) {
     const diffFromOpener = (it: (typeof pool)[number]) => it.chKey !== opener.chKey && it.artistKey !== opener.artistKey;
     const closerPredicates: Array<(it: (typeof pool)[number]) => boolean> = [
+      ...(isYouthExplicit
+        ? [
+            (it: (typeof pool)[number]) => isYouthHit(it) && it.emotion.consagradoTier === 1 && it.isOfficial && diffFromOpener(it),
+            (it: (typeof pool)[number]) => isYouthHit(it) && it.isOfficial && diffFromOpener(it)
+          ]
+        : []),
       (it) => it.emotion.consagradoTier === 1 && it.isCloser && it.isOfficial && diffFromOpener(it),
       (it) => it.emotion.consagradoTier === 1 && it.isCloser && diffFromOpener(it),
       (it) => it.emotion.consagradoTier === 1 && it.isOfficial && diffFromOpener(it),

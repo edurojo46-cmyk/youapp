@@ -261,6 +261,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'ATLAS Producción Real (NO simulado): 8 géneros puros en atlasMusicDjEngine (tango, cumbia, salsa, folklore, jazz, blues, bolero, rock)',
+    run() {
+      const r = spawnSync(process.execPath, ['scripts/qa/atlas-real-genre-smoke.mjs'], {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 30000
+      });
+      if (r.status !== 0) {
+        return (r.stderr || r.stdout || 'atlas-real-genre-smoke falló').trim().slice(0, 320);
+      }
+      return null;
+    }
   }
 ];
 

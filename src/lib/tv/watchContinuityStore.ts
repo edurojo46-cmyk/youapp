@@ -5,7 +5,6 @@ const DISPOSABLE_CACHE_KEYS = [
   'youapp_atlas_liner_notes_wiki_v1',
   'youapp_dj_seen_48h_v1',
   'youapp_dj_seen_videos_v1',
-  'youapp_daily_served_tracks_v1',
   'youapp_watched_videos_v1',
   'youapp_search_likes_v1',
   'youapp_atlas_voice_memory_v1'

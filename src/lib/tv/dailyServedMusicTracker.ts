@@ -15,10 +15,11 @@ import { supabase } from '../supabase';
 const DAILY_SERVED_MUSIC_KEY = 'youapp_daily_served_tracks_v1';
 export const DAILY_SERVED_SIGNAL_ID = '__youapp_daily_music_seen__';
 const ROLLING_SIGNAL_NAME = 'rolling_3d';
-export const NO_REPEAT_WINDOW_DAYS = 3;
-const NO_REPEAT_WINDOW_MS = NO_REPEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000; // 72 horas
-const MAX_WINDOW_VIDEO_IDS = 3500;
-const MAX_WINDOW_TRACK_KEYS = 4500;
+export const NO_REPEAT_MIN_TRACKS = 500;
+export const NO_REPEAT_WINDOW_DAYS = 30;
+const NO_REPEAT_WINDOW_MS = NO_REPEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000; // Retención hasta cumplir 500 temas
+const MAX_WINDOW_VIDEO_IDS = 500;
+const MAX_WINDOW_TRACK_KEYS = 1000;
 
 let lastCloudHydrateAtMs = 0;
 let cloudPushTimer: number | null = null;

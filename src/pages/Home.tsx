@@ -67,7 +67,8 @@ import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import {
   extractDailyTrackKeys,
   getTodayServedMusicState,
-  isTrackServedToday
+  isTrackServedToday,
+  syncTodayServedMusicFromCloud
 } from '../lib/tv/dailyServedMusicTracker';
 import { isAtlasProMicSupported, startAtlasProMic } from '../lib/audio/atlasProMic';
 import { fetchLiveWeatherVoiceAnswer } from '../lib/tv/signalStationExtrasStore';
@@ -195,6 +196,11 @@ export default function Home() {
   const [buildingGems, setBuildingGems] = useState(false);
   const [buildingDiamante, setBuildingDiamante] = useState(false);
   const [ageDjModalOpen, setAgeDjModalOpen] = useState(false);
+
+  // Pre-sincronizar la memoria de 3 días sin repetir apenas abre Inicio (0 ms de demora al tocar una Onda)
+  useEffect(() => {
+    void syncTodayServedMusicFromCloud().catch(() => undefined);
+  }, []);
 
   const AGE_DJ_BANDS: Array<{
     themeKey: string;

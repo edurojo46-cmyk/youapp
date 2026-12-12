@@ -2117,10 +2117,10 @@ async function fetchHiddenGemsFromVault(params: {
     // 2) Dentro de los no servidos hoy, priorizar los no escuchados en las últimas 48h.
     // 3) Solo si se agotó por completo toda la bóveda disponible del día, reciclar los más antiguos.
     const notServedToday = orderedCandidates.filter(
-      (r) => r.video_id && !isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed)
+      (r) => r.video_id && !isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed, String(r.creator_name || ''))
     );
     const servedTodayFallback = orderedCandidates
-      .filter((r) => r.video_id && isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed))
+      .filter((r) => r.video_id && isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed, String(r.creator_name || '')))
       .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));
 
     const freshTodayAnd48h = notServedToday
@@ -3103,7 +3103,7 @@ export async function buildGenerationalBridgeDjSignal(
       const dur = Number(r?.duration_seconds || 0);
       if (dur > 0 && (dur < 90 || dur > 780)) continue;
 
-      const unseen3d = !isTrackServedToday(vid, title, served3d) && !recentVideos.has(vid);
+      const unseen3d = !isTrackServedToday(vid, title, served3d, channelName) && !recentVideos.has(vid);
       const energyTag = tags.find((t) => /^energia:[1-5]$/.test(t));
       const energyNum = energyTag ? Number(energyTag.split(':')[1]) : 3;
       const energyFit = 3 - Math.abs(energyNum - targetEnergy);

@@ -106,7 +106,8 @@ export const useSignalStore = create<SignalState>()(
           const toRecord = signal.schedule
             .map((b) => ({
               videoId: String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim(),
-              title: String(b?.contentItem?.title || '').trim()
+              title: String(b?.contentItem?.title || '').trim(),
+              channelTitle: String(b?.contentItem?.channelTitle || '').trim()
             }))
             .filter((x) => x.videoId);
           if (toRecord.length > 0) {

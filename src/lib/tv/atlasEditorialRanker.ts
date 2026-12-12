@@ -637,7 +637,7 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     const todayServed = getTodayServedMusicState();
     if (todayServed.videoIds.size > 0 || todayServed.trackKeys.size > 0) {
       const freshToday = workingPool.filter(
-        (c) => !isTrackServedToday(c.videoId, c.title, todayServed)
+        (c) => !isTrackServedToday(c.videoId, c.title, todayServed, c.channelTitle)
       );
       if (freshToday.length >= Math.min(opts.targetCount, 4)) {
         workingPool = freshToday;

@@ -161,7 +161,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   const countFresh = (list: any[]) =>
     list.filter((x: any) => {
       const vid = String(x.provider_content_id || x.video_id || '').trim();
-      return !isTrackServedToday(vid, x.title, served3d);
+      return !isTrackServedToday(vid, x.title, served3d, x.creator_name);
     });
 
   let fresh = countFresh(clean);
@@ -231,7 +231,8 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
     recordTodayServedTracks(
       schedule.map((blk) => ({
         videoId: String((blk.contentItem as any)?.providerId || blk.contentItem?.id || ''),
-        title: String(blk.contentItem?.title || '')
+        title: String(blk.contentItem?.title || ''),
+        channelTitle: String(blk.contentItem?.channelTitle || '')
       }))
     );
     schedule = await interleaveRepeaterPodcasts12x1(schedule, {

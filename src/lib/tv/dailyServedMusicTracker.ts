@@ -18,8 +18,8 @@ const ROLLING_SIGNAL_NAME = 'rolling_3d';
 export const NO_REPEAT_MIN_TRACKS = 500;
 export const NO_REPEAT_WINDOW_DAYS = 30;
 const NO_REPEAT_WINDOW_MS = NO_REPEAT_WINDOW_DAYS * 24 * 60 * 60 * 1000; // Retención hasta cumplir 500 temas
-const MAX_WINDOW_VIDEO_IDS = 500;
-const MAX_WINDOW_TRACK_KEYS = 1000;
+const MAX_WINDOW_VIDEO_IDS = 516; // 500 + colchón de 1 onda completa para garantizar 0 repeticiones < 500
+const MAX_WINDOW_TRACK_KEYS = 2400;
 
 let lastCloudHydrateAtMs = 0;
 let cloudPushTimer: number | null = null;
@@ -42,8 +42,37 @@ export function getLocalDateKey(now: Date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export function extractDailyTrackKeys(rawTitle?: string | null): string[] {
-  const base = String(rawTitle || '')
+const CHANNEL_SUFFIX_RE =
+  /\s*(?:-\s*topic|\bvevo\b|\bofficial\b|\boficial\b|\bmusic\b|\bm[uú]sica\b|\bchannel\b|\bcanal\b|\brecords\b|\bhd\b|\btv\b)\s*$/gi;
+
+function normalizeSongPart(raw: string): string {
+  return String(raw || '')
+    .replace(/&quot;|&#39;|&apos;|&amp;/gi, ' ')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\([^)]*\)|\[[^\]]*\]|\{[^}]*\}/g, ' ')
+    .replace(/[""''«»"']/g, ' ')
+    .replace(TRACK_NOISE_RE, ' ')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function normalizeChannelArtist(rawChannel?: string | null): string {
+  let ch = String(rawChannel || '').trim();
+  if (!ch) return '';
+  for (let i = 0; i < 3; i++) {
+    const next = ch.replace(CHANNEL_SUFFIX_RE, '').trim();
+    if (next === ch) break;
+    ch = next;
+  }
+  return normalizeSongPart(ch);
+}
+
+export function extractDailyTrackKeys(rawTitle?: string | null, rawChannel?: string | null): string[] {
+  const titleStr = String(rawTitle || '').trim();
+  const base = titleStr
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
@@ -69,6 +98,27 @@ export function extractDailyTrackKeys(rawTitle?: string | null): string[] {
       .sort()
       .join(' ');
     if (sortedWords.length >= 6) keys.add(`bag:${sortedWords}`);
+  }
+
+  // Firma canónica artista::canción que unifica subidas "Chet Baker - Almost Blue" con Topic "Almost Blue" (canal "Chet Baker - Topic")
+  const splitMatch = titleStr.split(/\s+[-–—|]\s+/);
+  let artistNorm = '';
+  let songNorm = '';
+  if (splitMatch.length >= 2) {
+    artistNorm = normalizeSongPart(splitMatch[0]);
+    songNorm = normalizeSongPart(splitMatch.slice(1).join(' '));
+  } else {
+    artistNorm = normalizeChannelArtist(rawChannel);
+    songNorm = normalizeSongPart(titleStr);
+  }
+  if (artistNorm.length >= 2 && songNorm.length >= 3) {
+    keys.add(`sig:${artistNorm}::${songNorm}`);
+    const combinedWords = `${artistNorm} ${songNorm}`
+      .split(' ')
+      .filter((w) => w.length >= 3)
+      .sort()
+      .join(' ');
+    if (combinedWords.length >= 6) keys.add(`bag:${combinedWords}`);
   }
   return Array.from(keys);
 }
@@ -193,13 +243,14 @@ export function getTodayServedMusicState(now?: Date): {
 export function isTrackServedToday(
   videoId?: string | null,
   title?: string | null,
-  cachedState?: { videoIds: Set<string>; trackKeys: Set<string> }
+  cachedState?: { videoIds: Set<string>; trackKeys: Set<string> },
+  channelName?: string | null
 ): boolean {
   const state = cachedState || getTodayServedMusicState();
   const vid = String(videoId || '').trim();
   if (vid && state.videoIds.has(vid)) return true;
   if (title) {
-    const keys = extractDailyTrackKeys(title);
+    const keys = extractDailyTrackKeys(title, channelName);
     for (const k of keys) {
       if (state.trackKeys.has(k)) return true;
     }
@@ -208,7 +259,14 @@ export function isTrackServedToday(
 }
 
 export function recordTodayServedTracks(
-  tracks: Array<{ videoId?: string | null; video_id?: string | null; title?: string | null }>,
+  tracks: Array<{
+    videoId?: string | null;
+    video_id?: string | null;
+    title?: string | null;
+    channelName?: string | null;
+    channelTitle?: string | null;
+    creator_name?: string | null;
+  }>,
   now?: Date
 ): void {
   if (typeof window === 'undefined' || !Array.isArray(tracks) || tracks.length === 0) return;
@@ -221,7 +279,8 @@ export function recordTodayServedTracks(
       const vid = String(t?.videoId || t?.video_id || '').trim();
       if (vid) current.videoSeenAt[vid] = nowMs;
       if (t?.title) {
-        for (const k of extractDailyTrackKeys(t.title)) {
+        const ch = t?.channelName || t?.channelTitle || t?.creator_name || null;
+        for (const k of extractDailyTrackKeys(t.title, ch)) {
           current.trackKeySeenAt[k] = nowMs;
         }
       }

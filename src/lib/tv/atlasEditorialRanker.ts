@@ -398,35 +398,36 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) goosebump -= 35;
   goosebump = Math.max(0, Math.min(100, Math.round(goosebump)));
 
-  // 3. Familia Sonora + Temperatura / Energía (1..5)
+  // 3. Familia Sonora + Temperatura / Energía (1..5) — usa título + canal + ficha editorial `description` + tags
+  const sonicContext = `${combined} ${String(v.description || '')}`;
   let sonicFamily: SonicFamily = 'rock';
-  if (METAL_PUNK_RE.test(combined) || tags.some((t) => /metal|punk|hard-rock/.test(t))) {
+  if (METAL_PUNK_RE.test(sonicContext) || tags.some((t) => /metal|punk|hard-rock/.test(t))) {
     sonicFamily = 'metal_punk';
-  } else if (FIESTA_LATINA_RE.test(combined) || tags.some((t) => /salsa|cumbia|cuarteto|bachata|fania/.test(t))) {
+  } else if (FIESTA_LATINA_RE.test(sonicContext) || tags.some((t) => /salsa|cumbia|cuarteto|bachata|fania/.test(t))) {
     sonicFamily = 'fiesta_latina';
-  } else if (RAIZ_SUR_RE.test(combined) || tags.some((t) => /tango|folklore|chamame/.test(t))) {
+  } else if (RAIZ_SUR_RE.test(sonicContext) || tags.some((t) => /tango|folklore|chamame/.test(t))) {
     sonicFamily = 'raiz_sur';
-  } else if (JAZZ_SOUL_RE.test(combined) || tags.some((t) => /jazz|blues|soul|funk|brasil|bossa/.test(t))) {
+  } else if (JAZZ_SOUL_RE.test(sonicContext) || tags.some((t) => /jazz|blues|soul|funk|brasil|bossa/.test(t))) {
     sonicFamily = 'jazz_soul';
-  } else if (URBANA_RE.test(combined) || tags.some((t) => /urbano|trap|reggae|dub|hip-hop/.test(t))) {
+  } else if (URBANA_RE.test(sonicContext) || tags.some((t) => /urbano|trap|reggae|dub|hip-hop/.test(t))) {
     sonicFamily = 'urbana';
-  } else if (INTIMATE_ENERGY_RE.test(combined) || tags.some((t) => /bolero|clasica-intima|solo-piano|downtempo|ambient/.test(t))) {
+  } else if (INTIMATE_ENERGY_RE.test(sonicContext) || tags.some((t) => /bolero|clasica-intima|solo-piano|downtempo|ambient|neoclassical/.test(t))) {
     sonicFamily = 'intima';
-  } else if (ROCK_RE.test(combined) || tags.some((t) => /rock/.test(t))) {
+  } else if (ROCK_RE.test(sonicContext) || tags.some((t) => /rock/.test(t))) {
     sonicFamily = 'rock';
   }
 
   let energy: 1 | 2 | 3 | 4 | 5 = 3;
   if (sonicFamily === 'metal_punk') {
     energy = 5;
-  } else if (INTIMATE_ENERGY_RE.test(combined) || sonicFamily === 'intima' || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano', 'neoclassical'].includes(t))) {
+  } else if (INTIMATE_ENERGY_RE.test(sonicContext) || sonicFamily === 'intima' || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano', 'neoclassical'].includes(t))) {
     energy =
-      /\b(piano|ambient|nocturn|lento|slow|balada|bolero|einaudi|ludovico|max\s+richter|yiruma|chopin|satie|debussy|elegy|adagio|prelude|sonata|gymnopedie)\b/i.test(
-        combined
+      /\b(piano|ambient|nocturn|lento|slow|balada|bolero|einaudi|ludovico|max\s+richter|yiruma|chopin|satie|debussy|elegy|adagio|prelude|sonata|gymnopedie|cl[aá]sica)\b/i.test(
+        sonicContext
       ) || tags.some((t) => ['clasica-intima', 'solo-piano', 'neoclassical'].includes(t))
         ? 1
         : 2;
-  } else if (HIGH_ENERGY_RE.test(combined) || sonicFamily === 'fiesta_latina' || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
+  } else if (HIGH_ENERGY_RE.test(sonicContext) || sonicFamily === 'fiesta_latina' || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
     energy = 4;
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
   }
@@ -893,7 +894,8 @@ export function applyDjRegulationToScheduleBlocks(
       durationSec,
       viewsCount: Number(ci.viewCount || ci.views || ci.viewsCount || 0),
       likesCount: Number(ci.likesCount || ci.likes || 0),
-      tags: Array.isArray(ci.tags) ? ci.tags : []
+      tags: Array.isArray(ci.tags) ? ci.tags : [],
+      description: String(ci.description || '')
     });
     const sig = extractArtistAndSongSignature(title, channelTitle);
     const isOfficial = isOfficialHighQualityTrack({ title, channelTitle });

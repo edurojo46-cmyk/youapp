@@ -98,6 +98,20 @@ export function isSmoothTransition(prev: TrackEmotionProfile, next: TrackEmotion
 const TIER1_CONSAGRADOS_RE =
   /\b(soda\s+stereo|gustavo\s+cerati|cerati|charly\s+garc[ií]a|spinetta|fito\s+p[aá]ez|mercedes\s+sosa|le[oó]n\s+gieco|astor\s+piazzolla|piazzolla|carlos\s+gardel|gardel|andr[eé]s\s+calamaro|calamaro|patricio\s+rey|redonditos\s+de\s+ricota|fabulosos\s+cadillacs|atahualpa\s+yupanqui|jorge\s+drexler|los\s+palmeras|abel\s+pintos|soledad\s+pastorutti|la\s+sole|chango\s+spasiuk|roxana\s+carabajal|divididos|sumo\b|luis\s+miguel|juan\s+luis\s+guerra|rub[eé]n\s+blades|h[eé]ctor\s+lavoe|celia\s+cruz|joan\s+manuel\s+serrat|serrat|joaqu[ií]n\s+sabina|sabina|silvio\s+rodr[ií]guez|elis\s+regina|tom\s+jobim|ant[oô]nio\s+carlos\s+jobim|caetano\s+veloso|chavela\s+vargas|shakira|the\s+beatles|beatles|queen\b|rolling\s+stones|pink\s+floyd|michael\s+jackson|david\s+bowie|elton\s+john|fleetwood\s+mac|led\s+zeppelin|\bu2\b|coldplay|bob\s+marley|robbie\s+williams|stevie\s+wonder|aretha\s+franklin|marvin\s+gaye|bill\s+withers|otis\s+redding|nina\s+simone|etta\s+james|frank\s+sinatra|miles\s+davis|b\.?\s*b\.?\s*king)\b/i;
 
+/**
+ * Lista Oficial de Consagrados de Culto Nivel 2 (100 maestros AR / LATAM / Mundo).
+ * Ocupan el corazón de la Onda (6 puestos: #2, #3, #6, #7, #10, #11).
+ */
+const TIER2_CULTO_RE =
+  /\b(pedro\s+aznar|liliana\s+herrero|raly\s+barrionuevo|peteco\s+carabajal|teresa\s+parodi|chango\s+far[ií]as\s+g[oó]mez|dino\s+saluzzi|ra[uú]l\s+barboza|juan\s+fal[uú]|cuchi\s+leguizam[oó]n|eduardo\s+mateo|jaime\s+roos|ruben\s+rada|hugo\s+fattoruso|fernando\s+cabrera|juana\s+molina|lisandro\s+aristimu[ñn]o|kevin\s+johansen|adriana\s+varela|roberto\s+goyeneche|osvaldo\s+pugliese|an[ií]bal\s+troilo|daniel\s+binelli|pappo|virus\b|gal\s+costa|milton\s+nascimento|chico\s+buarque|gilberto\s+gil|jorge\s+ben|jo[aã]o\s+gilberto|rita\s+lee|marisa\s+monte|seu\s+jorge|tim\s+maia|djavan|natalia\s+lafourcade|silvana\s+estrada|mon\s+laferte|caf[eé]\s+tacvba|omara\s+portuondo|buena\s+vista\s+social\s+club|compay\s+segundo|willie\s+col[oó]n|cheo\s+feliciano|ismael\s+rivera|joe\s+arroyo|paco\s+de\s+luc[ií]a|camar[oó]n\s+de\s+la\s+isla|silvia\s+p[eé]rez\s+cruz|erykah\s+badu|sade\b|chet\s+baker|bill\s+evans|john\s+coltrane|thelonious\s+monk|stan\s+getz|ahmad\s+jamal|herbie\s+hancock|al\s+green|curtis\s+mayfield|sam\s+cooke|donny\s+hathaway|gil\s+scott-?heron|charles\s+bradley|sharon\s+jones|leon\s+bridges|michael\s+kiwanuka|khruangbin|thee\s+sacred\s+souls|black\s+pumas|anderson\s+\.?paak|robert\s+glasper|kamasi\s+washington|stevie\s+ray\s+vaughan|nick\s+drake|leonard\s+cohen|van\s+morrison|joni\s+mitchell|eva\s+cassidy|katie\s+melua|norah\s+jones|jeff\s+buckley|tracy\s+chapman|dire\s+straits|steely\s+dan|talking\s+heads|tom\s+waits|ry\s+cooder|ali\s+farka\s+tour[eé]|fela\s+kuti|william\s+onyeabor|mulatu\s+astatke|selda\s+ba[gğ]can|tinariwen|ces[aá]ria\s+[eé]vora|serge\s+gainsbourg|paolo\s+conte|tatsuro\s+yamashita|ryuichi\s+sakamoto)\b/i;
+
+/**
+ * Lista Oficial de Joyas de Descubrimiento Nivel 3 (100 tesoros ocultos AR / LATAM / Mundo).
+ * Ocupan exactamente los 2 puestos de sorpresa mágica (#4 y #8, nunca dos seguidos).
+ */
+const TIER3_DESCUBRIMIENTO_RE =
+  /\b(carlos\s+aguirre|aca\s+seca|juan\s+quintero|luna\s+monti|nadia\s+larcher|jos[eé]\s+luis\s+aguirre|duratierra|micaela\s+vita|loli\s+molina|luciana\s+jury|mariana\s+baraj|tonolec|orozco[\s-]+barrientos|edgardo\s+cardozo|coqui\s+ortiz|ernesto\s+snajer|escalandrum|fern[aá]ndez\s+fierro|astillero|cucuza\s+castiello|mart[ií]n\s+buscaglia|ana\s+prada|julieta\s+rada|diego\s+drexler|camila\s+moreno|nano\s+stern|arthur\s+verocai|marcos\s+valle|l[oô]\s+borges|baden\s+powell|hermeto\s+pascoal|egberto\s+gismonti|joyce\s+moreno|s[eé]rgio\s+mendes|novos\s+baianos|liniker|c[eé]u\b|criolo|bala\s+desejo|tim\s+bernardes|rubel\b|ray\s+barretto|eddie\s+palmieri|bobby\s+valent[ií]n|la\s+lupe|bola\s+de\s+nieve|ibrahim\s+ferrer|roberto\s+fonseca|daym[eé]\s+arocena|valeria\s+castro|el\s+kanka|yussef\s+dayes|ezra\s+collective|nubya\s+garcia|alfa\s+mist|jordan\s+rakei|tom\s+misch|lianne\s+la\s+havas|cleo\s+sol|\bsault\b|durand\s+jones|aaron\s+frazer|lee\s+fields|bobby\s+oroza|el\s+michels\s+affair|budos\s+band|antibalas|cory\s+henry|snarky\s+puppy|vulfpeck|badbadnotgood|hiatus\s+kaiyote|moonchild|cory\s+wong|kingfish|gary\s+clark|ryo\s+fukui|casiopea|anri\b|taeko\s+onuki|haruomi\s+hosono|shintaro\s+sakamoto|\blamp\b|kikagaku\s+moyo|mdou\s+moctar|bombino|fatoumata\s+diawara|rokia\s+traor[eé]|toumani\s+diabat[eé]|orchestra\s+baobab|ebo\s+taylor|pat\s+thomas|hailu\s+mergia|alt[iı]n\s+g[uü]n|piero\s+umiliani|ennio\s+morricone|nu\s+genea|l['’]imp[eé]ratrice|\bfkj\b|jos[eé]\s+gonz[aá]lez|hermanos\s+guti[eé]rrez)\b/i;
+
 /** Reloj exacto 1-2-3 de 12 puestos (4 Nivel 1 conocidos en #1,#5,#9,#12 · 6 Nivel 2 · máx 2 Nivel 3 en #4 y #8) */
 export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 2, 1];
 
@@ -149,13 +163,23 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   const likes = Number(v.likesCount || v.likes || 0);
   const tags: string[] = Array.isArray(v.tags) ? v.tags.map((t) => String(t).toLowerCase()) : [];
 
-  // 1. Nivel de Fama calibrado + Reloj 1-2-3 de Consagrados (vistas + Lista Oficial de 53 Consagrados Nivel 1)
+  // 1. Nivel de Fama calibrado + Reloj 4-6-2 de Consagrados (257 artistas clasificados + vistas)
   let fameTier: 'himno' | 'clasico' | 'joya' = 'clasico';
   let consagradoTier: 1 | 2 | 3 = 2;
-  const isOfficialConsagrado = TIER1_CONSAGRADOS_RE.test(combined) && !LOW_TECH_QUALITY_RE.test(combined);
-  if (views >= 3_000_000 || isOfficialConsagrado) {
+  const isCleanTech = !LOW_TECH_QUALITY_RE.test(combined);
+  const isOfficialTier1 = TIER1_CONSAGRADOS_RE.test(combined) && isCleanTech;
+  const isOfficialTier3 = TIER3_DESCUBRIMIENTO_RE.test(combined) && isCleanTech;
+  const isOfficialTier2 = TIER2_CULTO_RE.test(combined) && isCleanTech;
+
+  if (views >= 3_000_000 || isOfficialTier1) {
     fameTier = 'himno';
     consagradoTier = 1;
+  } else if (isOfficialTier3) {
+    fameTier = 'joya';
+    consagradoTier = 3;
+  } else if (isOfficialTier2) {
+    fameTier = 'clasico';
+    consagradoTier = 2;
   } else if (views > 0 && views < 250_000) {
     fameTier = 'joya';
     consagradoTier = 3;
@@ -178,6 +202,8 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   }
   if (AUTHENTIC_VERSION_RE.test(combined)) goosebump += 12;
   if (isOfficialHighQualityTrack({ title, channelTitle: ch })) goosebump += 24;
+  if (isOfficialTier3) goosebump += 8;
+  else if (isOfficialTier2) goosebump += 6;
   if (LOW_TECH_QUALITY_RE.test(combined)) goosebump -= 45;
   if (PREMIUM_CHANNEL_OR_FORMAT_RE.test(combined)) goosebump += 8;
   if (tags.includes('indice:diamante') || tags.includes('calidad:oro')) goosebump += 10;

@@ -142,7 +142,7 @@ export function normalizeAtlasUtterance(rawInput: string): NormalizedUtterance {
       /^(una?\s+|unas?\s+)?(nueva\s+|nuevo\s+|nuevas\s+)?(ondas?|onde|se[ñn]al(?:es)?|lista|canal|radio|b[oó]veda)(\s+nueva|\s+nuevo|\s+nuevas)?(\s+(de|con|sobre))?\s+/i,
       ''
     )
-    .replace(/^(m[uú]sica\s+de|canciones\s+de|temas\s+de|videos\s+de|algo\s+de|una\s+nueva\s+de|nueva\s+de)\s+/i, '')
+    .replace(/^(m[uú]sica\s+de|canciones\s+de|temas\s+de|videos\s+de|algo\s+de|un\s+poco\s+de|una\s+nueva\s+de|nueva\s+de)\s+/i, '')
     .replace(/\s+(por\s+favor|ahora|ya)$/i, '')
     .trim();
 

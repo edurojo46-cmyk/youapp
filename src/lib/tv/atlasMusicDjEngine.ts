@@ -2003,7 +2003,7 @@ async function fetchHiddenGemsFromVault(params: {
     const isUrbanOrBroadTheme =
       !resolvedTheme ||
       /\b(reggaet[oó]n|urbano|trap|rap|edad-|correr|oro|diamante|platino|joyas)\b/i.test(
-        `${theme || ''} ${resolvedTheme.label}`
+        `${themeFilter || ''} ${resolvedTheme.label}`
       );
     const URBAN_CROSS_POLLUTION_RE =
       /\b(bad bunny|daddy yankee|anuel|cosculluela|myke towers|residente|arc[aá]ngel|don omar|tego calder[oó]n|ozuna|feid|karol g|j balvin|maluma|rauw alejandro|bizarrap|duki|l-gante|reggaet[oó]n|freestyle|\btrap\b)\b/i;
@@ -2382,7 +2382,8 @@ async function fetchHiddenGemsFromVault(params: {
       moodLabel: sessionLabel,
       videoCount: signal.schedule.length
     };
-  } catch {
+  } catch (err) {
+    console.warn('[ATLAS Vault] fetchHiddenGemsFromVault error:', err);
     return null;
   }
 }
@@ -2409,7 +2410,11 @@ export async function buildExquisiteHiddenGemsSignal(
     isNight
   });
   if (vaultResult) return vaultResult;
-  if (options?.decade) return null;
+  // Si el usuario pidió un género o década específica (ej. "tango", "cumbia", "salsa"),
+  // NUNCA devolver el fallback genérico de Joyas Exquisitas (Bossa/City Pop/Soul).
+  if (options?.decade || (themeFilter && !/\b(joyas|exquisit|vinilo)\b/i.test(themeFilter))) {
+    return null;
+  }
 
   // 2) Fallback en vivo vía YouTube si la bóveda no devolvió suficientes resultados
   const recentArtists = new Set(readLocalList(DJ_SEEN_ARTISTS_KEY));

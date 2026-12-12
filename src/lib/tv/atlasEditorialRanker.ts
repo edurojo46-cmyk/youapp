@@ -331,9 +331,9 @@ export function getListenerTasteBonus(
   }
 }
 const INTIMATE_ENERGY_RE =
-  /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|clasica|chopin|satie|bill evans|chet baker)\b/i;
+  /\b(ac[uú]stico|unplugged|bolero|piano|nocturn|balada|guitarra|zamba|milonga|bossa|suave|tranqui|lento|slow|ambient|downtempo|cl[aá]sica|chopin|satie|einaudi|ludovico|max\s+richter|yiruma|debussy|mozart|beethoven|bach|vivaldi|rachmaninoff|elegy|adagio|prelude|sonata|gymnopedie|neoclassical|bill\s+evans|chet\s+baker)\b/i;
 const HIGH_ENERGY_RE =
-  /\b(salsa|cumbia|cuarteto|funk|disco|rock|punk|ska|fiesta|bailar|boogie|afrobeat|groove|carnaval|estadio|river|obras|velez|luna park)\b/i;
+  /\b(salsa|cumbia|cuarteto|funk|disco|rock|punk|ska|fiesta|bailar|boogie|afrobeat|groove|carnaval|estadio|river|obras|velez|luna\s+park|michael\s+jackson|prince|earth,?\s+wind|daft\s+punk|bruno\s+mars|dua\s+lipa|bee\s+gees|abba|queen|soda\s+stereo|fabulosos\s+cadillacs|jorge\s+ben|tim\s+maia)\b/i;
 
 /**
  * Motor de Puntuación Emocional por Tema y Artista (US$ 0 · 0 IA).
@@ -419,8 +419,13 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
   let energy: 1 | 2 | 3 | 4 | 5 = 3;
   if (sonicFamily === 'metal_punk') {
     energy = 5;
-  } else if (INTIMATE_ENERGY_RE.test(combined) || sonicFamily === 'intima' || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano'].includes(t))) {
-    energy = /\b(piano|ambient|nocturn|lento|slow|balada|bolero)\b/i.test(combined) ? 1 : 2;
+  } else if (INTIMATE_ENERGY_RE.test(combined) || sonicFamily === 'intima' || tags.some((t) => ['clasica-intima', 'bolero-culto', 'downtempo', 'krautrock-ambient', 'solo-piano', 'neoclassical'].includes(t))) {
+    energy =
+      /\b(piano|ambient|nocturn|lento|slow|balada|bolero|einaudi|ludovico|max\s+richter|yiruma|chopin|satie|debussy|elegy|adagio|prelude|sonata|gymnopedie)\b/i.test(
+        combined
+      ) || tags.some((t) => ['clasica-intima', 'solo-piano', 'neoclassical'].includes(t))
+        ? 1
+        : 2;
   } else if (HIGH_ENERGY_RE.test(combined) || sonicFamily === 'fiesta_latina' || tags.some((t) => ['deep-funk', 'boogie-funk', 'cumbia', 'cuarteto', 'salsa', 'latam-salsa', 'afrobeat', 'joyas-peak'].includes(t))) {
     energy = 4;
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;

@@ -5904,7 +5904,7 @@ export default function MiSenal1() {
                       <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>🎙️ {activeLinerNote.artist}: </strong>
                       <span>{activeLinerNote.note}</span>
                     </div>
-                  ) : Boolean((ciNow as any)?.description) ? (
+                  ) : Boolean((ciNow as any)?.description) && !/puntero\s+compactado/i.test(String((ciNow as any)?.description || '')) ? (
                     <div
                       className="ms-atlas-liner-note"
                       style={{

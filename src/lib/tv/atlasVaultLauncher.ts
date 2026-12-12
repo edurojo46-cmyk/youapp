@@ -95,8 +95,12 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   if (!base || !supabaseAnonKey) return null;
 
   const encTag = encodeURIComponent(`{${vault.tag}}`);
-  const durFilter = vault.minDurSec ? `&duration_seconds=gte.${vault.minDurSec}` : '';
-  const targetLen = vault.minDurSec && vault.minDurSec >= 3600 ? 12 : 16;
+  const durFilter = vault.minDurSec
+    ? `&duration_seconds=gte.${vault.minDurSec}`
+    : vault.isMusic
+      ? '&duration_seconds=gte.90&duration_seconds=lte.660'
+      : '';
+  const targetLen = 12;
 
   const fetchVaultPage = async (offset: number, limit = 250) => {
     const res = await fetch(

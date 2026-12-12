@@ -19,7 +19,7 @@ const OFFICIAL_LIVE_TV_FEEDS: LiveTvChannelDef[] = [
   // STREAMS EN VIVO
   { channelId: "UCTHaNTsP7hsVgBxARZTuajw", name: "LUZU TV", category: "Streams en Vivo" },
   { channelId: "UCRtgbxUH456ox51IswIQgZQ", name: "Carnaval Stream", category: "Streams en Vivo" },
-  { channelId: "UCWXRkZWaGqz-LCIHfCFR40w", name: "OLGA", category: "Streams en Vivo" },
+  { channelId: "UC7mJ2EDXFomeDIRFu5FtEbA", name: "OLGA", category: "Streams en Vivo" },
   { channelId: "UC6pJGaMdx5Ter_8zYbLoRgA", name: "Blender", category: "Streams en Vivo" },
   { channelId: "UCWSfXECGo1qK_H7SXRaUSMg", name: "Gelatina", category: "Streams en Vivo" },
   { channelId: "UCC1kfsMJko54AqxtcFECt-A", name: "Urbana Play 104.3", category: "Streams en Vivo" },
@@ -163,6 +163,43 @@ async function verifyOembed(videoId: string): Promise<{ ok: boolean; authorName:
   }
 }
 
+async function checkChannelLiveNow(channelId: string): Promise<string | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3800);
+  try {
+    const res = await fetch(`https://www.youtube.com/channel/${channelId}/live`, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept-Language": "es-419,es;q=0.9"
+      },
+      signal: controller.signal
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const isLive = /"isLive"\s*:\s*true/.test(html) && !/"isUpcoming"\s*:\s*true/.test(html);
+    if (!isLive) return null;
+    const canonicalMatch =
+      html.match(/<link rel="canonical" href="https:\/\/www\.youtube\.com\/watch\?v=([A-Za-z0-9_-]{11})"/) ||
+      html.match(/"videoId":"([A-Za-z0-9_-]{11})"/);
+    return canonicalMatch?.[1] || null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function resolveLiveNowMap(feeds: LiveTvChannelDef[]): Promise<Record<string, string>> {
+  const checks = await Promise.all(
+    feeds.map(async (f) => ({ id: f.channelId, vid: await checkChannelLiveNow(f.channelId) }))
+  );
+  const out: Record<string, string> = {};
+  for (const c of checks) {
+    if (c.vid) out[c.id] = c.vid;
+  }
+  return out;
+}
+
 export default {
   fetch: async (req: Request) => {
     if (req.method === "OPTIONS") {
@@ -173,6 +210,7 @@ export default {
       const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
       const force = Boolean(body?.force);
       const requestedCategory = typeof body?.category === "string" ? body.category.trim() : "";
+      const shouldCheckLive = Boolean(body?.checkLive) || requestedCategory === "Streams en Vivo";
 
       const targetFeeds = requestedCategory
         ? OFFICIAL_LIVE_TV_FEEDS.filter((f) => f.category === requestedCategory)
@@ -180,7 +218,7 @@ export default {
 
       if (targetFeeds.length === 0) {
         return new Response(
-          JSON.stringify({ status: "synced", inserted: 0, checkedChannels: 0 }),
+          JSON.stringify({ status: "synced", inserted: 0, checkedChannels: 0, liveNow: {} }),
           { headers: { ...corsHeaders, "Content-Type": "application/json" } }
         );
       }
@@ -190,6 +228,7 @@ export default {
       const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
       const catTag = requestedCategory ? `livecat-${categorySlug(requestedCategory)}` : "live-tv-rss";
+      const liveNowPromise = shouldCheckLive ? resolveLiveNowMap(targetFeeds) : Promise.resolve({} as Record<string, string>);
 
       // 1. Cooldown de 2 horas por categoría
       if (!force) {
@@ -206,12 +245,14 @@ export default {
         if (lastTs) {
           const ageMs = Date.now() - new Date(lastTs).getTime();
           if (Number.isFinite(ageMs) && ageMs < COOLDOWN_MS) {
+            const liveNow = await liveNowPromise;
             return new Response(
               JSON.stringify({
                 status: "cached",
                 inserted: 0,
                 category: requestedCategory || "all",
-                latestSyncedAt: lastTs
+                latestSyncedAt: lastTs,
+                liveNow
               }),
               { headers: { ...corsHeaders, "Content-Type": "application/json" } }
             );
@@ -319,6 +360,7 @@ export default {
         }
       }
 
+      const liveNow = await liveNowPromise;
       return new Response(
         JSON.stringify({
           status: "synced",
@@ -326,7 +368,8 @@ export default {
           inserted,
           checkedChannels: targetFeeds.length,
           newChecked: newCandidates.length,
-          latestSyncedAt: nowIso
+          latestSyncedAt: nowIso,
+          liveNow
         }),
         { headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );

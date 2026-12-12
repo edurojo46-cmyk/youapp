@@ -481,11 +481,11 @@ export const OFFICIAL_LIVE_TV_ITEMS: MiTvItem[] = [
   {
     id: 'live-olga',
     provider: 'youtube_live',
-    providerId: 'UCWXRkZWaGqz-LCIHfCFR40w',
+    providerId: 'UC7mJ2EDXFomeDIRFu5FtEbA',
     title: 'OLGA · En Vivo',
     author: 'OLGA',
     thumbnailUrl: '',
-    sourceUrl: 'https://www.youtube.com/@olgaenvivo/live',
+    sourceUrl: 'https://www.youtube.com/@olgaenvivo_/live',
     slot: 'En vivo',
     liveCategory: 'Streams en Vivo',
     addedAt: '2026-11-22T00:00:00.000Z'
@@ -620,11 +620,11 @@ async function fetchPublicYouAppIndex(params: {
 }): Promise<PublicIndexRow[]> {
   try {
     const qs = new URLSearchParams({
-      select: 'video_id,title,creator_name,thumbnail_url,tags,created_at',
+      select: 'video_id,title,creator_name,thumbnail_url,tags,created_at,published_at',
       provider: 'eq.youtube',
       embeddable: 'eq.true',
       tags: `cs.{${params.tag}}`,
-      order: 'created_at.desc',
+      order: 'published_at.desc.nullslast',
       limit: String(params.limit)
     });
     if (params.source) {
@@ -801,17 +801,22 @@ export async function loadLiveCategorySmart(
   if (categoryChannels.length === 0) return [];
 
   try {
-    const syncPromise = supabase.functions
-      .invoke('live-tv-rss-sync', { body: { force: forceSync, category } })
+    const syncResPromise = fetch(`${supabaseUrl}/functions/v1/live-tv-rss-sync`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`
+      },
+      body: JSON.stringify({ force: forceSync, category, checkLive: true }),
+      signal: AbortSignal.timeout(9500)
+    })
+      .then((r) => (r.ok ? r.json() : null))
       .catch(() => null);
-    if (forceSync) {
-      await syncPromise;
-    } else {
-      void syncPromise;
-    }
 
     const catTag = `livecat-${liveCategorySlug(category)}`;
-    const [liveChecks, rssRows] = await Promise.all([
+    const [syncData, liveChecks, initialRssRows] = await Promise.all([
+      syncResPromise,
       Promise.all(
         categoryChannels.map(async (ch) => ({
           ch,
@@ -821,9 +826,21 @@ export async function loadLiveCategorySmart(
       fetchPublicYouAppIndex({ source: 'live_tv_rss_sync', tag: catTag, limit: 200 })
     ]);
 
+    const rssRows =
+      syncData && Number(syncData.inserted || 0) > 0
+        ? await fetchPublicYouAppIndex({ source: 'live_tv_rss_sync', tag: catTag, limit: 200 })
+        : initialRssRows;
+
     const liveByChId = new Map<string, string>();
+    if (syncData?.liveNow && typeof syncData.liveNow === 'object') {
+      for (const [chId, vid] of Object.entries(syncData.liveNow as Record<string, unknown>)) {
+        if (typeof vid === 'string' && /^[A-Za-z0-9_-]{11}$/.test(vid)) {
+          liveByChId.set(chId, vid);
+        }
+      }
+    }
     for (const entry of liveChecks) {
-      if (entry.liveVideoId) {
+      if (entry.liveVideoId && !liveByChId.has(entry.ch.providerId)) {
         liveByChId.set(entry.ch.providerId, entry.liveVideoId);
       }
     }

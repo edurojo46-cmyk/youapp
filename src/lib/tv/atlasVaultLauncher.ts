@@ -5,6 +5,7 @@
  * y arma una Onda 100 % fresca con ventana aleatoria, ley de 3 días sin repetir y cero duplicados.
  */
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
+import { applyDjRegulationToScheduleBlocks } from './atlasEditorialRanker';
 import {
   getTodayServedMusicState,
   isTrackServedToday,
@@ -86,7 +87,8 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
 }
 
 export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<CustomSignal | null> {
-  await syncTodayServedMusicFromCloud().catch(() => undefined);
+  // Sincronizar historial de 3 días en segundo plano sin frenar el arranque de la Onda
+  void syncTodayServedMusicFromCloud().catch(() => undefined);
   const served3d = getTodayServedMusicState();
 
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -98,7 +100,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
 
   const fetchVaultPage = async (offset: number, limit = 250) => {
     const res = await fetch(
-      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,published_at,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
+      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,published_at,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
       {
         headers: {
           apikey: supabaseAnonKey,
@@ -189,6 +191,8 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
         thumbnailUrl: item.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
         durationSec: dur,
         views: Number(item.views || 0) || undefined,
+        likes: Number(item.likes || 0) || undefined,
+        tags: Array.isArray(item.tags) ? item.tags : undefined,
         publishedAt: item.published_at || undefined,
         djReason: vault.isMusic && meta ? meta.djReason : undefined
       } as any
@@ -198,6 +202,10 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   });
 
   if (vault.isMusic) {
+    // Aplicar Reglamento DJ V1 completo (4 consagrados famosos + Alta Calidad Oficial +24 + 7 Familias + Ley 13 + Ley 14)
+    schedule = applyDjRegulationToScheduleBlocks(schedule, {
+      explicitTopic: `${vault.id} ${vault.label}`
+    }).slice(0, 12);
     schedule = await interleaveRepeaterPodcasts12x1(schedule, {
       signalName: vault.label,
       prompt: vault.label

@@ -2064,11 +2064,8 @@ async function fetchHiddenGemsFromVault(params: {
     const recentVideos = new Set(readLocalList(DJ_SEEN_VIDEOS_KEY));
     const seen48hMap = readSeen48hMap();
     const seenArtists72h = readSeenArtists72hMap();
-    // Sincronizar historial diario desde la nube (máx 1.2s) para no repetir entre celular y PC
-    await Promise.race([
-      syncTodayServedMusicFromCloud().catch(() => undefined),
-      new Promise<void>((resolve) => window.setTimeout(resolve, 1200))
-    ]);
+    // Sincronizar historial de 3 días en segundo plano sin frenar el arranque de la Onda
+    void syncTodayServedMusicFromCloud().catch(() => undefined);
 
     const todayServed = getTodayServedMusicState();
 
@@ -2370,13 +2367,11 @@ async function fetchHiddenGemsFromVault(params: {
       subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
       visibility: 'public'
     });
-    // Aplicar Reglamento DJ V1 (Calidad + Reloj 1-2-3 + 7 Familias + Δ Energía <= 1 + Ley 13 Edad)
-    // sin alterar el reloj geográfico propio de Música Diamante (cuando !resolvedTheme)
-    if (resolvedTheme) {
-      signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || [], {
-        explicitTopic: `${themeFilter || ''} ${resolvedTheme.label}`
-      });
-    }
+    // Aplicar Reglamento DJ V1 completo (4 consagrados famosos + Alta Calidad Oficial +24 + 7 Familias + Ley 13 + Ley 14)
+    // en TODAS las ondas de bóveda: Oro, Joyas y Géneros Puros
+    signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || [], {
+      explicitTopic: resolvedTheme ? `${themeFilter || ''} ${resolvedTheme.label}` : 'joyas ocultas'
+    });
     signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
       signalName: signalTitle,
       prompt: sessionLabel

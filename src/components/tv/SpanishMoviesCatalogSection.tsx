@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { ChevronDown, Film, Play, Search, Share2 } from 'lucide-react';
 import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 import { isVideoMarkedUnplayable } from '../../lib/player/videoResilience';
+import { isSpanishOrSubtitledFilm } from '../../lib/tv/atlasCineOroEngine';
 import { shareContentUniversal } from '../ui/GlobalShareSheet';
 
 interface SpanishMovieRow {
@@ -137,7 +138,7 @@ export function SpanishMoviesCatalogSection({ onSelectMovie }: SpanishMoviesCata
       if (signal?.aborted) return;
 
       const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
-        (row) => !isVideoMarkedUnplayable(row.video_id)
+        (row) => !isVideoMarkedUnplayable(row.video_id) && isSpanishOrSubtitledFilm(row)
       );
       setMovies((prev) => {
         if (!append) return cleanRows;

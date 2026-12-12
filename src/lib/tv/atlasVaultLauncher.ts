@@ -6,6 +6,7 @@
  */
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { applyDjRegulationToScheduleBlocks } from './atlasEditorialRanker';
+import { isSpanishOrSubtitledFilm } from './atlasCineOroEngine';
 import {
   getTodayServedMusicState,
   isTrackServedToday,
@@ -151,6 +152,8 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
         const tags: string[] = Array.isArray(x?.tags) ? x.tags.map((t: any) => String(t).toLowerCase()) : [];
         if (tags.some((t) => NON_MUSIC_TAGS.has(t))) return false;
         if (SPOKEN_NON_MUSIC_RE.test(String(x.title))) return false;
+      } else if (vault.id.startsWith('cine')) {
+        if (!isSpanishOrSubtitledFilm(x)) return false;
       }
       return true;
     });

@@ -36,6 +36,49 @@ export interface CineOroSignalResult {
   curatorIntro: string;
 }
 
+const SPANISH_EXPLICIT_RE =
+  /(\bespa[ñn]ol\b|\blatino\b|\bcastellano\b|\bsubtitulad[ao]s?\b|\bsub\.?\s*esp(?:a[ñn]ol)?\b|\bpel[ií]cula\b|\bdocumental\b|\bcine\s+argentino\b|\bcompleta\b|\bcompleto\b|[áéíóúñ¿¡])/i;
+
+const SPANISH_COMMON_WORDS_RE =
+  /\b(el|la|los|las|una|unos|unas|del|por|para|con|sin|entre|sobre|hacia|desde|cuando|todo|todos|vida|amor|noche|tiempo|mundo|historia|muerte|hombre|mujer|ciudad|casa|guerra|sangre|silencio|sombra|secreto|destino|camino|verdad|fuego|tierra|cielo)\b/i;
+
+const FOREIGN_UNTRANSLATED_RE =
+  /(\bfull\s+(?:hindi|english|drama|action|horror|comedy|thriller|sci-?fi|family|romance|western|christmas|free)?\s*movie\b|\bmovie\s+for\s+free\b|\bfree\s+movie\b|\bbollywood\b|\bhindi\s+(?:4k\s+|hd\s+)?movie\b|\bportuguese\s+subtitles\b|\benglish\s+subtitles\b|\bsubtitles\s+in\s+english\b|\bdubbed\s+in\s+hindi\b|\bfrench\s+film\b|\bgerman\s+film\b)/i;
+
+const PURE_ENGLISH_WORDS_RE =
+  /\b(the|and|with|from|of|for|his|her|their|who|when|where|what|how|why|movie|film|story|girl|boy|mother|father|daughter|son|christmas|intern|diary|dealer|streets|behind|save|black|hole|years|manual)\b/gi;
+
+/**
+ * Filtro estricto de idioma español / subtituladas en español para Cine Oro y MiTV Cine (US$ 0).
+ * Descarta películas en inglés, hindi o portugués sin traducir.
+ */
+export function isSpanishOrSubtitledFilm(row: {
+  title?: string | null;
+  creator_name?: string | null;
+  language?: string | null;
+  tags?: string[] | null;
+}): boolean {
+  const title = String(row.title || '').trim();
+  const creator = String(row.creator_name || '').trim();
+  const combined = `${title} ${creator}`;
+  const hasExplicitSpanish = SPANISH_EXPLICIT_RE.test(combined);
+
+  // Rechazo duro de títulos extranjeros sin doblaje ni subtítulos en español
+  if (FOREIGN_UNTRANSLATED_RE.test(combined) && !/\b(espa[ñn]ol|latino|castellano|sub\.?\s*esp|subtitulad)/i.test(combined)) {
+    return false;
+  }
+
+  if (hasExplicitSpanish) return true;
+  if (String(row.language || '').toLowerCase().startsWith('es')) return true;
+
+  const enMatches = title.match(PURE_ENGLISH_WORDS_RE) || [];
+  if (enMatches.length >= 2 && !SPANISH_COMMON_WORDS_RE.test(title)) {
+    return false;
+  }
+
+  return SPANISH_COMMON_WORDS_RE.test(combined);
+}
+
 export async function buildCineOroSignal(
   targetCount = 10,
   cycleFilter?: string
@@ -43,7 +86,7 @@ export async function buildCineOroSignal(
   try {
     let query = supabase
       .from('youapp_index')
-      .select('video_id,provider,title,creator_name,duration_seconds,thumbnail_url,embed_url,canonical_url,tags,views')
+      .select('video_id,provider,title,creator_name,language,duration_seconds,thumbnail_url,embed_url,canonical_url,tags,views')
       .contains('tags', ['cine-oro'])
       .eq('embeddable', true)
       .limit(400);
@@ -55,8 +98,9 @@ export async function buildCineOroSignal(
     const { data: rawData, error } = await query;
     if (error || !Array.isArray(rawData) || rawData.length === 0) return null;
 
-    // Largometrajes/docs completos (>= 40 min en YouTube) + cortos/docs premiados 2024-2026 (>= 7 min) + Vimeo Staff Picks (>= 3 min)
+    // Largometrajes/docs completos en español o subtitulados en español (>= 40 min en YouTube)
     const data = rawData.filter((r) => {
+      if (!isSpanishOrSubtitledFilm(r)) return false;
       const dur = Number(r.duration_seconds || 0);
       const tags = Array.isArray(r.tags) ? r.tags : [];
       if (r.provider === 'vimeo') return dur >= 180;

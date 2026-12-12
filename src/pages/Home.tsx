@@ -2269,49 +2269,13 @@ export default function Home() {
             </h1>
 
             {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
-              <div
-                style={{
-                  margin: '4px auto 2px',
-                  width: '100%',
-                  maxWidth: '460px',
-                  padding: '0 14px',
-                  boxSizing: 'border-box',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '3px',
-                  textAlign: 'center',
-                  textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
-                }}
-              >
-                <p
-                  style={{
-                    margin: 0,
-                    textWrap: 'balance',
-                    fontSize: 'clamp(12.5px, 3.2vw, 14px)',
-                    lineHeight: 1.32,
-                    letterSpacing: '-0.015em',
-                    color: 'rgba(248, 250, 252, 0.96)',
-                    fontWeight: 600
-                  }}
-                >
-                  Una buena canción mejora el mundo. No escuches cualquiera.
+              <div className="home-hero-speech">
+                <p className="home-hero-speech-lead">
+                  <span>Una buena canción mejora el mundo.</span>
+                  <span>No escuches cualquiera.</span>
                 </p>
-                <p
-                  style={{
-                    margin: 0,
-                    textWrap: 'balance',
-                    fontSize: 'clamp(11.5px, 2.9vw, 13px)',
-                    lineHeight: 1.36,
-                    letterSpacing: '-0.01em',
-                    color: 'rgba(203, 213, 225, 0.84)',
-                    fontWeight: 420
-                  }}
-                >
-                  Pedile a ATLAS lo que quieras o tocá el disco:{' '}
-                  <span style={{ color: 'rgba(248, 250, 252, 0.94)', fontWeight: 540 }}>
-                    creá tu Señal y dejá que tu Onda viaje lejos.
-                  </span>
+                <p className="home-hero-speech-sub">
+                  Pedile a ATLAS lo que quieras o tocá el disco: creá tu Señal y dejá que tu Onda viaje lejos.
                 </p>
               </div>
             )}
@@ -2750,13 +2714,13 @@ export default function Home() {
 
               <button
                 type="button"
-                className="home-crystal-tile is-center-gold"
+                className="home-crystal-tile"
                 disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="1.068 joyas HD curadas · cero repeticiones en el día"
+                title="19.000+ joyas HD curadas · cero repeticiones en el día"
               >
-                <span className="home-crystal-dot-ring is-gold" aria-hidden="true">
-                  <Gem size={19} strokeWidth={1.6} color="#fde68a" />
+                <span className="home-crystal-dot-ring" aria-hidden="true">
+                  <Gem size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
               </button>
@@ -3697,12 +3661,68 @@ export default function Home() {
           padding: 8px 0 4px;
         }
         .home-hero-copy {
+          width: 100%;
+          margin: 0 auto;
           text-align: center;
           max-width: 600px;
           display: flex;
           flex-direction: column;
           align-items: center;
           gap: 10px;
+        }
+        .home-hero-speech {
+          width: 100%;
+          max-width: 440px;
+          margin: 2px auto 4px;
+          padding: 0 16px;
+          box-sizing: border-box;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 5px;
+          text-align: center;
+          text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+        }
+        .home-hero-speech-lead {
+          margin: 0;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          column-gap: 5px;
+          row-gap: 1px;
+          font-size: 13.5px;
+          line-height: 1.32;
+          letter-spacing: -0.015em;
+          color: rgba(248, 250, 252, 0.96);
+          font-weight: 600;
+        }
+        .home-hero-speech-sub {
+          margin: 0;
+          max-width: 390px;
+          font-size: 12.5px;
+          line-height: 1.42;
+          letter-spacing: -0.01em;
+          color: rgba(203, 213, 225, 0.82);
+          font-weight: 420;
+          text-wrap: balance;
+        }
+        @media (max-width: 560px) {
+          .home-hero-speech {
+            max-width: 330px;
+            padding: 0 10px;
+            gap: 4px;
+          }
+          .home-hero-speech-lead {
+            flex-direction: column;
+            align-items: center;
+            font-size: 13px;
+            line-height: 1.3;
+          }
+          .home-hero-speech-sub {
+            max-width: 300px;
+            font-size: 11.5px;
+            line-height: 1.4;
+          }
         }
         .home-hero-copy h1 {
           margin: 0;

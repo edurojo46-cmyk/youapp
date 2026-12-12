@@ -91,12 +91,12 @@ export function isSmoothTransition(prev: TrackEmotionProfile, next: TrackEmotion
 }
 
 /**
- * Lista Oficial de Consagrados Nivel 1 (53 leyendas AR / LATAM / Mundo aprobadas por Dirección).
+ * Lista Oficial de Consagrados Nivel 1 (57 leyendas AR / LATAM / Mundo aprobadas por Dirección).
  * Aunque una versión histórica o de archivo tenga < 3M vistas, si es de uno de estos consagrados
  * (y tiene buena calidad técnica) se reconoce como Nivel 1 Conocido en el Reloj 1-2-3.
  */
 const TIER1_CONSAGRADOS_RE =
-  /\b(soda\s+stereo|gustavo\s+cerati|cerati|charly\s+garc[ií]a|spinetta|fito\s+p[aá]ez|mercedes\s+sosa|le[oó]n\s+gieco|astor\s+piazzolla|piazzolla|carlos\s+gardel|gardel|andr[eé]s\s+calamaro|calamaro|patricio\s+rey|redonditos\s+de\s+ricota|fabulosos\s+cadillacs|atahualpa\s+yupanqui|jorge\s+drexler|los\s+palmeras|abel\s+pintos|soledad\s+pastorutti|la\s+sole|chango\s+spasiuk|luis\s+miguel|juan\s+luis\s+guerra|rub[eé]n\s+blades|h[eé]ctor\s+lavoe|celia\s+cruz|joan\s+manuel\s+serrat|serrat|joaqu[ií]n\s+sabina|sabina|silvio\s+rodr[ií]guez|elis\s+regina|tom\s+jobim|ant[oô]nio\s+carlos\s+jobim|caetano\s+veloso|chavela\s+vargas|shakira|the\s+beatles|beatles|queen\b|rolling\s+stones|pink\s+floyd|michael\s+jackson|david\s+bowie|elton\s+john|fleetwood\s+mac|led\s+zeppelin|\bu2\b|coldplay|bob\s+marley|stevie\s+wonder|aretha\s+franklin|marvin\s+gaye|bill\s+withers|otis\s+redding|nina\s+simone|etta\s+james|frank\s+sinatra|miles\s+davis|b\.?\s*b\.?\s*king)\b/i;
+  /\b(soda\s+stereo|gustavo\s+cerati|cerati|charly\s+garc[ií]a|spinetta|fito\s+p[aá]ez|mercedes\s+sosa|le[oó]n\s+gieco|astor\s+piazzolla|piazzolla|carlos\s+gardel|gardel|andr[eé]s\s+calamaro|calamaro|patricio\s+rey|redonditos\s+de\s+ricota|fabulosos\s+cadillacs|atahualpa\s+yupanqui|jorge\s+drexler|los\s+palmeras|abel\s+pintos|soledad\s+pastorutti|la\s+sole|chango\s+spasiuk|roxana\s+carabajal|divididos|sumo\b|luis\s+miguel|juan\s+luis\s+guerra|rub[eé]n\s+blades|h[eé]ctor\s+lavoe|celia\s+cruz|joan\s+manuel\s+serrat|serrat|joaqu[ií]n\s+sabina|sabina|silvio\s+rodr[ií]guez|elis\s+regina|tom\s+jobim|ant[oô]nio\s+carlos\s+jobim|caetano\s+veloso|chavela\s+vargas|shakira|the\s+beatles|beatles|queen\b|rolling\s+stones|pink\s+floyd|michael\s+jackson|david\s+bowie|elton\s+john|fleetwood\s+mac|led\s+zeppelin|\bu2\b|coldplay|bob\s+marley|robbie\s+williams|stevie\s+wonder|aretha\s+franklin|marvin\s+gaye|bill\s+withers|otis\s+redding|nina\s+simone|etta\s+james|frank\s+sinatra|miles\s+davis|b\.?\s*b\.?\s*king)\b/i;
 
 /** Reloj exacto 1-2-3 de 12 puestos (4 Nivel 1 conocidos en #1,#5,#9,#12 · 6 Nivel 2 · máx 2 Nivel 3 en #4 y #8) */
 export const CONSAGRADO_12_CLOCK: readonly (1 | 2 | 3)[] = [1, 2, 2, 3, 1, 2, 2, 3, 1, 2, 2, 1];

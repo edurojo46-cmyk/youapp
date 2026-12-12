@@ -102,7 +102,8 @@ const VOICE_ARTIST_TYPO_RULES: Array<[RegExp, string]> = [
   [/\bluis\s+migel\b/gi, 'Luis Miguel'],
   [/\bchavela\s+bargas\b/gi, 'Chavela Vargas'],
   [/\bchango\s+spasi[uo]k?\b/gi, 'Chango Spasiuk'],
-  [/\bla\s+sole\b/gi, 'Soledad Pastorutti']
+  [/\bla\s+sole\b/gi, 'Soledad Pastorutti'],
+  [/\brob+i+e?\s+williams?\b/gi, 'Robbie Williams']
 ];
 
 export function correctVoiceArtistTypos(input: string): string {

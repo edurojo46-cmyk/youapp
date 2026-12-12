@@ -195,6 +195,69 @@ export default function Home() {
   const [buildingGems, setBuildingGems] = useState(false);
   const [buildingDiamante, setBuildingDiamante] = useState(false);
   const [ageDjModalOpen, setAgeDjModalOpen] = useState(false);
+  const [dismissedResumeWave, setDismissedResumeWave] = useState(false);
+
+  const continuityEntries = useWatchContinuityStore((s) => s.entriesByScope);
+  const activeStoreSignal = useSignalStore((s) => s.activeSignal);
+  const currentStoreBlockIndex = useSignalStore((s) => s.currentBlockIndex);
+  const recentUnsavedStoreSignals = useSignalStore((s) => s.recentUnsavedSignals);
+  const savedStoreSignals = useSignalStore((s) => s.ownSignals);
+
+  const resumeWaveInfo = useMemo(() => {
+    if (dismissedResumeWave) return null;
+    const latestList = useWatchContinuityStore.getState().getLatestForUser(user?.id || null, 2);
+    const cp = latestList[0] || null;
+    const allKnown = [
+      ...(activeStoreSignal ? [activeStoreSignal] : []),
+      ...(Array.isArray(recentUnsavedStoreSignals) ? recentUnsavedStoreSignals : []),
+      ...(Array.isArray(savedStoreSignals) ? savedStoreSignals : [])
+    ];
+    let matchedSignal = cp?.signalId
+      ? allKnown.find((sig) => sig && sig.id === cp.signalId && Array.isArray(sig.schedule) && sig.schedule.length > 0) || null
+      : null;
+    if (!matchedSignal && activeStoreSignal && Array.isArray(activeStoreSignal.schedule) && activeStoreSignal.schedule.length > 0) {
+      matchedSignal = activeStoreSignal;
+    }
+    if (!matchedSignal && !cp) return null;
+
+    const sched = Array.isArray(matchedSignal?.schedule) ? matchedSignal.schedule : [];
+    const totalTracks = sched.length;
+    let trackIndex = 1;
+    if (cp?.blockId && totalTracks > 0) {
+      const idx = sched.findIndex((b) => b.id === cp.blockId);
+      if (idx >= 0) trackIndex = idx + 1;
+    } else if (matchedSignal && matchedSignal.id === activeStoreSignal?.id && totalTracks > 0) {
+      trackIndex = Math.min(totalTracks, Math.max(1, Number(currentStoreBlockIndex || 0) + 1));
+    }
+    const currentBlk = sched[trackIndex - 1] || sched[0];
+    const signalId = matchedSignal?.id || cp?.signalId || '';
+    if (!signalId) return null;
+
+    return {
+      signal: matchedSignal,
+      signalId,
+      signalName: String(matchedSignal?.name || cp?.signalName || 'Tu última Onda').trim(),
+      trackTitle: String(cp?.blockTitle || currentBlk?.contentItem?.title || '').trim(),
+      thumbnailUrl: String(cp?.thumbnailUrl || currentBlk?.contentItem?.thumbnailUrl || '').trim(),
+      trackIndex,
+      totalTracks,
+      blockId: cp?.blockId || currentBlk?.id || '',
+      positionSec: Number(cp?.positionSec || 0)
+    };
+  }, [dismissedResumeWave, continuityEntries, user?.id, activeStoreSignal, currentStoreBlockIndex, recentUnsavedStoreSignals, savedStoreSignals]);
+
+  const handleResumeLastWave = () => {
+    if (!resumeWaveInfo) return;
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    if (resumeWaveInfo.blockId && resumeWaveInfo.positionSec >= 5) {
+      useWatchContinuityStore.getState().requestResume(resumeWaveInfo.blockId, resumeWaveInfo.positionSec);
+    }
+    if (resumeWaveInfo.signal) {
+      useSignalStore.getState().setSignal(resumeWaveInfo.signal, { saveToOwn: false });
+    }
+    navigate(`/misenal1?signal=${encodeURIComponent(resumeWaveInfo.signalId)}&autoplay=1`);
+  };
 
   const AGE_DJ_BANDS: Array<{
     themeKey: string;
@@ -2814,6 +2877,128 @@ export default function Home() {
                 </span>
               </button>
             </div>
+
+            {resumeWaveInfo && (
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: 520,
+                  margin: '12px auto 0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 10,
+                  padding: '8px 12px',
+                  borderRadius: 16,
+                  background: 'rgba(15, 23, 42, 0.72)',
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  backdropFilter: 'blur(12px)',
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.32)'
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={handleResumeLastWave}
+                  style={{
+                    flex: 1,
+                    minWidth: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: 10,
+                    background: 'transparent',
+                    border: 'none',
+                    padding: 0,
+                    color: '#f8fafc',
+                    textAlign: 'left',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {resumeWaveInfo.thumbnailUrl ? (
+                    <img
+                      src={resumeWaveInfo.thumbnailUrl}
+                      alt=""
+                      style={{
+                        width: 44,
+                        height: 32,
+                        borderRadius: 8,
+                        objectFit: 'cover',
+                        flexShrink: 0,
+                        border: '1px solid rgba(255,255,255,0.14)'
+                      }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: 34,
+                        height: 34,
+                        borderRadius: 999,
+                        background: 'rgba(56, 189, 248, 0.18)',
+                        color: '#7dd3fc',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 14,
+                        flexShrink: 0
+                      }}
+                    >
+                      ▶
+                    </span>
+                  )}
+                  <span style={{ minWidth: 0, flex: 1, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                    <span
+                      style={{
+                        fontSize: 11.5,
+                        fontWeight: 700,
+                        color: '#7dd3fc',
+                        letterSpacing: '0.01em',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis'
+                      }}
+                    >
+                      ▶ Seguir tu Onda
+                      {resumeWaveInfo.totalTracks > 0
+                        ? ` · tema ${resumeWaveInfo.trackIndex}/${resumeWaveInfo.totalTracks}`
+                        : ''}
+                      {' · '}
+                      <span style={{ color: '#f8fafc', fontWeight: 600 }}>{resumeWaveInfo.signalName}</span>
+                    </span>
+                    {resumeWaveInfo.trackTitle && (
+                      <span
+                        style={{
+                          fontSize: 11,
+                          color: 'rgba(203, 213, 225, 0.8)',
+                          whiteSpace: 'nowrap',
+                          overflow: 'hidden',
+                          textOverflow: 'ellipsis'
+                        }}
+                      >
+                        {resumeWaveInfo.trackTitle}
+                      </span>
+                    )}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDismissedResumeWave(true)}
+                  aria-label="Ocultar Seguir tu Onda"
+                  title="Ocultar"
+                  style={{
+                    background: 'rgba(255,255,255,0.06)',
+                    border: 'none',
+                    color: 'rgba(203, 213, 225, 0.72)',
+                    width: 26,
+                    height: 26,
+                    borderRadius: 999,
+                    cursor: 'pointer',
+                    fontSize: 12,
+                    flexShrink: 0
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            )}
           </div>
 
           {showTextBuilder && (

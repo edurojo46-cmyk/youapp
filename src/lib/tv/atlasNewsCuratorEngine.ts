@@ -34,11 +34,39 @@ const SECTION_LABELS: Record<Exclude<NewsSectionId, 'all'>, string> = {
 const FLUFF_REJECT_RE =
   /\b(hor[oó]scopo|astrolog[ií]a|receta|cocina|chisme|far[aá]ndula|gran hermano|bailando|masterchef|embaraz[oa]|espera su (primer|segundo|tercer) hijo|en pareja|cl[ií]nica de mu[nñ]ecas|restaura juguetes|velocidad de la moda|look de|alfombra roja|viral de tiktok|reto viral|signo del zod[ií]aco|test de personalidad|tutorial de maquillaje|#shorts)\b/i;
 
+// Descartar transmisiones en vivo / directos programados (YouTube muestra placa gris "This live event has not yet started" o queda clavado en un stream 24h)
+const LIVE_STREAM_REJECT_RE =
+  /(?:^|[\s|🔴⚡🌍🚨🟡🟢•\-–—])(?:directo\b|en directo\b|live\s*(?:\||now\b|stream\b)|en vivo\s*(?:las\s*24|24\s*(?:hs|horas)|ahora|gratis|hd|\||$)|\|\s*en vivo\b|24\/7|transmisi[oó]n en vivo|se[nñ]al en vivo|streaming en vivo)/i;
+
 const AR_OUTLET_RE =
   /todo noticias|\btn\b|c5n|la naci[oó]n|ln\+|a24|infobae|cr[oó]nica|telefe|canal 26|eltrece|clar[ií]n|el destape|tv p[uú]blica|argentina|buenos aires|milei|caba|rosario|c[oó]rdoba/i;
 
 const SEEN_NEWS_TODAY_KEY = 'youapp_seen_news_today_v1';
-const MAX_FRESH_INDEX_AGE_MS = 90 * 60 * 1000; // 90 min: si no hay noticias de los últimos 90 min, refrescar RSS en vivo
+const MAX_FRESH_INDEX_AGE_MS = 3 * 60 * 60 * 1000; // 3 h: si es más viejo, sincronizar RSS antes de abrir
+const BACKGROUND_REFRESH_AGE_MS = 45 * 60 * 1000; // 45 min: refrescar RSS en segundo plano sin trabar el botón
+let lastBgRssRefreshAt = 0;
+
+function triggerBackgroundRssRefresh(countryCode: string): void {
+  if (!supabaseUrl || !supabaseAnonKey) return;
+  const now = Date.now();
+  if (now - lastBgRssRefreshAt < 15 * 60 * 1000) return;
+  lastBgRssRefreshAt = now;
+  void fetch(`${supabaseUrl}/functions/v1/live-tv-rss-sync`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`
+    },
+    body: JSON.stringify({
+      force: true,
+      category: countryCode === 'AR' ? 'Cable & Noticias' : 'Internacional'
+    }),
+    signal: AbortSignal.timeout(14000)
+  }).catch(() => {
+    // silencioso en segundo plano
+  });
+}
 
 function getLocalTodayKey(): string {
   const d = new Date();
@@ -182,16 +210,19 @@ export async function buildCuratedNewsSignal(opts?: {
     const rawRows = (await resp.json()) as RawNewsRow[];
     if (!Array.isArray(rawRows) || rawRows.length < 3) return null;
 
-    // Compuerta de frescura real: si la noticia más nueva en youapp_index tiene > 8 horas,
-    // devolver null para que actúe el buscador en vivo de noticias de HOY (salvo fallback explícito).
-    if (!allowStaleFallback) {
-      const newestMs = rawRows.reduce((max, r) => {
-        const ms = r?.published_at ? Date.parse(r.published_at) : 0;
-        return Number.isFinite(ms) && ms > max ? ms : max;
-      }, 0);
-      if (!newestMs || Date.now() - newestMs > MAX_FRESH_INDEX_AGE_MS) {
-        return null;
-      }
+    // Compuerta de frescura real: si la noticia más nueva en youapp_index tiene > 3 horas,
+    // devolver null para que se sincronice el RSS en vivo (salvo fallback explícito).
+    // Si tiene entre 45 min y 3 horas, abrir al instante y refrescar el RSS en segundo plano.
+    const newestMs = rawRows.reduce((max, r) => {
+      const ms = r?.published_at ? Date.parse(r.published_at) : 0;
+      return Number.isFinite(ms) && ms > max ? ms : max;
+    }, 0);
+    const newestAgeMs = newestMs ? Date.now() - newestMs : Number.POSITIVE_INFINITY;
+    if (!allowStaleFallback && newestAgeMs > MAX_FRESH_INDEX_AGE_MS) {
+      return null;
+    }
+    if (newestAgeMs > BACKGROUND_REFRESH_AGE_MS) {
+      triggerBackgroundRssRefresh(countryCode);
     }
 
     const seenToday = getSeenNewsIdsToday();
@@ -203,6 +234,7 @@ export async function buildCuratedNewsSignal(opts?: {
       if (!vid || !title) return false;
       if (isVideoMarkedUnplayable(vid)) return false;
       if (FLUFF_REJECT_RE.test(title)) return false;
+      if (LIVE_STREAM_REJECT_RE.test(title)) return false;
       const dur = Number(r.duration_seconds || 270);
       if (dur < 60 || dur > 7200) return false;
       if (!allowStaleFallback) {

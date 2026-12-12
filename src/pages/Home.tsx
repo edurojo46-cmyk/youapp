@@ -275,7 +275,7 @@ export default function Home() {
         section: 'all',
         targetCount: 12
       });
-      // Si el índice de noticias está desactualizado (> 90 min), refrescar RSS oficial en vivo al instante
+      // Si el índice de noticias está desactualizado (> 3 h), refrescar RSS oficial en vivo con timeout real (14s)
       if (!curated && supabaseUrl && supabaseAnonKey) {
         try {
           setAtlasReplyText(`📰 Actualizando noticieros en vivo de ${countryName}…`);
@@ -290,19 +290,19 @@ export default function Home() {
               force: true,
               category: countryCode === 'AR' ? 'Cable & Noticias' : 'Internacional'
             }),
-            signal: AbortSignal.timeout(7500)
-          });
-          curated = await buildCuratedNewsSignal({
-            countryCode,
-            countryName,
-            countryKeywords: activeCountryProfile?.newsKeywords,
-            section: 'all',
-            targetCount: 12,
-            allowStaleFallback: true
+            signal: AbortSignal.timeout(14000)
           });
         } catch {
-          // continuar con búsqueda en vivo si el sync demoró
+          // incluso si el fetch expiró del lado cliente, el sync puede haber insertado en servidor
         }
+        curated = await buildCuratedNewsSignal({
+          countryCode,
+          countryName,
+          countryKeywords: activeCountryProfile?.newsKeywords,
+          section: 'all',
+          targetCount: 12,
+          allowStaleFallback: true
+        });
       }
       if (curated && curated.signal) {
         useSignalStore.getState().setSignal(curated.signal, { saveToOwn: false });

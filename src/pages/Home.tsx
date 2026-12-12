@@ -233,7 +233,7 @@ export default function Home() {
     const countryCode = activeCountryProfile?.code || 'AR';
     setAtlasReplyText(`📰 Armando tu Noticiero ATLAS de hoy en ${countryName}…`);
     try {
-      // 1) Curador de Noticias ATLAS (< 0.4s) si el índice tiene noticias frescas de HOY (< 8 h)
+      // 1) Curador de Noticias ATLAS (< 0.4s) si el índice tiene noticias frescas (< 90 min)
       let curated = await buildCuratedNewsSignal({
         countryCode,
         countryName,
@@ -241,7 +241,7 @@ export default function Home() {
         section: 'all',
         targetCount: 12
       });
-      // Si el índice de noticias está desactualizado (> 8 h), refrescar RSS oficial en vivo al instante
+      // Si el índice de noticias está desactualizado (> 90 min), refrescar RSS oficial en vivo al instante
       if (!curated && supabaseUrl && supabaseAnonKey) {
         try {
           setAtlasReplyText(`📰 Actualizando noticieros en vivo de ${countryName}…`);
@@ -263,7 +263,8 @@ export default function Home() {
             countryName,
             countryKeywords: activeCountryProfile?.newsKeywords,
             section: 'all',
-            targetCount: 12
+            targetCount: 12,
+            allowStaleFallback: true
           });
         } catch {
           // continuar con búsqueda en vivo si el sync demoró

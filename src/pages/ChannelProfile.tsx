@@ -120,7 +120,7 @@ import {
 import { YOUAPP_MANUAL_META, YOUAPP_MANUAL_SECTIONS } from '../data/youappManualData';
 
 const SHOW_SIGNAL_MANUAL_UI = false;
-type ProfileTab = 'senales' | 'seguir' | 'actividad' | 'manual';
+type ProfileTab = 'senales' | 'seguir' | 'actividad' | 'atlas-guia' | 'manual';
 type ProfileCardCategory = 'tv' | 'musica' | 'lecturas' | 'reels';
 
 interface OwnerProfileNote {
@@ -2103,6 +2103,16 @@ export default function ChannelProfile() {
                   {totalNotifCount > 0 && <em>{totalNotifCount}</em>}
                 </button>
               )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === 'atlas-guia'}
+                  className={`fbp-tab ${activeTab === 'atlas-guia' ? 'active' : ''}`}
+                  onClick={() => setActiveTab('atlas-guia')}
+                >
+                  <Sparkles size={14} />
+                  <span>Qué pedir a ATLAS</span>
+                </button>
               {SHOW_SIGNAL_MANUAL_UI && (
                 <button
                   type="button"
@@ -3538,6 +3548,232 @@ export default function ChannelProfile() {
             </section>
           </div>
         )}
+
+        {activeTab === 'atlas-guia' && (() => {
+          const ATLAS_GUIDE_GROUPS: Array<{
+            title: string;
+            subtitle: string;
+            examples: string[];
+          }> = [
+            {
+              title: '🎵 Artistas, Canciones y Multi-Artista',
+              subtitle: 'Un artista, una canción o de 2 a 5 artistas mezclados en equilibrio (corrige typos de voz).',
+              examples: [
+                'Mercedes Sosa',
+                'Poneme Fito Páez',
+                'Armame una onda de Soda Stereo',
+                'Mercedes Sosa y León Gieco',
+                'León Gieco, Mercedes Sosa y Fito Páez',
+                'Charly García, Spinetta y Cerati',
+                'Héctor Lavoe y Rubén Blades',
+                'Despacito'
+              ]
+            },
+            {
+              title: '💎 Bóvedas Curadas y Géneros Puros',
+              subtitle: '100 % puros (0 intrusos) con Reloj 1-2-3 de Consagrados y 3 días sin repetir.',
+              examples: [
+                'Música diamante',
+                'Música oro',
+                'Música platino',
+                'Joyas ocultas',
+                'Tango',
+                'Un poco de tango',
+                'Salsa',
+                'Folklore',
+                'Chamamé',
+                'Cumbia',
+                'Cumbia villera',
+                'Cumbia santafesina',
+                'Cuarteto',
+                'Jazz',
+                'Blues',
+                'Boleros',
+                'Bossa nova',
+                'Rock nacional',
+                'Reggae',
+                'Soul',
+                'Trap argentino',
+                'Rap urbano'
+              ]
+            },
+            {
+              title: '🕰️ Saltos Inteligentes, Climas y DJ Sorpresa',
+              subtitle: 'Viajá por décadas, países o cambiá el clima de tu Onda al instante.',
+              examples: [
+                'Llevame a los 70',
+                'A los 80',
+                'Llevame 20 años atrás',
+                'Rock argentino de los 80',
+                'Llevame a Brasil',
+                'Cómo suena esto en Japón',
+                'Más tranqui',
+                'Más arriba',
+                'Música para el mate',
+                'Música para la ruta',
+                'Música para cocinar',
+                'Noche con vino',
+                'Música nostálgica de lluvia',
+                'Tirame una onda',
+                'Puente de generaciones'
+              ]
+            },
+            {
+              title: '📰 Noticias, 🎬 Cine, Documentales y ⚽ Deportes',
+              subtitle: 'Actualidad del día en vivo y películas completas sin tráilers.',
+              examples: [
+                'Últimas noticias',
+                'Resumen de noticias',
+                'Noticias en vivo',
+                'Noticiero',
+                'Cine oro',
+                'Cine diamante',
+                'Documentales',
+                'TN y C5N',
+                'Fútbol argentino',
+                'Selección argentina'
+              ]
+            },
+            {
+              title: '🎛️ Comandos dentro de Mi Señal (mientras mirás)',
+              subtitle: 'Controlá tu señal sin soltar el reproductor.',
+              examples: [
+                'Contame la historia de este tema',
+                'Modo escribir',
+                'Teclado',
+                'Compartir',
+                'Mandar a [nombre]'
+              ]
+            },
+            {
+              title: '💬 Preguntas, Saludos y Placas en Pantalla',
+              subtitle: 'Conversá sin cortar tu Onda actual o usá los botones «Tu Onda en Escrita» y «🎁 Dedicar» en Mi Señal.',
+              examples: [
+                'Hola ATLAS',
+                '¿Qué es el jazz?',
+                'Qué hora es'
+              ]
+            }
+          ];
+
+          return (
+            <section
+              className="fbp-panel"
+              aria-label="Qué puedo pedir a ATLAS"
+              style={{
+                padding: '20px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '16px'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 }}>
+                <div>
+                  <span
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      fontSize: '11px',
+                      fontWeight: 800,
+                      letterSpacing: '0.08em',
+                      color: '#38bdf8',
+                      textTransform: 'uppercase'
+                    }}
+                  >
+                    <Sparkles size={12} /> GUÍA EN VIVO DE VOZ Y TEXTO
+                  </span>
+                  <h2 style={{ margin: '4px 0 4px', fontSize: '20px', fontWeight: 750 }}>
+                    Qué puedo pedir a ATLAS
+                  </h2>
+                  <p style={{ margin: 0, fontSize: '13px', opacity: 0.78 }}>
+                    Decí o escribí cualquiera de estas frases en Inicio o en Mi Señal. Tocá un ejemplo para copiarlo al portapapeles.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/')}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '9px 14px',
+                    borderRadius: 999,
+                    border: '1px solid rgba(56, 189, 248, 0.45)',
+                    background: 'rgba(14, 165, 233, 0.16)',
+                    color: '#e0f2fe',
+                    fontSize: '12.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>Ir a pedirle a ATLAS</span>
+                </button>
+              </div>
+
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: '14px'
+                }}
+              >
+                {ATLAS_GUIDE_GROUPS.map((grp) => (
+                  <div
+                    key={grp.title}
+                    style={{
+                      borderRadius: '16px',
+                      border: '1px solid rgba(148, 163, 184, 0.2)',
+                      background: 'rgba(15, 23, 42, 0.45)',
+                      padding: '15px 16px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '10px'
+                    }}
+                  >
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '14.5px', fontWeight: 750 }}>{grp.title}</h3>
+                      <p style={{ margin: '4px 0 0', fontSize: '12px', opacity: 0.74, lineHeight: 1.4 }}>
+                        {grp.subtitle}
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
+                      {grp.examples.map((ex) => (
+                        <button
+                          key={ex}
+                          type="button"
+                          title={`Copiar «${ex}»`}
+                          onClick={() => {
+                            try {
+                              void navigator.clipboard?.writeText(ex);
+                              setProfileActionToast(`Copiado: «${ex}» — pegalo o decilo a ATLAS`);
+                            } catch {
+                              // silent
+                            }
+                          }}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: 999,
+                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                            background: 'rgba(255, 255, 255, 0.06)',
+                            color: '#f1f5f9',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            textAlign: 'left'
+                          }}
+                        >
+                          «{ex}»
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          );
+        })()}
 
         {SHOW_SIGNAL_MANUAL_UI && activeTab === 'manual' && (() => {
           const q = manualQuery.trim().toLowerCase();

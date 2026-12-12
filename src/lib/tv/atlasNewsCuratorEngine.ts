@@ -38,7 +38,7 @@ const AR_OUTLET_RE =
   /todo noticias|\btn\b|c5n|la naci[oó]n|ln\+|a24|infobae|cr[oó]nica|telefe|canal 26|eltrece|clar[ií]n|el destape|tv p[uú]blica|argentina|buenos aires|milei|caba|rosario|c[oó]rdoba/i;
 
 const SEEN_NEWS_TODAY_KEY = 'youapp_seen_news_today_v1';
-const MAX_FRESH_INDEX_AGE_MS = 8 * 60 * 60 * 1000;
+const MAX_FRESH_INDEX_AGE_MS = 90 * 60 * 1000; // 90 min: si no hay noticias de los últimos 90 min, refrescar RSS en vivo
 
 function getLocalTodayKey(): string {
   const d = new Date();

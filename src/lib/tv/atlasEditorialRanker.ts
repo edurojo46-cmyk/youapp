@@ -15,7 +15,60 @@ import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
 import { loadPiperProfileConfig, type PiperAgeRange } from '../audio/piperProfileConfig';
+import { getActiveCountryProfile } from '../geo/userCountry';
 import type { ScheduleBlock } from './signalTypes';
+
+/** Ley 14 — Afinidad Local por País (+12 pts): da sabor local a las Ondas sin encerrar nunca al usuario */
+const COUNTRY_AFFINITY_SIGNALS: Record<string, { tags: string[]; re: RegExp }> = {
+  AR: {
+    tags: ['pais:argentina', 'oro-argentina', 'top100-argentina', 'tango-culto', 'folklore-culto', 'cumbia-santafesina', 'cumbia-villera', 'cuarteto', 'cuarteto-cordobes'],
+    re: /\b(argentin|buenos aires|soda stereo|cerati|charly garc|spinetta|fito p|mercedes sosa|le[oó]n gieco|piazzolla|gardel|palmeras|abel pintos|soledad|chango spasiuk|divididos|sumo|patricio rey)\b/i
+  },
+  PE: {
+    tags: ['pais:peru', 'chicha-peru', 'cumbia-chicha'],
+    re: /\b(per[uú]|lima|chicha|los mirlos|juaneco|grupo 5|agua marina|chabuca granda|susana baca|eva ayll[oó]n|gian marco|bareto|armonia 10)\b/i
+  },
+  MX: {
+    tags: ['pais:mexico', 'latam-regional-clasico', 'latam-corridos'],
+    re: /\b(m[eé]xico|mexican|mariachi|ranchera|luis miguel|jos[eé] jos[eé]|juan gabriel|vicente fern[aá]ndez|chavela vargas|natalia lafourcade|caf[eé] tacvba|armando manzanero|los panchos)\b/i
+  },
+  CO: {
+    tags: ['pais:colombia', 'cumbia-colombiana'],
+    re: /\b(colombi|bogot[aá]|cali|medell[ií]n|vallenato|grupo niche|joe arroyo|carlos vives|sonora dinamita|tot[oó] la momposina|shakira)\b/i
+  },
+  CL: {
+    tags: ['pais:chile'],
+    re: /\b(chile|santiago|violeta parra|v[ií]ctor jara|los prisioneros|los bunkers|mon laferte|inti-illimani|camila moreno|nano stern)\b/i
+  },
+  UY: {
+    tags: ['pais:uruguay', 'rioplatense-culto'],
+    re: /\b(uruguay|montevideo|candombe|murga|jaime roos|jorge drexler|ruben rada|eduardo mateo|hugo fattoruso|zitarrosa|fernando cabrera)\b/i
+  },
+  ES: {
+    tags: ['pais:espana', 'flamenco-culto'],
+    re: /\b(espa[ñn]a|madrid|flamenco|serrat|sabina|paco de luc[ií]a|camar[oó]n|mecano|silvia p[eé]rez cruz|el kanka|valeria castro|rosal[ií]a)\b/i
+  },
+  BR: {
+    tags: ['pais:brasil', 'brasil-culto', 'bossa-nova', 'top100-brasil'],
+    re: /\b(brasil|brazil|bossa|mpb|samba|jobim|elis regina|caetano|chico buarque|gilberto gil|gal costa|milton nascimento|jorge ben|rita lee|marisa monte|seu jorge|djavan)\b/i
+  }
+};
+
+export function getLocalCountryAffinityBonus(v: { title?: string; channelTitle?: string; channelName?: string; tags?: string[] }): number {
+  let code = 'AR';
+  try {
+    code = String(getActiveCountryProfile()?.code || 'AR').toUpperCase();
+  } catch {
+    return 0;
+  }
+  const spec = COUNTRY_AFFINITY_SIGNALS[code];
+  if (!spec) return 0;
+  const tags = Array.isArray(v.tags) ? v.tags.map((t) => String(t).toLowerCase()) : [];
+  if (tags.some((t) => spec.tags.includes(t))) return 12;
+  const hay = `${v.title || ''} ${v.channelTitle || v.channelName || ''}`;
+  if (spec.re.test(hay)) return 12;
+  return 0;
+}
 
 const GENZ_URBAN_POP_RE =
   /\b(tini|bizarrap|bzrp|duki|emilia\s+mernes|mar[ií]a\s+becerra|nicki\s+nicole|lali\b|milo\s+j|trueno|tiago\s+pzk|l-gante|bad\s+bunny|karol\s+g|feid|rauw\s+alejandro|peso\s+pluma|quevedo|myke\s+towers|anuel|ozuna|maluma|j\s+balvin|daddy\s+yankee|reggaet[oó]n|perreo|dembow|\btrap\b)\b/i;
@@ -238,9 +291,10 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
   }
 
-  // 4. Puntaje Emocional compuesto (0..100)
+  // 4. Puntaje Emocional compuesto (0..100) + Ley 14 Afinidad Local (+12 pts al país del usuario)
   const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
-  const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4))));
+  const localBonus = getLocalCountryAffinityBonus({ title, channelTitle: ch, tags });
+  const emotionScore = Math.max(0, Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4) + localBonus * 0.75)));
 
   return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, sonicFamily, emotionScore };
 }
@@ -340,6 +394,7 @@ function scoreEditorialCandidate(
   if (CLICKBAIT_OR_NOISE_RE.test(combined)) score -= 40;
   if (LOW_TECH_QUALITY_RE.test(combined)) score -= 45;
   if (isOfficialHighQualityTrack({ title, channelTitle: ch })) score += 24;
+  if (style === 'musica') score += getLocalCountryAffinityBonus({ title, channelTitle: ch, tags: Array.isArray(v.tags) ? v.tags : [] });
   if (dur > 0 && dur < 65) score -= 28;
   // Penalizar exceso de mayúsculas gritonas estilo clickbait
   const letters = title.replace(/[^a-zA-ZÁÉÍÓÚÑáéíóúñ]/g, '');

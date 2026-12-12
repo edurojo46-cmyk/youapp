@@ -89,6 +89,11 @@
   - **`13-17` y `18-29`:** habilita todo el espectro urbano/pop actual combinado con clásicos eternos.
 - Implementación: `isTrackAgeAppropriateForAutoWave` en `src/lib/tv/atlasEditorialRanker.ts`.
 
+### Ley 14 — Identidad Local por País (`+12 pts`, sin encerrar al usuario)
+- Detecta el país activo del usuario (`AR, PE, MX, CO, CL, UY, ES, BR`) vía `getActiveCountryProfile()` y otorga **+12 puntos de afinidad local** a artistas y subgéneros de su tierra en Ondas abiertas o de género amplio (*cumbia, folklore, Música Oro, Tirame una onda*).
+- Nunca bloquea música internacional ni pedidos explícitos de otro país.
+- Implementación: `getLocalCountryAffinityBonus` en `src/lib/tv/atlasEditorialRanker.ts`.
+
 ---
 
 ## Anexo A — Baremo Oficial de Puntuación por Tema (0 a 100)

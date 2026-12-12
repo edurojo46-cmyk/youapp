@@ -273,6 +273,15 @@ const EXPERT_CURATORS: ShelfItem[] = [
     accent: '#38bdf8'
   },
   {
+    id: 'estrenos-mes',
+    title: 'Estrenos del Mes',
+    subtitle: 'Lanzamientos oficiales HD de los últimos 30 días con +700k vistas verificadas y 0 duplicados',
+    badge: 'ESTRENOS +700K',
+    themeQuery: 'estrenos del mes',
+    vaultTag: 'estrenos-del-mes',
+    accent: '#fb7185'
+  },
+  {
     id: 'exp-conciertos',
     title: 'Conciertos & Sets',
     subtitle: '1.291 shows y sets completos en vivo (> 15 min) separados de las señales de canciones',

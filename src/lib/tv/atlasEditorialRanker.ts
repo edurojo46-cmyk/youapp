@@ -87,7 +87,7 @@ export function isTrackAgeAppropriateForAutoWave(
   opts?: { ageRange?: PiperAgeRange; explicitTopic?: string }
 ): boolean {
   const explicit = String(opts?.explicitTopic || '');
-  if (explicit && (GENZ_URBAN_POP_RE.test(explicit) || /\b(urbano|trap|reggaet[oó]n|rap|edad-16-20|edad-21-30)\b/i.test(explicit))) {
+  if (explicit && (GENZ_URBAN_POP_RE.test(explicit) || /\b(urbano|trap|reggaet[oó]n|rap|edad-16-20|edad-21-30|estrenos\s+del\s+mes|estrenos-del-mes)\b/i.test(explicit))) {
     return true;
   }
   let ageRange: PiperAgeRange = opts?.ageRange ?? '';

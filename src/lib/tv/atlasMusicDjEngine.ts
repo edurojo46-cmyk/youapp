@@ -1739,6 +1739,7 @@ const VAULT_THEME_TAG_MAP: Array<{ match: RegExp; label: string; tags: string[] 
   { match: /\b(diamante|indice:diamante|lo mejor de lo mejor)\b/i, label: '💎 Diamante · Lo Mejor de lo Mejor (75–100 pts)', tags: ['indice:diamante'] },
   { match: /\b(musica platino|m[uú]sica platino|musica-platino|platino)\b/i, label: '💎 Música Platino · Top 1.000 Mayor Ratio de Amor', tags: ['musica-platino'] },
   { match: /\b(ratio de amor|ratio-de-amor|love ratio|alta-aprobacion)\b/i, label: '❤️ Ratio de Amor · Top 50 (Mayor % de Me Gusta)', tags: ['ratio-de-amor'] },
+  { match: /\b(estrenos del mes|estrenos-del-mes|lanzamientos del mes|estrenos recientes)\b/i, label: '🔥 Estrenos del Mes · Últimos 30 días (+700k)', tags: ['estrenos-del-mes'] },
   { match: /\b(especialistas 4|especialistas-4|expertos 4|expertos-4)\b/i, label: '🎙️ Especialistas 4 · Alto Impacto Emocional (+700k)', tags: ['especialistas-4'] },
   { match: /\b(produccion|producci[oó]n|especialista-curado|especialistas)\b/i, label: '🧭 Producción · Elegidos por Especialistas', tags: ['especialista-curado'] },
   { match: /\b(solo-piano|solo piano|piano acustico|piano jazz|piano)\b/i, label: '🎹 Solo Piano & Acústico', tags: ['solo-piano', 'clasica-intima'] },

@@ -59,7 +59,7 @@ async function fetchVaultSnapshot(supabaseUrl, supabaseKey) {
     { label: 'musica-diamante', filter: { tags: 'cs.{musica-diamante}' }, pages: 4 },
     { label: 'musica-platino', filter: { tags: 'cs.{musica-platino}' }, pages: 4 },
     { label: 'musica', filter: { tags: 'cs.{musica}' }, pages: 12 },
-    { label: 'generos', filter: { tags: 'ov.{salsa,latam-salsa,cumbia,cumbia-villera,cumbia-santafesina,cumbia-colombiana,cumbia-chicha,cuarteto,folklore,tango,jazz,blues,bolero,bossa-nova,reggae,rock-nacional,soul,trap,urbano}' }, pages: 10 },
+    { label: 'generos', filter: { tags: 'ov.{salsa,latam-salsa,fania-rare,cumbia,cumbia-villera,cumbia-santafesina,cumbia-colombiana,cumbia-chicha,cuarteto,folklore,folklore-culto,tango,tango-culto,jazz,spiritual-jazz,uk-jazz,blues,blues-archivo,bolero,bolero-culto,brasil-culto,bossa-nova,reggae,dub-reggae,rock-nacional,latam-rock-es,oro-argentina,oro-soul,southern-soul,rare-soul,trap,urbano}' }, pages: 12 },
     { label: 'cine-doc', filter: { tags: 'ov.{cine-oro,cine-diamante,cine,documentales}' }, pages: 4 },
     { label: 'noticias', filter: { tags: 'ov.{noticias,livecat-cable-noticias,livecat-tv-de-aire,livecat-internacional}' }, pages: 2 },
     { label: 'deportes', filter: { tags: 'ov.{deportes,futbol,livecat-deportes}' }, pages: 2 }
@@ -115,22 +115,48 @@ const MUSIC_NOISE_RE = /\b(entrevista|interview|reportaje|charla|podcast|reaccio
 const URBAN_INTRUDER_RE = /\b(reggaet[oó]n|perreo|dembow|trap|bad bunny|karol g|feid|rauw alejandro|maluma|j balvin|anuel|ozuna|nicki nicole|duki|bizarrap|bzrp|maria becerra|tini|lali|trueno|wos|quevedo|myke towers|peso pluma|billboard|urban|urbano|bachata urbana)\b/i;
 
 const GENRE_THEME_TAGS = {
-  salsa: ['salsa', 'latam-salsa', 'salsa-clasica', 'salsa-romantica', 'salsa-brava'],
+  salsa: ['salsa', 'latam-salsa', 'fania-rare', 'salsa-clasica', 'salsa-romantica', 'salsa-brava'],
   cumbia: ['cumbia', 'cumbia-villera', 'cumbia-santafesina', 'cumbia-colombiana', 'cumbia-chicha', 'latam-cumbia'],
-  cuarteto: ['cuarteto', 'cuarteto-cordobes'],
+  cuarteto: ['cuarteto', 'cuarteto-cordobes', 'latam-cuarteto'],
   bachata: ['bachata', 'latam-bachata'],
-  bolero: ['bolero', 'boleros', 'latam-bolero'],
-  folklore: ['folklore', 'folclore', 'folklore-argentino', 'folklore-latinoamericano', 'chamame', 'zamba', 'chacarera'],
-  tango: ['tango', 'tango-argentino', 'milonga'],
-  jazz: ['jazz', 'jazz-clasico', 'smooth-jazz', 'bossa-nova'],
-  blues: ['blues', 'blues-rock'],
-  reggae: ['reggae', 'roots-reggae', 'dub'],
-  'rock nacional': ['rock-nacional', 'rock-argentino', 'rock-en-espanol'],
-  rock: ['rock', 'rock-clasico', 'rock-nacional', 'rock-internacional'],
-  soul: ['soul', 'funk', 'rnb', 'motown'],
-  bossa: ['bossa-nova', 'mpb', 'brasil'],
-  chamame: ['chamame', 'folklore', 'litoral'],
-  clasica: ['musica-clasica', 'clasica', 'sinfonica', 'piano']
+  bolero: ['bolero', 'boleros', 'bolero-culto', 'latam-boleros'],
+  folklore: ['folklore', 'folklore-culto', 'latam-folklore', 'folclore'],
+  tango: ['tango', 'tango-culto', 'tango-voces', 'tango-orquestas', 'tango-piazzolla', 'tango-clasicos', 'tango-bandoneon'],
+  jazz: ['jazz', 'spiritual-jazz', 'uk-jazz', 'jazz-funk', 'electronic-jazz', 'europa-este-jazz', 'japan-jazz'],
+  blues: ['blues', 'blues-archivo', 'blues-rock'],
+  reggae: ['reggae', 'dub-reggae', 'roots-reggae'],
+  'rock nacional': ['rock-nacional', 'latam-rock-es', 'oro-argentina', 'top100-argentina', 'rioplatense-culto'],
+  rock: ['rock', 'rock-clasico', 'rock-nacional', 'latam-rock-es'],
+  soul: ['oro-soul', 'southern-soul', 'rare-soul', 'northern-soul', 'latin-soul', 'modern-soul', 'neo-soul', 'deep-funk'],
+  bossa: ['brasil-culto', 'bossa-nova', 'pais:brasil', 'top100-brasil'],
+  chamame: ['folklore-culto', 'folklore', 'chamame'],
+  clasica: ['clasica-intima', 'neoclassical', 'musica-clasica']
+};
+
+const MOOD_TAG_RULES = [
+  { re: /\b(mate|ruta|viaje)\b/i, tags: ['oro-argentina', 'folklore-culto', 'latam-rock-es', 'oro-soul'] },
+  { re: /\b(cocinar|vino|cena|cafe)\b/i, tags: ['brasil-culto', 'bolero-culto', 'jazz', 'oro-soul', 'tango-guitarras'] },
+  { re: /\b(lluvia|nostalg|guitarra|suave|instrumental)\b/i, tags: ['clasica-intima', 'bolero-culto', 'folklore-culto', 'tango-guitarras', 'brasil-culto', 'spiritual-jazz'] },
+  { re: /\b(salsa clasica)\b/i, tags: ['salsa', 'latam-salsa', 'fania-rare'] },
+  { re: /\b(chamame)\b/i, tags: ['folklore-culto', 'folklore'] },
+  { re: /\b(rap urbano)\b/i, tags: ['latam-trap', 'trap-argentino', 'urbano-oro', 'latam-urbano'] }
+];
+
+const COUNTRY_TAG_MAP = {
+  argentina: 'pais:argentina',
+  brasil: 'pais:brasil',
+  mexico: 'pais:mexico',
+  colombia: 'pais:colombia',
+  cuba: 'pais:cuba',
+  espana: 'pais:espana',
+  uruguay: 'pais:uruguay',
+  chile: 'pais:chile',
+  peru: 'pais:peru',
+  japon: 'pais:japon',
+  francia: 'pais:francia',
+  italia: 'pais:italia',
+  'estados unidos': 'pais:estados-unidos',
+  'reino unido': 'pais:reino-unido'
 };
 
 const STRICT_NO_URBAN_GENRES = new Set([
@@ -703,8 +729,37 @@ function simulateAndAuditWave(tc, index) {
       }
     } else {
       const isMusic = route.style === 'musica';
-      const hits = searchIndexByArtistOrPhrase(index, route.topic, { musicOnly: isMusic, limit: 30 });
-      videos = pickWithChannelDiversity(hits, 12, 4);
+      const normTopic = normalizePlain(route.topic);
+      // 1) Chequear si coincide con un clima/subgénero mapeado en atlasMusicDjEngine
+      const moodHit = MOOD_TAG_RULES.find((r) => r.re.test(normTopic));
+      if (moodHit) {
+        const pool = [];
+        const seen = new Set();
+        for (const t of moodHit.tags) {
+          for (const v of index.byTag.get(t) || []) {
+            if (seen.has(v.vid) || v.isNoise) continue;
+            seen.add(v.vid);
+            pool.push(v);
+          }
+        }
+        videos = pickWithChannelDiversity(pool, 12, 2);
+      } else {
+        // 2) Chequear si es un cruce País × Década (tags pais:* + decade-19XXs reales de youapp_index)
+        const decMatch = normTopic.match(/\bde los (50|60|70|80|90|2000)\b/);
+        const countryEntry = Object.entries(COUNTRY_TAG_MAP).find(([k]) => normTopic.includes(k));
+        if (decMatch || countryEntry) {
+          const decTag = decMatch ? (decMatch[1] === '2000' ? 'decade-2000s' : `decade-19${decMatch[1]}s`) : null;
+          const countryTag = countryEntry ? countryEntry[1] : null;
+          const byCountry = countryTag ? (index.byTag.get(countryTag) || []).filter((v) => v.isMusic && !v.isNoise) : [];
+          const byDecade = decTag ? (index.byTag.get(decTag) || []).filter((v) => v.isMusic && !v.isNoise) : [];
+          const both = countryTag && decTag ? byCountry.filter((v) => v.tagSet.has(decTag)) : [];
+          const pool = both.length >= 6 ? both : byCountry.length >= 6 ? byCountry : byDecade;
+          videos = pickWithChannelDiversity(pool, 12, 2);
+        } else {
+          const hits = searchIndexByArtistOrPhrase(index, route.topic, { musicOnly: isMusic, limit: 30 });
+          videos = pickWithChannelDiversity(hits, 12, 4);
+        }
+      }
     }
   }
 

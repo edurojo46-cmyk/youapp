@@ -14,6 +14,7 @@ import {
   type AtlasDraftSignal
 } from './atlasSignalBuilder';
 import type { CustomSignal } from './signalTypes';
+import { applyDjRegulationToScheduleBlocks } from './atlasEditorialRanker';
 import type { PiperAgeRange, PiperGender } from '../audio/piperProfileConfig';
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
@@ -1525,6 +1526,7 @@ export async function buildAgeDjMusicSignal(params: {
     title,
     { subtitle, visibility: 'public' }
   );
+  signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || []);
 
   return {
     signal,
@@ -2361,6 +2363,11 @@ async function fetchHiddenGemsFromVault(params: {
       subtitle: `${sessionLabel} · ${artists.join(' · ')}`,
       visibility: 'public'
     });
+    // Aplicar Reglamento DJ V1 (Calidad + Reloj 1-2-3 + 7 Familias + Δ Energía <= 1) en géneros puros/climas
+    // sin alterar el reloj geográfico propio de Música Diamante (cuando !resolvedTheme)
+    if (resolvedTheme) {
+      signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || []);
+    }
     signal.schedule = await interleaveRepeaterPodcasts12x1(signal.schedule || [], {
       signalName: signalTitle,
       prompt: sessionLabel
@@ -3242,6 +3249,7 @@ export async function buildGenerationalBridgeDjSignal(
       ? `${distinctCountries.length} países (${distinctCountries.slice(0, 4).join(', ')})`
       : 'todo el mundo';
 
+  schedule = applyDjRegulationToScheduleBlocks(schedule);
   schedule = await interleaveRepeaterPodcasts12x1(schedule, {
     signalName: `🎛️ DJ Puente · ${mood.label}`,
     prompt: `Puente entre generaciones y ${countriesLabel}`

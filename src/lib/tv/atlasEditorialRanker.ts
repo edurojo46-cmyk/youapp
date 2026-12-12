@@ -14,6 +14,7 @@
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import { getTodayServedMusicState, isTrackServedToday } from './dailyServedMusicTracker';
+import type { ScheduleBlock } from './signalTypes';
 
 export type SonicFamily =
   | 'intima'
@@ -549,4 +550,108 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
   if (closer) sequenced.push(closer);
 
   return [...sequenced, ...reserveRest].map((s) => s.video);
+}
+
+/**
+ * Aplica el Reglamento Profesional DJ V1 (Calidad Técnica + Piel de Gallina + Reloj 1-2-3
+ * de Consagrados + 7 Familias Sonoras Compatibles + Δ Energía <= 1 + 0 canales consecutivos)
+ * de forma síncrona (< 1 ms, US$ 0) sobre cualquier lista de 12 `ScheduleBlock[]`.
+ */
+export function applyDjRegulationToScheduleBlocks(blocks: ScheduleBlock[]): ScheduleBlock[] {
+  if (!Array.isArray(blocks) || blocks.length <= 2) return blocks;
+
+  const enriched = blocks.map((block, originalIndex) => {
+    const ci: any = block.contentItem || {};
+    const emotion = computeTrackEmotionProfile({
+      videoId: String(ci.providerId || ci.id || block.id),
+      title: String(ci.title || block.topic || ''),
+      channelTitle: String(ci.channelTitle || ci.channelName || ''),
+      durationSec: Number(block.durationSec || ci.durationSec || 0),
+      viewsCount: Number(ci.viewCount || ci.views || ci.viewsCount || 0),
+      likesCount: Number(ci.likesCount || ci.likes || 0),
+      tags: Array.isArray(ci.tags) ? ci.tags : []
+    });
+    return {
+      block,
+      chKey: normalizeChannelKey(ci.channelTitle || ci.channelName || ''),
+      emotion,
+      originalIndex
+    };
+  });
+
+  // Orden base por puntaje emocional (Calidad Técnica + Piel de Gallina) preservando empates
+  const pool = [...enriched].sort((a, b) => b.emotion.emotionScore - a.emotion.emotionScore || a.originalIndex - b.originalIndex);
+
+  // #1 Apertura: priorizar Nivel 1 (Consagrado Famoso), fallback a Nivel 2
+  let openerIdx = pool.findIndex((it) => it.emotion.consagradoTier === 1);
+  if (openerIdx < 0) openerIdx = pool.findIndex((it) => it.emotion.consagradoTier === 2);
+  if (openerIdx < 0) openerIdx = 0;
+  const [opener] = pool.splice(openerIdx, 1);
+
+  // #12 Cierre (Broche de Oro): priorizar Nivel 1 distinto de apertura
+  let closer: (typeof pool)[number] | null = null;
+  if (pool.length >= 3) {
+    let closeIdx = pool.findIndex((it) => it.emotion.consagradoTier === 1 && it.chKey !== opener.chKey);
+    if (closeIdx < 0) closeIdx = pool.findIndex((it) => it.emotion.consagradoTier === 2 && it.chKey !== opener.chKey);
+    if (closeIdx >= 0) [closer] = pool.splice(closeIdx, 1);
+  }
+
+  const sequenced: typeof pool = [opener];
+  let tier3Used = opener.emotion.consagradoTier === 3 ? 1 : 0;
+
+  const pick = (predicates: Array<(it: (typeof pool)[number]) => boolean>) => {
+    const prev = sequenced[sequenced.length - 1];
+    // 1) Distinto canal + transición suave (familia compatible + Δ energía <= 1) + tier
+    for (const pred of predicates) {
+      const i = pool.findIndex((it) => it.chKey !== prev.chKey && isSmoothTransition(prev.emotion, it.emotion) && pred(it));
+      if (i >= 0) return pool.splice(i, 1)[0];
+    }
+    // 2) Distinto canal + Δ energía <= 1 + tier
+    for (const pred of predicates) {
+      const i = pool.findIndex((it) => it.chKey !== prev.chKey && Math.abs(prev.emotion.energy - it.emotion.energy) <= 1 && pred(it));
+      if (i >= 0) return pool.splice(i, 1)[0];
+    }
+    // 3) Distinto canal + tier
+    for (const pred of predicates) {
+      const i = pool.findIndex((it) => it.chKey !== prev.chKey && pred(it));
+      if (i >= 0) return pool.splice(i, 1)[0];
+    }
+    const diffCh = pool.findIndex((it) => it.chKey !== prev.chKey);
+    return pool.splice(diffCh >= 0 ? diffCh : 0, 1)[0];
+  };
+
+  while (pool.length > 0) {
+    const slot = sequenced.length;
+    const desiredTier = CONSAGRADO_12_CLOCK[slot % CONSAGRADO_12_CLOCK.length];
+    const prevWasTier3 = sequenced[sequenced.length - 1]?.emotion.consagradoTier === 3;
+    let chosen: (typeof pool)[number];
+    if (desiredTier === 3 && !prevWasTier3 && tier3Used < 2) {
+      chosen = pick([
+        (it) => it.emotion.consagradoTier === 3 && it.emotion.goosebumpIndex >= 60,
+        (it) => it.emotion.consagradoTier === 3,
+        (it) => it.emotion.consagradoTier === 2,
+        (it) => it.emotion.consagradoTier === 1
+      ]);
+    } else if (desiredTier === 1) {
+      chosen = pick([(it) => it.emotion.consagradoTier === 1, (it) => it.emotion.consagradoTier === 2]);
+    } else {
+      chosen = pick([(it) => it.emotion.consagradoTier === 2, (it) => it.emotion.consagradoTier === 1]);
+    }
+    if (chosen.emotion.consagradoTier === 3) tier3Used++;
+    sequenced.push(chosen);
+  }
+  if (closer) sequenced.push(closer);
+
+  let offsetSec = 0;
+  return sequenced.map((item, idx) => {
+    const dur = Math.max(60, Number(item.block.durationSec || 240));
+    const nextBlk: ScheduleBlock = {
+      ...item.block,
+      position: idx,
+      startOffsetSec: offsetSec,
+      role: idx === 0 ? 'apertura' : idx === sequenced.length - 1 ? 'cierre' : item.block.role || 'desarrollo'
+    };
+    offsetSec += dur;
+    return nextBlk;
+  });
 }

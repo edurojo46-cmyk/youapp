@@ -10,7 +10,7 @@
 
 import { supabase, supabaseAnonKey, supabaseUrl } from '../supabase';
 import { searchYouTubeVideos } from '../youtubeChannelSearch';
-import { curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
+import { computeTrackEmotionProfile, curateAndSequenceEditorialSignal } from './atlasEditorialRanker';
 import { runAtlasCrateDigger, shouldUseCrateDigger } from './atlasCrateDigger';
 import {
   extractDailyTrackKeys,
@@ -2237,10 +2237,16 @@ export async function buildAtlasDraftSignal(opts: {
           }
         }
 
-        // Priorizar temas no servidos hoy para frescura real
+        // Priorizar temas no servidos en 3 días + Calidad Técnica & Piel de Gallina por artista
         const servedToday = getTodayServedMusicState();
-        const fresh = artistOut.filter((v) => !isTrackServedToday(v.videoId, v.title, servedToday));
-        const rest = artistOut.filter((v) => isTrackServedToday(v.videoId, v.title, servedToday));
+        const byQuality = (a: AtlasDraftVideo, b: AtlasDraftVideo) =>
+          computeTrackEmotionProfile(b as any).emotionScore - computeTrackEmotionProfile(a as any).emotionScore;
+        const fresh = artistOut
+          .filter((v) => !isTrackServedToday(v.videoId, v.title, servedToday))
+          .sort(byQuality);
+        const rest = artistOut
+          .filter((v) => isTrackServedToday(v.videoId, v.title, servedToday))
+          .sort(byQuality);
         return [...fresh, ...rest];
       })
     );

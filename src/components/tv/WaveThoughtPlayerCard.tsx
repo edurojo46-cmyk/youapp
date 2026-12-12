@@ -40,8 +40,10 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
     if (data.speakWithAntonia && data.text) {
       // Dar margen extra por si la frase tarda unos segundos más en leerse
       window.clearTimeout(fallbackTimer);
-      fallbackTimer = window.setTimeout(finishOnce, Math.max(totalMs, 15000));
-      void speakPiperHostLine(data.text, true).then(() => {
+      fallbackTimer = window.setTimeout(finishOnce, Math.max(totalMs, 18000));
+      const cleanBody = data.text.replace(/[.!?…\s]+$/g, '');
+      const spokenLine = `${cleanBody}. Seguimos al aire.`;
+      void speakPiperHostLine(spokenLine, true).then(() => {
         window.setTimeout(finishOnce, 700);
       });
     }
@@ -72,7 +74,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
         overflow: 'hidden'
       }}
       role="region"
-      aria-label="Onda Escrita"
+      aria-label="Tu Onda en Escrita"
     >
       <div
         style={{
@@ -91,7 +93,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
         }}
       >
         <Sparkles size={12} />
-        <span>ONDA ESCRITA</span>
+        <span>TU ONDA EN ESCRITA</span>
       </div>
 
       <blockquote

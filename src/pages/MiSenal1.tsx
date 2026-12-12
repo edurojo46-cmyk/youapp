@@ -930,7 +930,7 @@ export default function MiSenal1() {
       preservePlayback: true
     });
     setThoughtInsertAfterId(null);
-    setCuratedToast('✨ Onda escrita agregada entre tus videos (tocála para verla ahora).');
+    setCuratedToast('✨ Tu Onda en Escrita agregada entre tus videos (tocála para verla ahora).');
   };
 
   const handleRemoveWaveThought = (blockId: string) => {
@@ -944,7 +944,7 @@ export default function MiSenal1() {
       { ...liveSig, schedule: nextSchedule, updated_at: new Date().toISOString() } as any,
       { saveToOwn: false, preservePlayback: true }
     );
-    setCuratedToast('Onda escrita quitada de la grilla.');
+    setCuratedToast('Tu Onda en Escrita quitada de la grilla.');
   };
   const studioSwipeStartYRef = useRef<number | null>(null);
 
@@ -6668,7 +6668,7 @@ export default function MiSenal1() {
                     setThoughtInsertAfterId(currentBlock?.id || null);
                     setThoughtComposerOpen(true);
                   }}
-                  title="Insertar una Onda Escrita (pensamiento con plantilla) entre dos videos"
+                  title="Insertar Tu Onda en Escrita (pensamiento con plantilla) entre dos videos"
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -6687,7 +6687,7 @@ export default function MiSenal1() {
                   }}
                 >
                   <Sparkles size={11} color="#38bdf8" />
-                  <span>+ Escrita</span>
+                  <span>Tu Onda en Escrita</span>
                 </button>
               </div>
             </div>
@@ -7414,11 +7414,11 @@ export default function MiSenal1() {
                                   }}
                                 >
                                   <Sparkles size={11} />
-                                  {isCurrent ? 'EN PANTALLA · ONDA ESCRITA' : 'ONDA ESCRITA'}
+                                  {isCurrent ? 'EN PANTALLA · TU ONDA EN ESCRITA' : 'TU ONDA EN ESCRITA'}
                                 </span>
                                 <button
                                   type="button"
-                                  aria-label="Quitar Onda escrita"
+                                  aria-label="Quitar Tu Onda en Escrita"
                                   title="Quitar de la grilla"
                                   onClick={(e) => {
                                     e.stopPropagation();

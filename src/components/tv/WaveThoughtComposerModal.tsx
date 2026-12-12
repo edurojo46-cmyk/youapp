@@ -46,7 +46,7 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Agregar Onda Escrita"
+      aria-label="Agregar Tu Onda en Escrita"
       onClick={onClose}
       style={{
         position: 'fixed',
@@ -82,7 +82,7 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={17} color="#38bdf8" />
             <div>
-              <strong style={{ fontSize: '15px', display: 'block' }}>Onda Escrita · Pensamiento</strong>
+              <strong style={{ fontSize: '15px', display: 'block' }}>Tu Onda en Escrita · Pensamiento</strong>
               <span style={{ fontSize: '11.5px', color: '#94a3b8' }}>
                 {afterTitle
                   ? `Aparecerá después de «${afterTitle.slice(0, 40)}»`
@@ -149,7 +149,7 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
               letterSpacing: '0.03em'
             }}
           >
-            — {authorName} · ONDA ESCRITA
+            — {authorName} · TU ONDA EN ESCRITA
           </span>
         </div>
 
@@ -242,7 +242,7 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             onChange={(e) => setSpeakWithAntonia(e.target.checked)}
           />
           <Volume2 size={14} color="#38bdf8" />
-          <span>Que Antonia lo lea en voz alta antes del próximo video</span>
+          <span>Que Antonia lo lea y cierre con «Seguimos al aire»</span>
         </label>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>

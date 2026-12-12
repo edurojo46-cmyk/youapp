@@ -86,8 +86,14 @@ export const useSignalStore = create<SignalState>()(
         if (!signalId) return null;
         const map = get().savedSignalsById || {};
         if (map[signalId]) return map[signalId];
-        return (
+        const fromSaved =
           Object.values(map).find(
+            (s) => s?.id === signalId || (s as any)?.clientSignalId === signalId
+          ) || null;
+        if (fromSaved) return fromSaved;
+        const recents = Array.isArray(get().recentUnsavedSignals) ? get().recentUnsavedSignals : [];
+        return (
+          recents.find(
             (s) => s?.id === signalId || (s as any)?.clientSignalId === signalId
           ) || null
         );

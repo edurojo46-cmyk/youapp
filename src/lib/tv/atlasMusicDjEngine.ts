@@ -1993,7 +1993,12 @@ async function fetchHiddenGemsFromVault(params: {
     const NON_MUSIC_SPOKEN_TAGS = new Set([
       'charla-musica',
       'documental',
+      'cine',
       'cine-oro',
+      'cine-diamante',
+      'pelicula',
+      'pelicula-espanol',
+      'pelicula-verificada',
       'modo:charla',
       'formato:charla',
       'formato:entrevista',
@@ -2005,7 +2010,7 @@ async function fetchHiddenGemsFromVault(params: {
       'yt-unplayable'
     ]);
     const NON_MUSIC_SPOKEN_TITLE_RE =
-      /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|an[aá]lisis\s+de|masterclass|clase\s+magistral)\b/i;
+      /\b(entrevista|interview|reportaje|charla|conversatorio|homenaje\s+a|festeja\s+\d+|volver\s+tango|argentin[ií]sima|boutique\s+del\s+tango|programa\s+completo|documentales?\s+exclusivos?|biograf[ií]a|podcast|rese[ñn]a|an[aá]lisis\s+de|masterclass|clase\s+magistral|hitler|segunda\s+guerra)\b/i;
     // Filtro general de pureza por género: cuando el usuario pide un género específico
     // (salsa, tango, folklore, blues, jazz, bolero, cumbia, cuarteto, rock, etc.),
     // bloquear cruces invasores de reggaetón/trap/urbano y notas de prensa tipo Billboard.
@@ -2017,10 +2022,12 @@ async function fetchHiddenGemsFromVault(params: {
     const URBAN_CROSS_POLLUTION_RE =
       /\b(bad bunny|daddy yankee|anuel|cosculluela|myke towers|residente|arc[aá]ngel|don omar|tego calder[oó]n|ozuna|feid|karol g|j balvin|maluma|rauw alejandro|bizarrap|duki|l-gante|reggaet[oó]n|freestyle|\btrap\b)\b/i;
     const PRESS_CLIP_RE = /\b(billboard|no\.\s*1 with|premi[oó]s?|entrevista|interview|news|podcast)\b/i;
+    const isDiamanteQuery = Boolean(resolvedTheme?.tags.includes('indice:diamante'));
 
     const pureMusicData = rawData.filter((row) => {
       const tags = Array.isArray(row.tags) ? row.tags : [];
       if (tags.some((t) => NON_MUSIC_SPOKEN_TAGS.has(t))) return false;
+      if (isDiamanteQuery && !tags.includes('joya-oculta') && !tags.includes('musica-oro')) return false;
       const titleStr = String(row.title || '');
       const creatorStr = String(row.creator_name || '');
       const hay = `${titleStr} ${creatorStr}`;

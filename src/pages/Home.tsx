@@ -2269,31 +2269,51 @@ export default function Home() {
             </h1>
 
             {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
-              <p
+              <div
                 style={{
-                  margin: '2px auto 0',
+                  margin: '4px auto 2px',
                   width: '100%',
-                  maxWidth: '520px',
-                  padding: '0 8px',
+                  maxWidth: '460px',
+                  padding: '0 14px',
                   boxSizing: 'border-box',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  gap: '3px',
                   textAlign: 'center',
-                  textWrap: 'balance',
-                  fontSize: 'clamp(12px, 3.1vw, 13.5px)',
-                  lineHeight: 1.36,
-                  letterSpacing: '-0.01em',
-                  color: 'rgba(226, 232, 240, 0.82)',
-                  fontWeight: 420,
                   textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
                 }}
               >
-                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 600 }}>
+                <p
+                  style={{
+                    margin: 0,
+                    textWrap: 'balance',
+                    fontSize: 'clamp(12.5px, 3.2vw, 14px)',
+                    lineHeight: 1.32,
+                    letterSpacing: '-0.015em',
+                    color: 'rgba(248, 250, 252, 0.96)',
+                    fontWeight: 600
+                  }}
+                >
                   Una buena canción mejora el mundo. No escuches cualquiera.
-                </span>{' '}
-                Pedile a ATLAS lo que quieras o tocá el disco:{' '}
-                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
-                  creá tu Señal y dejá que tu Onda viaje lejos.
-                </span>
-              </p>
+                </p>
+                <p
+                  style={{
+                    margin: 0,
+                    textWrap: 'balance',
+                    fontSize: 'clamp(11.5px, 2.9vw, 13px)',
+                    lineHeight: 1.36,
+                    letterSpacing: '-0.01em',
+                    color: 'rgba(203, 213, 225, 0.84)',
+                    fontWeight: 420
+                  }}
+                >
+                  Pedile a ATLAS lo que quieras o tocá el disco:{' '}
+                  <span style={{ color: 'rgba(248, 250, 252, 0.94)', fontWeight: 540 }}>
+                    creá tu Señal y dejá que tu Onda viaje lejos.
+                  </span>
+                </p>
+              </div>
             )}
 
             {(atlasTranscript || atlasReplyText) && (
@@ -4109,8 +4129,6 @@ export default function Home() {
           cursor: wait;
         }
         .home-crystal-tile.is-center-gold {
-          width: 102px;
-          height: 86px;
           border-color: rgba(251, 191, 36, 0.32);
           background: linear-gradient(
             160deg,
@@ -4131,8 +4149,6 @@ export default function Home() {
             0 10px 24px rgba(0, 0, 0, 0.28);
         }
         .home-crystal-tile.is-center-diamond {
-          width: 102px;
-          height: 86px;
           border-color: rgba(125, 211, 252, 0.36);
           background: linear-gradient(
             160deg,
@@ -4188,21 +4204,19 @@ export default function Home() {
         }
         @media (max-width: 560px) {
           .home-crystal-tiles {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            width: 100%;
+            max-width: 312px;
+            margin-left: auto;
+            margin-right: auto;
             gap: 8px;
           }
           .home-crystal-tile {
-            width: 84px;
-            height: 74px;
+            width: 100%;
+            height: 76px;
             border-radius: 17px;
-            gap: 7px;
-          }
-          .home-crystal-tile.is-center-gold {
-            width: 90px;
-            height: 78px;
-          }
-          .home-crystal-tile.is-center-diamond {
-            width: 90px;
-            height: 78px;
+            gap: 6px;
           }
           .home-crystal-label {
             font-size: 10.5px;

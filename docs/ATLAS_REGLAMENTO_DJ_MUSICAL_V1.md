@@ -1,0 +1,82 @@
+# ATLAS / YOUAPP — Reglamento Profesional de DJ & Director Musical (V1)
+
+- **Estado:** VIGENTE · Aprobado por Dirección (Usuario)
+- **Fecha:** 2026-12-11
+- **Presupuesto operativo:** US\$ 0 · **0 cuota IA** · **0 cuota YouTube API**
+- **Alcance:** Todas las Ondas musicales, Radio 24/7, Mi Señal, Inicio, Resonancia y Bóvedas curadas de YOUAPP TV.
+
+---
+
+## Las 12 Leyes Inviolables del DJ Profesional ATLAS
+
+### Ley 1 — Pureza de Género (Cero Intrusos)
+- Cuando el usuario pide un género específico (*salsa, bolero, folklore, tango, jazz, blues, rock nacional, soul, bossa, reggae, cumbia, cuarteto*), **100 % de los temas deben pertenecer a ese género**.
+- Prohibida la contaminación cruzada de urbano/reggaetón/trap/dembow/Billboard dentro de géneros clásicos.
+- Implementación: `src/lib/tv/atlasMusicDjEngine.ts` + limpieza periódica de bóveda con `scripts/qa/atlas-vault-purity-surgeon.mjs`.
+
+### Ley 2 — Reloj 1-2-3 de Consagrados (Anti-Aburrimiento)
+- Todos los temas pertenecen a artistas consagrados o grabaciones de calidad editorial (cero relleno amateur), calibrados en **3 niveles de familiaridad**:
+  - **Nivel 1 — Consagrado Famoso** (`>= 3M` vistas / himno inconfundible): **5 temas (42 %)**.
+  - **Nivel 2 — Consagrado No Tan Famoso** (`250k – 3M` vistas / clásico querido, lado B de oro): **5 temas (42 %)**.
+  - **Nivel 3 — Consagrado No Famoso / Joya de Culto** (`< 250k` vistas + alto `likes/views` o sello de culto): **máximo 2 temas (16 %)**.
+- **Secuencia obligatoria de 12 puestos:** `1 · 2 · 1 · 3 · 2 · 1 · 2 · 3 · 1 · 2 · 2 · 1`.
+- **Reglas duras:** los puestos **#1 (Apertura)** y **#12 (Cierre)** priorizan siempre **Nivel 1**; **Nivel 3** aparece solo en **#4 y #8** y **NUNCA van dos Nivel 3 seguidos**.
+- Implementación: `CONSAGRADO_12_CLOCK` en `src/lib/tv/atlasEditorialRanker.ts`.
+
+### Ley 3 — Cero Cambio Brusco (`Δ Energía ≤ 1` + 7 Familias Sonoras Compatibles)
+- Un tema **nunca** puede saltar más de **1 punto de energía** respecto al anterior (`1..5`). Un lento/íntimo jamás salta directo a Heavy Metal/Punk.
+- **Matriz de 7 Familias Compatibles (`COMPATIBLE_SONIC_FAMILIES`):**
+  1. `intima` (Bolero, Balada, Piano, Canción de Autor) ↔ `intima`, `jazz_soul`, `raiz_sur`.
+  2. `jazz_soul` (Jazz, Blues, Soul, Bossa, MPB, Funk) ↔ `jazz_soul`, `intima`, `raiz_sur`, `rock`, `fiesta_latina`.
+  3. `raiz_sur` (Folklore, Chamamé, Zamba, Tango) ↔ `raiz_sur`, `intima`, `jazz_soul`, `rock`.
+  4. `fiesta_latina` (Salsa, Son, Bachata, Cumbia, Cuarteto) ↔ `fiesta_latina`, `jazz_soul`, `urbana`.
+  5. `rock` (Rock Nacional, Pop-Rock, Rock Clásico, Blues-Rock) ↔ `rock`, `jazz_soul`, `raiz_sur`, `metal_punk`, `urbana`.
+  6. `metal_punk` (Hard Rock, Heavy Metal, Punk) ↔ `metal_punk`, `rock`.
+  7. `urbana` (Reggae, Dub, Hip-Hop, Rap, Trap, Urbano) ↔ `urbana`, `fiesta_latina`, `jazz_soul`, `rock`.
+- Implementación: `isSmoothTransition` en `src/lib/tv/atlasEditorialRanker.ts`.
+
+### Ley 4 — Índice de «Piel de Gallina» & Autenticidad de Versión
+- La calidad real se mide por **amor del público (`likes / views`)**, no solo por vistas masivas.
+- **Bonificación obligatoria:** versiones oficiales, en vivo legendarios, acústicos, Tiny Desk, KEXP, sesiones de estudio, vinilo, remaster, `indice:diamante`, `calidad:oro`.
+- **Prohibidos:** karaoke, covers amateur, shorts (< 65s), reacciones, clickbait, loops de 1/10 horas, entrevistas en medio de una Onda musical y videos con Error 150/101/100 (`embeddable = false`).
+- Implementación: `computeTrackEmotionProfile` en `src/lib/tv/atlasEditorialRanker.ts`.
+
+### Ley 5 — No-Repetición Estricta por 3 Días (72 Horas)
+- **Ningún tema ni video servido o reproducido vuelve a repetirse durante 3 días (72 horas)** para el mismo usuario, sincronizado entre celular y PC (`rolling_3d`).
+- Únicas excepciones: que el usuario pida esa canción exacta por título o que se agote por completo el catálogo de un artista muy pequeño.
+- Además: **máximo 2 videos por canal** y **0 canales consecutivos repetidos** en cada Onda.
+- Implementación: `NO_REPEAT_WINDOW_DAYS = 3` en `src/lib/tv/dailyServedMusicTracker.ts` + `atlasEditorialRanker.ts`.
+
+### Ley 6 — Multi-Artista Equilibrado + Dictado Tolerante (0 IA)
+- Cuando el usuario pide de 2 a 5 artistas (ej. *«Mercedes Sosa y León Gieco»*, *«Soda Stereo, Charly García y Spinetta»*), cada artista se busca por separado y se intercala en **round-robin equilibrado**.
+- El router corrige automáticamente errores fonéticos típicos de dictado por voz (*fito paes, mercede sosa, charly garsia, leon gieko, ceratti, piazzola…*) antes de buscar.
+- Implementación: `correctVoiceArtistTypos` en `src/lib/audio/atlasUnifiedRouter.ts` + bloque multi-artista en `src/lib/tv/atlasSignalBuilder.ts`.
+
+### Ley 7 — Clima, Momento del Día & Obediencia al Usuario
+- El pedido explícito del usuario siempre manda.
+- Los climas cotidianos (*mate, ruta, cocinar, vino, lluvia, guitarra, energía para correr*) y el horario del día (*mañana, tarde, noche*) se mapean a joyas reales de la bóveda sin ser bloqueados por filtros de clima/tránsito.
+- Implementación: `src/lib/audio/atlasUnifiedRouter.ts` + `VAULT_THEME_TAG_MAP` en `src/lib/tv/atlasMusicDjEngine.ts`.
+
+### Ley 8 — Duración Ideal & Cero Trampas
+- En Ondas musicales estándar, se priorizan canciones completas de **2:30 a 10:00 min** (aceptando sesiones/vivos de calidad hasta 60 min solo como cierre o cuando el usuario pide *recital / concierto completo*).
+- Se penalizan fragmentos menores a 65 segundos y compilados interminables de varias horas que congelan el avance de la Onda.
+
+### Ley 9 — Memoria Negativa («Botón Otro» y Salto Rápido)
+- Cuando el usuario toca **«Otro»** en un bloque o saltea un tema rápidamente, ATLAS reemplaza en el acto respetando la misma Onda y registra el rechazo para no volver a insistir con ese video/versión.
+- Implementación: `recordDjTrackFeedback` + `findAtlasReplacementVideo` en `src/lib/tv/atlasMusicDjEngine.ts`.
+
+### Ley 10 — Voz de Radio (Antonia) & «Tu Onda en Escrita»
+- **Antonia** (`aura-2-antonia-es`, US\$ 0) es la voz oficial de radio con diccionario fonético argentino (`atlasPhoneticDictionary.ts`).
+- Cada placa de **Tu Onda en Escrita** intercalada entre videos puede ser leída por Antonia cerrando siempre con **«Seguimos al aire.»**, y viaja serializada en el enlace compartido (`?notes=...`) para que el receptor la vea y escuche exactamente en su posición.
+- Implementación: `WaveThoughtPlayerCard.tsx`, `WaveThoughtComposerModal.tsx`, `atlasSignalBuilder.ts`, `GlobalShareSheet.tsx`.
+
+### Ley 11 — Identidad y Lenguaje Oficial YOUAPP
+- **Onda:** cada viaje curado de 12 bloques.
+- **Mi Señal:** la estación personal del usuario que aloja todas sus Ondas.
+- **Tu Onda en Escrita:** pensamientos/dedicatorias con plantilla editorial entre video y video.
+
+### Ley 12 — Auditoría Automática Obligatoria de 5.000 Ondas (0 Cuota)
+- Toda modificación al motor musical o al router semántico debe pasar antes de producción:
+  1. `node scripts/qa/atlas-wave-trainer-5000.mjs` → **0 crashes**, **Nota global ≥ 90/100**, **Géneros puros 100 %**.
+  2. `npm.cmd run check:guard:full` → **19/19 contratos PASS** + `tsc --noEmit` PASS.
+  3. `npm.cmd run build` → compilación limpia sin errores.

@@ -2253,13 +2253,13 @@ export default function Home() {
                   textShadow: '0 2px 12px rgba(0, 0, 0, 0.35)'
                 }}
               >
-                En YOUAPP cada Onda tiende un{' '}
-                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
-                  puente vivo entre generaciones y lugares
+                <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 600 }}>
+                  Una buena canción mejora el mundo. No escuches cualquiera.
                 </span>
-                , donde dialogan lo que emocionó a tus viejos y lo que hoy te mueve,{' '}
+                <br />
+                Pedile a ATLAS lo que quieras o tocá el disco:{' '}
                 <span style={{ color: 'rgba(248, 250, 252, 0.96)', fontWeight: 560 }}>
-                  para escuchar juntos y descubrir sin límites.
+                  creá tu Señal y dejá que tu Onda viaje lejos.
                 </span>
               </p>
             )}

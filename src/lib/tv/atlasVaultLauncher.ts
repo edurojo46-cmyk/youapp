@@ -100,7 +100,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
 
   const fetchVaultPage = async (offset: number, limit = 250) => {
     const res = await fetch(
-      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,published_at,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
+      `${base}/rest/v1/youapp_index?select=video_id,provider_content_id,title,creator_name,description,thumbnail_url,duration_seconds,views,likes,published_at,tags&provider=eq.youtube&embeddable=eq.true&tags=cs.${encTag}${durFilter}&order=views.desc.nullslast&offset=${offset}&limit=${limit}`,
       {
         headers: {
           apikey: supabaseAnonKey,
@@ -188,6 +188,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
         views: Number(item.views || 0) || undefined,
         likes: Number(item.likes || 0) || undefined,
         tags: Array.isArray(item.tags) ? item.tags : undefined,
+        description: String(item.description || '').trim() || undefined,
         publishedAt: item.published_at || undefined,
         djReason: vault.isMusic && meta ? meta.djReason : undefined
       } as any

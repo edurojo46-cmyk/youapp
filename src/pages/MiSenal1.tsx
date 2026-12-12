@@ -5890,7 +5890,7 @@ export default function MiSenal1() {
                     </div>
                   )}
 
-                  {activeLinerNote && (
+                  {activeLinerNote ? (
                     <div
                       className="ms-atlas-liner-note"
                       style={{
@@ -5904,7 +5904,21 @@ export default function MiSenal1() {
                       <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>🎙️ {activeLinerNote.artist}: </strong>
                       <span>{activeLinerNote.note}</span>
                     </div>
-                  )}
+                  ) : Boolean((ciNow as any)?.description) ? (
+                    <div
+                      className="ms-atlas-liner-note"
+                      style={{
+                        fontSize: 12,
+                        lineHeight: 1.4,
+                        color: 'rgba(241, 245, 249, 0.88)',
+                        flex: '1 1 240px',
+                        minWidth: 0
+                      }}
+                    >
+                      <strong style={{ color: '#6ee7b7', fontWeight: 700 }}>💎 Ficha ATLAS: </strong>
+                      <span>{String((ciNow as any).description)}</span>
+                    </div>
+                  ) : null}
                 </div>
 
                 {(() => {

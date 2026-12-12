@@ -1880,7 +1880,7 @@ async function fetchPublicVaultRows(params: {
   try {
     const base = String(supabaseUrl).trim().replace(/\/+$/, '');
     const qs = new URLSearchParams({
-      select: 'video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views,likes',
+      select: 'video_id,title,creator_name,description,duration_seconds,thumbnail_url,tags,views,likes',
       embeddable: 'eq.true',
       ...(params.overlapsTags?.length ? {} : { tags: 'cs.{joya-oculta}' })
     });
@@ -2324,6 +2324,7 @@ async function fetchHiddenGemsFromVault(params: {
         views: Number((row as any).views || 0) || undefined,
         likes: Number((row as any).likes || 0) || undefined,
         tags: Array.isArray((row as any).tags) ? (row as any).tags : undefined,
+        description: String((row as any).description || '').trim() || undefined,
         role: idx === 0 ? 'apertura' : idx === sequencedRows.length - 1 ? 'cierre' : 'desarrollo',
         djReason: reasonWithBridge
       } as AtlasDraftSignal['videos'][number];
@@ -2363,6 +2364,7 @@ async function fetchHiddenGemsFromVault(params: {
         if (m.views) ci.views = m.views;
         if (m.likes) ci.likes = m.likes;
         if (m.tags) ci.tags = m.tags;
+        if (m.description) ci.description = m.description;
       }
     }
     // Aplicar Reglamento DJ V1 completo (Apertura #1 VEVO/Oficial + 4 consagrados + Alta Calidad + Cierre #12 + Ley 13/14)

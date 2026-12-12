@@ -100,7 +100,9 @@ const VOICE_ARTIST_TYPO_RULES: Array<[RegExp, string]> = [
   [/\bdavid\s+(?:bowi|bawi)\b/gi, 'David Bowie'],
   [/\bfran\s+sinatra\b/gi, 'Frank Sinatra'],
   [/\bluis\s+migel\b/gi, 'Luis Miguel'],
-  [/\bchavela\s+bargas\b/gi, 'Chavela Vargas']
+  [/\bchavela\s+bargas\b/gi, 'Chavela Vargas'],
+  [/\bchango\s+spasi[uo]k?\b/gi, 'Chango Spasiuk'],
+  [/\bla\s+sole\b/gi, 'Soledad Pastorutti']
 ];
 
 export function correctVoiceArtistTypos(input: string): string {

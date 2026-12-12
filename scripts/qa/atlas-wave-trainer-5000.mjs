@@ -191,17 +191,30 @@ function buildMemoryIndex(rows) {
     const views = Number(r?.views || 0);
     const likes = Number(r?.likes || 0);
     const loveRatio = views >= 300 && likes > 0 ? likes / views : 0;
-    const isAuthentic = /\b(en\s+vivo|live|ac[uú]stico|unplugged|tiny\s+desk|kexp|estudio|remaster|oficial|official|vinilo)\b/i.test(`${title} ${channel}`);
+    const combinedRaw = `${title} ${channel}`;
+    const isAuthentic = /\b(en\s+vivo|live|ac[uú]stico|unplugged|tiny\s+desk|kexp|estudio|remaster|oficial|official|vinilo)\b/i.test(combinedRaw);
+    const isHighTech = /(\b4k\b|\b1080p\b|\bhd\b|\bhi-?fi\b|\bremaster(?:ed|izado)?\b|\bofficial\s+(?:video|audio|music\s+video)\b|\b(?:video|audio)\s+oficial\b|\bvevo\b|\s-\s*topic$)/i.test(combinedRaw);
+    const isLowTech = /(\bfancam\b|\bbootleg\b|\bcamrip\b|\bcelular\b|\bdesde\s+el\s+p[uú]blico\b|\bbass\s+boosted\b|\bsped\s+up\b|\b240p\b)/i.test(combinedRaw);
     const goosebump = Math.max(
       0,
       Math.min(
         100,
         52 +
           (loveRatio >= 0.045 ? 30 : loveRatio >= 0.03 ? 22 : loveRatio >= 0.018 ? 12 : views >= 5000 && likes > 0 && loveRatio < 0.007 ? -18 : 0) +
-          (isAuthentic ? 12 : 0)
+          (isAuthentic ? 12 : 0) +
+          (isHighTech ? 12 : 0) +
+          (isLowTech ? -30 : 0)
       )
     );
-    const fameTier = views >= 4_000_000 ? 'himno' : views > 0 && views < 250_000 ? 'joya' : 'clasico';
+    const consagradoTier = views >= 3_000_000 ? 1 : views > 0 && views < 250_000 ? 3 : 2;
+    const fameTier = consagradoTier === 1 ? 'himno' : consagradoTier === 3 ? 'joya' : 'clasico';
+    const energy = /\b(heavy\s+metal|metal\b|punk|metallica|iron\s+maiden|hermetica)\b/i.test(combinedRaw)
+      ? 5
+      : /\b(piano|ambient|nocturn|lento|slow|balada|bolero|ac[uú]stico|unplugged)\b/i.test(combinedRaw)
+        ? 2
+        : /\b(salsa|cumbia|cuarteto|funk|disco|fiesta|carnaval|en\s+vivo|live)\b/i.test(combinedRaw)
+          ? 4
+          : 3;
     const tags = Array.isArray(r?.tags) ? r.tags.map((t) => String(t).toLowerCase()) : [];
     const normTitle = normalizePlain(title);
     const normChannel = normalizePlain(channel);
@@ -217,6 +230,8 @@ function buildMemoryIndex(rows) {
       likes,
       goosebump,
       fameTier,
+      consagradoTier,
+      energy,
       tags,
       tagSet: new Set(tags),
       normTitle,
@@ -362,48 +377,61 @@ function extractRequestedMultiArtists(rawInput) {
   return unique.length >= 2 && unique.length <= 5 ? unique : [];
 }
 
-// Selección con Ritmo de Director: límite por canal + 0 canales consecutivos repetidos
+// Selección con Reglamento DJ V1: Calidad + Piel de Gallina + Reloj 1-2-3 + Δ Energía <= 1 + 0 canales consecutivos
+const CLOCK_123 = [1, 2, 1, 3, 2, 1, 2, 3, 1, 2, 2, 1];
 function pickWithChannelDiversity(candidates, target = 12, maxPerChannel = 3) {
-  const pool = [...candidates];
+  const pool = [...candidates].sort((a, b) => (b.goosebump || 50) - (a.goosebump || 50));
   const out = [];
   const seen = new Set();
   const chCount = new Map();
+  let tier3Used = 0;
 
   while (out.length < target) {
-    const lastCh = out.length > 0 ? out[out.length - 1].normChannel : '';
-    let pickedIdx = -1;
-    // Primero intentar un candidato cuyo canal sea distinto al anterior y respete maxPerChannel
-    for (let i = 0; i < pool.length; i++) {
-      const c = pool[i];
-      if (seen.has(c.vid)) continue;
-      const chKey = c.normChannel || 'unknown';
-      if ((chCount.get(chKey) || 0) >= maxPerChannel) continue;
-      if (lastCh && chKey === lastCh) continue;
-      pickedIdx = i;
-      break;
-    }
-    // Si no hubo distinto al anterior, relajar solo consecutividad manteniendo maxPerChannel
-    if (pickedIdx === -1) {
+    const prev = out.length > 0 ? out[out.length - 1] : null;
+    const lastCh = prev ? prev.normChannel : '';
+    const desiredTier = CLOCK_123[out.length % CLOCK_123.length];
+    const allowTier3 = desiredTier === 3 && (!prev || prev.consagradoTier !== 3) && tier3Used < 2;
+
+    const findCandidate = (requireSmooth, tierCheck) => {
       for (let i = 0; i < pool.length; i++) {
         const c = pool[i];
         if (seen.has(c.vid)) continue;
         const chKey = c.normChannel || 'unknown';
         if ((chCount.get(chKey) || 0) >= maxPerChannel) continue;
-        pickedIdx = i;
-        break;
+        if (lastCh && chKey === lastCh) continue;
+        if (requireSmooth && prev && Math.abs((prev.energy || 3) - (c.energy || 3)) > 1) continue;
+        if (tierCheck && !tierCheck(c)) continue;
+        return i;
       }
+      return -1;
+    };
+
+    let pickedIdx = -1;
+    if (allowTier3) {
+      pickedIdx = findCandidate(true, (c) => c.consagradoTier === 3);
+      if (pickedIdx === -1) pickedIdx = findCandidate(true, (c) => c.consagradoTier === 2);
+    } else if (desiredTier === 1) {
+      pickedIdx = findCandidate(true, (c) => c.consagradoTier === 1);
+      if (pickedIdx === -1) pickedIdx = findCandidate(true, (c) => c.consagradoTier === 2);
+    } else {
+      pickedIdx = findCandidate(true, (c) => c.consagradoTier === 2);
+      if (pickedIdx === -1) pickedIdx = findCandidate(true, (c) => c.consagradoTier === 1);
     }
+    if (pickedIdx === -1) pickedIdx = findCandidate(true, null);
+    if (pickedIdx === -1) pickedIdx = findCandidate(false, null);
     if (pickedIdx === -1) break;
+
     const chosen = pool[pickedIdx];
     seen.add(chosen.vid);
     const chKey = chosen.normChannel || 'unknown';
     chCount.set(chKey, (chCount.get(chKey) || 0) + 1);
+    if (chosen.consagradoTier === 3) tier3Used++;
     out.push(chosen);
   }
 
   // Si faltaron para llegar a target, relajar límite de canal
   if (out.length < target) {
-    for (const c of candidates) {
+    for (const c of pool) {
       if (seen.has(c.vid)) continue;
       seen.add(c.vid);
       out.push(c);
@@ -840,16 +868,22 @@ function simulateAndAuditWave(tc, index) {
     score -= 20;
   }
 
-  // 4) Índice de Emoción de Onda (0..100): apertura fuerte + joyas + 0 canales consecutivos + piel de gallina promedio
+  // 4) Índice de Emoción + Transiciones Suaves (Δ Energía <= 1) + Anti-Aburrimiento (0 dos Nivel 3 seguidos)
   let waveEmotion = 0;
+  let smoothPct = 100;
+  let backToBackTier3 = 0;
   if (videos.length >= 4) {
     const avgGoose = videos.reduce((acc, v) => acc + (v.goosebump || 52), 0) / videos.length;
     const hasGem = videos.some((v) => v.fameTier === 'joya' || (v.goosebump || 0) >= 70);
     const hasHymnOrClassic = videos.some((v) => v.fameTier === 'himno' || v.fameTier === 'clasico');
     let consec = 0;
+    let smoothCount = 0;
     for (let i = 1; i < videos.length; i++) {
       if (videos[i].normChannel && videos[i].normChannel === videos[i - 1].normChannel) consec++;
+      if (Math.abs((videos[i].energy || 3) - (videos[i - 1].energy || 3)) <= 1) smoothCount++;
+      if (videos[i].consagradoTier === 3 && videos[i - 1].consagradoTier === 3) backToBackTier3++;
     }
+    smoothPct = Math.round((smoothCount / (videos.length - 1)) * 100);
     waveEmotion = Math.max(
       0,
       Math.min(
@@ -865,6 +899,8 @@ function simulateAndAuditWave(tc, index) {
     crashed: false,
     score,
     waveEmotion,
+    smoothPct,
+    backToBackTier3,
     routeKind: route.kind,
     videoCount: videos.length,
     intrusosUrbanos,
@@ -901,6 +937,8 @@ async function main() {
   const genreIntruders = new Map();
   let totalScore = 0;
   let totalEmotion = 0;
+  let totalSmooth = 0;
+  let wavesWithBackToBackT3 = 0;
   let emotionCount = 0;
   let passed = 0;
   let crashed = 0;
@@ -911,6 +949,8 @@ async function main() {
     totalScore += res.score;
     if (res.waveEmotion > 0) {
       totalEmotion += res.waveEmotion;
+      totalSmooth += res.smoothPct ?? 100;
+      if ((res.backToBackTier3 || 0) > 0) wavesWithBackToBackT3++;
       emotionCount++;
     }
     if (res.ok) passed++;
@@ -952,6 +992,7 @@ async function main() {
   const tEnd = performance.now();
   const avgScore = +(totalScore / prompts.length).toFixed(2);
   const avgEmotion = emotionCount > 0 ? +(totalEmotion / emotionCount).toFixed(2) : 0;
+  const avgSmoothPct = emotionCount > 0 ? +(totalSmooth / emotionCount).toFixed(2) : 100;
   const passRate = +((passed / prompts.length) * 100).toFixed(2);
 
   const topRouteMismatches = [...routeMismatches.entries()]
@@ -1001,7 +1042,7 @@ async function main() {
   console.log('\n================ RESULTADO AUDITORÍA 5.000 ONDAS ================');
   console.log(`⏱️  Tiempo total: ${report.durationSec}s (simulación 5.000 ondas: ${report.simulationSec}s)`);
   console.log(`📦 Bóveda real auditada: ${rows.length} videos embebibles (0 cuota YT · 0 cuota IA)`);
-  console.log(`🎯 Nota global: ${avgScore}/100 | Índice de Emoción de Onda: ${avgEmotion}/100 | Aprobadas: ${passed}/${prompts.length} (${passRate}%) | Crashes: ${crashed}`);
+  console.log(`🎯 Nota global: ${avgScore}/100 | Índice de Emoción: ${avgEmotion}/100 | Transiciones suaves (ΔE≤1): ${avgSmoothPct}% | Doble Nivel 3 seguido: ${wavesWithBackToBackT3}/${emotionCount} | Aprobadas: ${passed}/${prompts.length} (${passRate}%) | Crashes: ${crashed}`);
   console.log('\n📊 Por familia:');
   for (const [fam, st] of Object.entries(report.byFamily)) {
     console.log(`   - ${fam.padEnd(16)} | ${String(st.count).padStart(4)} ondas | PASS ${String(st.passRatePct).padStart(5)}% | Score ${String(st.avgScore).padStart(5)} | >=12 vid: ${st.full12} | 0 vid: ${st.empty0}`);

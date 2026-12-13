@@ -211,45 +211,51 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
       <style>{`
         .rokola-pull-dock {
           position: fixed;
-          left: 50%;
-          bottom: calc(10px + env(safe-area-inset-bottom, 0px));
-          transform: translateX(-50%);
+          left: 0;
+          right: 0;
+          bottom: 0;
+          width: 100%;
           z-index: 42;
           pointer-events: auto;
         }
         .rokola-pull-tab {
+          width: 100%;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 5px;
-          padding: 7px 18px 9px;
-          border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          background: rgba(12, 16, 26, 0.82);
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
+          justify-content: center;
+          gap: 6px;
+          padding: 9px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+          border-radius: 20px 20px 0 0;
+          border: none;
+          border-top: 1px solid rgba(255, 255, 255, 0.16);
+          background: linear-gradient(180deg, rgba(16, 22, 36, 0.92) 0%, rgba(8, 12, 22, 0.98) 100%);
+          backdrop-filter: blur(22px);
+          -webkit-backdrop-filter: blur(22px);
           color: #f1f5f9;
           cursor: pointer;
-          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(56, 189, 248, 0.08) inset;
-          transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+          box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.52), 0 1px 0 rgba(56, 189, 248, 0.16) inset;
+          transition: background 0.2s ease, border-color 0.2s ease;
           touch-action: pan-y;
         }
         .rokola-pull-tab:hover {
-          transform: translateY(-2px);
-          border-color: rgba(56, 189, 248, 0.42);
-          background: rgba(15, 23, 38, 0.92);
+          border-top-color: rgba(56, 189, 248, 0.45);
+          background: linear-gradient(180deg, rgba(20, 30, 48, 0.96) 0%, rgba(10, 15, 28, 0.99) 100%);
         }
         .rokola-pull-grip {
-          width: 30px;
-          height: 3px;
+          width: 42px;
+          height: 4px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.34);
+          background: rgba(255, 255, 255, 0.36);
         }
         .rokola-pull-row {
-          display: inline-flex;
+          width: 100%;
+          max-width: 720px;
+          display: flex;
           align-items: center;
-          gap: 7px;
-          font-size: 0.78rem;
+          justify-content: center;
+          gap: 8px;
+          font-size: 0.84rem;
           line-height: 1;
         }
         .rokola-pull-disc {
@@ -289,15 +295,14 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           right: 0;
           bottom: 0;
           z-index: 65;
-          max-width: 760px;
-          margin: 0 auto;
+          width: 100%;
           max-height: 78vh;
           display: flex;
           flex-direction: column;
-          border-radius: 26px 26px 0 0;
-          border: 1px solid rgba(255, 255, 255, 0.14);
-          border-bottom: none;
-          background: linear-gradient(180deg, rgba(14, 19, 32, 0.97) 0%, rgba(8, 11, 20, 0.99) 100%);
+          border-radius: 24px 24px 0 0;
+          border: none;
+          border-top: 1px solid rgba(255, 255, 255, 0.16);
+          background: linear-gradient(180deg, rgba(14, 19, 32, 0.98) 0%, rgba(8, 11, 20, 0.995) 100%);
           backdrop-filter: blur(24px);
           -webkit-backdrop-filter: blur(24px);
           box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.65);

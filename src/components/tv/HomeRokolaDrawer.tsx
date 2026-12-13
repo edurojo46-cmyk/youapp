@@ -1,47 +1,124 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronUp, Disc3, Sparkles } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Dices,
+  Disc3,
+  Layers,
+  Play,
+  Search,
+  Sparkles
+} from 'lucide-react';
 
 export interface RokolaGenreOption {
+  code: string;
   themeKey: string;
   label: string;
   subtitle: string;
-  accent?: 'cyan' | 'warm' | 'default';
+  accent?: 'cyan' | 'default';
 }
 
 export const ROKOLA_GENRES: RokolaGenreOption[] = [
-  { themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español' },
-  { themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla' },
-  { themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latinoamericana' },
-  { themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta' },
-  { themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica' },
-  { themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos' },
-  { themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español' },
-  { themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas' },
-  { themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro' },
-  { themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove' },
-  { themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río' },
-  { themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica' },
-  { themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual' },
-  { themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma' },
-  { themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan' },
-  { themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan' }
+  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español' },
+  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla' },
+  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latinoamericana' },
+  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta' },
+  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica' },
+  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos' },
+  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español' },
+  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas' },
+  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro' },
+  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove' },
+  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río' },
+  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica' },
+  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual' },
+  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma' },
+  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan' },
+  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan' }
 ];
+
+// Sonido mecánico cálido de ficha/selector de rokola (Web Audio API · 0 KB · US$ 0)
+let sharedAudioCtx: AudioContext | null = null;
+function playRokolaSound(kind: 'tick' | 'select' | 'launch'): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const AudioCtor =
+      window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtor) return;
+    if (!sharedAudioCtx) sharedAudioCtx = new AudioCtor();
+    if (sharedAudioCtx.state === 'suspended') {
+      void sharedAudioCtx.resume().catch(() => undefined);
+    }
+    const ctx = sharedAudioCtx;
+    const now = ctx.currentTime;
+
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+
+    if (kind === 'tick') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.032);
+      gain.gain.setValueAtTime(0.055, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.035);
+      osc.start(now);
+      osc.stop(now + 0.038);
+      return;
+    }
+
+    if (kind === 'select') {
+      // Clic mecánico de botón de rokola + eco cálido
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.exponentialRampToValueAtTime(990, now + 0.07);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.12);
+      return;
+    }
+
+    // 'launch': acorde breve de moneda cayendo en rokola (2 tonos)
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(587.33, now); // D5
+    osc.frequency.setValueAtTime(880, now + 0.065); // A5
+    gain.gain.setValueAtTime(0.11, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.start(now);
+    osc.stop(now + 0.23);
+  } catch {
+    // silencioso si el navegador bloquea audio antes del gesto
+  }
+}
 
 interface HomeRokolaDrawerProps {
   loading?: boolean;
   onSelectGenre: (genre: RokolaGenreOption) => void;
+  onLaunchMix?: (genres: RokolaGenreOption[]) => void;
+  onSearchArtist?: (query: string) => void;
 }
 
 export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   loading = false,
-  onSelectGenre
+  onSelectGenre,
+  onLaunchMix,
+  onSearchArtist
 }) => {
   const [open, setOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [mixMode, setMixMode] = useState(false);
+  const [selectedMixKeys, setSelectedMixKeys] = useState<string[]>([]);
+  const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
+  const [artistQuery, setArtistQuery] = useState('');
+
   const touchStartYRef = useRef<number | null>(null);
   const swipeHandledRef = useRef(false);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
+  const rouletteTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -55,6 +132,14 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   useEffect(() => {
     if (!loading) setActiveKey(null);
   }, [loading]);
+
+  useEffect(() => {
+    return () => {
+      if (rouletteTimerRef.current !== null) {
+        window.clearTimeout(rouletteTimerRef.current);
+      }
+    };
+  }, []);
 
   // Bloquear scroll del fondo mientras el cajón está desplegado
   useEffect(() => {
@@ -78,6 +163,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     if (!open && swipeUpPx >= 10) {
       swipeHandledRef.current = true;
       touchStartYRef.current = null;
+      playRokolaSound('tick');
       setOpen(true);
     } else if (open && swipeUpPx <= -14) {
       swipeHandledRef.current = true;
@@ -95,10 +181,11 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
       swipeHandledRef.current = false;
       return;
     }
+    if (!open) playRokolaSound('tick');
     setOpen((v) => !v);
   };
 
-  // Permitir cerrar deslizando hacia abajo también desde la parte superior de la grilla de géneros
+  // Permitir cerrar deslizando hacia abajo también desde la parte superior de la grilla
   const handleBodyTouchStart = (e: React.TouchEvent) => {
     if (!open) return;
     const el = bodyScrollRef.current;
@@ -122,10 +209,80 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   };
 
   const handlePick = (genre: RokolaGenreOption) => {
-    if (loading) return;
+    if (loading || rouletteIdx !== null) return;
+    if (mixMode) {
+      playRokolaSound('select');
+      setSelectedMixKeys((prev) => {
+        if (prev.includes(genre.themeKey)) {
+          return prev.filter((k) => k !== genre.themeKey);
+        }
+        if (prev.length >= 3) {
+          return [...prev.slice(1), genre.themeKey];
+        }
+        return [...prev, genre.themeKey];
+      });
+      return;
+    }
+    playRokolaSound('launch');
     setActiveKey(genre.themeKey);
     setOpen(false);
     onSelectGenre(genre);
+  };
+
+  const handleTriggerMix = () => {
+    if (loading || selectedMixKeys.length === 0) return;
+    const picked = ROKOLA_GENRES.filter((g) => selectedMixKeys.includes(g.themeKey));
+    if (picked.length === 0) return;
+    playRokolaSound('launch');
+    setOpen(false);
+    setSelectedMixKeys([]);
+    setMixMode(false);
+    if (picked.length === 1 || !onLaunchMix) {
+      onSelectGenre(picked[0]);
+      return;
+    }
+    onLaunchMix(picked);
+  };
+
+  const handleRoulette = () => {
+    if (loading || rouletteIdx !== null) return;
+    setMixMode(false);
+    setSelectedMixKeys([]);
+    const totalSteps = 9;
+    let step = 0;
+    const finalIdx = Math.floor(Math.random() * ROKOLA_GENRES.length);
+
+    const runStep = () => {
+      if (step < totalSteps) {
+        const idx = (finalIdx + step * 3 + Math.floor(Math.random() * 4)) % ROKOLA_GENRES.length;
+        setRouletteIdx(idx);
+        playRokolaSound('tick');
+        step++;
+        const delay = 55 + step * 14;
+        rouletteTimerRef.current = window.setTimeout(runStep, delay);
+      } else {
+        setRouletteIdx(finalIdx);
+        playRokolaSound('launch');
+        const winner = ROKOLA_GENRES[finalIdx];
+        rouletteTimerRef.current = window.setTimeout(() => {
+          setRouletteIdx(null);
+          setActiveKey(winner.themeKey);
+          setOpen(false);
+          onSelectGenre(winner);
+        }, 240);
+      }
+    };
+    runStep();
+  };
+
+  const handleArtistSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = artistQuery.trim();
+    if (!clean || loading) return;
+    playRokolaSound('launch');
+    setArtistQuery('');
+    setOpen(false);
+    onSearchArtist?.(clean);
   };
 
   const drawerUi = (
@@ -159,12 +316,16 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           <span className="rokola-bar-row">
             <span className="rokola-bar-left">
               <span className="rokola-bar-icon" aria-hidden="true">
-                <Disc3 size={16} />
+                <Disc3 size={17} className="rokola-vinyl-spin" />
               </span>
               <span className="rokola-bar-texts">
                 <span className="rokola-bar-title">Rokola</span>
                 <span className="rokola-bar-sub">
-                  {open ? 'Tocá un género para armar tu Onda' : 'Deslizá hacia arriba · Elegí tu género'}
+                  {open
+                    ? mixMode
+                      ? 'Elegí 2 o 3 fichas para mezclar tu Onda'
+                      : 'Elegí tu ficha, tirá azar o buscá un artista'
+                    : 'Deslizá hacia arriba · Elegí tu género'}
                 </span>
               </span>
             </span>
@@ -183,21 +344,100 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           onTouchMove={handleBodyTouchMove}
           onTouchEnd={handleBarTouchEnd}
         >
+          {/* Barra superior de herramientas de Rokola: Buscador + Mezclar + Azar */}
+          <div className="rokola-toolbar">
+            {onSearchArtist && (
+              <form className="rokola-search-form" onSubmit={handleArtistSubmit}>
+                <Search size={14} className="rokola-search-ic" aria-hidden="true" />
+                <input
+                  type="text"
+                  className="rokola-search-input"
+                  value={artistQuery}
+                  onChange={(e) => setArtistQuery(e.target.value)}
+                  placeholder="O escribí un artista (Charly, Sade, Piazzolla…)"
+                  tabIndex={open ? 0 : -1}
+                  disabled={loading}
+                />
+                {artistQuery.trim().length > 0 && (
+                  <button
+                    type="submit"
+                    className="rokola-search-go"
+                    aria-label="Armar onda con este artista"
+                  >
+                    <Play size={12} fill="currentColor" />
+                  </button>
+                )}
+              </form>
+            )}
+
+            <div className="rokola-tool-actions">
+              <button
+                type="button"
+                className={`rokola-tool-btn ${mixMode ? 'is-active' : ''}`}
+                tabIndex={open ? 0 : -1}
+                disabled={loading || rouletteIdx !== null}
+                onClick={() => {
+                  playRokolaSound('tick');
+                  setMixMode((v) => {
+                    if (v) setSelectedMixKeys([]);
+                    return !v;
+                  });
+                }}
+                title="Combinar 2 o 3 géneros en una misma Onda"
+              >
+                <Layers size={13} />
+                <span>{mixMode ? 'Mezclando' : 'Mezclar'}</span>
+              </button>
+
+              <button
+                type="button"
+                className={`rokola-tool-btn ${rouletteIdx !== null ? 'is-active' : ''}`}
+                tabIndex={open ? 0 : -1}
+                disabled={loading || rouletteIdx !== null}
+                onClick={handleRoulette}
+                title="Tirar ficha al azar en la Rokola"
+              >
+                <Dices size={13} />
+                <span>Azar</span>
+              </button>
+            </div>
+          </div>
+
           <div className="rokola-genre-grid">
-            {ROKOLA_GENRES.map((genre) => {
+            {ROKOLA_GENRES.map((genre, idx) => {
               const isBusy = loading && activeKey === genre.themeKey;
               const isCyan = genre.accent === 'cyan';
+              const isSelectedMix = mixMode && selectedMixKeys.includes(genre.themeKey);
+              const isRouletteLit = rouletteIdx === idx;
               return (
                 <button
                   key={genre.themeKey}
                   type="button"
                   tabIndex={open ? 0 : -1}
-                  className={`rokola-genre-card ${isCyan ? 'is-cyan' : ''} ${isBusy ? 'is-busy' : ''}`}
+                  className={[
+                    'rokola-genre-card',
+                    isCyan ? 'is-cyan' : '',
+                    isBusy ? 'is-busy' : '',
+                    isSelectedMix ? 'is-mix-picked' : '',
+                    isRouletteLit ? 'is-roulette' : ''
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   disabled={loading}
                   onClick={() => handlePick(genre)}
                 >
+                  <span className="rokola-card-top">
+                    <span className="rokola-code-pill">{genre.code}</span>
+                    {isSelectedMix && (
+                      <span className="rokola-mix-check" aria-hidden="true">
+                        <Check size={11} strokeWidth={3} />
+                      </span>
+                    )}
+                    {!isSelectedMix && isCyan && (
+                      <Sparkles size={12} className="rokola-genre-spark" aria-hidden="true" />
+                    )}
+                  </span>
                   <span className="rokola-genre-name">
-                    {isCyan && <Sparkles size={13} className="rokola-genre-spark" />}
                     {isBusy ? 'Armando…' : genre.label}
                   </span>
                   <span className="rokola-genre-sub">{genre.subtitle}</span>
@@ -205,10 +445,41 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
               );
             })}
           </div>
+
+          {/* Barra flotante para lanzar la mezcla cuando hay fichas seleccionadas */}
+          {mixMode && selectedMixKeys.length > 0 && (
+            <div className="rokola-mix-footer">
+              <button
+                type="button"
+                className="rokola-mix-launch-btn"
+                disabled={loading}
+                onClick={handleTriggerMix}
+              >
+                <Play size={14} fill="currentColor" />
+                <span>
+                  Lanzar mezcla ({selectedMixKeys.length}/3):{' '}
+                  {ROKOLA_GENRES.filter((g) => selectedMixKeys.includes(g.themeKey))
+                    .map((g) => g.label)
+                    .join(' + ')}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
       <style>{`
+        @keyframes rokolaVinylSpin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .rokola-vinyl-spin {
+          animation: rokolaVinylSpin 9s linear infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .rokola-vinyl-spin { animation: none; }
+        }
+
         .rokola-backdrop {
           position: fixed;
           inset: 0;
@@ -237,7 +508,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           box-sizing: border-box;
         }
         .rokola-dock-sheet.is-open {
-          border-top-color: rgba(56, 189, 248, 0.42);
+          border-top-color: rgba(56, 189, 248, 0.44);
         }
 
         .rokola-bar-head {
@@ -278,12 +549,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         .rokola-bar-icon {
           width: 34px;
           height: 34px;
-          border-radius: 11px;
+          border-radius: 999px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: rgba(56, 189, 248, 0.14);
-          border: 1px solid rgba(56, 189, 248, 0.34);
+          background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(15, 23, 42, 0.85) 75%);
+          border: 1px solid rgba(56, 189, 248, 0.42);
           color: #7dd3fc;
           flex-shrink: 0;
         }
@@ -329,11 +600,107 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           transition: max-height 0.18s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.12s ease;
         }
         .rokola-dock-sheet.is-open .rokola-body {
-          max-height: 68dvh;
+          max-height: 72dvh;
           overflow-y: auto;
           -webkit-overflow-scrolling: touch;
           opacity: 1;
           border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        .rokola-toolbar {
+          width: 100%;
+          max-width: 820px;
+          margin: 0 auto;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 12px 16px 2px;
+          box-sizing: border-box;
+        }
+        @media (max-width: 640px) {
+          .rokola-toolbar {
+            flex-direction: column;
+            align-items: stretch;
+            padding: 10px 14px 2px;
+          }
+        }
+        .rokola-search-form {
+          flex: 1;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 38px;
+          padding: 0 8px 0 12px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          background: rgba(255, 255, 255, 0.05);
+        }
+        .rokola-search-form:focus-within {
+          border-color: rgba(56, 189, 248, 0.5);
+          background: rgba(56, 189, 248, 0.08);
+        }
+        .rokola-search-ic {
+          color: rgba(148, 163, 184, 0.8);
+          flex-shrink: 0;
+        }
+        .rokola-search-input {
+          flex: 1;
+          min-width: 0;
+          border: none;
+          background: transparent;
+          color: #f8fafc;
+          font-size: 0.8rem;
+          outline: none;
+        }
+        .rokola-search-input::placeholder {
+          color: rgba(148, 163, 184, 0.65);
+        }
+        .rokola-search-go {
+          width: 26px;
+          height: 26px;
+          border-radius: 8px;
+          border: none;
+          background: #38bdf8;
+          color: #06101f;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
+        .rokola-tool-actions {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-shrink: 0;
+        }
+        .rokola-tool-btn {
+          flex: 1;
+          height: 38px;
+          padding: 0 12px;
+          border-radius: 12px;
+          border: 1px solid rgba(255, 255, 255, 0.13);
+          background: rgba(255, 255, 255, 0.06);
+          color: #e2e8f0;
+          font-size: 0.77rem;
+          font-weight: 600;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          cursor: pointer;
+          white-space: nowrap;
+          transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+        }
+        .rokola-tool-btn:hover:not(:disabled) {
+          border-color: rgba(56, 189, 248, 0.45);
+          background: rgba(56, 189, 248, 0.12);
+          color: #ffffff;
+        }
+        .rokola-tool-btn.is-active {
+          border-color: rgba(56, 189, 248, 0.75);
+          background: rgba(56, 189, 248, 0.2);
+          color: #7dd3fc;
         }
 
         .rokola-genre-grid {
@@ -342,15 +709,15 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           margin: 0 auto;
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 10px;
-          padding: 14px 16px 18px;
+          gap: 9px;
+          padding: 12px 16px 18px;
           box-sizing: border-box;
         }
         @media (max-width: 640px) {
           .rokola-genre-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 9px;
-            padding: 12px 14px 16px;
+            gap: 8px;
+            padding: 10px 14px 16px;
           }
         }
 
@@ -360,23 +727,23 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           align-items: flex-start;
           justify-content: center;
           gap: 3px;
-          min-height: 60px;
-          padding: 11px 13px;
-          border-radius: 15px;
+          min-height: 68px;
+          padding: 10px 12px;
+          border-radius: 14px;
           border: 1px solid rgba(255, 255, 255, 0.1);
           background: rgba(255, 255, 255, 0.045);
           color: #f8fafc;
           text-align: left;
           cursor: pointer;
-          transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+          transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
         }
         .rokola-genre-card:hover:not(:disabled) {
           transform: translateY(-2px);
-          border-color: rgba(56, 189, 248, 0.42);
+          border-color: rgba(56, 189, 248, 0.44);
           background: rgba(56, 189, 248, 0.1);
         }
         .rokola-genre-card:active:not(:disabled) {
-          transform: scale(0.98);
+          transform: scale(0.97);
         }
         .rokola-genre-card:disabled {
           opacity: 0.55;
@@ -386,9 +753,48 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           border-color: rgba(56, 189, 248, 0.34);
           background: rgba(56, 189, 248, 0.09);
         }
+        .rokola-genre-card.is-mix-picked {
+          border-color: rgba(56, 189, 248, 0.88);
+          background: rgba(56, 189, 248, 0.2);
+          box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+        }
+        .rokola-genre-card.is-roulette {
+          border-color: #38bdf8;
+          background: rgba(56, 189, 248, 0.28);
+          box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+          transform: scale(1.03);
+        }
         .rokola-genre-card.is-busy {
           border-color: rgba(56, 189, 248, 0.75);
           background: rgba(56, 189, 248, 0.18);
+        }
+
+        .rokola-card-top {
+          width: 100%;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 1px;
+        }
+        .rokola-code-pill {
+          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+          font-size: 0.64rem;
+          font-weight: 700;
+          letter-spacing: 0.08em;
+          padding: 1px 6px;
+          border-radius: 5px;
+          background: rgba(255, 255, 255, 0.08);
+          color: rgba(125, 211, 252, 0.92);
+        }
+        .rokola-mix-check {
+          width: 18px;
+          height: 18px;
+          border-radius: 999px;
+          background: #38bdf8;
+          color: #06101f;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
         }
         .rokola-genre-name {
           display: inline-flex;
@@ -404,9 +810,37 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           flex-shrink: 0;
         }
         .rokola-genre-sub {
-          font-size: 0.69rem;
+          font-size: 0.68rem;
           color: rgba(203, 213, 225, 0.64);
-          line-height: 1.25;
+          line-height: 1.22;
+        }
+
+        .rokola-mix-footer {
+          position: sticky;
+          bottom: 0;
+          width: 100%;
+          max-width: 820px;
+          margin: 0 auto;
+          padding: 8px 14px 14px;
+          background: linear-gradient(180deg, rgba(8, 11, 20, 0) 0%, rgba(8, 11, 20, 0.98) 32%);
+          box-sizing: border-box;
+        }
+        .rokola-mix-launch-btn {
+          width: 100%;
+          height: 44px;
+          padding: 0 16px;
+          border-radius: 14px;
+          border: 1px solid rgba(125, 211, 252, 0.6);
+          background: linear-gradient(90deg, #0284c7, #38bdf8);
+          color: #04101f;
+          font-size: 0.84rem;
+          font-weight: 800;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          cursor: pointer;
+          box-shadow: 0 10px 26px rgba(56, 189, 248, 0.32);
         }
       `}</style>
     </>

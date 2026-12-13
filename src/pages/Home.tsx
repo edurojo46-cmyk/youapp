@@ -108,7 +108,8 @@ import {
   MusicTimeMachineModal,
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
-import { HomeRokolaDrawer } from '../components/tv/HomeRokolaDrawer';
+import { HomeRokolaDrawer, type RokolaGenreOption } from '../components/tv/HomeRokolaDrawer';
+import { applyDjRegulationToScheduleBlocks } from '../lib/tv/atlasEditorialRanker';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
   buildCuratedVaultSignal,
@@ -227,6 +228,58 @@ export default function Home() {
     }
     await handleLaunchHiddenGems(band.themeKey);
   };
+  const handleLaunchRokolaMix = async (genres: RokolaGenreOption[]) => {
+    if (buildingGems || buildingDj || genres.length === 0) return;
+    setBuildingGems(true);
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    const mixLabel = genres.map((g) => g.label).join(' + ');
+    setAtlasReplyText(`🎵 Rokola Mix: combinando ${mixLabel}…`);
+    try {
+      const results = await Promise.all(
+        genres.map((g) => buildExquisiteHiddenGemsSignal(8, g.themeKey).catch(() => null))
+      );
+      const validSignals = results.map((r) => r?.signal).filter((s): s is NonNullable<typeof s> => Boolean(s && s.schedule?.length));
+      if (validSignals.length === 0) {
+        await handleLaunchHiddenGems(genres[0].themeKey);
+        return;
+      }
+      // Intercalar los bloques de los géneros elegidos (sin repetir videos)
+      const interleaved: typeof validSignals[0]['schedule'] = [];
+      const seenVid = new Set<string>();
+      const maxLen = Math.max(...validSignals.map((s) => s.schedule.length));
+      for (let i = 0; i < maxLen; i++) {
+        for (const sig of validSignals) {
+          const blk = sig.schedule[i];
+          const vid = String((blk?.contentItem as any)?.providerId || blk?.contentItem?.id || '');
+          if (!blk || !vid || seenVid.has(vid)) continue;
+          seenVid.add(vid);
+          interleaved.push(blk);
+        }
+      }
+      const regulated = applyDjRegulationToScheduleBlocks(interleaved, {
+        explicitTopic: genres.map((g) => g.themeKey).join(' '),
+        targetCount: 12
+      });
+      const base = validSignals[0];
+      const mixedSignal = {
+        ...base,
+        id: `rokola-mix-${Date.now()}`,
+        name: `🎵 Rokola · ${mixLabel}`,
+        prompt: `Rokola Mix: ${mixLabel}`,
+        schedule: regulated
+      };
+      useSignalStore.getState().setSignal(mixedSignal, { saveToOwn: false });
+      void speakPiperHostLine(`Listo, tu mezcla de ${mixLabel} ya está al aire.`, true);
+      navigate(`/misenal1?signal=${encodeURIComponent(mixedSignal.id)}&autoplay=1`);
+    } catch {
+      // silent
+    } finally {
+      setBuildingGems(false);
+    }
+  };
+
   const handleLaunchDiamante = async () => {
     if (buildingDiamante || buildingGems || buildingDj || buildingSurpriseRef.current) return;
     stopHomeDailyBriefing(setBriefing);
@@ -3472,8 +3525,13 @@ export default function Home() {
       <HomeRokolaDrawer
         loading={buildingGems}
         onSelectGenre={(genre) => {
-          setAtlasReplyText(`🎵 Rokola: armando tu Onda de ${genre.label}…`);
+          setAtlasReplyText(`🎵 Rokola ${genre.code}: armando tu Onda de ${genre.label}…`);
           void handleLaunchHiddenGems(genre.themeKey);
+        }}
+        onLaunchMix={(genres) => void handleLaunchRokolaMix(genres)}
+        onSearchArtist={(q) => {
+          setAtlasReplyText(`🎵 Rokola: buscando a ${q}…`);
+          void handleAtlasVoiceOrder(`poneme música de ${q}`);
         }}
       />
 

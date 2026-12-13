@@ -118,10 +118,33 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
   const [artistQuery, setArtistQuery] = useState('');
 
-  const touchStartYRef = useRef<number | null>(null);
-  const swipeHandledRef = useRef(false);
+  const sheetRef = useRef<HTMLElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
   const rouletteTimerRef = useRef<number | null>(null);
+
+  // Estado de arrastre 1:1 directo sobre el DOM (0 re-renders por frame = 60/120fps nativo tipo Lark Player)
+  const dragRef = useRef<{
+    active: boolean;
+    fromBody: boolean;
+    startY: number;
+    lastY: number;
+    lastT: number;
+    velocityY: number;
+    closedOffsetPx: number;
+    currentOffsetPx: number;
+    moved: boolean;
+  }>({
+    active: false,
+    fromBody: false,
+    startY: 0,
+    lastY: 0,
+    lastT: 0,
+    velocityY: 0,
+    closedOffsetPx: 320,
+    currentOffsetPx: 320,
+    moved: false
+  });
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     if (!open) return;
@@ -154,61 +177,139 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     };
   }, [open]);
 
-  const handleBarTouchStart = (e: React.TouchEvent) => {
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    swipeHandledRef.current = false;
+  const BAR_PEEK_PX = 64;
+
+  const getClosedOffsetPx = (): number => {
+    const el = sheetRef.current;
+    if (!el) return 320;
+    return Math.max(120, el.offsetHeight - BAR_PEEK_PX);
   };
 
-  const handleBarTouchMove = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null || swipeHandledRef.current) return;
-    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
-    const swipeUpPx = touchStartYRef.current - curY;
-    if (!open && swipeUpPx >= 10) {
-      swipeHandledRef.current = true;
-      touchStartYRef.current = null;
-      playRokolaSound('tick');
-      setOpen(true);
-    } else if (open && swipeUpPx <= -14) {
-      swipeHandledRef.current = true;
-      touchStartYRef.current = null;
-      setOpen(false);
+  const applySheetTransform = (offsetPx: number, animate: boolean) => {
+    const el = sheetRef.current;
+    if (!el) return;
+    el.style.transition = animate
+      ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)'
+      : 'none';
+    el.style.transform = `translate3d(0, ${Math.round(offsetPx)}px, 0)`;
+  };
+
+  // Sincronizar posición visual cuando cambia `open` o al redimensionar pantalla
+  useEffect(() => {
+    const sync = () => {
+      const closedPx = getClosedOffsetPx();
+      dragRef.current.closedOffsetPx = closedPx;
+      dragRef.current.currentOffsetPx = open ? 0 : closedPx;
+      applySheetTransform(open ? 0 : closedPx, true);
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, [open]);
+
+  const startDrag = (clientY: number, fromBody: boolean) => {
+    const closedPx = getClosedOffsetPx();
+    const startOffset = open ? 0 : closedPx;
+    dragRef.current = {
+      active: true,
+      fromBody,
+      startY: clientY,
+      lastY: clientY,
+      lastT: performance.now(),
+      velocityY: 0,
+      closedOffsetPx: closedPx,
+      currentOffsetPx: startOffset,
+      moved: false
+    };
+  };
+
+  const moveDrag = (clientY: number) => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    d.velocityY = (clientY - d.lastY) / dt; // px/ms (<0 sube, >0 baja)
+    d.lastY = clientY;
+    d.lastT = now;
+
+    const deltaY = clientY - d.startY;
+    if (d.fromBody && deltaY <= 0) return; // dejar scrollear la lista hacia abajo normalmente
+    if (Math.abs(deltaY) > 4) d.moved = true;
+
+    const baseOffset = open ? 0 : d.closedOffsetPx;
+    const nextOffset = Math.max(0, Math.min(d.closedOffsetPx, baseOffset + deltaY));
+    d.currentOffsetPx = nextOffset;
+    applySheetTransform(nextOffset, false);
+  };
+
+  const endDrag = () => {
+    const d = dragRef.current;
+    if (!d.active) return;
+    d.active = false;
+    if (!d.moved) return;
+
+    suppressClickRef.current = true;
+    window.setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 260);
+
+    // Física ligera tipo Lark Player: un flick rápido (>= 0.22 px/ms) o cruzar 20 % decide al instante
+    let shouldOpen = open;
+    if (d.velocityY <= -0.22) {
+      shouldOpen = true;
+    } else if (d.velocityY >= 0.22) {
+      shouldOpen = false;
+    } else if (!open) {
+      shouldOpen = d.currentOffsetPx < d.closedOffsetPx * 0.82;
+    } else {
+      shouldOpen = d.currentOffsetPx < d.closedOffsetPx * 0.22;
+    }
+
+    if (shouldOpen !== open) {
+      if (shouldOpen) playRokolaSound('tick');
+      setOpen(shouldOpen);
+    } else {
+      applySheetTransform(open ? 0 : d.closedOffsetPx, true);
     }
   };
 
+  const handleBarTouchStart = (e: React.TouchEvent) => {
+    const y = e.touches[0]?.clientY;
+    if (typeof y === 'number') startDrag(y, false);
+  };
+
+  const handleBarTouchMove = (e: React.TouchEvent) => {
+    const y = e.touches[0]?.clientY;
+    if (typeof y === 'number') moveDrag(y);
+  };
+
   const handleBarTouchEnd = () => {
-    touchStartYRef.current = null;
+    endDrag();
   };
 
   const handleBarClick = () => {
-    if (swipeHandledRef.current) {
-      swipeHandledRef.current = false;
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
       return;
     }
     if (!open) playRokolaSound('tick');
     setOpen((v) => !v);
   };
 
-  // Permitir cerrar deslizando hacia abajo también desde la parte superior de la grilla
+  // Permitir arrastrar hacia abajo para cerrar cuando el scroll de géneros está arriba de todo
   const handleBodyTouchStart = (e: React.TouchEvent) => {
     if (!open) return;
     const el = bodyScrollRef.current;
-    if (el && el.scrollTop <= 2) {
-      touchStartYRef.current = e.touches[0]?.clientY ?? null;
-      swipeHandledRef.current = false;
-    } else {
-      touchStartYRef.current = null;
+    const y = e.touches[0]?.clientY;
+    if (el && el.scrollTop <= 2 && typeof y === 'number') {
+      startDrag(y, true);
     }
   };
 
   const handleBodyTouchMove = (e: React.TouchEvent) => {
-    if (!open || touchStartYRef.current === null || swipeHandledRef.current) return;
-    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
-    const pullDownPx = curY - touchStartYRef.current;
-    if (pullDownPx >= 22) {
-      swipeHandledRef.current = true;
-      touchStartYRef.current = null;
-      setOpen(false);
-    }
+    if (!dragRef.current.active || !dragRef.current.fromBody) return;
+    const y = e.touches[0]?.clientY;
+    if (typeof y === 'number') moveDrag(y);
   };
 
   const handlePick = (genre: RokolaGenreOption) => {
@@ -298,8 +399,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         />
       )}
 
-      {/* Barra fija al borde inferior (100 % ancho) que crece SIEMPRE hacia arriba estilo Lark Player */}
+      {/* Barra fija al borde inferior (100 % ancho) con arrastre 1:1 en GPU (translate3d) tipo Lark Player */}
       <section
+        ref={sheetRef}
         className={`rokola-dock-sheet ${open ? 'is-open' : ''}`}
         role={open ? 'dialog' : 'region'}
         aria-modal={open ? true : undefined}
@@ -512,6 +614,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           right: 0;
           bottom: 0;
           width: 100%;
+          height: 58dvh;
+          min-height: 360px;
+          max-height: 540px;
           z-index: 999;
           display: flex;
           flex-direction: column;
@@ -523,6 +628,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(56, 189, 248, 0.22) inset;
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
+          will-change: transform;
+          transform: translate3d(0, calc(100% - 64px), 0);
         }
         .rokola-dock-sheet.is-open {
           border-top-color: rgba(56, 189, 248, 0.44);
@@ -609,18 +716,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         }
 
         .rokola-body {
+          flex: 1;
+          min-height: 0;
           width: 100%;
-          max-height: 0;
-          overflow: hidden;
-          opacity: 0;
-          will-change: max-height, opacity;
-          transition: max-height 0.18s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.12s ease;
-        }
-        .rokola-dock-sheet.is-open .rokola-body {
-          max-height: 54dvh;
           overflow-y: auto;
           -webkit-overflow-scrolling: touch;
-          opacity: 1;
+          overscroll-behavior: contain;
           border-top: 1px solid rgba(255, 255, 255, 0.08);
         }
 

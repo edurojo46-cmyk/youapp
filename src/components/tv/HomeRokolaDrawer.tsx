@@ -339,7 +339,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   });
   const suppressClickRef = useRef(false);
 
-  const BAR_PEEK_PX = 76;
+  const BAR_PEEK_PX = 68;
 
   const getClosedOffsetPx = (): number => {
     const el = sheetRef.current;
@@ -575,72 +575,122 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           aria-expanded={open}
           aria-label={open ? 'Cerrar Rokola' : 'Desplegar Rokola hacia arriba'}
         >
-          {/* Arco superior minimalista estilo Wurlitzer 1015 (ámbar/dorado cálido + corona cromada) */}
+          {/* Cúpula superior icónica Wurlitzer 1015 (arco semicircular real, doble tubo neón, corona cromada + vitral iluminado) */}
           <div className="rokola-wurlitzer-arch" aria-hidden="true">
             <svg
-              viewBox="0 0 420 44"
-              preserveAspectRatio="none"
+              viewBox="0 0 260 88"
+              preserveAspectRatio="xMidYMax meet"
               className="rokola-wurlitzer-svg"
             >
               <defs>
-                <linearGradient id="wurlAmberTube" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#ea580c" stopOpacity="0.85" />
-                  <stop offset="22%" stopColor="#f59e0b" />
+                <linearGradient id="wurlOuterAmber" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#ea580c" />
+                  <stop offset="30%" stopColor="#f59e0b" />
                   <stop offset="50%" stopColor="#fef08a" />
-                  <stop offset="78%" stopColor="#f59e0b" />
-                  <stop offset="100%" stopColor="#ea580c" stopOpacity="0.85" />
+                  <stop offset="70%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#ea580c" />
                 </linearGradient>
-                <linearGradient id="wurlInnerGlow" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="rgba(251, 191, 36, 0.22)" />
-                  <stop offset="100%" stopColor="rgba(20, 12, 8, 0)" />
+                <linearGradient id="wurlInnerYellow" x1="0%" y1="100%" x2="0%" y2="0%">
+                  <stop offset="0%" stopColor="#f59e0b" />
+                  <stop offset="55%" stopColor="#fde047" />
+                  <stop offset="100%" stopColor="#fef9c3" />
                 </linearGradient>
+                <radialGradient id="wurlDomeWindow" cx="50%" cy="88%" r="72%">
+                  <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.62" />
+                  <stop offset="48%" stopColor="#92400e" stopOpacity="0.88" />
+                  <stop offset="100%" stopColor="#261109" stopOpacity="0.98" />
+                </radialGradient>
                 <linearGradient id="wurlChrome" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#f8fafc" />
-                  <stop offset="48%" stopColor="#94a3b8" />
-                  <stop offset="100%" stopColor="#e2e8f0" />
+                  <stop offset="0%" stopColor="#ffffff" />
+                  <stop offset="45%" stopColor="#94a3b8" />
+                  <stop offset="75%" stopColor="#e2e8f0" />
+                  <stop offset="100%" stopColor="#475569" />
                 </linearGradient>
+                <radialGradient id="wurlRuby" cx="50%" cy="40%" r="55%">
+                  <stop offset="0%" stopColor="#ff7b7b" />
+                  <stop offset="55%" stopColor="#dc2626" />
+                  <stop offset="100%" stopColor="#7f1d1d" />
+                </radialGradient>
               </defs>
-              {/* Relleno suave del domo cálido */}
+
+              {/* Base madera/caoba oscura del arco */}
               <path
-                d="M 16 44 Q 210 -6 404 44 Z"
-                fill="url(#wurlInnerGlow)"
+                d="M 18 88 A 112 76 0 0 1 242 88 Z"
+                fill="#1d0d08"
+                stroke="#451a03"
+                strokeWidth="2"
               />
-              {/* Tubo neón ámbar-dorado exterior */}
+
+              {/* Tubo neón exterior ámbar grueso */}
               <path
-                d="M 12 42 Q 210 -6 408 42"
+                d="M 24 88 A 106 70 0 0 1 236 88"
                 fill="none"
-                stroke="url(#wurlAmberTube)"
+                stroke="url(#wurlOuterAmber)"
+                strokeWidth="9.5"
+                strokeLinecap="round"
+              />
+
+              {/* Tubo neón interior amarillo brillante */}
+              <path
+                d="M 35 88 A 95 60 0 0 1 225 88"
+                fill="none"
+                stroke="url(#wurlInnerYellow)"
                 strokeWidth="5.5"
                 strokeLinecap="round"
               />
-              {/* Filamento interior dorado fino */}
+
+              {/* Ventana vitral iluminada interior */}
               <path
-                d="M 28 42 Q 210 3 392 42"
-                fill="none"
-                stroke="rgba(253, 224, 71, 0.55)"
+                d="M 46 88 A 84 50 0 0 1 214 88 Z"
+                fill="url(#wurlDomeWindow)"
+                stroke="#fbbf24"
                 strokeWidth="1.4"
-                strokeLinecap="round"
               />
-              {/* Costillas cromadas laterales minimalistas */}
-              <line x1="18" y1="36" x2="36" y2="33" stroke="url(#wurlChrome)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
-              <line x1="384" y1="33" x2="402" y2="36" stroke="url(#wurlChrome)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
-              {/* Corona cromada central con rubí cálido */}
+
+              {/* Arcos dorados y rayos estilo dial vintage dentro del vitral */}
+              <path d="M 64 88 A 66 36 0 0 1 196 88" fill="none" stroke="rgba(254, 240, 138, 0.42)" strokeWidth="1.2" />
+              <path d="M 82 88 A 48 24 0 0 1 178 88" fill="none" stroke="rgba(254, 240, 138, 0.35)" strokeWidth="1" />
+              <line x1="130" y1="88" x2="86" y2="52" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
+              <line x1="130" y1="88" x2="130" y2="42" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
+              <line x1="130" y1="88" x2="174" y2="52" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
+
+              {/* Hombros cromados clásicos a izquierda y derecha */}
+              <rect x="12" y="75" width="32" height="5" rx="2.5" fill="url(#wurlChrome)" />
+              <rect x="14" y="82" width="28" height="4" rx="2" fill="url(#wurlChrome)" opacity="0.85" />
+              <rect x="216" y="75" width="32" height="5" rx="2.5" fill="url(#wurlChrome)" />
+              <rect x="218" y="82" width="28" height="4" rx="2" fill="url(#wurlChrome)" opacity="0.85" />
+
+              {/* Corona cromada central Wurlitzer con rubí rojo luminoso */}
               <path
-                d="M 186 14 L 198 7 L 222 7 L 234 14 L 225 22 L 195 22 Z"
+                d="M 103 18 Q 112 7 120 11 L 140 11 Q 148 7 157 18 L 146 32 L 114 32 Z"
                 fill="url(#wurlChrome)"
-                stroke="rgba(15, 23, 42, 0.65)"
-                strokeWidth="1"
+                stroke="#1e293b"
+                strokeWidth="1.2"
               />
               <rect
-                x="201"
-                y="10.5"
-                width="18"
-                height="7.5"
-                rx="3.5"
-                fill="#ef4444"
+                x="119"
+                y="14"
+                width="22"
+                height="12"
+                rx="4"
+                fill="url(#wurlRuby)"
                 stroke="#fde68a"
-                strokeWidth="0.9"
+                strokeWidth="1.1"
               />
+
+              {/* Letrero ROKOLA dentro del vitral iluminado */}
+              <text
+                x="130"
+                y="74"
+                textAnchor="middle"
+                fill="#fef9c3"
+                fontSize="13.5"
+                fontWeight="800"
+                letterSpacing="3.2"
+                style={{ fontFamily: 'system-ui, sans-serif' }}
+              >
+                ROKOLA
+              </text>
             </svg>
           </div>
           <span className="rokola-bar-row">
@@ -859,8 +909,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.56), 0 -2px 24px rgba(245, 158, 11, 0.16);
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
+          overflow: visible;
           will-change: transform;
-          transform: translate3d(0, calc(100% - 76px), 0);
+          transform: translate3d(0, calc(100% - 68px), 0);
         }
         .rokola-dock-sheet.is-open {
           border-top-color: rgba(251, 191, 36, 0.52);
@@ -873,7 +924,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 2px;
+          gap: 4px;
           padding: 0 18px 10px;
           border: none;
           background: transparent;
@@ -881,21 +932,22 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           cursor: pointer;
           touch-action: none;
           box-sizing: border-box;
+          overflow: visible;
         }
         .rokola-wurlitzer-arch {
-          width: 100%;
-          max-width: 440px;
-          height: 30px;
-          margin-top: -10px;
+          width: 224px;
+          height: 68px;
+          margin-top: -54px;
+          margin-bottom: -4px;
           display: flex;
           align-items: flex-end;
           justify-content: center;
           pointer-events: none;
-          filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.42));
+          filter: drop-shadow(0 -4px 16px rgba(245, 158, 11, 0.5));
         }
         .rokola-wurlitzer-svg {
-          width: 100%;
-          height: 36px;
+          width: 224px;
+          height: 76px;
           display: block;
           overflow: visible;
         }

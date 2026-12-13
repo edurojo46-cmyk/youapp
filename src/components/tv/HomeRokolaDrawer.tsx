@@ -503,9 +503,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           position: fixed;
           inset: 0;
           z-index: 998;
-          background: rgba(3, 7, 16, 0.68);
-          backdrop-filter: blur(6px);
-          -webkit-backdrop-filter: blur(6px);
+          background: linear-gradient(180deg, rgba(3, 7, 16, 0.04) 0%, rgba(3, 7, 16, 0.34) 100%);
         }
 
         .rokola-dock-sheet {
@@ -518,11 +516,11 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: flex;
           flex-direction: column;
           border-radius: 22px 22px 0 0;
-          border-top: 1px solid rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(8, 11, 20, 0.995) 100%);
-          backdrop-filter: blur(24px);
-          -webkit-backdrop-filter: blur(24px);
-          box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(56, 189, 248, 0.18) inset;
+          border-top: 1px solid rgba(255, 255, 255, 0.18);
+          background: linear-gradient(180deg, rgba(12, 18, 32, 0.74) 0%, rgba(6, 10, 20, 0.88) 100%);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(56, 189, 248, 0.22) inset;
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
         }
@@ -619,7 +617,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           transition: max-height 0.18s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.12s ease;
         }
         .rokola-dock-sheet.is-open .rokola-body {
-          max-height: 72dvh;
+          max-height: 54dvh;
           overflow-y: auto;
           -webkit-overflow-scrolling: touch;
           opacity: 1;

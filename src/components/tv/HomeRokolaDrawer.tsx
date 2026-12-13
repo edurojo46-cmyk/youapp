@@ -339,7 +339,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   });
   const suppressClickRef = useRef(false);
 
-  const BAR_PEEK_PX = 64;
+  const BAR_PEEK_PX = 76;
 
   const getClosedOffsetPx = (): number => {
     const el = sheetRef.current;
@@ -575,7 +575,74 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           aria-expanded={open}
           aria-label={open ? 'Cerrar Rokola' : 'Desplegar Rokola hacia arriba'}
         >
-          <span className="rokola-bar-grip" aria-hidden="true" />
+          {/* Arco superior minimalista estilo Wurlitzer 1015 (ámbar/dorado cálido + corona cromada) */}
+          <div className="rokola-wurlitzer-arch" aria-hidden="true">
+            <svg
+              viewBox="0 0 420 44"
+              preserveAspectRatio="none"
+              className="rokola-wurlitzer-svg"
+            >
+              <defs>
+                <linearGradient id="wurlAmberTube" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#ea580c" stopOpacity="0.85" />
+                  <stop offset="22%" stopColor="#f59e0b" />
+                  <stop offset="50%" stopColor="#fef08a" />
+                  <stop offset="78%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#ea580c" stopOpacity="0.85" />
+                </linearGradient>
+                <linearGradient id="wurlInnerGlow" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="rgba(251, 191, 36, 0.22)" />
+                  <stop offset="100%" stopColor="rgba(20, 12, 8, 0)" />
+                </linearGradient>
+                <linearGradient id="wurlChrome" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f8fafc" />
+                  <stop offset="48%" stopColor="#94a3b8" />
+                  <stop offset="100%" stopColor="#e2e8f0" />
+                </linearGradient>
+              </defs>
+              {/* Relleno suave del domo cálido */}
+              <path
+                d="M 16 44 Q 210 -6 404 44 Z"
+                fill="url(#wurlInnerGlow)"
+              />
+              {/* Tubo neón ámbar-dorado exterior */}
+              <path
+                d="M 12 42 Q 210 -6 408 42"
+                fill="none"
+                stroke="url(#wurlAmberTube)"
+                strokeWidth="5.5"
+                strokeLinecap="round"
+              />
+              {/* Filamento interior dorado fino */}
+              <path
+                d="M 28 42 Q 210 3 392 42"
+                fill="none"
+                stroke="rgba(253, 224, 71, 0.55)"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+              />
+              {/* Costillas cromadas laterales minimalistas */}
+              <line x1="18" y1="36" x2="36" y2="33" stroke="url(#wurlChrome)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+              <line x1="384" y1="33" x2="402" y2="36" stroke="url(#wurlChrome)" strokeWidth="2" strokeLinecap="round" opacity="0.7" />
+              {/* Corona cromada central con rubí cálido */}
+              <path
+                d="M 186 14 L 198 7 L 222 7 L 234 14 L 225 22 L 195 22 Z"
+                fill="url(#wurlChrome)"
+                stroke="rgba(15, 23, 42, 0.65)"
+                strokeWidth="1"
+              />
+              <rect
+                x="201"
+                y="10.5"
+                width="18"
+                height="7.5"
+                rx="3.5"
+                fill="#ef4444"
+                stroke="#fde68a"
+                strokeWidth="0.9"
+              />
+            </svg>
+          </div>
           <span className="rokola-bar-row">
             <span className="rokola-bar-left">
               <span className="rokola-bar-icon" aria-hidden="true">
@@ -784,28 +851,30 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           z-index: 999;
           display: flex;
           flex-direction: column;
-          border-radius: 22px 22px 0 0;
-          border-top: 1px solid rgba(255, 255, 255, 0.18);
-          background: linear-gradient(180deg, rgba(12, 18, 32, 0.74) 0%, rgba(6, 10, 20, 0.88) 100%);
+          border-radius: 30px 30px 0 0;
+          border-top: 1px solid rgba(251, 191, 36, 0.28);
+          background: linear-gradient(180deg, rgba(22, 16, 18, 0.80) 0%, rgba(7, 10, 20, 0.90) 32%, rgba(6, 10, 20, 0.92) 100%);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
-          box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.48), 0 1px 0 rgba(56, 189, 248, 0.22) inset;
+          box-shadow: 0 -14px 40px rgba(0, 0, 0, 0.56), 0 -2px 24px rgba(245, 158, 11, 0.16);
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
           will-change: transform;
-          transform: translate3d(0, calc(100% - 64px), 0);
+          transform: translate3d(0, calc(100% - 76px), 0);
         }
         .rokola-dock-sheet.is-open {
-          border-top-color: rgba(56, 189, 248, 0.44);
+          border-top-color: rgba(251, 191, 36, 0.52);
+          box-shadow: 0 -16px 46px rgba(0, 0, 0, 0.62), 0 -2px 30px rgba(245, 158, 11, 0.24);
         }
 
         .rokola-bar-head {
+          position: relative;
           width: 100%;
           display: flex;
           flex-direction: column;
           align-items: center;
-          gap: 7px;
-          padding: 9px 18px 12px;
+          gap: 2px;
+          padding: 0 18px 10px;
           border: none;
           background: transparent;
           color: #f8fafc;
@@ -813,11 +882,22 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           touch-action: none;
           box-sizing: border-box;
         }
-        .rokola-bar-grip {
-          width: 42px;
-          height: 4px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.34);
+        .rokola-wurlitzer-arch {
+          width: 100%;
+          max-width: 440px;
+          height: 30px;
+          margin-top: -10px;
+          display: flex;
+          align-items: flex-end;
+          justify-content: center;
+          pointer-events: none;
+          filter: drop-shadow(0 0 10px rgba(251, 191, 36, 0.42));
+        }
+        .rokola-wurlitzer-svg {
+          width: 100%;
+          height: 36px;
+          display: block;
+          overflow: visible;
         }
         .rokola-bar-row {
           width: 100%;
@@ -841,9 +921,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(15, 23, 42, 0.85) 75%);
-          border: 1px solid rgba(56, 189, 248, 0.42);
-          color: #7dd3fc;
+          background: radial-gradient(circle, rgba(251, 191, 36, 0.24) 0%, rgba(28, 18, 12, 0.88) 75%);
+          border: 1px solid rgba(251, 191, 36, 0.48);
+          color: #fde68a;
           flex-shrink: 0;
         }
         .rokola-bar-texts {
@@ -874,8 +954,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: rgba(255, 255, 255, 0.07);
-          color: #7dd3fc;
+          background: rgba(251, 191, 36, 0.1);
+          color: #fde68a;
           flex-shrink: 0;
         }
 

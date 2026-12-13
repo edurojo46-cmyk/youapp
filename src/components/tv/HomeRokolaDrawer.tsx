@@ -4,15 +4,18 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Dices,
   Disc3,
-  Layers,
+  Mic2,
+  Music2,
   Play,
   Search,
-  Sparkles
+  Sparkles,
+  X
 } from 'lucide-react';
 
-export interface RokolaGenreOption {
+export interface RokolaItemOption {
+  id: string;
+  kind: 'genre' | 'artist';
   code: string;
   themeKey: string;
   label: string;
@@ -23,24 +26,46 @@ export interface RokolaGenreOption {
   thumbVideoId: string;
 }
 
-export const ROKOLA_GENRES: RokolaGenreOption[] = [
-  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
-  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: '4CVPiNorbMo' },
-  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)', thumbVideoId: 'ed9n6WjB_Es' },
-  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)', thumbVideoId: 'wRbKBJg1QFU' },
-  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)', thumbVideoId: 'khB6DUHpR4o' },
-  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)', thumbVideoId: 'QQ5NplqmCrM' },
-  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)', thumbVideoId: 'Z81hsLIY1sQ' },
-  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)', thumbVideoId: 'QUMuDWDVd20' },
-  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)', thumbVideoId: 'r7imYeuAfkg' },
-  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'fOZ-MySzAac' },
-  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'cxSzri346W0' },
-  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: 'HNBCVM4KbUM' },
-  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
-  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: 'oRIgjKn2v9s' },
-  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'Upwv_9hJbAs' },
-  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'HB9Y2LHIT24' }
+export const ROKOLA_GENRES: RokolaItemOption[] = [
+  { id: 'g-rock', kind: 'genre', code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
+  { id: 'g-tango', kind: 'genre', code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: '4CVPiNorbMo' },
+  { id: 'g-folklore', kind: 'genre', code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)', thumbVideoId: 'ed9n6WjB_Es' },
+  { id: 'g-cumbia', kind: 'genre', code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)', thumbVideoId: 'wRbKBJg1QFU' },
+  { id: 'g-salsa', kind: 'genre', code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)', thumbVideoId: 'khB6DUHpR4o' },
+  { id: 'g-bolero', kind: 'genre', code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)', thumbVideoId: 'QQ5NplqmCrM' },
+  { id: 'g-baladas', kind: 'genre', code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)', thumbVideoId: 'Z81hsLIY1sQ' },
+  { id: 'g-jazz', kind: 'genre', code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)', thumbVideoId: 'QUMuDWDVd20' },
+  { id: 'g-blues', kind: 'genre', code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)', thumbVideoId: 'r7imYeuAfkg' },
+  { id: 'g-soul', kind: 'genre', code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'fOZ-MySzAac' },
+  { id: 'g-bossa', kind: 'genre', code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'cxSzri346W0' },
+  { id: 'g-reggae', kind: 'genre', code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: 'HNBCVM4KbUM' },
+  { id: 'g-urbano', kind: 'genre', code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
+  { id: 'g-ambient', kind: 'genre', code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: 'oRIgjKn2v9s' },
+  { id: 'g-estrenos', kind: 'genre', code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'Upwv_9hJbAs' },
+  { id: 'g-esp4', kind: 'genre', code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'HB9Y2LHIT24' }
 ];
+
+// 1 artista reconocido e icónico por cada uno de los 16 géneros
+export const ROKOLA_ARTISTS: RokolaItemOption[] = [
+  { id: 'a-spinetta', kind: 'artist', code: 'A1', themeKey: 'Luis Alberto Spinetta', label: 'Spinetta', subtitle: 'Rock Nacional', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
+  { id: 'a-piazzolla', kind: 'artist', code: 'A2', themeKey: 'Astor Piazzolla', label: 'Astor Piazzolla', subtitle: 'Tango', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: 'kdhTodxH7Gw' },
+  { id: 'a-mercedes', kind: 'artist', code: 'A3', themeKey: 'Mercedes Sosa', label: 'Mercedes Sosa', subtitle: 'Folklore', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)', thumbVideoId: '0khKL3tTOTs' },
+  { id: 'a-palmeras', kind: 'artist', code: 'A4', themeKey: 'Los Palmeras', label: 'Los Palmeras', subtitle: 'Cumbia', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)', thumbVideoId: 'PwGib4BMJyk' },
+  { id: 'a-lavoe', kind: 'artist', code: 'B1', themeKey: 'Héctor Lavoe', label: 'Héctor Lavoe', subtitle: 'Salsa', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)', thumbVideoId: 'LXExea8k57M' },
+  { id: 'a-luismiguel', kind: 'artist', code: 'B2', themeKey: 'Luis Miguel', label: 'Luis Miguel', subtitle: 'Boleros', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)', thumbVideoId: 'yG7MPEQm1-w' },
+  { id: 'a-afernandez', kind: 'artist', code: 'B3', themeKey: 'Alejandro Fernández', label: 'Alejandro Fernández', subtitle: 'Baladas', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)', thumbVideoId: 'Z81hsLIY1sQ' },
+  { id: 'a-miles', kind: 'artist', code: 'B4', themeKey: 'Miles Davis', label: 'Miles Davis', subtitle: 'Jazz', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)', thumbVideoId: 'XFkzRNyygfk' },
+  { id: 'a-bbking', kind: 'artist', code: 'C1', themeKey: 'B.B. King', label: 'B.B. King', subtitle: 'Blues', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)', thumbVideoId: 'xVxCtt3s_1M' },
+  { id: 'a-aretha', kind: 'artist', code: 'C2', themeKey: 'Aretha Franklin', label: 'Aretha Franklin', subtitle: 'Soul & Funk', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'AM0MVuEmFGc' },
+  { id: 'a-caetano', kind: 'artist', code: 'C3', themeKey: 'Caetano Veloso', label: 'Caetano Veloso', subtitle: 'Brasil & Bossa', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'sGC8g0DJ0_E' },
+  { id: 'a-marley', kind: 'artist', code: 'C4', themeKey: 'Bob Marley', label: 'Bob Marley', subtitle: 'Reggae & Dub', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: '69RdQFDuYPI' },
+  { id: 'a-karolg', kind: 'artist', code: 'D1', themeKey: 'Karol G', label: 'Karol G', subtitle: 'Urbano', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
+  { id: 'a-sade', kind: 'artist', code: 'D2', themeKey: 'Sade', label: 'Sade', subtitle: 'Chill & Noche', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: '4TYv2PhG89A' },
+  { id: 'a-dualipa', kind: 'artist', code: 'D3', themeKey: 'Dua Lipa', label: 'Dua Lipa', subtitle: 'Estrenos & Pop', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'qod03PVTLqk' },
+  { id: 'a-fleetwood', kind: 'artist', code: 'D4', themeKey: 'Fleetwood Mac', label: 'Fleetwood Mac', subtitle: 'Especialistas', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'Y3ywicffOj4' }
+];
+
+const ALL_ROKOLA_ITEMS: RokolaItemOption[] = [...ROKOLA_GENRES, ...ROKOLA_ARTISTS];
 
 // Sonido mecánico cálido de ficha/selector de rokola (Web Audio API · 0 KB · US$ 0)
 let sharedAudioCtx: AudioContext | null = null;
@@ -74,7 +99,6 @@ function playRokolaSound(kind: 'tick' | 'select' | 'launch'): void {
     }
 
     if (kind === 'select') {
-      // Clic mecánico de botón de rokola + eco cálido
       osc.type = 'sine';
       osc.frequency.setValueAtTime(660, now);
       osc.frequency.exponentialRampToValueAtTime(990, now + 0.07);
@@ -85,44 +109,38 @@ function playRokolaSound(kind: 'tick' | 'select' | 'launch'): void {
       return;
     }
 
-    // 'launch': acorde breve de moneda cayendo en rokola (2 tonos)
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(587.33, now); // D5
-    osc.frequency.setValueAtTime(880, now + 0.065); // A5
+    osc.frequency.setValueAtTime(587.33, now);
+    osc.frequency.setValueAtTime(880, now + 0.065);
     gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
     osc.start(now);
     osc.stop(now + 0.23);
   } catch {
-    // silencioso si el navegador bloquea audio antes del gesto
+    // silencioso
   }
 }
 
 interface HomeRokolaDrawerProps {
   loading?: boolean;
-  onSelectGenre: (genre: RokolaGenreOption) => void;
-  onLaunchMix?: (genres: RokolaGenreOption[]) => void;
+  onLaunchSelection: (items: RokolaItemOption[]) => void;
   onSearchArtist?: (query: string) => void;
 }
 
 export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   loading = false,
-  onSelectGenre,
-  onLaunchMix,
+  onLaunchSelection,
   onSearchArtist
 }) => {
   const [open, setOpen] = useState(false);
-  const [activeKey, setActiveKey] = useState<string | null>(null);
-  const [mixMode, setMixMode] = useState(false);
-  const [selectedMixKeys, setSelectedMixKeys] = useState<string[]>([]);
-  const [rouletteIdx, setRouletteIdx] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'genre' | 'artist'>('genre');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [artistQuery, setArtistQuery] = useState('');
 
   const sheetRef = useRef<HTMLElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
-  const rouletteTimerRef = useRef<number | null>(null);
 
-  // Estado de arrastre 1:1 directo sobre el DOM (0 re-renders por frame = 60/120fps nativo tipo Lark Player)
+  // Arrastre 1:1 en GPU (0 re-renders por frame = 60/120fps nativo tipo Lark Player)
   const dragRef = useRef<{
     active: boolean;
     fromBody: boolean;
@@ -146,37 +164,6 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   });
   const suppressClickRef = useRef(false);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open]);
-
-  useEffect(() => {
-    if (!loading) setActiveKey(null);
-  }, [loading]);
-
-  useEffect(() => {
-    return () => {
-      if (rouletteTimerRef.current !== null) {
-        window.clearTimeout(rouletteTimerRef.current);
-      }
-    };
-  }, []);
-
-  // Bloquear scroll del fondo mientras el cajón está desplegado
-  useEffect(() => {
-    if (!open) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [open]);
-
   const BAR_PEEK_PX = 64;
 
   const getClosedOffsetPx = (): number => {
@@ -194,7 +181,6 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     el.style.transform = `translate3d(0, ${Math.round(offsetPx)}px, 0)`;
   };
 
-  // Sincronizar posición visual cuando cambia `open` o al redimensionar pantalla
   useEffect(() => {
     const sync = () => {
       const closedPx = getClosedOffsetPx();
@@ -205,6 +191,24 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     sync();
     window.addEventListener('resize', sync);
     return () => window.removeEventListener('resize', sync);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   const startDrag = (clientY: number, fromBody: boolean) => {
@@ -228,12 +232,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     if (!d.active) return;
     const now = performance.now();
     const dt = Math.max(1, now - d.lastT);
-    d.velocityY = (clientY - d.lastY) / dt; // px/ms (<0 sube, >0 baja)
+    d.velocityY = (clientY - d.lastY) / dt;
     d.lastY = clientY;
     d.lastT = now;
 
     const deltaY = clientY - d.startY;
-    if (d.fromBody && deltaY <= 0) return; // dejar scrollear la lista hacia abajo normalmente
+    if (d.fromBody && deltaY <= 0) return;
     if (Math.abs(deltaY) > 4) d.moved = true;
 
     const baseOffset = open ? 0 : d.closedOffsetPx;
@@ -253,7 +257,6 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
       suppressClickRef.current = false;
     }, 260);
 
-    // Física ligera tipo Lark Player: un flick rápido (>= 0.22 px/ms) o cruzar 20 % decide al instante
     let shouldOpen = open;
     if (d.velocityY <= -0.22) {
       shouldOpen = true;
@@ -296,7 +299,6 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     setOpen((v) => !v);
   };
 
-  // Permitir arrastrar hacia abajo para cerrar cuando el scroll de géneros está arriba de todo
   const handleBodyTouchStart = (e: React.TouchEvent) => {
     if (!open) return;
     const el = bodyScrollRef.current;
@@ -312,71 +314,32 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     if (typeof y === 'number') moveDrag(y);
   };
 
-  const handlePick = (genre: RokolaGenreOption) => {
-    if (loading || rouletteIdx !== null) return;
-    if (mixMode) {
-      playRokolaSound('select');
-      setSelectedMixKeys((prev) => {
-        if (prev.includes(genre.themeKey)) {
-          return prev.filter((k) => k !== genre.themeKey);
-        }
-        if (prev.length >= 3) {
-          return [...prev.slice(1), genre.themeKey];
-        }
-        return [...prev, genre.themeKey];
-      });
-      return;
-    }
-    playRokolaSound('launch');
-    setActiveKey(genre.themeKey);
-    setOpen(false);
-    onSelectGenre(genre);
-  };
-
-  const handleTriggerMix = () => {
-    if (loading || selectedMixKeys.length === 0) return;
-    const picked = ROKOLA_GENRES.filter((g) => selectedMixKeys.includes(g.themeKey));
-    if (picked.length === 0) return;
-    playRokolaSound('launch');
-    setOpen(false);
-    setSelectedMixKeys([]);
-    setMixMode(false);
-    if (picked.length === 1 || !onLaunchMix) {
-      onSelectGenre(picked[0]);
-      return;
-    }
-    onLaunchMix(picked);
-  };
-
-  const handleRoulette = () => {
-    if (loading || rouletteIdx !== null) return;
-    setMixMode(false);
-    setSelectedMixKeys([]);
-    const totalSteps = 9;
-    let step = 0;
-    const finalIdx = Math.floor(Math.random() * ROKOLA_GENRES.length);
-
-    const runStep = () => {
-      if (step < totalSteps) {
-        const idx = (finalIdx + step * 3 + Math.floor(Math.random() * 4)) % ROKOLA_GENRES.length;
-        setRouletteIdx(idx);
-        playRokolaSound('tick');
-        step++;
-        const delay = 55 + step * 14;
-        rouletteTimerRef.current = window.setTimeout(runStep, delay);
-      } else {
-        setRouletteIdx(finalIdx);
-        playRokolaSound('launch');
-        const winner = ROKOLA_GENRES[finalIdx];
-        rouletteTimerRef.current = window.setTimeout(() => {
-          setRouletteIdx(null);
-          setActiveKey(winner.themeKey);
-          setOpen(false);
-          onSelectGenre(winner);
-        }, 240);
+  // Mezcla activada por defecto: tocar 1, 2 o 3 fichas (géneros y/o artistas)
+  const handleToggleItem = (item: RokolaItemOption) => {
+    if (loading) return;
+    playRokolaSound('select');
+    setSelectedIds((prev) => {
+      if (prev.includes(item.id)) {
+        return prev.filter((id) => id !== item.id);
       }
-    };
-    runStep();
+      if (prev.length >= 3) {
+        return [...prev.slice(1), item.id];
+      }
+      return [...prev, item.id];
+    });
+  };
+
+  const selectedItems = selectedIds
+    .map((id) => ALL_ROKOLA_ITEMS.find((x) => x.id === id))
+    .filter((x): x is RokolaItemOption => Boolean(x));
+
+  const handleLaunchPicked = () => {
+    if (loading || selectedItems.length === 0) return;
+    playRokolaSound('launch');
+    const batch = [...selectedItems];
+    setSelectedIds([]);
+    setOpen(false);
+    onLaunchSelection(batch);
   };
 
   const handleArtistSubmit = (e: React.FormEvent) => {
@@ -389,6 +352,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     onSearchArtist?.(clean);
   };
 
+  const visibleItems = activeTab === 'genre' ? ROKOLA_GENRES : ROKOLA_ARTISTS;
+
   const drawerUi = (
     <>
       {open && (
@@ -399,13 +364,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         />
       )}
 
-      {/* Barra fija al borde inferior (100 % ancho) con arrastre 1:1 en GPU (translate3d) tipo Lark Player */}
       <section
         ref={sheetRef}
         className={`rokola-dock-sheet ${open ? 'is-open' : ''}`}
         role={open ? 'dialog' : 'region'}
         aria-modal={open ? true : undefined}
-        aria-label="Rokola de géneros musicales"
+        aria-label="Rokola musical"
       >
         <button
           type="button"
@@ -415,7 +379,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           onTouchMove={handleBarTouchMove}
           onTouchEnd={handleBarTouchEnd}
           aria-expanded={open}
-          aria-label={open ? 'Cerrar Rokola de géneros' : 'Desplegar Rokola de géneros hacia arriba'}
+          aria-label={open ? 'Cerrar Rokola' : 'Desplegar Rokola hacia arriba'}
         >
           <span className="rokola-bar-grip" aria-hidden="true" />
           <span className="rokola-bar-row">
@@ -427,10 +391,10 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
                 <span className="rokola-bar-title">Rokola</span>
                 <span className="rokola-bar-sub">
                   {open
-                    ? mixMode
-                      ? 'Elegí 2 o 3 fichas para mezclar tu Onda'
-                      : 'Elegí tu ficha, tirá azar o buscá un artista'
-                    : 'Deslizá hacia arriba · Elegí tu género'}
+                    ? selectedItems.length > 0
+                      ? `${selectedItems.length}/3 elegidas · Podés sumar más o lanzar`
+                      : 'Elegí 1 a 3 fichas de Géneros o Artistas para mezclar'
+                    : 'Deslizá hacia arriba · Géneros y Artistas'}
                 </span>
               </span>
             </span>
@@ -440,7 +404,6 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           </span>
         </button>
 
-        {/* Cuerpo desplegable: crece HACIA ARRIBA desde bottom: 0 */}
         <div
           ref={bodyScrollRef}
           className="rokola-body"
@@ -449,7 +412,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           onTouchMove={handleBodyTouchMove}
           onTouchEnd={handleBarTouchEnd}
         >
-          {/* Barra superior de herramientas de Rokola: Buscador + Mezclar + Azar */}
+          {/* Barra superior: Buscador + Pestañas Géneros / Artistas */}
           <div className="rokola-toolbar">
             {onSearchArtist && (
               <form className="rokola-search-form" onSubmit={handleArtistSubmit}>
@@ -475,70 +438,66 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
               </form>
             )}
 
-            <div className="rokola-tool-actions">
+            <div className="rokola-tool-actions" role="tablist" aria-label="Vista de Rokola">
               <button
                 type="button"
-                className={`rokola-tool-btn ${mixMode ? 'is-active' : ''}`}
+                role="tab"
+                aria-selected={activeTab === 'genre'}
+                className={`rokola-tool-btn ${activeTab === 'genre' ? 'is-active' : ''}`}
                 tabIndex={open ? 0 : -1}
-                disabled={loading || rouletteIdx !== null}
                 onClick={() => {
                   playRokolaSound('tick');
-                  setMixMode((v) => {
-                    if (v) setSelectedMixKeys([]);
-                    return !v;
-                  });
+                  setActiveTab('genre');
                 }}
-                title="Combinar 2 o 3 géneros en una misma Onda"
               >
-                <Layers size={13} />
-                <span>{mixMode ? 'Mezclando' : 'Mezclar'}</span>
+                <Music2 size={13} />
+                <span>Géneros</span>
               </button>
 
               <button
                 type="button"
-                className={`rokola-tool-btn ${rouletteIdx !== null ? 'is-active' : ''}`}
+                role="tab"
+                aria-selected={activeTab === 'artist'}
+                className={`rokola-tool-btn ${activeTab === 'artist' ? 'is-active' : ''}`}
                 tabIndex={open ? 0 : -1}
-                disabled={loading || rouletteIdx !== null}
-                onClick={handleRoulette}
-                title="Tirar ficha al azar en la Rokola"
+                onClick={() => {
+                  playRokolaSound('tick');
+                  setActiveTab('artist');
+                }}
               >
-                <Dices size={13} />
-                <span>Azar</span>
+                <Mic2 size={13} />
+                <span>Artistas</span>
               </button>
             </div>
           </div>
 
           <div className="rokola-genre-grid">
-            {ROKOLA_GENRES.map((genre, idx) => {
-              const isBusy = loading && activeKey === genre.themeKey;
-              const isCyan = genre.accent === 'cyan';
-              const isSelectedMix = mixMode && selectedMixKeys.includes(genre.themeKey);
-              const isRouletteLit = rouletteIdx === idx;
+            {visibleItems.map((item) => {
+              const isCyan = item.accent === 'cyan';
+              const isPicked = selectedIds.includes(item.id);
               return (
                 <button
-                  key={genre.themeKey}
+                  key={item.id}
                   type="button"
                   tabIndex={open ? 0 : -1}
                   className={[
                     'rokola-genre-card',
                     isCyan ? 'is-cyan' : '',
-                    isBusy ? 'is-busy' : '',
-                    isSelectedMix ? 'is-mix-picked' : '',
-                    isRouletteLit ? 'is-roulette' : ''
+                    isPicked ? 'is-mix-picked' : ''
                   ]
                     .filter(Boolean)
                     .join(' ')}
                   style={
                     {
-                      '--rokola-tone': genre.tone,
-                      '--rokola-glow': genre.glow
+                      '--rokola-tone': item.tone,
+                      '--rokola-glow': item.glow
                     } as React.CSSProperties
                   }
                   disabled={loading}
-                  onClick={() => handlePick(genre)}
+                  onClick={() => handleToggleItem(item)}
                 >
                   <img
-                    src={`https://i.ytimg.com/vi/${genre.thumbVideoId}/hqdefault.jpg`}
+                    src={`https://i.ytimg.com/vi/${item.thumbVideoId}/hqdefault.jpg`}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -548,42 +507,53 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
                   <span className="rokola-card-scrim" aria-hidden="true" />
                   <span className="rokola-card-vinyl" aria-hidden="true" />
                   <span className="rokola-card-top">
-                    <span className="rokola-code-pill">{genre.code}</span>
-                    {isSelectedMix && (
+                    <span className="rokola-code-pill">{item.code}</span>
+                    {isPicked && (
                       <span className="rokola-mix-check" aria-hidden="true">
                         <Check size={11} strokeWidth={3} />
                       </span>
                     )}
-                    {!isSelectedMix && isCyan && (
+                    {!isPicked && isCyan && (
                       <Sparkles size={12} className="rokola-genre-spark" aria-hidden="true" />
                     )}
                   </span>
-                  <span className="rokola-genre-name">
-                    {isBusy ? 'Armando…' : genre.label}
-                  </span>
-                  <span className="rokola-genre-sub">{genre.subtitle}</span>
+                  <span className="rokola-genre-name">{item.label}</span>
+                  <span className="rokola-genre-sub">{item.subtitle}</span>
                 </button>
               );
             })}
           </div>
 
-          {/* Barra flotante para lanzar la mezcla cuando hay fichas seleccionadas */}
-          {mixMode && selectedMixKeys.length > 0 && (
+          {/* Barra fija inferior para lanzar 1 ficha o la mezcla de hasta 3 fichas */}
+          {selectedItems.length > 0 && (
             <div className="rokola-mix-footer">
-              <button
-                type="button"
-                className="rokola-mix-launch-btn"
-                disabled={loading}
-                onClick={handleTriggerMix}
-              >
-                <Play size={14} fill="currentColor" />
-                <span>
-                  Lanzar mezcla ({selectedMixKeys.length}/3):{' '}
-                  {ROKOLA_GENRES.filter((g) => selectedMixKeys.includes(g.themeKey))
-                    .map((g) => g.label)
-                    .join(' + ')}
-                </span>
-              </button>
+              <div className="rokola-mix-footer-row">
+                <button
+                  type="button"
+                  className="rokola-mix-clear-btn"
+                  onClick={() => {
+                    playRokolaSound('tick');
+                    setSelectedIds([]);
+                  }}
+                  aria-label="Limpiar selección"
+                  title="Limpiar selección"
+                >
+                  <X size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="rokola-mix-launch-btn"
+                  disabled={loading}
+                  onClick={handleLaunchPicked}
+                >
+                  <Play size={14} fill="currentColor" />
+                  <span className="rokola-mix-launch-text">
+                    {selectedItems.length === 1
+                      ? `Armar Onda · ${selectedItems[0].label}`
+                      : `Mezclar (${selectedItems.length}/3): ${selectedItems.map((x) => x.label).join(' + ')}`}
+                  </span>
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -697,7 +667,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         }
         .rokola-bar-sub {
           font-size: 0.72rem;
-          color: rgba(203, 213, 225, 0.68);
+          color: rgba(203, 213, 225, 0.72);
           line-height: 1.15;
           white-space: nowrap;
           overflow: hidden;
@@ -795,13 +765,13 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         .rokola-tool-btn {
           flex: 1;
           height: 38px;
-          padding: 0 12px;
+          padding: 0 14px;
           border-radius: 12px;
           border: 1px solid rgba(255, 255, 255, 0.13);
           background: rgba(255, 255, 255, 0.06);
-          color: #e2e8f0;
-          font-size: 0.77rem;
-          font-weight: 600;
+          color: #cbd5e1;
+          font-size: 0.78rem;
+          font-weight: 700;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -816,9 +786,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           color: #ffffff;
         }
         .rokola-tool-btn.is-active {
-          border-color: rgba(56, 189, 248, 0.75);
-          background: rgba(56, 189, 248, 0.2);
-          color: #7dd3fc;
+          border-color: rgba(56, 189, 248, 0.78);
+          background: rgba(56, 189, 248, 0.22);
+          color: #ffffff;
         }
 
         .rokola-genre-grid {
@@ -828,14 +798,14 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 9px;
-          padding: 12px 16px 18px;
+          padding: 12px 16px 20px;
           box-sizing: border-box;
         }
         @media (max-width: 640px) {
           .rokola-genre-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 8px;
-            padding: 10px 14px 16px;
+            padding: 10px 14px 18px;
           }
         }
 
@@ -851,14 +821,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           padding: 11px 13px;
           border-radius: 16px;
           border: 1px solid rgba(255, 255, 255, 0.12);
-          background:
-            radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.2)), transparent 62%),
-            linear-gradient(155deg, rgba(22, 30, 48, 0.88) 0%, rgba(10, 14, 24, 0.94) 100%);
+          background: linear-gradient(155deg, rgba(22, 30, 48, 0.88) 0%, rgba(10, 14, 24, 0.94) 100%);
           color: #f8fafc;
           text-align: left;
           cursor: pointer;
           box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
-          transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+          transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
         }
         .rokola-card-thumb {
           position: absolute;
@@ -919,19 +887,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           border-color: rgba(56, 189, 248, 0.36);
         }
         .rokola-genre-card.is-mix-picked {
-          border-color: var(--rokola-tone, #38bdf8);
-          box-shadow: 0 0 20px var(--rokola-glow, rgba(56, 189, 248, 0.35));
-        }
-        .rokola-genre-card.is-roulette {
           border-color: #38bdf8;
-          background:
-            radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.42), transparent 65%),
-            linear-gradient(155deg, rgba(26, 44, 72, 0.95) 0%, rgba(12, 20, 36, 0.98) 100%);
-          box-shadow: 0 0 24px rgba(56, 189, 248, 0.5);
-          transform: scale(1.03);
-        }
-        .rokola-genre-card.is-busy {
-          border-color: rgba(56, 189, 248, 0.8);
+          box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.65), 0 0 22px rgba(56, 189, 248, 0.38);
         }
 
         .rokola-card-top {
@@ -955,10 +912,10 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           color: var(--rokola-tone, #7dd3fc);
         }
         .rokola-mix-check {
-          width: 18px;
-          height: 18px;
+          width: 19px;
+          height: 19px;
           border-radius: 999px;
-          background: var(--rokola-tone, #38bdf8);
+          background: #38bdf8;
           color: #06101f;
           display: inline-flex;
           align-items: center;
@@ -995,15 +952,35 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         .rokola-mix-footer {
           position: sticky;
           bottom: 0;
+          z-index: 5;
           width: 100%;
           max-width: 820px;
           margin: 0 auto;
-          padding: 8px 14px 14px;
-          background: linear-gradient(180deg, rgba(8, 11, 20, 0) 0%, rgba(8, 11, 20, 0.98) 32%);
+          padding: 10px 14px 14px;
+          background: linear-gradient(180deg, rgba(6, 10, 20, 0) 0%, rgba(6, 10, 20, 0.96) 34%);
           box-sizing: border-box;
         }
+        .rokola-mix-footer-row {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+        }
+        .rokola-mix-clear-btn {
+          width: 44px;
+          height: 44px;
+          border-radius: 14px;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          background: rgba(15, 23, 42, 0.9);
+          color: #e2e8f0;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          flex-shrink: 0;
+        }
         .rokola-mix-launch-btn {
-          width: 100%;
+          flex: 1;
+          min-width: 0;
           height: 44px;
           padding: 0 16px;
           border-radius: 14px;
@@ -1017,7 +994,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           justify-content: center;
           gap: 8px;
           cursor: pointer;
-          box-shadow: 0 10px 26px rgba(56, 189, 248, 0.32);
+          box-shadow: 0 10px 26px rgba(56, 189, 248, 0.34);
+        }
+        .rokola-mix-launch-text {
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
       `}</style>
     </>

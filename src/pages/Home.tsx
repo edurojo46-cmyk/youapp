@@ -108,7 +108,7 @@ import {
   MusicTimeMachineModal,
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
-import { HomeRokolaDrawer, type RokolaGenreOption } from '../components/tv/HomeRokolaDrawer';
+import { HomeRokolaDrawer, type RokolaItemOption } from '../components/tv/HomeRokolaDrawer';
 import { applyDjRegulationToScheduleBlocks } from '../lib/tv/atlasEditorialRanker';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
@@ -228,24 +228,53 @@ export default function Home() {
     }
     await handleLaunchHiddenGems(band.themeKey);
   };
-  const handleLaunchRokolaMix = async (genres: RokolaGenreOption[]) => {
-    if (buildingGems || buildingDj || genres.length === 0) return;
+  const handleLaunchRokolaSelection = async (items: RokolaItemOption[]) => {
+    if (buildingGems || buildingDj || items.length === 0) return;
+    if (items.length === 1) {
+      const single = items[0];
+      if (single.kind === 'artist') {
+        setAtlasReplyText(`🎵 Rokola: armando tu Onda de ${single.label}…`);
+        await handleAtlasVoiceOrder(`poneme música de ${single.themeKey}`);
+        return;
+      }
+      setAtlasReplyText(`🎵 Rokola ${single.code}: armando tu Onda de ${single.label}…`);
+      await handleLaunchHiddenGems(single.themeKey);
+      return;
+    }
+
     setBuildingGems(true);
     stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');
-    const mixLabel = genres.map((g) => g.label).join(' + ');
+    const mixLabel = items.map((x) => x.label).join(' + ');
     setAtlasReplyText(`🎵 Rokola Mix: combinando ${mixLabel}…`);
     try {
       const results = await Promise.all(
-        genres.map((g) => buildExquisiteHiddenGemsSignal(8, g.themeKey).catch(() => null))
+        items.map(async (item) => {
+          if (item.kind === 'genre') {
+            const r = await buildExquisiteHiddenGemsSignal(8, item.themeKey).catch(() => null);
+            return r?.signal || null;
+          }
+          const draft = await buildAtlasDraftSignal({
+            topic: item.themeKey,
+            style: 'musica',
+            count: 8
+          }).catch(() => null);
+          if (!draft || !draft.videos?.length) return null;
+          return convertAtlasDraftToCustomSignal(draft, item.label, {
+            subtitle: `Rokola · ${item.label}`,
+            visibility: 'public',
+            autoRefreshLive: false
+          });
+        })
       );
-      const validSignals = results.map((r) => r?.signal).filter((s): s is NonNullable<typeof s> => Boolean(s && s.schedule?.length));
+      const validSignals = results.filter(
+        (s): s is NonNullable<typeof s> => Boolean(s && s.schedule?.length)
+      );
       if (validSignals.length === 0) {
-        await handleLaunchHiddenGems(genres[0].themeKey);
+        await handleLaunchHiddenGems(items[0].themeKey);
         return;
       }
-      // Intercalar los bloques de los géneros elegidos (sin repetir videos)
       const interleaved: typeof validSignals[0]['schedule'] = [];
       const seenVid = new Set<string>();
       const maxLen = Math.max(...validSignals.map((s) => s.schedule.length));
@@ -259,7 +288,7 @@ export default function Home() {
         }
       }
       const regulated = applyDjRegulationToScheduleBlocks(interleaved, {
-        explicitTopic: genres.map((g) => g.themeKey).join(' '),
+        explicitTopic: items.map((x) => x.themeKey).join(' '),
         targetCount: 12
       });
       const base = validSignals[0];
@@ -3524,11 +3553,7 @@ export default function Home() {
 
       <HomeRokolaDrawer
         loading={buildingGems}
-        onSelectGenre={(genre) => {
-          setAtlasReplyText(`🎵 Rokola ${genre.code}: armando tu Onda de ${genre.label}…`);
-          void handleLaunchHiddenGems(genre.themeKey);
-        }}
-        onLaunchMix={(genres) => void handleLaunchRokolaMix(genres)}
+        onLaunchSelection={(items) => void handleLaunchRokolaSelection(items)}
         onSearchArtist={(q) => {
           setAtlasReplyText(`🎵 Rokola: buscando a ${q}…`);
           void handleAtlasVoiceOrder(`poneme música de ${q}`);

@@ -40,6 +40,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const [open, setOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const touchStartYRef = useRef<number | null>(null);
+  const swipeHandledRef = useRef(false);
+  const bodyScrollRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -66,16 +68,55 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
 
   const handleBarTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0]?.clientY ?? null;
+    swipeHandledRef.current = false;
   };
 
-  const handleBarTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null) return;
-    const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const swipeUpPx = touchStartYRef.current - endY;
-    touchStartYRef.current = null;
-    if (!open && swipeUpPx > 22) {
+  const handleBarTouchMove = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null || swipeHandledRef.current) return;
+    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
+    const swipeUpPx = touchStartYRef.current - curY;
+    if (!open && swipeUpPx >= 10) {
+      swipeHandledRef.current = true;
+      touchStartYRef.current = null;
       setOpen(true);
-    } else if (open && swipeUpPx < -28) {
+    } else if (open && swipeUpPx <= -14) {
+      swipeHandledRef.current = true;
+      touchStartYRef.current = null;
+      setOpen(false);
+    }
+  };
+
+  const handleBarTouchEnd = () => {
+    touchStartYRef.current = null;
+  };
+
+  const handleBarClick = () => {
+    if (swipeHandledRef.current) {
+      swipeHandledRef.current = false;
+      return;
+    }
+    setOpen((v) => !v);
+  };
+
+  // Permitir cerrar deslizando hacia abajo también desde la parte superior de la grilla de géneros
+  const handleBodyTouchStart = (e: React.TouchEvent) => {
+    if (!open) return;
+    const el = bodyScrollRef.current;
+    if (el && el.scrollTop <= 2) {
+      touchStartYRef.current = e.touches[0]?.clientY ?? null;
+      swipeHandledRef.current = false;
+    } else {
+      touchStartYRef.current = null;
+    }
+  };
+
+  const handleBodyTouchMove = (e: React.TouchEvent) => {
+    if (!open || touchStartYRef.current === null || swipeHandledRef.current) return;
+    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
+    const pullDownPx = curY - touchStartYRef.current;
+    if (pullDownPx >= 22) {
+      swipeHandledRef.current = true;
+      touchStartYRef.current = null;
       setOpen(false);
     }
   };
@@ -107,8 +148,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         <button
           type="button"
           className="rokola-bar-head"
-          onClick={() => setOpen((v) => !v)}
+          onClick={handleBarClick}
           onTouchStart={handleBarTouchStart}
+          onTouchMove={handleBarTouchMove}
           onTouchEnd={handleBarTouchEnd}
           aria-expanded={open}
           aria-label={open ? 'Cerrar Rokola de géneros' : 'Desplegar Rokola de géneros hacia arriba'}
@@ -133,7 +175,14 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         </button>
 
         {/* Cuerpo desplegable: crece HACIA ARRIBA desde bottom: 0 */}
-        <div className="rokola-body" aria-hidden={!open}>
+        <div
+          ref={bodyScrollRef}
+          className="rokola-body"
+          aria-hidden={!open}
+          onTouchStart={handleBodyTouchStart}
+          onTouchMove={handleBodyTouchMove}
+          onTouchEnd={handleBarTouchEnd}
+        >
           <div className="rokola-genre-grid">
             {ROKOLA_GENRES.map((genre) => {
               const isBusy = loading && activeKey === genre.themeKey;
@@ -276,7 +325,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           max-height: 0;
           overflow: hidden;
           opacity: 0;
-          transition: max-height 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+          will-change: max-height, opacity;
+          transition: max-height 0.18s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.12s ease;
         }
         .rokola-dock-sheet.is-open .rokola-body {
           max-height: 68dvh;

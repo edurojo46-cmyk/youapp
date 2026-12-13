@@ -769,22 +769,22 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           height: 100%;
           object-fit: cover;
           object-position: center;
-          opacity: 0.32;
-          filter: saturate(1.08) blur(0.6px);
-          transform: scale(1.04);
+          opacity: 0.68;
+          filter: saturate(1.18) contrast(1.06);
+          transform: scale(1.03);
           pointer-events: none;
-          transition: opacity 0.22s ease, transform 0.28s ease;
+          transition: opacity 0.2s ease, transform 0.26s ease;
         }
         .rokola-genre-card:hover:not(:disabled) .rokola-card-thumb {
-          opacity: 0.48;
-          transform: scale(1.09);
+          opacity: 0.84;
+          transform: scale(1.08);
         }
         .rokola-card-scrim {
           position: absolute;
           inset: 0;
           background:
-            radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.22)), transparent 62%),
-            linear-gradient(105deg, rgba(9, 13, 23, 0.94) 18%, rgba(9, 13, 23, 0.66) 62%, rgba(9, 13, 23, 0.36) 100%);
+            radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.22)), transparent 60%),
+            linear-gradient(100deg, rgba(7, 10, 18, 0.82) 10%, rgba(7, 10, 18, 0.44) 55%, rgba(7, 10, 18, 0.14) 100%);
           pointer-events: none;
         }
         .rokola-card-vinyl {
@@ -872,11 +872,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           gap: 5px;
-          font-size: 0.86rem;
-          font-weight: 700;
+          font-size: 0.87rem;
+          font-weight: 800;
           color: #ffffff;
           line-height: 1.2;
           padding-right: 18px;
+          text-shadow: 0 1px 8px rgba(0, 0, 0, 0.95);
         }
         .rokola-genre-spark {
           color: #38bdf8;
@@ -885,10 +886,12 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         .rokola-genre-sub {
           position: relative;
           z-index: 1;
-          font-size: 0.69rem;
-          color: rgba(226, 232, 240, 0.72);
+          font-size: 0.7rem;
+          font-weight: 500;
+          color: rgba(241, 245, 249, 0.88);
           line-height: 1.22;
           padding-right: 22px;
+          text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
         }
 
         .rokola-mix-footer {

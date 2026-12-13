@@ -751,8 +751,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           min-height: 76px;
           padding: 11px 13px;
           border-radius: 16px;
-          border: 1px solid rgba(255, 255, 255, 0.11);
-          border-left: 3px solid var(--rokola-tone, #38bdf8);
+          border: 1px solid rgba(255, 255, 255, 0.12);
           background:
             radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.2)), transparent 62%),
             linear-gradient(155deg, rgba(22, 30, 48, 0.88) 0%, rgba(10, 14, 24, 0.94) 100%);

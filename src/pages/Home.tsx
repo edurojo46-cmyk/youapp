@@ -108,6 +108,7 @@ import {
   MusicTimeMachineModal,
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
+import { HomeRokolaDrawer } from '../components/tv/HomeRokolaDrawer';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
   buildCuratedVaultSignal,
@@ -3466,6 +3467,14 @@ export default function Home() {
         loading={buildingTimeMachine}
         onClose={() => setTimeMachineOpen(false)}
         onLaunch={(sel) => void handleLaunchTimeMachine(sel)}
+      />
+
+      <HomeRokolaDrawer
+        loading={buildingGems}
+        onSelectGenre={(genre) => {
+          setAtlasReplyText(`🎵 Rokola: armando tu Onda de ${genre.label}…`);
+          void handleLaunchHiddenGems(genre.themeKey);
+        }}
       />
 
       {ageDjModalOpen && (

@@ -20,25 +20,26 @@ export interface RokolaGenreOption {
   accent?: 'cyan' | 'default';
   tone: string;
   glow: string;
+  thumbVideoId: string;
 }
 
 export const ROKOLA_GENRES: RokolaGenreOption[] = [
-  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)' },
-  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)' },
-  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)' },
-  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)' },
-  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)' },
-  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)' },
-  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)' },
-  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)' },
-  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)' },
-  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)' },
-  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)' },
-  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)' },
-  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)' },
-  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)' },
-  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)' },
-  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)' }
+  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
+  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: '4CVPiNorbMo' },
+  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)', thumbVideoId: 'ed9n6WjB_Es' },
+  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)', thumbVideoId: 'wRbKBJg1QFU' },
+  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)', thumbVideoId: 'khB6DUHpR4o' },
+  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)', thumbVideoId: 'QQ5NplqmCrM' },
+  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)', thumbVideoId: 'Z81hsLIY1sQ' },
+  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)', thumbVideoId: 'QUMuDWDVd20' },
+  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)', thumbVideoId: 'r7imYeuAfkg' },
+  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'fOZ-MySzAac' },
+  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'cxSzri346W0' },
+  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: 'HNBCVM4KbUM' },
+  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
+  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: 'oRIgjKn2v9s' },
+  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'Upwv_9hJbAs' },
+  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'HB9Y2LHIT24' }
 ];
 
 // Sonido mecánico cálido de ficha/selector de rokola (Web Audio API · 0 KB · US$ 0)
@@ -434,6 +435,15 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
                   disabled={loading}
                   onClick={() => handlePick(genre)}
                 >
+                  <img
+                    src={`https://i.ytimg.com/vi/${genre.thumbVideoId}/hqdefault.jpg`}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="rokola-card-thumb"
+                    aria-hidden="true"
+                  />
+                  <span className="rokola-card-scrim" aria-hidden="true" />
                   <span className="rokola-card-vinyl" aria-hidden="true" />
                   <span className="rokola-card-top">
                     <span className="rokola-code-pill">{genre.code}</span>
@@ -751,6 +761,31 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           cursor: pointer;
           box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
           transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+        }
+        .rokola-card-thumb {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center;
+          opacity: 0.32;
+          filter: saturate(1.08) blur(0.6px);
+          transform: scale(1.04);
+          pointer-events: none;
+          transition: opacity 0.22s ease, transform 0.28s ease;
+        }
+        .rokola-genre-card:hover:not(:disabled) .rokola-card-thumb {
+          opacity: 0.48;
+          transform: scale(1.09);
+        }
+        .rokola-card-scrim {
+          position: absolute;
+          inset: 0;
+          background:
+            radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.22)), transparent 62%),
+            linear-gradient(105deg, rgba(9, 13, 23, 0.94) 18%, rgba(9, 13, 23, 0.66) 62%, rgba(9, 13, 23, 0.36) 100%);
+          pointer-events: none;
         }
         .rokola-card-vinyl {
           position: absolute;

@@ -614,9 +614,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           right: 0;
           bottom: 0;
           width: 100%;
-          height: 58dvh;
-          min-height: 360px;
-          max-height: 540px;
+          height: 68dvh;
+          min-height: 430px;
+          max-height: 640px;
           z-index: 999;
           display: flex;
           flex-direction: column;

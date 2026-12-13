@@ -12,6 +12,7 @@ import {
   Sparkles,
   X
 } from 'lucide-react';
+import { supabaseAnonKey, supabaseUrl } from '../../lib/supabase';
 
 export interface RokolaItemOption {
   id: string;
@@ -65,7 +66,168 @@ export const ROKOLA_ARTISTS: RokolaItemOption[] = [
   { id: 'a-fleetwood', kind: 'artist', code: 'D4', themeKey: 'Fleetwood Mac', label: 'Fleetwood Mac', subtitle: 'Especialistas', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'Y3ywicffOj4' }
 ];
 
-const ALL_ROKOLA_ITEMS: RokolaItemOption[] = [...ROKOLA_GENRES, ...ROKOLA_ARTISTS];
+const CUSTOM_ARTISTS_STORAGE_KEY = 'youapp_rokola_custom_artists_v1';
+
+type CustomArtistSlotMap = Record<string, { label: string; themeKey: string; thumbVideoId: string }>;
+
+function loadCustomArtistSlots(): CustomArtistSlotMap {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_ARTISTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as CustomArtistSlotMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveCustomArtistSlots(map: CustomArtistSlotMap): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CUSTOM_ARTISTS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function formatArtistLabel(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((w) => (w.length > 0 ? w[0].toUpperCase() + w.slice(1).toLowerCase() : ''))
+    .join(' ');
+}
+
+// Detecta qué casillero de género (a-spinetta, a-piazzolla, etc.) corresponde reemplazar al buscar un artista
+function detectArtistSlotId(query: string, tags: string[]): string {
+  const q = String(query || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  // Mapeo directo para referentes clásicos que a veces comparten múltiples tags
+  if (/\b(gieco|charly|garcia|spinetta|soda|cerati|fito|paez|redondos|indio|solari|calamaro|sumo|divididos|renga|babasonicos|piojos|seru|sui generis|virus|abuelos|pappo|skay|pelotas|cadillacs|bersuit|rata blanca|decadentes|tipitos|ciro|patricio rey|almendra|pescado rabioso|invisible|vox dei|enanos verdes|mana|cafe tacvba|caifanes|heroes del silencio|los prisioneros|los tres|cuarteto de nos|la vela puerca|no te va gustar|ntvg)\b/.test(q)) {
+    return 'a-spinetta'; // A1 Rock Nacional
+  }
+  if (/\b(gardel|piazzolla|pugliese|troilo|goyeneche|darienzo|di sarli|rivero|sosa|julio sosa|bajo fondo|gotan|tangos?)\b/.test(q) && !/\bmercedes sosa\b/.test(q)) {
+    return 'a-piazzolla'; // A2 Tango
+  }
+  if (/\b(mercedes sosa|atahualpa|yupanqui|cafrune|chalchaleros|fronterizos|larralde|horacio guarany|soledad|abel pintos|jorge rojas|peteco|carabajal|raly|barrionuevo|luciano pereyra|chango spasiuk|tarrago ros|coplanacu|nocheros|manseros|nahuel pennisi)\b/.test(q)) {
+    return 'a-mercedes'; // A3 Folklore
+  }
+  if (/\b(palmeras|leo mattioli|gilda|damas gratis|pablo lescano|delio valdez|angeles azules|rafaga|amar azul|nueva luna|karina|yerba brava|mala fama|celso pina|sonora dinamita|grupo red|antonio rios)\b/.test(q)) {
+    return 'a-palmeras'; // A4 Cumbia
+  }
+  if (/\b(lavoe|ruben blades|celia cruz|willie colon|marc anthony|grupo niche|frankie ruiz|eddie santiago|gilberto santa rosa|oscar d leon|fania|el gran combo|jerry rivera|joe arroyo)\b/.test(q)) {
+    return 'a-lavoe'; // B1 Salsa
+  }
+  if (/\b(luis miguel|armando manzanero|los panchos|jose jose|roberto carlos|julio iglesias|chavela|bolero|javier solis|agustin lara|pablo milanes|silvio rodriguez)\b/.test(q)) {
+    return 'a-luismiguel'; // B2 Boleros
+  }
+  if (/\b(sandro|alejandro fernandez|montaner|ricardo arjona|chayanne|camilo sesto|nino bravo|raphael|juan gabriel|cristian castro|sin bandera|reik|camila|franco de vita|sergio dalma|pimpinela|diego torres)\b/.test(q)) {
+    return 'a-afernandez'; // B3 Baladas
+  }
+  if (/\b(miles davis|coltrane|chet baker|bill evans|herbie hancock|nina simone|ella fitzgerald|louis armstrong|duke ellington|thelonious monk|charlie parker|dave brubeck|kamasi|badbadnotgood|pat metheny|keith jarrett)\b/.test(q)) {
+    return 'a-miles'; // B4 Jazz
+  }
+  if (/\b(b\.?b\.?\s*king|stevie ray vaughan|muddy waters|eric clapton|jimi hendrix|gary clark|john lee hooker|albert king|freddie king|buddy guy|howlin wolf|robert johnson|gary moore|joe bonamassa|beth hart|etta james)\b/.test(q)) {
+    return 'a-bbking'; // C1 Blues
+  }
+  if (/\b(aretha|marvin gaye|stevie wonder|otis redding|bill withers|al green|james brown|curtis mayfield|prince|michael jackson|amy winehouse|erykah badu|dangelo|leon bridges|khruangbin|anderson paak|earth wind|funkadelic)\b/.test(q)) {
+    return 'a-aretha'; // C2 Soul & Funk
+  }
+  if (/\b(caetano|veloso|gilberto|jobim|elis regina|chico buarque|tim maia|jorge ben|gal costa|milton nascimento|djavan|marisa monte|seu jorge|roberto carlos|bossa|mpb)\b/.test(q)) {
+    return 'a-caetano'; // C3 Brasil & Bossa
+  }
+  if (/\b(bob marley|marley|peter tosh|jimmy cliff|lee perry|king tubby|steel pulse|ub40|los pericos|gondwana|cultura profetica|dread mar|nonpalidece|cafres|reggae|dub)\b/.test(q)) {
+    return 'a-marley'; // C4 Reggae & Dub
+  }
+  if (/\b(karol g|bad bunny|duki|bizarrap|bzrp|nicki nicole|tini|maria becerra|emilia|feid|rauw|j balvin|maluma|daddy yankee|ozuna|trueno|wos|milo j|tiago pzk|rosalia|quevedo|young miko)\b/.test(q)) {
+    return 'a-karolg'; // D1 Urbano
+  }
+  if (/\b(sade|air|massive attack|portishead|bonobo|tycho|khruangbin|zero 7|thievery|nightmares on wax|morcheeba|nujabes|brian eno|ludovico einaudi|max richter)\b/.test(q)) {
+    return 'a-sade'; // D2 Chill & Noche
+  }
+
+  // Detección por tags reales de Supabase youapp_index
+  const lowTags = tags.map((t) => String(t).toLowerCase());
+  const has = (...keys: string[]) => keys.some((k) => lowTags.includes(k));
+  if (has('rock-nacional', 'latam-rock-es', 'rioplatense-culto')) return 'a-spinetta';
+  if (has('tango', 'tango-culto', 'tango-piazzolla', 'latam-tango')) return 'a-piazzolla';
+  if (has('folklore', 'folklore-culto', 'latam-folklore')) return 'a-mercedes';
+  if (has('cumbia', 'latam-cumbia', 'cumbia-santafesina', 'cumbia-colombiana')) return 'a-palmeras';
+  if (has('salsa', 'latam-salsa', 'fania-rare')) return 'a-lavoe';
+  if (has('bolero', 'bolero-culto', 'latam-boleros')) return 'a-luismiguel';
+  if (has('latam-baladas')) return 'a-afernandez';
+  if (has('jazz', 'spiritual-jazz', 'uk-jazz', 'jazz-funk', 'ecm-records')) return 'a-miles';
+  if (has('blues', 'blues-archivo')) return 'a-bbking';
+  if (has('oro-soul', 'rare-soul', 'southern-soul', 'deep-funk', 'neo-soul', 'daptone')) return 'a-aretha';
+  if (has('brasil-culto', 'bossa-nova', 'latam-brasil-mpb', 'top100-brasil')) return 'a-caetano';
+  if (has('reggae', 'dub-reggae', 'top100-jamaica')) return 'a-marley';
+  if (has('latam-urbano', 'urbano-oro', 'latam-trap', 'trap-argentino')) return 'a-karolg';
+  if (has('downtempo', 'balearic', 'krautrock-ambient', 'clasica-intima')) return 'a-sade';
+  if (has('estrenos-del-mes')) return 'a-dualipa';
+  if (has('especialistas-4', 'exp-kexp', 'exp-tiny-desk')) return 'a-fleetwood';
+  if (has('oro-argentina', 'top100-argentina')) return 'a-spinetta';
+  return 'a-spinetta';
+}
+
+async function resolveArtistThumbnailAndSlot(
+  query: string
+): Promise<{ slotId: string; thumbVideoId: string } | null> {
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+  const clean = String(query || '').trim();
+  if (clean.length < 2) return null;
+  const noAccents = clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const words = noAccents.split(/\s+/).filter((w) => w.length >= 3);
+  const longestWord = words.sort((a, b) => b.length - a.length)[0] || noAccents;
+
+  const tryQuery = async (pattern: string) => {
+    const qs = new URLSearchParams({
+      select: 'video_id,title,creator_name,tags,views',
+      provider: 'eq.youtube',
+      embeddable: 'eq.true',
+      title: `ilike.*${pattern}*`,
+      order: 'views.desc.nullslast',
+      limit: '8'
+    });
+    const r = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
+      headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (!r.ok) return [];
+    const arr = await r.json();
+    return Array.isArray(arr) ? arr : [];
+  };
+
+  try {
+    let rows = await tryQuery(noAccents);
+    if (rows.length === 0 && clean !== noAccents) rows = await tryQuery(clean);
+    if (rows.length === 0 && longestWord !== noAccents) rows = await tryQuery(longestWord);
+    if (rows.length === 0) return null;
+
+    // Preferir un video cuyo canal o inicio del título sea del artista buscado (evitar solo "ft." / "con ...")
+    const qLow = noAccents.toLowerCase();
+    const ownRow =
+      rows.find((r: any) => {
+        const ch = String(r?.creator_name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const ti = String(r?.title || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        return ch.includes(qLow) || ti.startsWith(qLow) || ti.includes(`- ${qLow}`);
+      }) || rows[0];
+
+    const vid = String(ownRow?.video_id || '').trim();
+    if (!vid) return null;
+    const tags = Array.isArray(ownRow?.tags) ? ownRow.tags : [];
+    return {
+      slotId: detectArtistSlotId(clean, tags),
+      thumbVideoId: vid
+    };
+  } catch {
+    return null;
+  }
+}
 
 // Sonido mecánico cálido de ficha/selector de rokola (Web Audio API · 0 KB · US$ 0)
 let sharedAudioCtx: AudioContext | null = null;
@@ -136,6 +298,19 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const [activeTab, setActiveTab] = useState<'genre' | 'artist'>('genre');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [artistQuery, setArtistQuery] = useState('');
+  const [customArtists, setCustomArtists] = useState<CustomArtistSlotMap>(() => loadCustomArtistSlots());
+
+  const dynamicArtists: RokolaItemOption[] = ROKOLA_ARTISTS.map((item) => {
+    const custom = customArtists[item.id];
+    if (!custom) return item;
+    return {
+      ...item,
+      label: custom.label,
+      themeKey: custom.themeKey,
+      thumbVideoId: custom.thumbVideoId
+    };
+  });
+  const allItems: RokolaItemOption[] = [...ROKOLA_GENRES, ...dynamicArtists];
 
   const sheetRef = useRef<HTMLElement | null>(null);
   const bodyScrollRef = useRef<HTMLDivElement | null>(null);
@@ -330,7 +505,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   };
 
   const selectedItems = selectedIds
-    .map((id) => ALL_ROKOLA_ITEMS.find((x) => x.id === id))
+    .map((id) => allItems.find((x) => x.id === id))
     .filter((x): x is RokolaItemOption => Boolean(x));
 
   const handleLaunchPicked = () => {
@@ -349,10 +524,29 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     playRokolaSound('launch');
     setArtistQuery('');
     setOpen(false);
+
+    // Actualizar automáticamente la carátula del género correspondiente en la pestaña Artistas
+    void resolveArtistThumbnailAndSlot(clean).then((resolved) => {
+      if (!resolved) return;
+      const prettyLabel = formatArtistLabel(clean);
+      setCustomArtists((prev) => {
+        const next: CustomArtistSlotMap = {
+          ...prev,
+          [resolved.slotId]: {
+            label: prettyLabel,
+            themeKey: clean,
+            thumbVideoId: resolved.thumbVideoId
+          }
+        };
+        saveCustomArtistSlots(next);
+        return next;
+      });
+    });
+
     onSearchArtist?.(clean);
   };
 
-  const visibleItems = activeTab === 'genre' ? ROKOLA_GENRES : ROKOLA_ARTISTS;
+  const visibleItems = activeTab === 'genre' ? ROKOLA_GENRES : dynamicArtists;
 
   const drawerUi = (
     <>

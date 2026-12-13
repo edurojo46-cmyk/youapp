@@ -18,25 +18,27 @@ export interface RokolaGenreOption {
   label: string;
   subtitle: string;
   accent?: 'cyan' | 'default';
+  tone: string;
+  glow: string;
 }
 
 export const ROKOLA_GENRES: RokolaGenreOption[] = [
-  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español' },
-  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla' },
-  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latinoamericana' },
-  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta' },
-  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica' },
-  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos' },
-  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español' },
-  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas' },
-  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro' },
-  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove' },
-  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río' },
-  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica' },
-  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual' },
-  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma' },
-  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan' },
-  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan' }
+  { code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)' },
+  { code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)' },
+  { code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)' },
+  { code: 'A4', themeKey: 'cumbia', label: 'Cumbia', subtitle: 'Clásicos, santafesina & fiesta', tone: '#10b981', glow: 'rgba(16, 185, 129, 0.24)' },
+  { code: 'B1', themeKey: 'salsa', label: 'Salsa', subtitle: 'Brava, Fania & clásica', tone: '#fb7185', glow: 'rgba(251, 113, 133, 0.24)' },
+  { code: 'B2', themeKey: 'bolero', label: 'Boleros', subtitle: 'Oro & románticos eternos', tone: '#fbbf24', glow: 'rgba(251, 191, 36, 0.22)' },
+  { code: 'B3', themeKey: 'baladas', label: 'Baladas', subtitle: 'Inolvidables en español', tone: '#e879f9', glow: 'rgba(232, 121, 249, 0.22)' },
+  { code: 'B4', themeKey: 'jazz', label: 'Jazz', subtitle: 'Spiritual, UK & leyendas', tone: '#818cf8', glow: 'rgba(129, 140, 248, 0.24)' },
+  { code: 'C1', themeKey: 'blues', label: 'Blues', subtitle: 'Guitarras & archivo puro', tone: '#60a5fa', glow: 'rgba(96, 165, 250, 0.24)' },
+  { code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)' },
+  { code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)' },
+  { code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)' },
+  { code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)' },
+  { code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)' },
+  { code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)' },
+  { code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)' }
 ];
 
 // Sonido mecánico cálido de ficha/selector de rokola (Web Audio API · 0 KB · US$ 0)
@@ -423,9 +425,16 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
                   ]
                     .filter(Boolean)
                     .join(' ')}
+                  style={
+                    {
+                      '--rokola-tone': genre.tone,
+                      '--rokola-glow': genre.glow
+                    } as React.CSSProperties
+                  }
                   disabled={loading}
                   onClick={() => handlePick(genre)}
                 >
+                  <span className="rokola-card-vinyl" aria-hidden="true" />
                   <span className="rokola-card-top">
                     <span className="rokola-code-pill">{genre.code}</span>
                     {isSelectedMix && (
@@ -722,25 +731,49 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         }
 
         .rokola-genre-card {
+          position: relative;
+          overflow: hidden;
           display: flex;
           flex-direction: column;
           align-items: flex-start;
           justify-content: center;
           gap: 3px;
-          min-height: 68px;
-          padding: 10px 12px;
-          border-radius: 14px;
-          border: 1px solid rgba(255, 255, 255, 0.1);
-          background: rgba(255, 255, 255, 0.045);
+          min-height: 76px;
+          padding: 11px 13px;
+          border-radius: 16px;
+          border: 1px solid rgba(255, 255, 255, 0.11);
+          border-left: 3px solid var(--rokola-tone, #38bdf8);
+          background:
+            radial-gradient(circle at 92% 18%, var(--rokola-glow, rgba(56, 189, 248, 0.2)), transparent 62%),
+            linear-gradient(155deg, rgba(22, 30, 48, 0.88) 0%, rgba(10, 14, 24, 0.94) 100%);
           color: #f8fafc;
           text-align: left;
           cursor: pointer;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
           transition: transform 0.14s ease, border-color 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+        }
+        .rokola-card-vinyl {
+          position: absolute;
+          right: -18px;
+          bottom: -18px;
+          width: 60px;
+          height: 60px;
+          border-radius: 999px;
+          background:
+            radial-gradient(circle, var(--rokola-tone, #38bdf8) 0 7px, #0b101d 7px 11px, transparent 11px),
+            repeating-radial-gradient(circle, rgba(255, 255, 255, 0.14) 0 1px, rgba(10, 14, 24, 0.55) 1px 4px);
+          opacity: 0.42;
+          pointer-events: none;
+          transition: transform 0.25s ease, opacity 0.2s ease;
+        }
+        .rokola-genre-card:hover:not(:disabled) .rokola-card-vinyl {
+          transform: translate(-3px, -3px) rotate(35deg);
+          opacity: 0.72;
         }
         .rokola-genre-card:hover:not(:disabled) {
           transform: translateY(-2px);
-          border-color: rgba(56, 189, 248, 0.44);
-          background: rgba(56, 189, 248, 0.1);
+          border-color: var(--rokola-tone, #38bdf8);
+          box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4), 0 0 16px var(--rokola-glow, rgba(56, 189, 248, 0.24));
         }
         .rokola-genre-card:active:not(:disabled) {
           transform: scale(0.97);
@@ -750,69 +783,77 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           cursor: wait;
         }
         .rokola-genre-card.is-cyan {
-          border-color: rgba(56, 189, 248, 0.34);
-          background: rgba(56, 189, 248, 0.09);
+          border-color: rgba(56, 189, 248, 0.36);
         }
         .rokola-genre-card.is-mix-picked {
-          border-color: rgba(56, 189, 248, 0.88);
-          background: rgba(56, 189, 248, 0.2);
-          box-shadow: 0 0 18px rgba(56, 189, 248, 0.25);
+          border-color: var(--rokola-tone, #38bdf8);
+          box-shadow: 0 0 20px var(--rokola-glow, rgba(56, 189, 248, 0.35));
         }
         .rokola-genre-card.is-roulette {
           border-color: #38bdf8;
-          background: rgba(56, 189, 248, 0.28);
-          box-shadow: 0 0 22px rgba(56, 189, 248, 0.45);
+          background:
+            radial-gradient(circle at 80% 20%, rgba(56, 189, 248, 0.42), transparent 65%),
+            linear-gradient(155deg, rgba(26, 44, 72, 0.95) 0%, rgba(12, 20, 36, 0.98) 100%);
+          box-shadow: 0 0 24px rgba(56, 189, 248, 0.5);
           transform: scale(1.03);
         }
         .rokola-genre-card.is-busy {
-          border-color: rgba(56, 189, 248, 0.75);
-          background: rgba(56, 189, 248, 0.18);
+          border-color: rgba(56, 189, 248, 0.8);
         }
 
         .rokola-card-top {
+          position: relative;
+          z-index: 1;
           width: 100%;
           display: flex;
           align-items: center;
           justify-content: space-between;
-          margin-bottom: 1px;
+          margin-bottom: 2px;
         }
         .rokola-code-pill {
           font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
           font-size: 0.64rem;
-          font-weight: 700;
+          font-weight: 800;
           letter-spacing: 0.08em;
-          padding: 1px 6px;
-          border-radius: 5px;
-          background: rgba(255, 255, 255, 0.08);
-          color: rgba(125, 211, 252, 0.92);
+          padding: 2px 6px;
+          border-radius: 6px;
+          background: rgba(6, 10, 18, 0.65);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          color: var(--rokola-tone, #7dd3fc);
         }
         .rokola-mix-check {
           width: 18px;
           height: 18px;
           border-radius: 999px;
-          background: #38bdf8;
+          background: var(--rokola-tone, #38bdf8);
           color: #06101f;
           display: inline-flex;
           align-items: center;
           justify-content: center;
         }
         .rokola-genre-name {
+          position: relative;
+          z-index: 1;
           display: inline-flex;
           align-items: center;
           gap: 5px;
-          font-size: 0.84rem;
+          font-size: 0.86rem;
           font-weight: 700;
           color: #ffffff;
           line-height: 1.2;
+          padding-right: 18px;
         }
         .rokola-genre-spark {
           color: #38bdf8;
           flex-shrink: 0;
         }
         .rokola-genre-sub {
-          font-size: 0.68rem;
-          color: rgba(203, 213, 225, 0.64);
+          position: relative;
+          z-index: 1;
+          font-size: 0.69rem;
+          color: rgba(226, 232, 240, 0.72);
           line-height: 1.22;
+          padding-right: 22px;
         }
 
         .rokola-mix-footer {

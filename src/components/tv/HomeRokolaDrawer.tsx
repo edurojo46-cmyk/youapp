@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronUp, Disc3, Sparkles, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ChevronDown, ChevronUp, Disc3, Sparkles } from 'lucide-react';
 
 export interface RokolaGenreOption {
   themeKey: string;
@@ -37,11 +38,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   onSelectGenre
 }) => {
   const [open, setOpen] = useState(false);
-  const [dragOffsetY, setDragOffsetY] = useState(0);
   const [activeKey, setActiveKey] = useState<string | null>(null);
-
   const touchStartYRef = useRef<number | null>(null);
-  const touchModeRef = useRef<'open' | 'close' | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -56,46 +54,30 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     if (!loading) setActiveKey(null);
   }, [loading]);
 
-  // Gesto táctil en la pestaña inferior: deslizar hacia arriba abre la Rokola
-  const handlePillTouchStart = (e: React.TouchEvent) => {
+  // Bloquear scroll del fondo mientras el cajón está desplegado
+  useEffect(() => {
+    if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open]);
+
+  const handleBarTouchStart = (e: React.TouchEvent) => {
     touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    touchModeRef.current = 'open';
   };
 
-  const handlePillTouchEnd = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null || touchModeRef.current !== 'open') return;
+  const handleBarTouchEnd = (e: React.TouchEvent) => {
+    if (touchStartYRef.current === null) return;
     const endY = e.changedTouches[0]?.clientY ?? touchStartYRef.current;
-    const deltaY = touchStartYRef.current - endY;
+    const swipeUpPx = touchStartYRef.current - endY;
     touchStartYRef.current = null;
-    touchModeRef.current = null;
-    if (deltaY > 24) {
+    if (!open && swipeUpPx > 22) {
       setOpen(true);
+    } else if (open && swipeUpPx < -28) {
+      setOpen(false);
     }
-  };
-
-  // Gesto táctil en el cabezal del cajón: deslizar hacia abajo cierra la Rokola
-  const handleSheetTouchStart = (e: React.TouchEvent) => {
-    touchStartYRef.current = e.touches[0]?.clientY ?? null;
-    touchModeRef.current = 'close';
-    setDragOffsetY(0);
-  };
-
-  const handleSheetTouchMove = (e: React.TouchEvent) => {
-    if (touchStartYRef.current === null || touchModeRef.current !== 'close') return;
-    const curY = e.touches[0]?.clientY ?? touchStartYRef.current;
-    const dy = curY - touchStartYRef.current;
-    if (dy > 0) {
-      setDragOffsetY(Math.min(dy, 260));
-    }
-  };
-
-  const handleSheetTouchEnd = () => {
-    if (touchModeRef.current !== 'close') return;
-    const shouldClose = dragOffsetY > 72;
-    touchStartYRef.current = null;
-    touchModeRef.current = null;
-    setDragOffsetY(0);
-    if (shouldClose) setOpen(false);
   };
 
   const handlePick = (genre: RokolaGenreOption) => {
@@ -105,35 +87,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     onSelectGenre(genre);
   };
 
-  return (
+  const drawerUi = (
     <>
-      {/* Pestaña deslizante inferior estilo Lark Player (cerrada) */}
-      {!open && (
-        <div
-          className="rokola-pull-dock"
-          onTouchStart={handlePillTouchStart}
-          onTouchEnd={handlePillTouchEnd}
-        >
-          <button
-            type="button"
-            className="rokola-pull-tab"
-            onClick={() => setOpen(true)}
-            aria-expanded={open}
-            aria-label="Abrir Rokola de géneros musicales"
-            title="Deslizá hacia arriba o tocá para abrir la Rokola"
-          >
-            <span className="rokola-pull-grip" aria-hidden="true" />
-            <span className="rokola-pull-row">
-              <Disc3 size={15} className="rokola-pull-disc" />
-              <span className="rokola-pull-title">Rokola</span>
-              <span className="rokola-pull-hint">Elegí tu género</span>
-              <ChevronUp size={15} className="rokola-pull-chevron" />
-            </span>
-          </button>
-        </div>
-      )}
-
-      {/* Backdrop translúcido */}
       {open && (
         <div
           className="rokola-backdrop"
@@ -142,260 +97,210 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         />
       )}
 
-      {/* Cajón deslizante de abajo hacia arriba */}
+      {/* Barra fija al borde inferior (100 % ancho) que crece SIEMPRE hacia arriba estilo Lark Player */}
       <section
-        className={`rokola-sheet ${open ? 'is-open' : ''}`}
-        role="dialog"
-        aria-modal={open}
+        className={`rokola-dock-sheet ${open ? 'is-open' : ''}`}
+        role={open ? 'dialog' : 'region'}
+        aria-modal={open ? true : undefined}
         aria-label="Rokola de géneros musicales"
-        aria-hidden={!open}
-        style={
-          open && dragOffsetY > 0
-            ? { transform: `translate3d(0, ${dragOffsetY}px, 0)`, transition: 'none' }
-            : undefined
-        }
       >
-        <div
-          className="rokola-sheet-head"
-          onTouchStart={handleSheetTouchStart}
-          onTouchMove={handleSheetTouchMove}
-          onTouchEnd={handleSheetTouchEnd}
+        <button
+          type="button"
+          className="rokola-bar-head"
+          onClick={() => setOpen((v) => !v)}
+          onTouchStart={handleBarTouchStart}
+          onTouchEnd={handleBarTouchEnd}
+          aria-expanded={open}
+          aria-label={open ? 'Cerrar Rokola de géneros' : 'Desplegar Rokola de géneros hacia arriba'}
         >
-          <div className="rokola-sheet-handle" aria-hidden="true" />
-          <div className="rokola-sheet-titlebar">
-            <div className="rokola-sheet-titlewrap">
-              <span className="rokola-sheet-badge" aria-hidden="true">
+          <span className="rokola-bar-grip" aria-hidden="true" />
+          <span className="rokola-bar-row">
+            <span className="rokola-bar-left">
+              <span className="rokola-bar-icon" aria-hidden="true">
                 <Disc3 size={16} />
               </span>
-              <div>
-                <h2 className="rokola-sheet-title">Rokola YOUAPP</h2>
-                <p className="rokola-sheet-sub">
-                  Tocá un género y armamos tu Onda al instante
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="rokola-sheet-close"
-              onClick={() => setOpen(false)}
-              aria-label="Cerrar Rokola"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        </div>
-
-        <div className="rokola-genre-grid">
-          {ROKOLA_GENRES.map((genre) => {
-            const isBusy = loading && activeKey === genre.themeKey;
-            const isCyan = genre.accent === 'cyan';
-            return (
-              <button
-                key={genre.themeKey}
-                type="button"
-                className={`rokola-genre-card ${isCyan ? 'is-cyan' : ''} ${isBusy ? 'is-busy' : ''}`}
-                disabled={loading}
-                onClick={() => handlePick(genre)}
-              >
-                <span className="rokola-genre-name">
-                  {isCyan && <Sparkles size={13} className="rokola-genre-spark" />}
-                  {isBusy ? 'Armando…' : genre.label}
+              <span className="rokola-bar-texts">
+                <span className="rokola-bar-title">Rokola</span>
+                <span className="rokola-bar-sub">
+                  {open ? 'Tocá un género para armar tu Onda' : 'Deslizá hacia arriba · Elegí tu género'}
                 </span>
-                <span className="rokola-genre-sub">{genre.subtitle}</span>
-              </button>
-            );
-          })}
+              </span>
+            </span>
+            <span className="rokola-bar-chevron" aria-hidden="true">
+              {open ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+            </span>
+          </span>
+        </button>
+
+        {/* Cuerpo desplegable: crece HACIA ARRIBA desde bottom: 0 */}
+        <div className="rokola-body" aria-hidden={!open}>
+          <div className="rokola-genre-grid">
+            {ROKOLA_GENRES.map((genre) => {
+              const isBusy = loading && activeKey === genre.themeKey;
+              const isCyan = genre.accent === 'cyan';
+              return (
+                <button
+                  key={genre.themeKey}
+                  type="button"
+                  tabIndex={open ? 0 : -1}
+                  className={`rokola-genre-card ${isCyan ? 'is-cyan' : ''} ${isBusy ? 'is-busy' : ''}`}
+                  disabled={loading}
+                  onClick={() => handlePick(genre)}
+                >
+                  <span className="rokola-genre-name">
+                    {isCyan && <Sparkles size={13} className="rokola-genre-spark" />}
+                    {isBusy ? 'Armando…' : genre.label}
+                  </span>
+                  <span className="rokola-genre-sub">{genre.subtitle}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
       <style>{`
-        .rokola-pull-dock {
-          position: fixed;
-          left: 0;
-          right: 0;
-          bottom: 0;
-          width: 100%;
-          z-index: 42;
-          pointer-events: auto;
-        }
-        .rokola-pull-tab {
-          width: 100%;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 6px;
-          padding: 9px 20px calc(12px + env(safe-area-inset-bottom, 0px));
-          border-radius: 20px 20px 0 0;
-          border: none;
-          border-top: 1px solid rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(16, 22, 36, 0.92) 0%, rgba(8, 12, 22, 0.98) 100%);
-          backdrop-filter: blur(22px);
-          -webkit-backdrop-filter: blur(22px);
-          color: #f1f5f9;
-          cursor: pointer;
-          box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.52), 0 1px 0 rgba(56, 189, 248, 0.16) inset;
-          transition: background 0.2s ease, border-color 0.2s ease;
-          touch-action: pan-y;
-        }
-        .rokola-pull-tab:hover {
-          border-top-color: rgba(56, 189, 248, 0.45);
-          background: linear-gradient(180deg, rgba(20, 30, 48, 0.96) 0%, rgba(10, 15, 28, 0.99) 100%);
-        }
-        .rokola-pull-grip {
-          width: 42px;
-          height: 4px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.36);
-        }
-        .rokola-pull-row {
-          width: 100%;
-          max-width: 720px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 8px;
-          font-size: 0.84rem;
-          line-height: 1;
-        }
-        .rokola-pull-disc {
-          color: #38bdf8;
-        }
-        .rokola-pull-title {
-          font-weight: 700;
-          letter-spacing: 0.02em;
-          color: #ffffff;
-        }
-        .rokola-pull-hint {
-          color: rgba(226, 232, 240, 0.62);
-          font-size: 0.72rem;
-          font-weight: 500;
-        }
-        .rokola-pull-chevron {
-          color: rgba(56, 189, 248, 0.9);
-        }
-
         .rokola-backdrop {
           position: fixed;
           inset: 0;
-          z-index: 64;
-          background: rgba(3, 7, 16, 0.64);
+          z-index: 998;
+          background: rgba(3, 7, 16, 0.68);
           backdrop-filter: blur(6px);
           -webkit-backdrop-filter: blur(6px);
-          animation: rokolaFadeIn 0.2s ease;
-        }
-        @keyframes rokolaFadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
         }
 
-        .rokola-sheet {
+        .rokola-dock-sheet {
           position: fixed;
           left: 0;
           right: 0;
           bottom: 0;
-          z-index: 65;
           width: 100%;
-          max-height: 78vh;
+          z-index: 999;
           display: flex;
           flex-direction: column;
-          border-radius: 24px 24px 0 0;
-          border: none;
+          border-radius: 22px 22px 0 0;
           border-top: 1px solid rgba(255, 255, 255, 0.16);
-          background: linear-gradient(180deg, rgba(14, 19, 32, 0.98) 0%, rgba(8, 11, 20, 0.995) 100%);
+          background: linear-gradient(180deg, rgba(16, 22, 36, 0.96) 0%, rgba(8, 11, 20, 0.995) 100%);
           backdrop-filter: blur(24px);
           -webkit-backdrop-filter: blur(24px);
-          box-shadow: 0 -18px 50px rgba(0, 0, 0, 0.65);
-          transform: translate3d(0, 105%, 0);
-          opacity: 0;
-          pointer-events: none;
-          transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
-          padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+          box-shadow: 0 -12px 38px rgba(0, 0, 0, 0.62), 0 1px 0 rgba(56, 189, 248, 0.18) inset;
+          padding-bottom: env(safe-area-inset-bottom, 0px);
+          box-sizing: border-box;
         }
-        .rokola-sheet.is-open {
-          transform: translate3d(0, 0, 0);
-          opacity: 1;
-          pointer-events: auto;
+        .rokola-dock-sheet.is-open {
+          border-top-color: rgba(56, 189, 248, 0.42);
         }
 
-        .rokola-sheet-head {
-          padding: 10px 18px 12px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        .rokola-bar-head {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 7px;
+          padding: 9px 18px 12px;
+          border: none;
+          background: transparent;
+          color: #f8fafc;
+          cursor: pointer;
           touch-action: none;
-          cursor: grab;
+          box-sizing: border-box;
         }
-        .rokola-sheet-handle {
-          width: 40px;
+        .rokola-bar-grip {
+          width: 42px;
           height: 4px;
           border-radius: 999px;
-          background: rgba(255, 255, 255, 0.28);
-          margin: 0 auto 12px;
+          background: rgba(255, 255, 255, 0.34);
         }
-        .rokola-sheet-titlebar {
+        .rokola-bar-row {
+          width: 100%;
+          max-width: 820px;
           display: flex;
           align-items: center;
           justify-content: space-between;
           gap: 12px;
         }
-        .rokola-sheet-titlewrap {
+        .rokola-bar-left {
           display: flex;
           align-items: center;
           gap: 10px;
+          min-width: 0;
+          text-align: left;
         }
-        .rokola-sheet-badge {
+        .rokola-bar-icon {
           width: 34px;
           height: 34px;
-          border-radius: 12px;
+          border-radius: 11px;
           display: inline-flex;
           align-items: center;
           justify-content: center;
           background: rgba(56, 189, 248, 0.14);
-          border: 1px solid rgba(56, 189, 248, 0.32);
+          border: 1px solid rgba(56, 189, 248, 0.34);
           color: #7dd3fc;
           flex-shrink: 0;
         }
-        .rokola-sheet-title {
-          margin: 0;
-          font-size: 0.98rem;
+        .rokola-bar-texts {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+          min-width: 0;
+        }
+        .rokola-bar-title {
+          font-size: 0.92rem;
           font-weight: 700;
-          color: #f8fafc;
-          letter-spacing: -0.01em;
+          color: #ffffff;
+          line-height: 1.1;
+          letter-spacing: 0.01em;
         }
-        .rokola-sheet-sub {
-          margin: 2px 0 0;
-          font-size: 0.74rem;
+        .rokola-bar-sub {
+          font-size: 0.72rem;
           color: rgba(203, 213, 225, 0.68);
+          line-height: 1.15;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
         }
-        .rokola-sheet-close {
-          width: 34px;
-          height: 34px;
+        .rokola-bar-chevron {
+          width: 32px;
+          height: 32px;
           border-radius: 999px;
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          background: rgba(255, 255, 255, 0.06);
-          color: #e2e8f0;
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          cursor: pointer;
+          background: rgba(255, 255, 255, 0.07);
+          color: #7dd3fc;
           flex-shrink: 0;
         }
-        .rokola-sheet-close:hover {
-          background: rgba(255, 255, 255, 0.14);
+
+        .rokola-body {
+          width: 100%;
+          max-height: 0;
+          overflow: hidden;
+          opacity: 0;
+          transition: max-height 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+        }
+        .rokola-dock-sheet.is-open .rokola-body {
+          max-height: 68dvh;
+          overflow-y: auto;
+          -webkit-overflow-scrolling: touch;
+          opacity: 1;
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
         }
 
         .rokola-genre-grid {
+          width: 100%;
+          max-width: 820px;
+          margin: 0 auto;
           display: grid;
           grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 10px;
-          padding: 14px 18px 8px;
-          overflow-y: auto;
-          -webkit-overflow-scrolling: touch;
+          padding: 14px 16px 18px;
+          box-sizing: border-box;
         }
         @media (max-width: 640px) {
           .rokola-genre-grid {
             grid-template-columns: repeat(2, minmax(0, 1fr));
             gap: 9px;
-            padding: 12px 14px 8px;
+            padding: 12px 14px 16px;
           }
         }
 
@@ -456,4 +361,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
       `}</style>
     </>
   );
+
+  if (typeof document === 'undefined') return null;
+  return createPortal(drawerUi, document.body);
 };

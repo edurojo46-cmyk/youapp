@@ -3575,7 +3575,7 @@ export default function Home() {
           font-family: var(--you-font-sans, 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif);
           -webkit-font-smoothing: antialiased;
           overflow-x: hidden;
-          padding-bottom: 56px;
+          padding-bottom: 92px;
         }
         .home-ambient-bg {
           position: fixed;

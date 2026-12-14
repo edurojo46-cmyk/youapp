@@ -119,6 +119,7 @@ import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
   buildAtlasMood18dSignal,
+  buildMood18dIntentFromAi,
   detectAtlasMood18dIntent
 } from '../lib/tv/atlasMood18dEngine';
 import {
@@ -1288,6 +1289,11 @@ export default function Home() {
             day?: 'today' | 'tomorrow';
             section?: string;
             style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
+            momento?: string;
+            mood?: string;
+            textura?: string;
+            energia?: number;
+            ascendingEnergy?: boolean;
           } | null;
           if (aiRes.ok && aiJson?.ok && aiJson.reply) {
             // Si el usuario buscó un nombre propio/artista corto en la barra de inicio (ej. "roxana", "adele", "shakira")
@@ -1321,6 +1327,24 @@ export default function Home() {
                     }
                   }, 260);
                 }
+                return;
+              }
+            }
+            if (aiJson.action === 'mood_18d') {
+              const aiMoodIntent = buildMood18dIntentFromAi({
+                topic: aiJson.topic,
+                reply: aiJson.reply,
+                momento: aiJson.momento,
+                mood: aiJson.mood,
+                textura: aiJson.textura,
+                energia: aiJson.energia,
+                ascendingEnergy: aiJson.ascendingEnergy
+              });
+              const moodSig = await buildAtlasMood18dSignal(aiMoodIntent, 12).catch(() => null);
+              if (moodSig && moodSig.schedule?.length) {
+                useSignalStore.getState().setSignal(moodSig, { saveToOwn: false });
+                void speakAtlasConversational(aiMoodIntent.spokenIntro);
+                navigate(`/misenal1?signal=${encodeURIComponent(moodSig.id)}&autoplay=1`);
                 return;
               }
             }

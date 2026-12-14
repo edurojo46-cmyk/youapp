@@ -18,6 +18,37 @@ export interface AtlasMood18dIntent {
   ascendingEnergy?: boolean;
 }
 
+/** Construye un AtlasMood18dIntent directamente desde la interpretación semántica libre de ATLAS IA */
+export function buildMood18dIntentFromAi(params: {
+  topic?: string;
+  reply?: string;
+  momento?: string;
+  mood?: string;
+  textura?: string;
+  energia?: number;
+  ascendingEnergy?: boolean;
+}): AtlasMood18dIntent {
+  const requiredTags = ['indice:diamante'];
+  const preferredTags: string[] = [];
+  if (params.momento) requiredTags.push(`momento:${params.momento}`);
+  if (params.mood) {
+    if (requiredTags.length < 2) requiredTags.push(`mood:${params.mood}`);
+    else preferredTags.push(`mood:${params.mood}`);
+  }
+  if (params.textura) preferredTags.push(`textura:${params.textura}`);
+  if (params.energia && params.energia >= 1 && params.energia <= 5) {
+    preferredTags.push(`energia:${params.energia}`);
+  }
+  const cleanTitle = String(params.topic || '').trim();
+  return {
+    label: cleanTitle ? `Onda ATLAS · ${cleanTitle}` : 'Onda ATLAS a tu medida',
+    spokenIntro: String(params.reply || 'Ahí te armé una onda justa para este momento.').trim(),
+    requiredTags,
+    preferredTags,
+    ascendingEnergy: Boolean(params.ascendingEnergy)
+  };
+}
+
 const SPECIFIC_GENRE_OR_VAULT_RE =
   /\b(tango|cumbia|cuarteto|salsa|folklore|folclore|bolero|jazz|blues|reggae|bossa|rock\s+nacional|rock\s+clasico|metal|trap|rap|reggaeton|diamante|platino|oro|joyas|cine|pelicula|documental|noticia|noticias|tiny\s+desk|kexp)\b/i;
 

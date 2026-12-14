@@ -793,9 +793,12 @@ Deno.serve(async (req: Request) => {
       const sysPrompt =
         `Sos ATLAS, el cerebro director con IA de YOUAPP TV (hablás en español argentino cálido, inteligente, natural y conciso, 1 a 3 frases claras). ` +
         `Fecha actual: ${todayStr}. ${ctxInfo}\n` +
-        `REGLA DE ORO: Entendé la intención real y el contexto EN PANTALLA del usuario sin importar cómo lo formule. NUNCA digas "no estoy conectado a las últimas noticias" ni "no puedo ver el clima/mapa": usá la herramienta correspondiente (read_news, route, weather, open_section, gems, build_signal) o respondé con chat.\n` +
+        `REGLA DE ORO: Entendé la intención real, la emoción y el contexto del usuario sin importar cómo lo formule (NO pidas frases literales). ` +
+        `NUNCA menciones cantidades internas de videos, canciones o tamaño de bóvedas de YOUAPP. ` +
+        `Si el usuario expresa un estado de ánimo, situación o momento (ej. "tuve un día pesado", "vienen amigos a comer", "quiero desconectar", "necesito pilas", "algo que vaya subiendo") SIN pedir un género/artista puntual, usá action="mood_18d" eligiendo momento (manana|tarde|noche|foco|relax|entrenar), mood (calma|alegre|melancolico|epico|intimo|oscuro|luminoso|energetico|nostalgico), textura (acustico|calido|electrico|orquestal|analogico|urbano), energia (1..5), ascendingEnergy (true/false) y topic (título corto de la onda). ` +
+        `NUNCA digas "no estoy conectado a las últimas noticias" ni "no puedo ver el clima/mapa": usá la herramienta correspondiente (read_news, route, weather, open_section, mood_18d, gems, build_signal) o respondé con chat.\n` +
         `Devolvé SOLO un JSON válido (sin markdown ni texto extra) con esta forma exacta: ` +
-        `{"reply":"tu respuesta hablada natural en español argentino","action":"chat|read_news|route|weather|open_section|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"","style":"musica|documental|pelicula|noticias|general","theme":"","outlet":"","articleIndex":-1,"origin":"","destination":"","travelMode":"driving","city":"","day":"today","section":"","minutes":0,"recipient":"","command":""}.\n\nMensaje del usuario: ${userPrompt}`;
+        `{"reply":"tu respuesta hablada natural en español argentino (1 a 2 frases)","action":"chat|mood_18d|read_news|route|weather|open_section|build_signal|queue_video|surprise|dj|gems|briefing|sleep_timer|share|control","topic":"","style":"musica|documental|pelicula|noticias|general","theme":"","momento":"","mood":"","textura":"","energia":0,"ascendingEnergy":false,"outlet":"","articleIndex":-1,"origin":"","destination":"","travelMode":"driving","city":"","day":"today","section":"","minutes":0,"recipient":"","command":""}.\n\nMensaje del usuario: ${userPrompt}`;
 
       const needsLiveWebSearch =
         /\b(hoy|ayer|anoche|ma[ñn]ana|ahora|actual|actualidad|d[oó]lar|cotizaci[oó]n|inflaci[oó]n|partido|gan[oó]|sali[oó]|resultado|tabla|mundial|elecciones|presidente|precio|clima|lluvia|pron[oó]stico|estreno|cartelera|feriado|qu[eé]\s+pas[oó]|qui[eé]n\s+gan[oó]|cu[aá]nto\s+est[aá]|cu[aá]ndo\s+juega)\b/i.test(
@@ -1003,6 +1006,7 @@ Deno.serve(async (req: Request) => {
 
         const allowedActions = new Set([
           'chat',
+          'mood_18d',
           'read_news',
           'route',
           'weather',
@@ -1038,6 +1042,15 @@ Deno.serve(async (req: Request) => {
         const finalMinutes = Number.isFinite(minsVal) && minsVal >= 1 && minsVal <= 180 ? Math.round(minsVal) : 0;
         const finalRecipient = String(parsed?.recipient || '').trim().slice(0, 32);
         const finalCommand = String(parsed?.command || '').trim().slice(0, 24);
+        const allowedMomentos = new Set(['manana', 'tarde', 'noche', 'foco', 'relax', 'entrenar']);
+        const allowedMoods = new Set(['calma', 'alegre', 'melancolico', 'epico', 'intimo', 'oscuro', 'luminoso', 'energetico', 'nostalgico']);
+        const allowedTexturas = new Set(['acustico', 'calido', 'electrico', 'orquestal', 'analogico', 'urbano']);
+        const finalMomento = allowedMomentos.has(String(parsed?.momento || '')) ? String(parsed?.momento) : '';
+        const finalMood = allowedMoods.has(String(parsed?.mood || '')) ? String(parsed?.mood) : '';
+        const finalTextura = allowedTexturas.has(String(parsed?.textura || '')) ? String(parsed?.textura) : '';
+        const rawEnergia = Number(parsed?.energia || 0);
+        const finalEnergia = Number.isInteger(rawEnergia) && rawEnergia >= 1 && rawEnergia <= 5 ? rawEnergia : 0;
+        const finalAscending = Boolean(parsed?.ascendingEnergy);
 
         // Auto-aprendizaje IA -> ATLAS: cristalizar conocimiento duradero de Gemini en pgvector
         let learnedNow = false;
@@ -1102,7 +1115,12 @@ Deno.serve(async (req: Request) => {
             section: finalSection,
             minutes: finalMinutes,
             recipient: finalRecipient,
-            command: finalCommand
+            command: finalCommand,
+            momento: finalMomento,
+            mood: finalMood,
+            textura: finalTextura,
+            energia: finalEnergia,
+            ascendingEnergy: finalAscending
           }),
           { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );

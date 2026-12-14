@@ -120,6 +120,7 @@ import {
 } from '../lib/audio/piperProfileConfig';
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
+import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
@@ -513,6 +514,7 @@ function buildSignalScheduleByProfile(
 
 export default function MiSenal1() {
   const navigate = useNavigate();
+  const authUser = useAtlasAuthStore((s) => s.user);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSignalParam = searchParams.get('signal') || '';
   const requestedChannelsParam = searchParams.get('channels') || '';
@@ -7216,7 +7218,7 @@ export default function MiSenal1() {
                 }}
               >
                 <span>{curatedToast}</span>
-                {(!user || (user as any)?.is_anonymous) && /guardad[oa]/i.test(curatedToast) && (
+                {(!authUser || (authUser as any)?.is_anonymous) && /guardad[oa]/i.test(curatedToast) && (
                   <button
                     type="button"
                     onClick={() =>

@@ -2135,6 +2135,17 @@ export default function Home() {
         ]
       },
       {
+        title: 'En tu Señal (en vivo)',
+        items: [
+          { icon: '✨', label: 'Armá una nueva onda de…', prefill: 'armame una nueva onda de ' },
+          { icon: '➕', label: 'Agregá un tema de…', prefill: 'agregá un tema de ' },
+          { icon: '🌊', label: 'Música parecida (Resonancia)', query: 'poneme musica parecida a lo que estaba escuchando' },
+          { icon: '🎁', label: 'Dedicar o compartir Onda', prefill: 'compartir onda con ' },
+          { icon: '🔖', label: 'Abrí Mis Listas', query: 'abrir mis listas' },
+          { icon: '⏭️', label: 'Cambiar tema / poner otro', query: 'poneme otro tema' }
+        ]
+      },
+      {
         title: 'Cine, noticias y día a día',
         items: [
           { icon: '🎬', label: 'Poneme una película clásica', query: 'poneme cine oro' },

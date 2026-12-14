@@ -339,7 +339,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   });
   const suppressClickRef = useRef(false);
 
-  const BAR_PEEK_PX = 112;
+  const BAR_PEEK_PX = 96;
 
   const getClosedOffsetPx = (): number => {
     const el = sheetRef.current;
@@ -565,7 +565,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         aria-modal={open ? true : undefined}
         aria-label="Rokola musical"
       >
-        {/* Cúpula superior icónica Wurlitzer 1015 fuera del backdrop-filter para evitar recorte en Chrome Android */}
+        {/* Arco superior neón minimalista YOUAPP (cian/blanco hielo + toquecito ámbar en la corona) */}
         <button
           type="button"
           className="rokola-wurlitzer-crown-btn"
@@ -578,100 +578,76 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         >
           <div className="rokola-wurlitzer-arch" aria-hidden="true">
             <svg
-              viewBox="0 0 260 88"
+              viewBox="0 0 240 62"
               preserveAspectRatio="xMidYMax meet"
               className="rokola-wurlitzer-svg"
             >
               <defs>
-                <linearGradient id="wurlOuterAmber" x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#ea580c" />
-                  <stop offset="30%" stopColor="#f59e0b" />
-                  <stop offset="50%" stopColor="#fef08a" />
-                  <stop offset="70%" stopColor="#f59e0b" />
-                  <stop offset="100%" stopColor="#ea580c" />
+                <linearGradient id="neonCyanArch" x1="0%" y1="100%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#0284c7" stopOpacity="0.85" />
+                  <stop offset="28%" stopColor="#38bdf8" />
+                  <stop offset="50%" stopColor="#f0f9ff" />
+                  <stop offset="72%" stopColor="#38bdf8" />
+                  <stop offset="100%" stopColor="#0284c7" stopOpacity="0.85" />
                 </linearGradient>
-                <linearGradient id="wurlInnerYellow" x1="0%" y1="100%" x2="0%" y2="0%">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="55%" stopColor="#fde047" />
-                  <stop offset="100%" stopColor="#fef9c3" />
-                </linearGradient>
-                <radialGradient id="wurlDomeWindow" cx="50%" cy="88%" r="72%">
-                  <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.62" />
-                  <stop offset="48%" stopColor="#92400e" stopOpacity="0.88" />
-                  <stop offset="100%" stopColor="#261109" stopOpacity="0.98" />
+                <radialGradient id="neonDomeFill" cx="50%" cy="92%" r="74%">
+                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
+                  <stop offset="60%" stopColor="#0c1528" stopOpacity="0.86" />
+                  <stop offset="100%" stopColor="#070b14" stopOpacity="0.96" />
                 </radialGradient>
-                <linearGradient id="wurlChrome" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="45%" stopColor="#94a3b8" />
-                  <stop offset="75%" stopColor="#e2e8f0" />
-                  <stop offset="100%" stopColor="#475569" />
+                <linearGradient id="neonChrome" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#f8fafc" />
+                  <stop offset="55%" stopColor="#94a3b8" />
+                  <stop offset="100%" stopColor="#cbd5e1" />
                 </linearGradient>
-                <radialGradient id="wurlRuby" cx="50%" cy="40%" r="55%">
-                  <stop offset="0%" stopColor="#ff7b7b" />
-                  <stop offset="55%" stopColor="#dc2626" />
-                  <stop offset="100%" stopColor="#7f1d1d" />
-                </radialGradient>
               </defs>
 
+              {/* Domo oscuro translúcido minimalista */}
               <path
-                d="M 18 88 A 112 76 0 0 1 242 88 Z"
-                fill="#1d0d08"
-                stroke="#451a03"
-                strokeWidth="2"
+                d="M 16 62 A 104 52 0 0 1 224 62 Z"
+                fill="url(#neonDomeFill)"
               />
+              {/* Arco fino neón cian / blanco hielo */}
               <path
-                d="M 24 88 A 106 70 0 0 1 236 88"
+                d="M 18 61 A 102 50 0 0 1 222 61"
                 fill="none"
-                stroke="url(#wurlOuterAmber)"
-                strokeWidth="9.5"
+                stroke="url(#neonCyanArch)"
+                strokeWidth="3.2"
                 strokeLinecap="round"
               />
+              {/* Filamento interior sutil */}
               <path
-                d="M 35 88 A 95 60 0 0 1 225 88"
+                d="M 30 61 A 90 40 0 0 1 210 61"
                 fill="none"
-                stroke="url(#wurlInnerYellow)"
-                strokeWidth="5.5"
+                stroke="rgba(125, 211, 252, 0.32)"
+                strokeWidth="1.1"
                 strokeLinecap="round"
               />
+              {/* Corona minimalista cromada con toquecito ámbar */}
               <path
-                d="M 46 88 A 84 50 0 0 1 214 88 Z"
-                fill="url(#wurlDomeWindow)"
-                stroke="#fbbf24"
-                strokeWidth="1.4"
-              />
-              <path d="M 64 88 A 66 36 0 0 1 196 88" fill="none" stroke="rgba(254, 240, 138, 0.42)" strokeWidth="1.2" />
-              <path d="M 82 88 A 48 24 0 0 1 178 88" fill="none" stroke="rgba(254, 240, 138, 0.35)" strokeWidth="1" />
-              <line x1="130" y1="88" x2="86" y2="52" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
-              <line x1="130" y1="88" x2="130" y2="42" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
-              <line x1="130" y1="88" x2="174" y2="52" stroke="rgba(254, 240, 138, 0.28)" strokeWidth="1" />
-              <rect x="12" y="75" width="32" height="5" rx="2.5" fill="url(#wurlChrome)" />
-              <rect x="14" y="82" width="28" height="4" rx="2" fill="url(#wurlChrome)" opacity="0.85" />
-              <rect x="216" y="75" width="32" height="5" rx="2.5" fill="url(#wurlChrome)" />
-              <rect x="218" y="82" width="28" height="4" rx="2" fill="url(#wurlChrome)" opacity="0.85" />
-              <path
-                d="M 103 18 Q 112 7 120 11 L 140 11 Q 148 7 157 18 L 146 32 L 114 32 Z"
-                fill="url(#wurlChrome)"
-                stroke="#1e293b"
-                strokeWidth="1.2"
+                d="M 102 14 L 111 7 L 129 7 L 138 14 L 130 22 L 110 22 Z"
+                fill="url(#neonChrome)"
+                stroke="rgba(15, 23, 42, 0.7)"
+                strokeWidth="0.9"
               />
               <rect
-                x="119"
-                y="14"
-                width="22"
-                height="12"
-                rx="4"
-                fill="url(#wurlRuby)"
-                stroke="#fde68a"
-                strokeWidth="1.1"
+                x="113"
+                y="11"
+                width="14"
+                height="6.5"
+                rx="3.2"
+                fill="#fbbf24"
+                stroke="#fef3c7"
+                strokeWidth="0.7"
               />
               <text
-                x="130"
-                y="74"
+                x="120"
+                y="50"
                 textAnchor="middle"
-                fill="#fef9c3"
-                fontSize="13.5"
+                fill="#e0f2fe"
+                fontSize="11.5"
                 fontWeight="800"
-                letterSpacing="3.2"
+                letterSpacing="3.4"
                 style={{ fontFamily: 'system-ui, sans-serif' }}
               >
                 ROKOLA
@@ -904,10 +880,10 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           pointer-events: none;
           box-sizing: border-box;
           will-change: transform;
-          transform: translate3d(0, calc(100% - 112px), 0);
+          transform: translate3d(0, calc(100% - 96px), 0);
         }
         .rokola-wurlitzer-crown-btn {
-          width: 224px;
+          width: 196px;
           margin: 0 auto -1px;
           padding: 0;
           border: none;
@@ -922,17 +898,17 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           z-index: 2;
         }
         .rokola-wurlitzer-arch {
-          width: 224px;
-          height: 62px;
+          width: 196px;
+          height: 46px;
           display: flex;
           align-items: flex-end;
           justify-content: center;
           pointer-events: none;
-          filter: drop-shadow(0 -4px 16px rgba(245, 158, 11, 0.52));
+          filter: drop-shadow(0 -2px 14px rgba(56, 189, 248, 0.45));
         }
         .rokola-wurlitzer-svg {
-          width: 224px;
-          height: 74px;
+          width: 196px;
+          height: 52px;
           display: block;
           overflow: visible;
         }
@@ -944,17 +920,17 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           flex-direction: column;
           pointer-events: auto;
           border-radius: 26px 26px 0 0;
-          border-top: 1px solid rgba(251, 191, 36, 0.34);
-          background: linear-gradient(180deg, rgba(22, 16, 18, 0.84) 0%, rgba(7, 10, 20, 0.92) 28%, rgba(6, 10, 20, 0.94) 100%);
+          border-top: 1px solid rgba(56, 189, 248, 0.28);
+          background: linear-gradient(180deg, rgba(12, 18, 32, 0.80) 0%, rgba(6, 10, 20, 0.92) 100%);
           backdrop-filter: blur(16px);
           -webkit-backdrop-filter: blur(16px);
-          box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.56), 0 -2px 24px rgba(245, 158, 11, 0.16);
+          box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.52), 0 -2px 22px rgba(56, 189, 248, 0.14);
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
         }
         .rokola-dock-sheet.is-open .rokola-panel {
-          border-top-color: rgba(251, 191, 36, 0.56);
-          box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.62), 0 -2px 30px rgba(245, 158, 11, 0.24);
+          border-top-color: rgba(56, 189, 248, 0.52);
+          box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.6), 0 -2px 28px rgba(56, 189, 248, 0.22);
         }
 
         .rokola-bar-head {
@@ -993,9 +969,9 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: radial-gradient(circle, rgba(251, 191, 36, 0.24) 0%, rgba(28, 18, 12, 0.88) 75%);
-          border: 1px solid rgba(251, 191, 36, 0.48);
-          color: #fde68a;
+          background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(15, 23, 42, 0.88) 75%);
+          border: 1px solid rgba(56, 189, 248, 0.44);
+          color: #7dd3fc;
           flex-shrink: 0;
         }
         .rokola-bar-texts {
@@ -1026,8 +1002,8 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: rgba(251, 191, 36, 0.1);
-          color: #fde68a;
+          background: rgba(56, 189, 248, 0.1);
+          color: #7dd3fc;
           flex-shrink: 0;
         }
 

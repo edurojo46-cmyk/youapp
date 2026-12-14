@@ -9,6 +9,7 @@ lerna-debug.log*
 
 node_modules
 dist
+**/dist
 dist-ssr
 *.local
 .env
@@ -25,3 +26,33 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Secrets & Credentials Vaults
+.secrets/
+*.secrets
+*credentials*.json
+*token*.json
+client_secret*.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# IP Snapshots & Private Database Dumps (never push to public mirrors)
+YOUAPP_IP_SNAPSHOT_V4*
+*IP_SNAPSHOT*.zip
+*dump*.sql
+*dump*.json
+*.sql.bak
+
+# Heavy scratch, runtime receipts & media artifacts (prevent Git memory/process exhaustion)
+scratch/
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.wav
+*.onnx
+*.part
+
+

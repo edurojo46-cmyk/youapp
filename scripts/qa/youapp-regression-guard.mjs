@@ -344,6 +344,26 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Mis Listas Blindado: IndexedDB anti-pérdida, deduplicación Música/Video y reproducción directa en MiSenal1',
+    run() {
+      const ym = readRel('src/lib/tv/youMusicPlaylistStore.ts');
+      const st = readRel('src/store/youapp/youappStreamingStore.ts');
+      const ml = readRel('src/pages/MyLists.tsx');
+      const uni = readRel('src/lib/tv/myListsVaultUnified.ts');
+      const checks24 = [
+        [ym.includes('idbSet(STORAGE_KEY') && ym.includes('idbGet<YouMusicWorkspace>(STORAGE_KEY)'), 'youMusicPlaylistStore debe respaldar e hidratar desde IndexedDB'],
+        [ym.includes('reclaimSafeLocalStorageSpace') && ym.includes('mergeWorkspacesByUnion'), 'youMusicPlaylistStore debe liberar cuota y fusionar por unión'],
+        [st.includes('hydrateSavedContentFromIdb') && st.includes('const localHydrated = await hydrateSavedContentFromIdb()'), 'youappStreamingStore debe hidratar IndexedDB incluso sin sesión'],
+        [uni.includes('collectMusicVideoIdSet') && uni.includes('buildSavedMusicSignalPayload'), 'myListsVaultUnified debe exponer deduplicación y señal reproducible'],
+        [ml.includes('collectMusicVideoIdSet') && ml.includes('playSavedMusicInMiSenal') && !ml.includes('navigate(`/youmusic?v='), 'MyLists debe deduplicar y reproducir en MiSenal1 (nunca /youmusic?v=)']
+      ];
+      for (const [ok, msg] of checks24) {
+        if (!ok) return msg;
+      }
+      return null;
+    }
   }
 ];
 

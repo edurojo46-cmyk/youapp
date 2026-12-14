@@ -449,26 +449,57 @@ export async function flushSavedContentOfflineOutbox(): Promise<void> {
   }
 }
 
+/** Hidrata SIEMPRE desde IndexedDB aunque no haya sesión o localStorage haya sido borrado por el navegador */
+export async function hydrateSavedContentFromIdb(): Promise<SavedContent[]> {
+  try {
+    const idbList = await idbGet<SavedContent[]>(SAVED_CONTENT_STORAGE_KEY).catch(() => null);
+    const current = useYouAppStreamingStore.getState().savedContent || [];
+    if (!Array.isArray(idbList) || idbList.length === 0) return current;
+    const byId = new Map<string, SavedContent>();
+    for (const item of idbList) {
+      if (item?.id && !sessionUnsavedIds.has(String(item.id))) byId.set(String(item.id), item);
+    }
+    for (const item of current) {
+      if (item?.id && !sessionUnsavedIds.has(String(item.id))) byId.set(String(item.id), item);
+    }
+    const merged = compactSavedItems(
+      Array.from(byId.values()).sort(
+        (a, b) => (Date.parse((b as any).savedAt || '') || 0) - (Date.parse((a as any).savedAt || '') || 0)
+      )
+    );
+    if (merged.length > current.length) {
+      try {
+        localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged));
+      } catch {
+        reclaimSafeLocalStorageSpace(false);
+        try {
+          localStorage.setItem(SAVED_CONTENT_STORAGE_KEY, JSON.stringify(merged));
+        } catch {
+          // ignore quota
+        }
+      }
+      useYouAppStreamingStore.setState({ savedContent: merged });
+    }
+    return merged;
+  } catch {
+    return useYouAppStreamingStore.getState().savedContent || [];
+  }
+}
+
 export async function loadSavedContentFromCloud(): Promise<SavedContent[] | null> {
-  if (!isSupabaseConfigured()) return null;
+  // 1) SIEMPRE hidratar IndexedDB primero (protege invitados, offline y sesiones lentas)
+  const localHydrated = await hydrateSavedContentFromIdb();
+  if (!isSupabaseConfigured()) return localHydrated;
   try {
     const { data } = await supabase.auth.getUser();
     const user = data.user;
-    if (!user || user.is_anonymous) return null;
-    const [storiesList, idbList] = await Promise.all([
-      readCloudSavedListFromStories(user.id),
-      idbGet<SavedContent[]>(SAVED_CONTENT_STORAGE_KEY)
-    ]);
+    if (!user || user.is_anonymous) return localHydrated;
+    const storiesList = await readCloudSavedListFromStories(user.id);
     const metaRaw = (user.user_metadata as any)?.youapp_saved_content_v1;
     const metaList: SavedContent[] = Array.isArray(metaRaw) ? metaRaw : [];
     const cloudList: SavedContent[] = [...metaList, ...storiesList];
 
-    const localList: SavedContent[] =
-      (useYouAppStreamingStore.getState().savedContent || []).length > 0
-        ? useYouAppStreamingStore.getState().savedContent
-        : Array.isArray(idbList)
-          ? idbList
-          : [];
+    const localList: SavedContent[] = localHydrated;
 
     cloudHydratedUserId = user.id;
     if (cloudList.length === 0 && localList.length === 0) return [];
@@ -654,3 +685,8 @@ export const useYouAppStreamingStore = create<YouAppStreamingState>((set, get) =
     }
   };
 });
+
+// Hidratación automática desde IndexedDB al iniciar el cliente (protege contra purga de localStorage)
+if (typeof window !== 'undefined') {
+  void hydrateSavedContentFromIdb();
+}

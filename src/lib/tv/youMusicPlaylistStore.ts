@@ -6,6 +6,8 @@
 // ============================================================================
 
 import { supabase } from '../supabase';
+import { reclaimSafeLocalStorageSpace } from './watchContinuityStore';
+import { idbGet, idbSet } from '../offline/offlineStorage';
 
 const STORAGE_KEY = 'youapp_youmusic_playlists_v1';
 
@@ -174,38 +176,82 @@ export function loadYouMusicWorkspace(): YouMusicWorkspace {
 
 export function saveYouMusicWorkspace(ws: YouMusicWorkspace): YouMusicWorkspace {
   if (typeof window !== 'undefined') {
+    const serialized = JSON.stringify(ws);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(ws));
+      localStorage.setItem(STORAGE_KEY, serialized);
     } catch {
-      // ignore quota errors
+      reclaimSafeLocalStorageSpace(false);
+      try {
+        localStorage.setItem(STORAGE_KEY, serialized);
+      } catch {
+        // IndexedDB abaixo guarda la copia completa sin tope de 5 MB
+      }
     }
+    void idbSet(STORAGE_KEY, ws);
   }
   void syncYouMusicWorkspaceToCloud(ws);
   return ws;
 }
 
-/** Sincroniza punteros de playlists con Supabase auth metadata (sin alterar tablas ni RLS) */
+/** Fusiona dos workspaces por unión de playlists e ítems (nunca borra guardados nuevos) */
+function mergeWorkspacesByUnion(base: YouMusicWorkspace, incoming: YouMusicWorkspace | null): YouMusicWorkspace {
+  if (!incoming || !Array.isArray(incoming.playlists) || incoming.playlists.length === 0) return base;
+  const byId = new Map<string, YouMusicPlaylist>();
+  for (const pl of base.playlists) byId.set(pl.id, pl);
+  for (const rawPl of incoming.playlists) {
+    const cpl = sanitizePlaylist(rawPl);
+    if (!cpl) continue;
+    const existing = byId.get(cpl.id);
+    if (!existing) {
+      byId.set(cpl.id, cpl);
+      continue;
+    }
+    // Unión de ítems por videoId (conservando el más reciente)
+    const itemByVid = new Map<string, YouMusicPointerItem>();
+    for (const it of [...cpl.items, ...existing.items]) {
+      const prev = itemByVid.get(it.videoId);
+      if (!prev || (Date.parse(it.addedAt || '') || 0) >= (Date.parse(prev.addedAt || '') || 0)) {
+        itemByVid.set(it.videoId, it);
+      }
+    }
+    const mergedItems = Array.from(itemByVid.values()).sort(
+      (a, b) => (Date.parse(b.addedAt || '') || 0) - (Date.parse(a.addedAt || '') || 0)
+    );
+    const tsA = Date.parse(existing.updatedAt || '') || 0;
+    const tsB = Date.parse(cpl.updatedAt || '') || 0;
+    byId.set(cpl.id, {
+      ...existing,
+      name: existing.name || cpl.name,
+      items: mergedItems,
+      updatedAt: tsB > tsA ? cpl.updatedAt : existing.updatedAt
+    });
+  }
+  return {
+    playlists: Array.from(byId.values()),
+    activePlaylistId: base.activePlaylistId || incoming.activePlaylistId || DEFAULT_PLAYLIST_ID
+  };
+}
+
+/** Sincroniza punteros de playlists con Supabase auth metadata (compacto para no superar límite JWT) */
 async function syncYouMusicWorkspaceToCloud(ws: YouMusicWorkspace): Promise<void> {
   try {
     const { data } = await supabase.auth.getSession();
     const user = data.session?.user;
     if (!user || user.is_anonymous) return;
-    // Guardamos punteros compactos (hasta 120 canciones más recientes por playlist)
-    const compact = ws.playlists.slice(0, 12).map((pl) => ({
+    // Compacto seguro (hasta 6 playlists × 45 canciones recientes) para no rebasar límite de user_metadata
+    const compact = ws.playlists.slice(0, 6).map((pl) => ({
       id: pl.id,
-      name: pl.name,
+      name: pl.name.slice(0, 48),
       savedInMusicalSignal: Boolean(pl.savedInMusicalSignal),
       updatedAt: pl.updatedAt,
       items: [...pl.items]
         .sort((a, b) => (Date.parse(b.addedAt || '') || 0) - (Date.parse(a.addedAt || '') || 0))
-        .slice(0, 120)
+        .slice(0, 45)
         .map((it) => ({
           id: it.id,
           videoId: it.videoId,
-          title: it.title.slice(0, 100),
-          author: it.author.slice(0, 60),
-          thumbnailUrl: it.thumbnailUrl,
-          sourceUrl: it.sourceUrl,
+          title: it.title.slice(0, 80),
+          author: it.author.slice(0, 48),
           addedAt: it.addedAt
         }))
     }));
@@ -213,41 +259,46 @@ async function syncYouMusicWorkspaceToCloud(ws: YouMusicWorkspace): Promise<void
       data: { youapp_music_playlists_v1: compact }
     });
   } catch {
-    // fallback silencioso a localStorage
+    // fallback silencioso a IndexedDB + localStorage
   }
 }
 
+/** Recupera el workspace desde IndexedDB + Nube (siempre recupera IndexedDB incluso sin sesión) */
 export async function loadYouMusicWorkspaceFromCloud(): Promise<YouMusicWorkspace | null> {
   try {
-    const { data } = await supabase.auth.getUser();
-    const user = data.user;
-    if (!user || user.is_anonymous) return null;
-    const cloudPlaylists = (user.user_metadata as any)?.youapp_music_playlists_v1;
-    if (!Array.isArray(cloudPlaylists) || cloudPlaylists.length === 0) return null;
-
     const local = loadYouMusicWorkspace();
-    const byId = new Map<string, YouMusicPlaylist>();
-    for (const pl of local.playlists) byId.set(pl.id, pl);
-    for (const rawPl of cloudPlaylists) {
-      const cpl = sanitizePlaylist(rawPl);
-      if (!cpl) continue;
-      const existing = byId.get(cpl.id);
-      const cloudTs = Date.parse(cpl.updatedAt || '') || 0;
-      const localTs = Date.parse(existing?.updatedAt || '') || 0;
-      if (!existing || (cpl.items.length > 0 && cloudTs > localTs)) {
-        byId.set(cpl.id, cpl);
+    const idbRaw = await idbGet<YouMusicWorkspace>(STORAGE_KEY).catch(() => null);
+    let merged = mergeWorkspacesByUnion(local, idbRaw);
+
+    try {
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      if (user && !user.is_anonymous) {
+        const cloudPlaylists = (user.user_metadata as any)?.youapp_music_playlists_v1;
+        if (Array.isArray(cloudPlaylists) && cloudPlaylists.length > 0) {
+          merged = mergeWorkspacesByUnion(merged, {
+            playlists: cloudPlaylists,
+            activePlaylistId: merged.activePlaylistId
+          });
+        }
       }
+    } catch {
+      // si falla la red o Auth, igual devolvemos la fusión local + IndexedDB
     }
-    const merged: YouMusicWorkspace = {
-      playlists: Array.from(byId.values()),
-      activePlaylistId: local.activePlaylistId
-    };
+
     if (typeof window !== 'undefined') {
+      const serialized = JSON.stringify(merged);
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+        localStorage.setItem(STORAGE_KEY, serialized);
       } catch {
-        // ignore
+        reclaimSafeLocalStorageSpace(false);
+        try {
+          localStorage.setItem(STORAGE_KEY, serialized);
+        } catch {
+          // ignore quota
+        }
       }
+      void idbSet(STORAGE_KEY, merged);
     }
     return merged;
   } catch {

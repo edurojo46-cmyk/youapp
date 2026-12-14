@@ -56,6 +56,10 @@ import {
   type YouMusicWorkspace
 } from '../lib/tv/youMusicPlaylistStore';
 import {
+  buildSavedMusicSignalPayload,
+  collectMusicVideoIdSet
+} from '../lib/tv/myListsVaultUnified';
+import {
   loadCachedPortalsLatest,
   loadLecturasWorkspace,
   saveLecturasWorkspace,
@@ -319,7 +323,6 @@ export default function MyLists() {
       if (!alive || !cloud) return;
       const totalCloud = (cloud.playlists || []).reduce((acc, p) => acc + (p.items?.length || 0), 0);
       if (totalCloud > 0) {
-        saveYouMusicWorkspace(cloud);
         setMusicWorkspace(cloud);
       }
     });
@@ -524,47 +527,16 @@ export default function MyLists() {
       startVideoId?: string,
       playlistName = 'Mi Música Guardada'
     ) => {
-      const valid = (items || []).filter((it) => it?.videoId && /^[A-Za-z0-9_-]{11}$/.test(it.videoId));
-      if (valid.length === 0) {
+      const built = buildSavedMusicSignalPayload(items, startVideoId, playlistName);
+      if (!built) {
         if (startVideoId) navigate(`/search?v=${encodeURIComponent(startVideoId)}`);
         return;
       }
-      const ordered = startVideoId
-        ? [
-            ...valid.filter((it) => it.videoId === startVideoId),
-            ...valid.filter((it) => it.videoId !== startVideoId)
-          ]
-        : valid;
-      const sigId = `saved-music-${Date.now().toString(36)}`;
-      const nowIso = new Date().toISOString();
-      const schedule = ordered.slice(0, 40).map((it, idx) => ({
-        id: `blk-sm-${idx}-${it.videoId}`,
-        slotIndex: idx,
-        title: it.title || 'Canción guardada',
-        contentItem: {
-          id: it.videoId!,
-          providerId: it.videoId!,
-          provider: 'youtube',
-          type: 'video',
-          title: it.title || 'Canción guardada',
-          channelName: it.author || 'Música',
-          channelTitle: it.author || 'Música',
-          thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`,
-          videoUrl: `https://www.youtube.com/watch?v=${it.videoId}`
-        }
-      }));
-      useSignalStore.getState().setSignal(
-        {
-          id: sigId,
-          name: playlistName,
-          description: `Tu música guardada (${ordered.length} temas)`,
-          schedule,
-          created_at: nowIso,
-          updated_at: nowIso
-        } as any,
-        { saveToOwn: false, preservePlayback: false }
-      );
-      navigate(`/misenal1?signal=${encodeURIComponent(sigId)}&autoplay=1`);
+      useSignalStore.getState().setSignal(built.signal as any, {
+        saveToOwn: false,
+        preservePlayback: false
+      });
+      navigate(`/misenal1?signal=${encodeURIComponent(built.sigId)}&autoplay=1`);
     },
     [navigate]
   );
@@ -575,12 +547,7 @@ export default function MyLists() {
 
     // Deduplicación: si un video ya está guardado en Música (youMusicPlaylistStore),
     // lo mostramos UNA SOLA VEZ (como Música) y no duplicado también como Video.
-    const musicVideoIds = new Set<string>();
-    for (const pl of musicWorkspace.playlists || []) {
-      for (const it of pl.items || []) {
-        if (it?.videoId) musicVideoIds.add(String(it.videoId).trim());
-      }
-    }
+    const musicVideoIds = collectMusicVideoIdSet(musicWorkspace);
 
     // 1. Videos guardados desde Buscar / Mi Señal (excluyendo los que ya están en Música)
     for (const item of savedContent) {

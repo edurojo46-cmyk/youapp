@@ -123,6 +123,11 @@ import {
   detectAtlasMood18dIntent
 } from '../lib/tv/atlasMood18dEngine';
 import {
+  recordAndIdentifyAmbientSong,
+  type AmbientSongIdentification
+} from '../lib/audio/atlasShazamAmbient';
+import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
+import {
   buildCuratedVaultSignal,
   matchVaultFromSpokenText
 } from '../lib/tv/atlasVaultLauncher';
@@ -613,6 +618,41 @@ export default function Home() {
   };
   const [atlasListening, setAtlasListening] = useState(false);
   const [atlasVoiceBusy, setAtlasVoiceBusy] = useState(false);
+  const [shazamState, setShazamState] = useState<'idle' | 'listening' | 'analyzing'>('idle');
+  const [shazamSecLeft, setShazamSecLeft] = useState(6);
+  const [shazamResult, setShazamResult] = useState<AmbientSongIdentification | null>(null);
+  const [shazamLaunching, setShazamLaunching] = useState(false);
+
+  const handleAmbientShazam = async () => {
+    if (shazamState !== 'idle' || atlasVoiceBusy) return;
+    stopPiperHostLine();
+    setShazamResult(null);
+    setShazamState('listening');
+    setShazamSecLeft(6);
+    setAtlasReplyText('🎧 Escuchando la música del ambiente… acercá el micrófono o cantá un pedacito');
+    try {
+      const res = await recordAndIdentifyAmbientSong({
+        durationMs: 6500,
+        onTickSecondsLeft: (sec) => setShazamSecLeft(sec),
+        onAnalyzing: () => {
+          setShazamState('analyzing');
+          setAtlasReplyText('🔎 ATLAS identificando canción…');
+        }
+      });
+      setShazamResult(res);
+      if (res.recognized) {
+        const spoken = `${res.title}${res.artist ? `, de ${res.artist}` : ''}.${res.story ? ` ${res.story}` : ''}`;
+        setAtlasReplyText(`🎵 ${res.artist ? `${res.artist} — ` : ''}${res.title}`);
+        pushAtlasVoiceTurn('atlas', spoken);
+        void speakAtlasConversational(spoken);
+      } else {
+        setAtlasReplyText(`🎧 ${res.story}`);
+        void speakAtlasConversational(res.story);
+      }
+    } finally {
+      setShazamState('idle');
+    }
+  };
   const [atlasTranscript, setAtlasTranscript] = useState('');
   const [atlasReplyText, setAtlasReplyText] = useState('');
   const [atlasRouteCard, setAtlasRouteCard] = useState<AtlasRouteResult | null>(null);
@@ -729,6 +769,17 @@ export default function Home() {
       .replace(/[\u0300-\u036f]/g, '');
 
     try {
+      // MODO SHAZAM / ESCUCHAR AMBIENTE ("shazam", "qué canción suena acá", "identificar canción", "escuchar ambiente")
+      if (
+        /\b(shazam|identific(?:a|ar|ame)\s+(?:esta\s+)?(?:cancion|tema|musica)|que\s+(?:cancion|tema|musica)\s+(?:esta\s+sonando|suena)\s+(?:aca|aqui|ahora)|escuchar\s+ambiente|adivina\s+esta\s+cancion)\b/.test(
+          low
+        )
+      ) {
+        setAtlasVoiceBusy(false);
+        void handleAmbientShazam();
+        return;
+      }
+
       // MODO CHARLA FLUIDA: entrar ("charlamos", "charlemos", "hablamos", "hablemos", "conversamos") o salir ("chau", "listo", "basta")
       if (/\b(charl(?:ar|emos|amos|ando)|habl(?:emos|amos|ar|ame)|convers(?:ar|emos|amos|ando)|modo charla|platic(?:ar|emos|amos))\b/.test(low)) {
         setChatMode(true);
@@ -3038,7 +3089,7 @@ export default function Home() {
                 aria-label="Escribir un pedido a ATLAS"
                 disabled={atlasVoiceBusy}
               />
-              {spotlightQuery.trim().length > 0 && (
+              {spotlightQuery.trim().length > 0 ? (
                 <button
                   type="submit"
                   className="home-spotlight-go"
@@ -3047,8 +3098,162 @@ export default function Home() {
                 >
                   Ir
                 </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleAmbientShazam()}
+                  disabled={atlasVoiceBusy || shazamState !== 'idle'}
+                  title="¿Qué canción suena acá? (Modo Shazam · escucho 6 s del ambiente)"
+                  aria-label="Identificar canción del ambiente"
+                  style={{
+                    border: shazamState !== 'idle' ? '1px solid rgba(56, 189, 248, 0.7)' : '1px solid rgba(255,255,255,0.14)',
+                    background: shazamState !== 'idle' ? 'rgba(56, 189, 248, 0.2)' : 'rgba(255,255,255,0.06)',
+                    color: shazamState !== 'idle' ? '#7dd3fc' : 'rgba(226, 232, 240, 0.85)',
+                    borderRadius: 999,
+                    padding: '4px 10px',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 5,
+                    cursor: shazamState !== 'idle' ? 'wait' : 'pointer',
+                    flexShrink: 0,
+                    whiteSpace: 'nowrap'
+                  }}
+                >
+                  <Headphones size={13} />
+                  <span>
+                    {shazamState === 'listening'
+                      ? `${shazamSecLeft}s`
+                      : shazamState === 'analyzing'
+                        ? '…'
+                        : '¿Qué suena?'}
+                  </span>
+                </button>
               )}
             </form>
+
+            {shazamResult && (
+              <div
+                style={{
+                  width: '100%',
+                  maxWidth: 460,
+                  margin: '8px auto 0',
+                  padding: '12px 14px',
+                  borderRadius: 14,
+                  background: 'rgba(15, 23, 42, 0.88)',
+                  border: shazamResult.recognized
+                    ? '1px solid rgba(56, 189, 248, 0.45)'
+                    : '1px solid rgba(148, 163, 184, 0.28)',
+                  color: '#f1f5f9',
+                  textAlign: 'left',
+                  boxShadow: '0 10px 28px rgba(0,0,0,0.35)'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10 }}>
+                  <div>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: '#f8fafc' }}>
+                      {shazamResult.recognized
+                        ? `🎵 ${shazamResult.artist ? `${shazamResult.artist} — ` : ''}${shazamResult.title}`
+                        : '🎧 No alcancé a distinguir la canción'}
+                    </div>
+                    {shazamResult.recognized && (shazamResult.year || shazamResult.genre) && (
+                      <div style={{ fontSize: 11.5, color: '#94a3b8', marginTop: 2 }}>
+                        {[shazamResult.genre, shazamResult.year].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShazamResult(null)}
+                    aria-label="Cerrar identificación"
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#94a3b8',
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      lineHeight: 1,
+                      padding: 2
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+                {shazamResult.story && (
+                  <p style={{ margin: '7px 0 0', fontSize: 12.2, lineHeight: 1.45, color: '#cbd5e1' }}>
+                    {shazamResult.story}
+                  </p>
+                )}
+                {shazamResult.recognized && (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                    <button
+                      type="button"
+                      disabled={shazamLaunching}
+                      onClick={() => {
+                        const q = `${shazamResult.artist} ${shazamResult.title}`.trim();
+                        setShazamResult(null);
+                        void handleAtlasVoiceOrder(`poneme ${q}`);
+                      }}
+                      style={{
+                        border: 'none',
+                        background: 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+                        color: '#ffffff',
+                        borderRadius: 999,
+                        padding: '6px 13px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Play size={12} />
+                      <span>Poner en YOUAPP</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={shazamLaunching}
+                      onClick={async () => {
+                        setShazamLaunching(true);
+                        try {
+                          const res = await buildAtlasResonanciaSignal({
+                            videoId: '',
+                            title: shazamResult.title,
+                            channelName: shazamResult.artist,
+                            targetCount: 12
+                          });
+                          if (res?.signal) {
+                            useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+                            setShazamResult(null);
+                            navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+                          }
+                        } finally {
+                          setShazamLaunching(false);
+                        }
+                      }}
+                      style={{
+                        border: '1px solid rgba(56, 189, 248, 0.5)',
+                        background: 'rgba(56, 189, 248, 0.14)',
+                        color: '#bae6fd',
+                        borderRadius: 999,
+                        padding: '6px 13px',
+                        fontSize: 12,
+                        fontWeight: 700,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <Waves size={12} />
+                      <span>{shazamLaunching ? 'Armando…' : 'Armar Resonancia'}</span>
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
 
             {/* FEEDBACK INSTANTÁNEO DE ARRANQUE */}
             {activeLaunchMessage && (

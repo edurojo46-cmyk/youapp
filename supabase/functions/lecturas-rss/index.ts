@@ -685,6 +685,124 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    if (mode === 'shazam-audio') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
+      if (!geminiKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'GEMINI_API_KEY missing' }), {
+          status: 503,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const body = (await req.json().catch(() => ({}))) as {
+        audioBase64?: string;
+        mimeType?: string;
+      };
+      const audioBase64 = String(body?.audioBase64 || '').replace(/^data:[^;]+;base64,/, '').trim();
+      const rawMime = String(body?.mimeType || 'audio/webm').split(';')[0].trim().toLowerCase();
+      const safeMime = /^audio\/(webm|mp4|mpeg|mp3|ogg|wav|aac|x-m4a)$/.test(rawMime)
+        ? rawMime === 'audio/x-m4a'
+          ? 'audio/mp4'
+          : rawMime
+        : 'audio/webm';
+
+      if (audioBase64.length < 100 || audioBase64.length > 3_500_000) {
+        return new Response(JSON.stringify({ ok: false, error: 'invalid_audio_size' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+
+      const shazamPrompt =
+        'Sos ATLAS, experto musical de YOUAPP TV. Escuchá con mucha atención este clip de audio grabado desde un micrófono ambiente (puede ser una canción sonando en un parlante/radio/TV o alguien cantando/tarareando un fragmento).\n' +
+        'Identificá la canción y el artista SOLO si estás razonablemente seguro. Si es silencio, ruido ambiente sin música clara o no podés identificarla con honestidad, devolvé recognized=false (NUNCA inventes una canción).\n' +
+        'Devolvé EXCLUSIVAMENTE JSON válido con este formato exacto:\n' +
+        '{"recognized":true,"artist":"Nombre del artista","title":"Nombre exacto de la canción","year":"1984","genre":"Rock Nacional","confidence":"high","story":"Una o dos frases breves y cálidas en español rioplatense contando un dato real de esta canción o artista."}\n' +
+        'Si no reconocés la canción, devolvé:\n' +
+        '{"recognized":false,"artist":"","title":"","year":"","genre":"","confidence":"low","story":"No alcancé a distinguir bien la canción. Acercá un poco más el micrófono al parlante o cantame un pedacito."}';
+
+      const shazamModels = [
+        { name: 'gemini-2.5-flash', timeoutMs: 11000 },
+        { name: 'gemini-flash-lite-latest', timeoutMs: 8500 },
+        { name: 'gemini-3.1-flash-lite', timeoutMs: 8500 }
+      ];
+
+      for (const m of shazamModels) {
+        try {
+          const gRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${m.name}:generateContent?key=${geminiKey}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [
+                  {
+                    role: 'user',
+                    parts: [
+                      { text: shazamPrompt },
+                      {
+                        inline_data: {
+                          mime_type: safeMime,
+                          data: audioBase64
+                        }
+                      }
+                    ]
+                  }
+                ],
+                generationConfig: {
+                  temperature: 0.15,
+                  maxOutputTokens: 280,
+                  responseMimeType: 'application/json'
+                }
+              }),
+              signal: AbortSignal.timeout(m.timeoutMs)
+            }
+          );
+          if (!gRes.ok) continue;
+          const gJson = await gRes.json();
+          const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+          if (!rawTxt) continue;
+          const cleaned = rawTxt.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+          const parsed = JSON.parse(cleaned.match(/\{[\s\S]*\}/)?.[0] || cleaned);
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              model: m.name,
+              recognized: Boolean(parsed?.recognized && parsed?.title),
+              artist: String(parsed?.artist || '').trim(),
+              title: String(parsed?.title || '').trim(),
+              year: String(parsed?.year || '').trim(),
+              genre: String(parsed?.genre || '').trim(),
+              confidence: String(parsed?.confidence || 'low').trim(),
+              story: String(parsed?.story || '').trim()
+            }),
+            { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        } catch {
+          // try next model in cascade
+        }
+      }
+
+      return new Response(
+        JSON.stringify({
+          ok: true,
+          recognized: false,
+          artist: '',
+          title: '',
+          year: '',
+          genre: '',
+          confidence: 'low',
+          story: 'No pude analizar el audio en este momento. Probá de nuevo acercando un poco más el micrófono.'
+        }),
+        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     if (mode === 'atlas-chat') {
       if (req.method !== 'POST') {
         return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {

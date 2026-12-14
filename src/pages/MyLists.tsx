@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -517,13 +517,75 @@ export default function MyLists() {
     navigate('/live');
   };
 
+  // Reproducir una canción o playlist guardada directo en Mi Señal (nunca en /youmusic sin reproductor)
+  const playSavedMusicInMiSenal = useCallback(
+    (
+      items: Array<{ videoId?: string; title?: string; author?: string; thumbnailUrl?: string }>,
+      startVideoId?: string,
+      playlistName = 'Mi Música Guardada'
+    ) => {
+      const valid = (items || []).filter((it) => it?.videoId && /^[A-Za-z0-9_-]{11}$/.test(it.videoId));
+      if (valid.length === 0) {
+        if (startVideoId) navigate(`/search?v=${encodeURIComponent(startVideoId)}`);
+        return;
+      }
+      const ordered = startVideoId
+        ? [
+            ...valid.filter((it) => it.videoId === startVideoId),
+            ...valid.filter((it) => it.videoId !== startVideoId)
+          ]
+        : valid;
+      const sigId = `saved-music-${Date.now().toString(36)}`;
+      const nowIso = new Date().toISOString();
+      const schedule = ordered.slice(0, 40).map((it, idx) => ({
+        id: `blk-sm-${idx}-${it.videoId}`,
+        slotIndex: idx,
+        title: it.title || 'Canción guardada',
+        contentItem: {
+          id: it.videoId!,
+          providerId: it.videoId!,
+          provider: 'youtube',
+          type: 'video',
+          title: it.title || 'Canción guardada',
+          channelName: it.author || 'Música',
+          channelTitle: it.author || 'Música',
+          thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${it.videoId}/hqdefault.jpg`,
+          videoUrl: `https://www.youtube.com/watch?v=${it.videoId}`
+        }
+      }));
+      useSignalStore.getState().setSignal(
+        {
+          id: sigId,
+          name: playlistName,
+          description: `Tu música guardada (${ordered.length} temas)`,
+          schedule,
+          created_at: nowIso,
+          updated_at: nowIso
+        } as any,
+        { saveToOwn: false, preservePlayback: false }
+      );
+      navigate(`/misenal1?signal=${encodeURIComponent(sigId)}&autoplay=1`);
+    },
+    [navigate]
+  );
+
   // BÓVEDA UNIFICADA: Todo lo que guardaste en YOUAPP (sin Me gusta ni Momentos)
   const allVaultEntries = useMemo<VaultEntry[]>(() => {
     const out: VaultEntry[] = [];
 
-    // 1. Videos guardados desde Buscar / Mi Señal
+    // Deduplicación: si un video ya está guardado en Música (youMusicPlaylistStore),
+    // lo mostramos UNA SOLA VEZ (como Música) y no duplicado también como Video.
+    const musicVideoIds = new Set<string>();
+    for (const pl of musicWorkspace.playlists || []) {
+      for (const it of pl.items || []) {
+        if (it?.videoId) musicVideoIds.add(String(it.videoId).trim());
+      }
+    }
+
+    // 1. Videos guardados desde Buscar / Mi Señal (excluyendo los que ya están en Música)
     for (const item of savedContent) {
-      const ytId = item.providerId || item.id;
+      const ytId = String(item.providerId || item.id || '').trim();
+      if (ytId && musicVideoIds.has(ytId)) continue;
       const shareUrl = `https://www.youtube.com/watch?v=${ytId}`;
       out.push({
         id: `vid-${item.id}`,
@@ -613,8 +675,8 @@ export default function MyLists() {
           shareUrl: url || `${window.location.origin}/youmusic`,
           onOpen: () =>
             it.videoId
-              ? navigate(`/youmusic?v=${encodeURIComponent(it.videoId)}&t=${encodeURIComponent(it.title || '')}`)
-              : navigate('/youmusic'),
+              ? playSavedMusicInMiSenal(pl.items || [], it.videoId, pl.name || 'Mi Música Guardada')
+              : navigate('/misenal1'),
           onDelete: () => {
             setMusicWorkspace((prev) =>
               saveYouMusicWorkspace({
@@ -624,6 +686,10 @@ export default function MyLists() {
                 )
               })
             );
+            // Borrar también la copia espejo en savedContent para que no reaparezca como Video
+            if (it.videoId) {
+              unsaveContent(it.videoId);
+            }
           }
         });
       }
@@ -770,7 +836,8 @@ export default function MyLists() {
     savedSignalsById,
     activeSignal,
     navigate,
-    unsaveContent
+    unsaveContent,
+    playSavedMusicInMiSenal
   ]);
 
   const counts = useMemo(() => {
@@ -2276,7 +2343,7 @@ export default function MyLists() {
                         Tus Playlists de YouMusic (
                         {musicWorkspace.playlists.filter((p) => p.items.length > 0).length})
                       </strong>
-                      <span>Sincronizadas entre celular y PC · tocá para abrir en YouMusic</span>
+                      <span>Sincronizadas entre celular y PC · tocá para reproducir en Mi Señal</span>
                     </div>
                   </div>
                   <div
@@ -2312,13 +2379,13 @@ export default function MyLists() {
                             tabIndex={0}
                             onClick={() => {
                               saveYouMusicWorkspace({ ...musicWorkspace, activePlaylistId: pl.id });
-                              navigate('/youmusic');
+                              playSavedMusicInMiSenal(pl.items || [], pl.items?.[0]?.videoId, pl.name || 'Mi Playlist');
                             }}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault();
                                 saveYouMusicWorkspace({ ...musicWorkspace, activePlaylistId: pl.id });
-                                navigate('/youmusic');
+                                playSavedMusicInMiSenal(pl.items || [], pl.items?.[0]?.videoId, pl.name || 'Mi Playlist');
                               }
                             }}
                             style={{

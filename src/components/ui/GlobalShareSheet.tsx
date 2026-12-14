@@ -878,6 +878,7 @@ export const GlobalShareSheet: React.FC = () => {
   const [payload, setPayload] = useState<ShareSheetPayload | null>(null);
   const [copied, setCopied] = useState(false);
   const [showQr, setShowQr] = useState(false);
+  const [showMoreExport, setShowMoreExport] = useState(false);
   const [includeNetwork, setIncludeNetwork] = useState(true);
   const [savingCard, setSavingCard] = useState(false);
   const [savingGif, setSavingGif] = useState(false);
@@ -1126,6 +1127,7 @@ export const GlobalShareSheet: React.FC = () => {
       setPayload(pendingPayload);
       setCopied(false);
       setShowQr(false);
+      setShowMoreExport(false);
       setIncludeNetwork(true);
       setReadyGifFile(null);
       setReadyThumbFile(null);
@@ -2129,7 +2131,7 @@ export const GlobalShareSheet: React.FC = () => {
           </button>
         </div>
 
-        {/* BOTÓN PRINCIPAL: en APK abre el compartir nativo; en Web permite GIF animado real + Tarjeta PNG */}
+        {/* BOTÓN PRINCIPAL: en APK abre el compartir nativo; en Web deja Nota de voz + WhatsApp + Copiar como protagonistas y agrupa GIF/PNG en "Más opciones" */}
         {isAndroidWebView ? (
           <button
             type="button"
@@ -2140,31 +2142,52 @@ export const GlobalShareSheet: React.FC = () => {
             <span>Compartir ahora (WhatsApp / otras apps)</span>
           </button>
         ) : (
-          <div className="ya-share-export-row">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <button
               type="button"
-              className={`ya-share-story-btn ${readyGifFile ? 'is-ready' : ''}`}
-              onClick={() => void handleShareAnimatedGif()}
-              disabled={savingGif || savingCard}
+              onClick={() => setShowMoreExport((v) => !v)}
+              style={{
+                width: '100%',
+                border: '1px solid rgba(226, 232, 240, 0.14)',
+                background: 'rgba(15, 23, 42, 0.45)',
+                color: 'rgba(203, 213, 225, 0.85)',
+                borderRadius: 11,
+                padding: '7px 12px',
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: 'pointer'
+              }}
             >
-              <Sparkles size={15} />
-              <span>
-                {savingGif
-                  ? 'Creando GIF…'
-                  : readyGifFile
-                  ? 'Enviar GIF ahora'
-                  : 'GIF animado'}
-              </span>
+              {showMoreExport ? 'Ocultar GIF / Imagen PNG ▴' : 'Más opciones (GIF animado, Imagen PNG) ▾'}
             </button>
-            <button
-              type="button"
-              className="ya-share-story-btn"
-              onClick={() => void handleDownloadStoryCard()}
-              disabled={savingCard || savingGif}
-            >
-              <Download size={15} />
-              <span>{savingCard ? 'Generando…' : 'Imagen PNG'}</span>
-            </button>
+            {showMoreExport && (
+              <div className="ya-share-export-row">
+                <button
+                  type="button"
+                  className={`ya-share-story-btn ${readyGifFile ? 'is-ready' : ''}`}
+                  onClick={() => void handleShareAnimatedGif()}
+                  disabled={savingGif || savingCard}
+                >
+                  <Sparkles size={15} />
+                  <span>
+                    {savingGif
+                      ? 'Creando GIF…'
+                      : readyGifFile
+                      ? 'Enviar GIF ahora'
+                      : 'GIF animado'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="ya-share-story-btn"
+                  onClick={() => void handleDownloadStoryCard()}
+                  disabled={savingCard || savingGif}
+                >
+                  <Download size={15} />
+                  <span>{savingCard ? 'Generando…' : 'Imagen PNG'}</span>
+                </button>
+              </div>
+            )}
           </div>
         )}
 

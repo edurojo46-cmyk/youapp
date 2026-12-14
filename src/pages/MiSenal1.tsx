@@ -7215,7 +7215,32 @@ export default function MiSenal1() {
                   fontWeight: 600
                 }}
               >
-                {curatedToast}
+                <span>{curatedToast}</span>
+                {(!user || (user as any)?.is_anonymous) && /guardad[oa]/i.test(curatedToast) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      navigate(
+                        `/login?returnTo=${encodeURIComponent(
+                          `${window.location.pathname}${window.location.search}`
+                        )}`
+                      )
+                    }
+                    style={{
+                      marginLeft: 8,
+                      border: '1px solid #16a34a',
+                      background: '#16a34a',
+                      color: '#ffffff',
+                      borderRadius: 999,
+                      padding: '2px 9px',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    Sincronizar cuenta
+                  </button>
+                )}
               </div>
             )}
 

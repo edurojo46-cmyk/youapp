@@ -1299,6 +1299,45 @@ export default function MyLists() {
       </header>
 
       <main className="ml-main">
+        {/* INVITACIÓN SUAVE A SINCRONIZAR CUENTA SOLO SI ES INVITADO Y YA TIENE GUARDADOS */}
+        {(!user || (user as any)?.is_anonymous) && allVaultEntries.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              flexWrap: 'wrap',
+              padding: '10px 14px',
+              marginBottom: 12,
+              borderRadius: 14,
+              background: 'rgba(14, 165, 233, 0.14)',
+              border: '1px solid rgba(125, 211, 252, 0.34)',
+              color: '#e0f2fe',
+              fontSize: 12.5
+            }}
+          >
+            <span>☁️ Estás como invitado · Iniciá sesión en 1 toque para tener tus guardados en el celular y la PC.</span>
+            <button
+              type="button"
+              onClick={() => navigate('/login?returnTo=%2Fmy-lists')}
+              style={{
+                border: '1px solid rgba(125, 211, 252, 0.55)',
+                background: 'rgba(56, 189, 248, 0.24)',
+                color: '#ffffff',
+                borderRadius: 999,
+                padding: '5px 12px',
+                fontSize: 12,
+                fontWeight: 700,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              Iniciar sesión
+            </button>
+          </div>
+        )}
+
         {/* 1. DESPLEGABLE SUPERIOR: ARMADOR DE SEÑALES (MANUAL + ATLAS) */}
         <section
           className={`ml-tools-drawer ${isToolsOpen || Boolean(editingSignalId) ? 'is-open' : ''}`}

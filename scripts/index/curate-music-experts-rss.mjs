@@ -20,7 +20,12 @@ const EXPERT_CHANNELS = [
   { id: 'UC8ZpFsxodudZcJRBLq6aQTA', name: 'Fania Records', tag: 'exp-fania', pillar: 'oro-mundo' },
   { id: 'UCPKT_csvP72boVX0XrMtagQ', name: 'Cercle', tag: 'exp-cercle', pillar: 'oro-maestros' },
   { id: 'UCGBpxWJr9FNOcFYA5GkKrMg', name: 'Boiler Room', tag: 'exp-boiler-room', pillar: 'oro-mundo' },
-  { id: 'UC0L0PDO9kUS46JC1wEjLEbg', name: 'Stones Throw', tag: 'exp-stones-throw', pillar: 'oro-soul' }
+  { id: 'UC0L0PDO9kUS46JC1wEjLEbg', name: 'Stones Throw', tag: 'exp-stones-throw', pillar: 'oro-soul' },
+  // Hubs editoriales oficiales de Vevo (sesiones en vivo HD, estrenos y Vevo Ctrl · 0 cuota API)
+  { id: 'UC2pmfLm7iq6Ov1UwYrWYkZA', name: 'Vevo', tag: 'exp-vevo', pillar: 'oro-mundo' },
+  { id: 'UC-7BJPPk_oQGTED1XQA_DTw', name: 'Vevo DSCVR', tag: 'exp-vevo-dscvr', pillar: 'oro-mundo' },
+  { id: 'UCmC_eIBo4e4KDGJzdi57r9g', name: 'Vevo Ctrl', tag: 'exp-vevo-ctrl', pillar: 'oro-mundo' },
+  { id: 'UCY14-R0pMrQzLne7lbTqRvA', name: 'Vevo UK', tag: 'exp-vevo-uk', pillar: 'oro-mundo' }
 ];
 
 const BAD_TITLE_RE =

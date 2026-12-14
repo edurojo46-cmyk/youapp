@@ -5608,42 +5608,59 @@ export default function Home() {
           overflow: hidden;
           text-overflow: ellipsis;
         }
+        /* Tipografía editorial de lujo para el lema central */
+        .home-hero-speech-lead {
+          font-family: 'Playfair Display', Georgia, 'Times New Roman', serif !important;
+          font-style: italic;
+          font-weight: 500 !important;
+          font-size: 1.2rem !important;
+          letter-spacing: 0.015em !important;
+          line-height: 1.35 !important;
+          background: linear-gradient(180deg, #ffffff 0%, #cbd5e1 100%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          text-shadow: 0 2px 18px rgba(148, 163, 184, 0.22);
+          margin: 4px 0 0 !important;
+        }
         @media (max-width: 640px) {
           .home-ebook-card {
             width: 128px;
           }
-          /* Celular: Disco Vinilo + Micrófono Azul siempre protagonista y visible en 1 solo pantallazo */
+          /* Celular: centrar verticalmente todo el hero entre la barra superior y la Rokola */
           .home-hero-voice-first {
-            padding-top: 4px !important;
-            padding-bottom: 10px !important;
-            min-height: auto !important;
+            display: flex !important;
+            flex-direction: column !important;
+            justify-content: center !important;
+            min-height: calc(100dvh - 128px) !important;
+            padding-top: 22px !important;
+            padding-bottom: 18px !important;
           }
           .home-hero-voice-title.is-mobile-idle {
             display: none !important;
           }
           .home-hero-speech {
-            margin: 4px auto 6px !important;
+            margin: 8px auto 8px !important;
           }
           .home-hero-speech-lead {
-            font-size: 0.86rem !important;
-            line-height: 1.32 !important;
+            font-size: 1.04rem !important;
+            line-height: 1.34 !important;
           }
           .home-hero-speech-sub {
             display: none !important;
           }
           .home-spotlight-bar {
-            margin-top: 6px !important;
-            margin-bottom: 4px !important;
+            margin-top: 10px !important;
+            margin-bottom: 6px !important;
           }
           .home-atlas-guide-wrap {
-            margin: 5px auto 2px !important;
+            margin: 6px auto 4px !important;
           }
           .home-atlas-guide-trigger {
-            font-size: 0.71rem !important;
-            padding: 4px 11px !important;
+            font-size: 0.72rem !important;
+            padding: 5px 12px !important;
           }
           .home-crystal-tiles {
-            margin-top: 8px !important;
+            margin-top: 12px !important;
             gap: 8px !important;
           }
           .home-crystal-tiles-4 {

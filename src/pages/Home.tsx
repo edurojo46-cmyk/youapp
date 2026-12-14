@@ -237,7 +237,24 @@ export default function Home() {
         await handleAtlasVoiceOrder(`poneme música de ${single.themeKey}`);
         return;
       }
-      setAtlasReplyText(`🎵 Rokola ${single.code}: armando tu Onda de ${single.label}…`);
+      setBuildingGems(true);
+      stopHomeDailyBriefing(setBriefing);
+      stopPiperHostLine();
+      playAtlasChime('start');
+      setAtlasReplyText(`🎵 Rokola ${single.code}: los mejores artistas y temas de ${single.label}…`);
+      try {
+        const res = await buildExquisiteHiddenGemsSignal(12, single.themeKey, { prioritizeBest: true });
+        if (res && res.signal && res.signal.schedule?.length) {
+          useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+          void speakPiperHostLine(`Listo, lo mejor de ${single.label} ya está al aire.`, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+          return;
+        }
+      } catch {
+        // fallback abajo
+      } finally {
+        setBuildingGems(false);
+      }
       await handleLaunchHiddenGems(single.themeKey);
       return;
     }
@@ -247,12 +264,12 @@ export default function Home() {
     stopPiperHostLine();
     playAtlasChime('start');
     const mixLabel = items.map((x) => x.label).join(' + ');
-    setAtlasReplyText(`🎵 Rokola Mix: combinando ${mixLabel}…`);
+    setAtlasReplyText(`🎵 Rokola Mix: lo mejor de ${mixLabel}…`);
     try {
       const results = await Promise.all(
         items.map(async (item) => {
           if (item.kind === 'genre') {
-            const r = await buildExquisiteHiddenGemsSignal(8, item.themeKey).catch(() => null);
+            const r = await buildExquisiteHiddenGemsSignal(8, item.themeKey, { prioritizeBest: true }).catch(() => null);
             return r?.signal || null;
           }
           const draft = await buildAtlasDraftSignal({

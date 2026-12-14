@@ -1877,6 +1877,7 @@ async function fetchPublicVaultRows(params: {
   overlapsTags?: string[];
   rangeFrom: number;
   rangeTo: number;
+  orderByViews?: boolean;
 }): Promise<any[]> {
   if (!supabaseUrl || !supabaseAnonKey) return [];
   try {
@@ -1884,7 +1885,8 @@ async function fetchPublicVaultRows(params: {
     const qs = new URLSearchParams({
       select: 'video_id,title,creator_name,description,duration_seconds,thumbnail_url,tags,views,likes',
       embeddable: 'eq.true',
-      ...(params.overlapsTags?.length ? {} : { tags: 'cs.{joya-oculta}' })
+      ...(params.overlapsTags?.length ? {} : { tags: 'cs.{joya-oculta}' }),
+      ...(params.orderByViews ? { order: 'views.desc.nullslast' } : {})
     });
     const extra = params.overlapsTags?.length
       ? `&tags=ov.{${params.overlapsTags.map((t) => encodeURIComponent(t)).join(',')}}`
@@ -1910,10 +1912,11 @@ async function fetchHiddenGemsFromVault(params: {
   targetCount: number;
   themeFilter?: string;
   decade?: string;
+  prioritizeBest?: boolean;
   isMorning: boolean;
   isNight: boolean;
 }): Promise<AgeDjSignalResult | null> {
-  const { targetCount, themeFilter, decade, isMorning, isNight } = params;
+  const { targetCount, themeFilter, decade, prioritizeBest, isMorning, isNight } = params;
   const resolvedTheme = resolveVaultTheme(themeFilter);
   const ageBandKey = resolveAgeBandKey(themeFilter);
   const ageGemTags = ageBandKey ? AGE_BAND_COMPATIBLE_GEMS[ageBandKey] : undefined;
@@ -1949,6 +1952,34 @@ async function fetchHiddenGemsFromVault(params: {
       }
       rawData = combined;
       error = combined.length === 0 ? new Error('empty_oro_vault') : null;
+    } else if (prioritizeBest && resolvedTheme) {
+      // Modo Rokola «Mejores Artistas y Temas»: traer los Top 800 por vistas reales del género
+      // (Diamante / Platino / Oro / Oficial HD) respetando siempre el filtro anti-repetición de 500 temas.
+      const [pageTop, pageSecond] = await Promise.all([
+        fetchPublicVaultRows({
+          overlapsTags: resolvedTheme.tags,
+          rangeFrom: 0,
+          rangeTo: 399,
+          orderByViews: true
+        }),
+        fetchPublicVaultRows({
+          overlapsTags: resolvedTheme.tags,
+          rangeFrom: 400,
+          rangeTo: 799,
+          orderByViews: true
+        })
+      ]);
+      const seenBestVids = new Set<string>();
+      const mergedBest: any[] = [];
+      for (const r of [...pageTop, ...pageSecond]) {
+        const vid = String(r?.video_id || '').trim();
+        if (vid && !seenBestVids.has(vid)) {
+          seenBestVids.add(vid);
+          mergedBest.push(r);
+        }
+      }
+      rawData = mergedBest;
+      error = rawData.length === 0 ? new Error('empty_best_theme_vault') : null;
     } else if (resolvedTheme) {
       // Ventana aleatoria + respaldo en 0..299 para que ningún tema (Diamante/Platino/Rock/Jazz/Tango) repita siempre los primeros 300
       const themeRand = Math.floor(Math.random() * 1200);
@@ -2123,9 +2154,27 @@ async function fetchHiddenGemsFromVault(params: {
       .filter((r) => r.video_id && isTrackServedToday(String(r.video_id), String(r.title || ''), todayServed, String(r.creator_name || '')))
       .sort((a, b) => (seen48hMap[String(a.video_id)] || 0) - (seen48hMap[String(b.video_id)] || 0));
 
+    const computeRokolaBestScore = (r: any): number => {
+      const tags: string[] = Array.isArray(r?.tags) ? r.tags.map((t: any) => String(t).toLowerCase()) : [];
+      const views = Number(r?.views || 0);
+      const titleCh = `${r?.title || ''} ${r?.creator_name || ''}`;
+      let score = Math.log10(Math.max(1000, views)) * 6;
+      if (tags.includes('indice:diamante')) score += 22;
+      if (tags.includes('musica-platino')) score += 16;
+      if (tags.includes('musica-oro')) score += 14;
+      if (tags.some((t) => t.startsWith('top100-'))) score += 10;
+      if (/\b(vevo|official|oficial|topic)\b/i.test(titleCh)) score += 10;
+      return score;
+    };
+
     const freshTodayAnd48h = notServedToday
       .filter((r) => !seen48hMap[String(r.video_id)] && !recentVideos.has(String(r.video_id)))
       .sort((a, b) => {
+        if (prioritizeBest) {
+          const sa = computeRokolaBestScore(a) + getAtlasEarBonus(a, earTaste, seenArtists72h) + (Math.random() - 0.5) * 6;
+          const sb = computeRokolaBestScore(b) + getAtlasEarBonus(b, earTaste, seenArtists72h) + (Math.random() - 0.5) * 6;
+          return sb - sa;
+        }
         if (!hasEarTaste && Object.keys(seenArtists72h).length === 0) return 0;
         // Impulso editorial por franja horaria + anti-fatiga de artista 72h (con ruido suave para descubrimiento)
         const sa = getAtlasEarBonus(a, earTaste, seenArtists72h) + (Math.random() - 0.5) * 4;
@@ -2440,7 +2489,7 @@ async function fetchHiddenGemsFromVault(params: {
 export async function buildExquisiteHiddenGemsSignal(
   targetCount = 12,
   themeFilter?: string,
-  options?: { decade?: string }
+  options?: { decade?: string; prioritizeBest?: boolean }
 ): Promise<AgeDjSignalResult | null> {
   const h = new Date().getHours();
   const isMorning = h >= 6 && h < 13;
@@ -2451,6 +2500,7 @@ export async function buildExquisiteHiddenGemsSignal(
     targetCount,
     themeFilter,
     decade: options?.decade,
+    prioritizeBest: options?.prioritizeBest,
     isMorning,
     isNight
   });

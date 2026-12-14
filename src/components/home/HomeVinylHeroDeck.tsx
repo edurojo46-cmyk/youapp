@@ -135,8 +135,8 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
       <style>{`
         .hvh-stage {
           position: relative;
-          width: 244px;
-          height: 244px;
+          width: 268px;
+          height: 268px;
           margin: 4px auto 12px;
           display: flex;
           align-items: center;
@@ -176,8 +176,8 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
         }
         .hvh-vinyl-disc {
           position: relative;
-          width: 232px;
-          height: 232px;
+          width: 256px;
+          height: 256px;
           border-radius: 50%;
           cursor: pointer;
           display: flex;
@@ -266,8 +266,8 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
         .hvh-center-mic {
           position: relative;
           z-index: 4;
-          width: 96px;
-          height: 96px;
+          width: 100px;
+          height: 100px;
           border-radius: 50%;
           border: 2px solid rgba(125, 211, 252, 0.72);
           background: radial-gradient(
@@ -388,23 +388,23 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
         }
         @media (max-width: 480px) {
           .hvh-stage {
-            width: 214px;
-            height: 214px;
+            width: 246px;
+            height: 246px;
           }
           .hvh-vinyl-disc {
-            width: 204px;
-            height: 204px;
+            width: 236px;
+            height: 236px;
           }
           .hvh-center-mic {
-            width: 84px;
-            height: 84px;
+            width: 92px;
+            height: 92px;
           }
           .hvh-tonearm {
-            right: -8px;
-            transform: rotate(-16deg) scale(0.88);
+            right: -6px;
+            transform: rotate(-16deg) scale(0.95);
           }
           .hvh-tonearm.is-engaged {
-            transform: rotate(8deg) scale(0.88);
+            transform: rotate(8deg) scale(0.95);
           }
         }
       `}</style>

@@ -3187,8 +3187,12 @@ export async function buildAtlasDraftSignal(opts: {
     new Promise<void>((resolve) => setTimeout(resolve, 700))
   ]);
   const served3d = getTodayServedMusicState();
-  const unseen3d = fullCandidatePool.filter((v) => !isTrackServedToday(v.videoId, v.title, served3d));
-  const seen3dFallback = fullCandidatePool.filter((v) => isTrackServedToday(v.videoId, v.title, served3d));
+  const unseen3d = fullCandidatePool.filter(
+    (v) => !isTrackServedToday(v.videoId, v.title, served3d, v.channelName)
+  );
+  const seen3dFallback = fullCandidatePool.filter(
+    (v) => isTrackServedToday(v.videoId, v.title, served3d, v.channelName)
+  );
   const orderedWithNoRepeat = [...unseen3d, ...seen3dFallback];
   const uniquePickedRaw: typeof directorFinal = [];
   const waveIds = new Set<string>();
@@ -3196,7 +3200,7 @@ export async function buildAtlasDraftSignal(opts: {
   for (const v of orderedWithNoRepeat) {
     if (uniquePickedRaw.length >= targetCount) break;
     if (!v.videoId || waveIds.has(v.videoId)) continue;
-    const keys = extractDailyTrackKeys(v.title);
+    const keys = extractDailyTrackKeys(v.title, v.channelName);
     if (keys.some((k) => waveTrackKeys.has(k))) continue;
     waveIds.add(v.videoId);
     for (const k of keys) waveTrackKeys.add(k);

@@ -11,6 +11,7 @@
  */
 
 import { supabase } from '../supabase';
+import { reclaimSafeLocalStorageSpace } from './watchContinuityStore';
 
 const DAILY_SERVED_MUSIC_KEY = 'youapp_daily_served_tracks_v1';
 export const DAILY_SERVED_SIGNAL_ID = '__youapp_daily_music_seen__';
@@ -23,6 +24,24 @@ const MAX_WINDOW_TRACK_KEYS = 2400;
 
 let lastCloudHydrateAtMs = 0;
 let cloudPushTimer: number | null = null;
+let inMemoryRollingState: RollingServedStorage | null = null;
+
+function persistRollingStateSafe(next: RollingServedStorage): void {
+  inMemoryRollingState = next;
+  if (typeof window === 'undefined') return;
+  const serialized = JSON.stringify(next);
+  try {
+    window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, serialized);
+  } catch {
+    // Si localStorage estaba lleno (común en Chrome móvil), liberar cachés descartables y reintentar
+    try {
+      reclaimSafeLocalStorageSpace();
+      window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, serialized);
+    } catch {
+      // inMemoryRollingState sigue garantizando 0 repeticiones durante toda la sesión
+    }
+  }
+}
 
 interface RollingServedStorage {
   version: 2;
@@ -182,7 +201,7 @@ function parseStoredPayload(rawObj: any, nowMs: number): RollingServedStorage {
 
 function readRawRollingState(nowMs: number = Date.now()): RollingServedStorage {
   if (typeof window === 'undefined') {
-    return {
+    return inMemoryRollingState || {
       version: 2,
       date: getLocalDateKey(new Date(nowMs)),
       updatedAt: nowMs,
@@ -190,13 +209,17 @@ function readRawRollingState(nowMs: number = Date.now()): RollingServedStorage {
       trackKeySeenAt: {}
     };
   }
+  let stored: RollingServedStorage;
   try {
     const raw = window.localStorage.getItem(DAILY_SERVED_MUSIC_KEY);
-    if (!raw) return parseStoredPayload(null, nowMs);
-    return parseStoredPayload(JSON.parse(raw), nowMs);
+    stored = raw ? parseStoredPayload(JSON.parse(raw), nowMs) : parseStoredPayload(null, nowMs);
   } catch {
-    return parseStoredPayload(null, nowMs);
+    stored = parseStoredPayload(null, nowMs);
   }
+  if (inMemoryRollingState) {
+    return mergeRollingStates(stored, inMemoryRollingState, nowMs);
+  }
+  return stored;
 }
 
 function mergeRollingStates(
@@ -293,7 +316,7 @@ export function recordTodayServedTracks(
       videoSeenAt: pruneMap(current.videoSeenAt, cutoff, MAX_WINDOW_VIDEO_IDS),
       trackKeySeenAt: pruneMap(current.trackKeySeenAt, cutoff, MAX_WINDOW_TRACK_KEYS)
     };
-    window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(next));
+    persistRollingStateSafe(next);
     schedulePushDailyServedToCloud();
   } catch {
     // ignore storage quota errors
@@ -340,11 +363,7 @@ async function pushDailyServedToCloud(): Promise<void> {
       return;
     }
 
-    try {
-      window.localStorage.setItem(DAILY_SERVED_MUSIC_KEY, JSON.stringify(merged));
-    } catch {
-      // ignore
-    }
+    persistRollingStateSafe(merged);
 
     const serialized = JSON.stringify(merged);
     const expiresAt = new Date(nowMs + 96 * 60 * 60 * 1000).toISOString();

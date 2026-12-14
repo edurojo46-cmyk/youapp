@@ -2559,7 +2559,13 @@ export default function Home() {
             </h1>
 
             {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
-              <div className="home-atlas-guide-wrap">
+              <>
+                <div className="home-hero-speech">
+                  <p className="home-hero-speech-lead">
+                    <span>Una buena canción mejora el mundo.</span>
+                  </p>
+                </div>
+                <div className="home-atlas-guide-wrap">
                 <button
                   type="button"
                   className={`home-atlas-guide-trigger ${atlasGuideOpen ? 'is-open' : ''}`}
@@ -2619,7 +2625,8 @@ export default function Home() {
                     ))}
                   </div>
                 )}
-              </div>
+                </div>
+              </>
             )}
 
             {(atlasTranscript || atlasReplyText) && (

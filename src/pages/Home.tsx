@@ -2454,19 +2454,38 @@ export default function Home() {
                     type="button"
                     onClick={() => {
                       setExploreMenuOpen(false);
-                      void handleLaunchHiddenGems();
+                      navigate('/disqueria');
                     }}
                   >
-                    <Star size={14} /><span>Joyas Ocultas</span>
+                    <Disc3 size={14} /><span>Disquería</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={buildingTimeMachine}
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      setTimeMachineOpen(true);
+                    }}
+                  >
+                    <Globe size={14} /><span>País × Década</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => {
                       setExploreMenuOpen(false);
-                      void handleLaunchAgeDj();
+                      void handleLaunchHiddenGems('musica oro');
                     }}
                   >
-                    <Music size={14} /><span>DJ · Puente de Generaciones</span>
+                    <Gem size={14} /><span>Música Oro</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      void handleAcceptSurpriseSignal();
+                    }}
+                  >
+                    <Sparkles size={14} /><span>Sorprendeme</span>
                   </button>
                   <button
                     type="button"
@@ -2943,31 +2962,19 @@ export default function Home() {
               </div>
             )}
 
-            {/* 7 MÓDULOS CUADRADOS EN CRISTAL NEUTRO LIQUID GLASS (ESTILO APPLE) CON MÚSICA ORO EN EL CENTRO */}
-            <div className="home-briefing-row home-crystal-tiles">
+            {/* 4 ACCESOS ESENCIALES EN UNA SOLA FILA LIMPIA (DISCO = DIAMANTE, ROKOLA ABAJO) */}
+            <div className="home-briefing-row home-crystal-tiles home-crystal-tiles-4">
               <button
                 type="button"
                 className="home-crystal-tile"
-                onClick={() => navigate('/disqueria')}
-                title="Explorar Disquería YOUAPP · Joyas curadas, Música Oro y sonidos del mundo"
+                disabled={buildingGems || buildingDj || buildingSurprise}
+                onClick={() => void handleLaunchHiddenGems()}
+                title="Bóveda de joyas ocultas en vinilo"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Disc3 size={18} strokeWidth={1.6} />
+                  <Star size={18} strokeWidth={1.6} />
                 </span>
-                <span className="home-crystal-label">Disquería</span>
-              </button>
-
-              <button
-                type="button"
-                className="home-crystal-tile"
-                disabled={buildingTimeMachine}
-                onClick={() => setTimeMachineOpen(true)}
-                title="Máquina del Tiempo Musical · Elegí país y década"
-              >
-                <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Globe size={18} strokeWidth={1.6} />
-                </span>
-                <span className="home-crystal-label">País × Década</span>
+                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Joyas'}</span>
               </button>
 
               <button
@@ -2986,58 +2993,15 @@ export default function Home() {
               <button
                 type="button"
                 className="home-crystal-tile"
-                disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="Música Oro curada · cero repeticiones en el día"
+                disabled={buildingLatestNews || buildingCineOro || buildingGems || buildingDj}
+                onClick={() => void handleLaunchLatestNews()}
+                title="Noticiero en vivo con las últimas noticias de hoy"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Gem size={18} strokeWidth={1.6} />
-                </span>
-                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Música Oro'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="home-crystal-tile is-center-diamond"
-                disabled={buildingDiamante || buildingGems || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchDiamante()}
-                title="Música Diamante · La élite curada de YOUAPP (Brasil de Culto, Soul, Blues, Jazz y Argentina)"
-              >
-                <span className="home-crystal-dot-ring is-diamond" aria-hidden="true">
-                  <Gem size={19} strokeWidth={1.6} color="#7dd3fc" />
-                </span>
-                <span className="home-crystal-label">{buildingDiamante ? 'Abriendo…' : 'Diamante'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="home-crystal-tile"
-                disabled={buildingGems || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchHiddenGems()}
-                title="Bóveda de joyas ocultas en vinilo"
-              >
-                <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Star size={18} strokeWidth={1.6} />
-                </span>
-                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Joyas'}</span>
-              </button>
-
-              <button
-                type="button"
-                className="home-crystal-tile"
-                disabled={buildingSurprise || buildingDj}
-                onClick={() => void handleAcceptSurpriseSignal()}
-                title="ATLAS arma al instante una señal curada para vos"
-              >
-                <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Sparkles size={18} strokeWidth={1.6} />
+                  <Newspaper size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">
-                  {buildingSurprise
-                    ? 'Armando…'
-                    : briefing.offerSurprise
-                      ? 'Sorprendeme'
-                      : 'Sorprendeme'}
+                  {buildingLatestNews ? 'Armando…' : 'Últimas noticias'}
                 </span>
               </button>
 
@@ -3051,22 +3015,7 @@ export default function Home() {
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Headphones size={18} strokeWidth={1.6} />
                 </span>
-                <span className="home-crystal-label">DJ Edad</span>
-              </button>
-
-              <button
-                type="button"
-                className="home-crystal-tile"
-                disabled={buildingLatestNews || buildingCineOro || buildingGems || buildingDj}
-                onClick={() => void handleLaunchLatestNews()}
-                title="Noticiero en vivo con las últimas noticias de hoy"
-              >
-                <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Newspaper size={18} strokeWidth={1.6} />
-                </span>
-                <span className="home-crystal-label">
-                  {buildingLatestNews ? 'Armando…' : 'Últimas noticias'}
-                </span>
+                <span className="home-crystal-label">Música × Edad</span>
               </button>
             </div>
           </div>
@@ -5532,6 +5481,23 @@ export default function Home() {
           .home-crystal-tiles {
             margin-top: 8px !important;
             gap: 8px !important;
+          }
+          .home-crystal-tiles-4 {
+            display: grid !important;
+            grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+            width: 100%;
+            max-width: 440px;
+            margin-left: auto;
+            margin-right: auto;
+          }
+          .home-crystal-tiles-4 .home-crystal-tile {
+            width: 100% !important;
+            min-width: 0 !important;
+            padding: 10px 4px !important;
+          }
+          .home-crystal-tiles-4 .home-crystal-label {
+            font-size: 0.68rem !important;
+            line-height: 1.15 !important;
           }
         }
       `}</style>

@@ -9,7 +9,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const EXPERT_CHANNELS = [
+export const EXPERT_CHANNELS = [
   { id: 'UC3I2GFN_F8WudD_2jUZbojA', name: 'KEXP', tag: 'exp-kexp', pillar: 'oro-clasicos' },
   { id: 'UC4eYXhJI4-7wSWc8UNRwD4A', name: 'NPR Music · Tiny Desk', tag: 'exp-tiny-desk', pillar: 'oro-soul' },
   { id: 'UC2Qw1dzXDBAZPwS7zm37g8g', name: 'COLORS', tag: 'exp-colors', pillar: 'oro-soul' },
@@ -99,7 +99,43 @@ const EXPERT_CHANNELS = [
   { id: 'UC-dbAMT_ZkZlByJge49qlfA', name: 'Brownswood Recordings', tag: 'exp-brownswood', genre: 'jazz', pillar: 'oro-maestros' },
   { id: 'UCo1t7ajBc5r44Ejxnod-h7Q', name: 'Snarky Puppy', tag: 'exp-snarky-puppy', genre: 'jazz', pillar: 'oro-maestros' },
   { id: 'UCbI0u4X87G0Ddvw6V7VpDLg', name: 'Robert Glasper', tag: 'exp-glasper', genre: 'jazz', pillar: 'oro-maestros' },
-  { id: 'UCZGBua-dvwfSdcF9AskDIgw', name: 'Khruangbin', tag: 'exp-khruangbin', genre: 'soul', pillar: 'oro-soul' }
+  { id: 'UCZGBua-dvwfSdcF9AskDIgw', name: 'Khruangbin', tag: 'exp-khruangbin', genre: 'soul', pillar: 'oro-soul' },
+  // Ola 3 — 2000s-2020s Indie/Neo-Soul/Pop de Autor & Joyas del Mundo (Francia, Italia, España, Japón, México, África)
+  { id: 'UCdI8MAC5HoPJSJ4zrgDDI-Q', name: 'Tame Impala', tag: 'exp-tame-impala', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UC-KTRBl9_6AX10-Y7IKwKdw', name: 'Arctic Monkeys', tag: 'exp-arctic-monkeys', genre: 'rock', pillar: 'oro-clasicos' },
+  { id: 'UCq19-LqvG35A-30oyAiPiqA', name: 'Radiohead', tag: 'exp-radiohead', genre: 'rock', pillar: 'oro-clasicos' },
+  { id: 'UCfIXdjDQH9Fau7y99_Orpjw', name: 'Gorillaz', tag: 'exp-gorillaz', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UC_kRDKYrUlrbtrSiyu5Tflg', name: 'Daft Punk', tag: 'exp-daft-punk', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UC2as7PrmUgmdZAkMIWNY6EQ', name: 'Parcels', tag: 'exp-parcels', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCKXs11Oj1codrEy33D6XgkQ', name: 'Tom Misch', tag: 'exp-tom-misch', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCQr1Q3uFt1K7KhMkDxa9q2w', name: 'Leon Bridges', tag: 'exp-leon-bridges', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCVMSK1i_uksa4FrXZZqGYvw', name: 'Anderson .Paak', tag: 'exp-anderson-paak', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCyWhax3C9dATbDI170G4sxQ', name: 'Kamasi Washington', tag: 'exp-kamasi', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UCBJtGODWGrM3fdQ0G5E9uAQ', name: 'Norah Jones', tag: 'exp-norah-jones', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UCqFBqTGrvgHhMVbQ1YWgzsw', name: 'Amy Winehouse', tag: 'exp-amy-winehouse', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCsRM0YB_dabtEPGPTKo-gcw', name: 'Adele', tag: 'exp-adele', genre: 'pop', pillar: 'oro-clasicos' },
+  { id: 'UCDPM_n1atn2ijUwHd0NNRQw', name: 'Coldplay', tag: 'exp-coldplay', genre: 'rock', pillar: 'oro-clasicos' },
+  { id: 'UC5MujsH-hrVWHBBfSSmv18A', name: 'Florence + The Machine', tag: 'exp-florence', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UCeiRyLo_Q9q4tlv9aaQJF5w', name: 'The National', tag: 'exp-the-national', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UCci2c90HJbY0VAS3_eLF3Wg', name: 'Bon Iver', tag: 'exp-bon-iver', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UCOMsN9AXZP9Jey0Pl8BBf2g', name: 'Vampire Weekend', tag: 'exp-vampire-weekend', genre: 'indie', pillar: 'oro-clasicos' },
+  { id: 'UCR4a2QKvUuLvLGA6M5MM2ew', name: 'Jungle', tag: 'exp-jungle', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCxqkOxQYocXRtSqlotgXh7w', name: 'FKJ', tag: 'exp-fkj', genre: 'soul', pillar: 'oro-soul' },
+  { id: 'UCziEr_GZWLu6CQQbCizMgYg', name: "L'Impératrice", tag: 'exp-limperatrice', genre: 'electronica', pillar: 'oro-mundo' },
+  { id: 'UCXF0YCBWewAj3RytJUAivGA', name: 'Stromae', tag: 'exp-stromae', genre: 'pop', pillar: 'oro-mundo' },
+  { id: 'UCwB2YGluOTsIeoafUhaAYiQ', name: 'AIR (Francia)', tag: 'exp-air', genre: 'electronica', pillar: 'oro-mundo' },
+  { id: 'UCwyiPnNlT8UABRmGmU0T9jg', name: 'Phoenix (Francia)', tag: 'exp-phoenix', genre: 'indie', pillar: 'oro-mundo' },
+  { id: 'UCmQZ7aYY8YH6HHhY2Jx2a9Q', name: 'Zaz (Francia)', tag: 'exp-zaz', genre: 'pop', pillar: 'oro-mundo' },
+  { id: 'UCQt9awGIFZeldFsATZNeJag', name: 'ROSALÍA (España)', tag: 'exp-rosalia', genre: 'pop', pillar: 'oro-mundo' },
+  { id: 'UC4aeTjARGAiYqsoca-2JTIg', name: 'Vetusta Morla (España)', tag: 'exp-vetusta-morla', genre: 'rock', pillar: 'oro-mundo' },
+  { id: 'UCgQna2EqpzqzfBjlSmzT72w', name: 'Måneskin (Italia)', tag: 'exp-maneskin', genre: 'rock', pillar: 'oro-mundo' },
+  { id: 'UCb4JB8-ZAeceuR7EPCPOPzg', name: 'Andrea Bocelli (Italia)', tag: 'exp-bocelli', genre: 'clasica-intima', pillar: 'oro-mundo' },
+  { id: 'UC9zY_E8mcAo_Oq772LEZq8Q', name: 'THE FIRST TAKE (Japón)', tag: 'exp-first-take', genre: 'pop', pillar: 'oro-mundo' },
+  { id: 'UC_5bueJxjzBN94UoXIjnE-A', name: 'Café Tacvba (México)', tag: 'exp-cafe-tacvba', genre: 'rock', pillar: 'oro-mundo' },
+  { id: 'UCEzDdNqNkT-7rSfSGSr1hWg', name: 'Burna Boy (África)', tag: 'exp-burna-boy', genre: 'soul', pillar: 'oro-mundo' },
+  { id: 'UCiSx_RyMYooNKnxTl80983w', name: 'Fela Kuti (Afrobeat)', tag: 'exp-fela-kuti', genre: 'jazz', pillar: 'oro-mundo' },
+  { id: 'UCZ3wH-v5zOcq4ZZWI58TGKA', name: 'Tinariwen (África)', tag: 'exp-tinariwen', genre: 'blues', pillar: 'oro-mundo' },
+  { id: 'UCiTw2f7FJHEcX9YxqbHg74A', name: 'Putumayo World Music', tag: 'exp-putumayo', genre: 'world', pillar: 'oro-mundo' }
 ];
 
 const BAD_TITLE_RE =

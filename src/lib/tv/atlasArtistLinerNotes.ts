@@ -6,10 +6,78 @@
  * 2) Respaldo automático y gratuito vía Wikipedia REST API (es → en), cacheado 7 días en localStorage.
  */
 
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
+
 export interface ArtistLinerNote {
   artist: string;
   note: string;
-  source: 'curated' | 'wikipedia';
+  bridges?: string[];
+  source: 'atlas-18d' | 'curated' | 'wikipedia';
+}
+
+const ATLAS_18D_CACHE = new Map<string, ArtistLinerNote | null>();
+
+function prettifySlug(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((w) => (w.length <= 2 ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(' ');
+}
+
+async function fetchAtlas18dLinerNote(videoId?: string | null): Promise<ArtistLinerNote | null> {
+  const vid = String(videoId || '').trim();
+  if (!vid || !/^[A-Za-z0-9_-]{11}$/.test(vid)) return null;
+  if (ATLAS_18D_CACHE.has(vid)) return ATLAS_18D_CACHE.get(vid) || null;
+  if (!supabaseUrl || !supabaseAnonKey) return null;
+
+  try {
+    const base = String(supabaseUrl).replace(/\/+$/, '');
+    const res = await fetch(
+      `${base}/rest/v1/youapp_index?select=description,tags,metadata_provenance&video_id=eq.${encodeURIComponent(vid)}&limit=1`,
+      {
+        headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` },
+        signal: AbortSignal.timeout(2500)
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{
+      description?: string;
+      tags?: string[];
+      metadata_provenance?: string;
+    }>;
+    const row = Array.isArray(rows) ? rows[0] : null;
+    const desc = String(row?.description || '').trim();
+    const isBoilerplate = /b[oó]veda\s+(diamante|oro|platino)|edici[oó]n\s+oficial\s+hd|puntero\s+compactado|bluesky/i.test(desc);
+    if (!row || row.metadata_provenance !== 'atlas-semantic-18d-v1' || desc.length < 24 || isBoilerplate) {
+      ATLAS_18D_CACHE.set(vid, null);
+      return null;
+    }
+    const tags = Array.isArray(row.tags) ? row.tags : [];
+    const escenaTag = tags.find((t) => t.startsWith('escena:'))?.slice(7) || '';
+    const entTag = tags.find((t) => t.startsWith('entidad:'))?.slice(8) || '';
+    const bridges = tags
+      .filter((t) => t.startsWith('puente:'))
+      .slice(0, 3)
+      .map((t) => prettifySlug(t.slice(7)));
+
+    const label = escenaTag
+      ? `ATLAS 18D · ${prettifySlug(escenaTag)}`
+      : entTag
+        ? `ATLAS 18D · ${prettifySlug(entTag)}`
+        : 'Ficha ATLAS 18D';
+
+    const noteObj: ArtistLinerNote = {
+      artist: label,
+      note: desc,
+      bridges: bridges.length > 0 ? bridges : undefined,
+      source: 'atlas-18d'
+    };
+    ATLAS_18D_CACHE.set(vid, noteObj);
+    return noteObj;
+  } catch {
+    return null;
+  }
 }
 
 const WIKI_CACHE_KEY = 'youapp_atlas_liner_notes_wiki_v1';
@@ -208,8 +276,14 @@ async function fetchWikiSummaryOneLiner(artistName: string, lang: 'es' | 'en'): 
  */
 export async function resolveArtistLinerNote(
   title?: string | null,
-  channelName?: string | null
+  channelName?: string | null,
+  videoId?: string | null
 ): Promise<ArtistLinerNote | null> {
+  // 1) Prioridad #1: Ficha humana 18D real de esta canción en Supabase (9.882+ joyas entendidas)
+  const atlas18d = await fetchAtlas18dLinerNote(videoId);
+  if (atlas18d) return atlas18d;
+
+  // 2) Enciclopedia instantánea curada por expertos
   const curated = getInstantCuratedLinerNote(title, channelName);
   if (curated) return curated;
 

@@ -118,6 +118,10 @@ import { AgeDjModal, type AgeDjBandOption } from '../components/tv/AgeDjModal';
 import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
+  buildAtlasMood18dSignal,
+  detectAtlasMood18dIntent
+} from '../lib/tv/atlasMood18dEngine';
+import {
   buildCuratedVaultSignal,
   matchVaultFromSpokenText
 } from '../lib/tv/atlasVaultLauncher';
@@ -1482,6 +1486,20 @@ export default function Home() {
           pushAtlasVoiceTurn('atlas', jumpRes.spokenReply);
           void speakPiperHostLine(jumpRes.spokenReply, true);
           navigate(`/misenal1?signal=${encodeURIComponent(jumpRes.signal.id)}&autoplay=1`);
+          return;
+        }
+      }
+
+      // Ondas 18D por Clima, Momento, Energía y Textura (aprovecha las 9.882+ joyas Diamante entendidas en 18D)
+      const mood18dIntent = detectAtlasMood18dIntent(cleanRaw);
+      if (mood18dIntent) {
+        setAtlasReplyText(`✨ ${mood18dIntent.spokenIntro}`);
+        const moodSig = await buildAtlasMood18dSignal(mood18dIntent, 12).catch(() => null);
+        if (moodSig && moodSig.schedule?.length) {
+          useSignalStore.getState().setSignal(moodSig, { saveToOwn: false });
+          pushAtlasVoiceTurn('atlas', mood18dIntent.spokenIntro);
+          if (!aiSpokeAlready) void speakPiperHostLine(mood18dIntent.spokenIntro, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(moodSig.id)}&autoplay=1`);
           return;
         }
       }

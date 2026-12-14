@@ -2252,12 +2252,15 @@ export default function MiSenal1() {
     const ch = String(
       currentBlock?.contentItem?.channelTitle || (currentBlock?.contentItem as any)?.channelName || ''
     ).trim();
-    if (!t && !ch) {
+    const vid = String(
+      currentBlock?.contentItem?.providerId || currentBlock?.contentItem?.id || ''
+    ).trim();
+    if (!t && !ch && !vid) {
       setActiveLinerNote(null);
       return;
     }
     setActiveLinerNote(null);
-    void resolveArtistLinerNote(t, ch).then((note) => {
+    void resolveArtistLinerNote(t, ch, vid).then((note) => {
       if (!cancelled) setActiveLinerNote(note);
     });
     return () => {

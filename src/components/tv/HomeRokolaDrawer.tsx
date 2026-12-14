@@ -40,13 +40,19 @@ export const ROKOLA_GENRES: RokolaItemOption[] = [
   { id: 'g-soul', kind: 'genre', code: 'C2', themeKey: 'soul', label: 'Soul & Funk', subtitle: 'Rare soul, Motown & groove', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'fOZ-MySzAac' },
   { id: 'g-bossa', kind: 'genre', code: 'C3', themeKey: 'bossa nova', label: 'Brasil & Bossa', subtitle: 'MPB, samba & Río', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'cxSzri346W0' },
   { id: 'g-reggae', kind: 'genre', code: 'C4', themeKey: 'reggae', label: 'Reggae & Dub', subtitle: 'Roots & Jamaica', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: 'HNBCVM4KbUM' },
-  { id: 'g-urbano', kind: 'genre', code: 'D1', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
-  { id: 'g-ambient', kind: 'genre', code: 'D2', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: 'oRIgjKn2v9s' },
-  { id: 'g-estrenos', kind: 'genre', code: 'D3', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'Upwv_9hJbAs' },
-  { id: 'g-esp4', kind: 'genre', code: 'D4', themeKey: 'especialistas 4', label: 'Especialistas 4', subtitle: 'Joyas +700k alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'HB9Y2LHIT24' }
+  { id: 'g-rock-clasico', kind: 'genre', code: 'D1', themeKey: 'rock clasico', label: 'Rock Clásico', subtitle: 'Queen, Floyd & leyendas', tone: '#f97316', glow: 'rgba(249, 115, 22, 0.24)', thumbVideoId: 'fJ9rUzIMcZQ' },
+  { id: 'g-pop80s', kind: 'genre', code: 'D2', themeKey: 'pop 80s 90s', label: 'Pop 80s & 90s', subtitle: 'Himnos eternos & synth', tone: '#ec4899', glow: 'rgba(236, 72, 153, 0.24)', thumbVideoId: 'bnVUHWCynig' },
+  { id: 'g-electronica', kind: 'genre', code: 'D3', themeKey: 'electronica', label: 'Electrónica', subtitle: 'House, Cercle & club', tone: '#06b6d4', glow: 'rgba(6, 182, 212, 0.24)', thumbVideoId: '1y6smkh6c-0' },
+  { id: 'g-clasica', kind: 'genre', code: 'D4', themeKey: 'clasica', label: 'Clásica & Piano', subtitle: 'Bach, Satie & cine', tone: '#cbd5e1', glow: 'rgba(203, 213, 225, 0.22)', thumbVideoId: '1prweT95Mo0' },
+  { id: 'g-vivo', kind: 'genre', code: 'E1', themeKey: 'sesiones en vivo', label: 'Sesiones en Vivo', subtitle: 'Tiny Desk, KEXP & Vevo', tone: '#fb923c', glow: 'rgba(251, 146, 60, 0.24)', thumbVideoId: 'F4neLJQC1_E' },
+  { id: 'g-cuarteto', kind: 'genre', code: 'E2', themeKey: 'cuarteto', label: 'Cuarteto', subtitle: 'Córdoba, ritmo & fiesta', tone: '#facc15', glow: 'rgba(250, 204, 21, 0.24)', thumbVideoId: 'Mroued07Z2U' },
+  { id: 'g-urbano', kind: 'genre', code: 'E3', themeKey: 'urbano', label: 'Urbano', subtitle: 'Latam & ritmo actual', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
+  { id: 'g-ambient', kind: 'genre', code: 'E4', themeKey: 'ambient', label: 'Chill & Noche', subtitle: 'Downtempo & calma', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: 'oRIgjKn2v9s' },
+  { id: 'g-estrenos', kind: 'genre', code: 'F1', themeKey: 'estrenos del mes', label: 'Estrenos del Mes', subtitle: 'Nuevos +700k vistas', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'Upwv_9hJbAs' },
+  { id: 'g-esp4', kind: 'genre', code: 'F2', themeKey: 'especialistas 4', label: 'Selección +700k', subtitle: 'Joyas de alto impacto', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'HB9Y2LHIT24' }
 ];
 
-// 1 artista reconocido e icónico por cada uno de los 16 géneros
+// 1 artista reconocido e icónico por cada género de la Rokola
 export const ROKOLA_ARTISTS: RokolaItemOption[] = [
   { id: 'a-spinetta', kind: 'artist', code: 'A1', themeKey: 'Luis Alberto Spinetta', label: 'Spinetta', subtitle: 'Rock Nacional', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
   { id: 'a-piazzolla', kind: 'artist', code: 'A2', themeKey: 'Astor Piazzolla', label: 'Astor Piazzolla', subtitle: 'Tango', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: 'kdhTodxH7Gw' },
@@ -60,10 +66,16 @@ export const ROKOLA_ARTISTS: RokolaItemOption[] = [
   { id: 'a-aretha', kind: 'artist', code: 'C2', themeKey: 'Aretha Franklin', label: 'Aretha Franklin', subtitle: 'Soul & Funk', tone: '#a855f7', glow: 'rgba(168, 85, 247, 0.24)', thumbVideoId: 'AM0MVuEmFGc' },
   { id: 'a-caetano', kind: 'artist', code: 'C3', themeKey: 'Caetano Veloso', label: 'Caetano Veloso', subtitle: 'Brasil & Bossa', tone: '#34d399', glow: 'rgba(52, 211, 153, 0.24)', thumbVideoId: 'sGC8g0DJ0_E' },
   { id: 'a-marley', kind: 'artist', code: 'C4', themeKey: 'Bob Marley', label: 'Bob Marley', subtitle: 'Reggae & Dub', tone: '#84cc16', glow: 'rgba(132, 204, 22, 0.22)', thumbVideoId: '69RdQFDuYPI' },
-  { id: 'a-karolg', kind: 'artist', code: 'D1', themeKey: 'Karol G', label: 'Karol G', subtitle: 'Urbano', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
-  { id: 'a-sade', kind: 'artist', code: 'D2', themeKey: 'Sade', label: 'Sade', subtitle: 'Chill & Noche', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: '4TYv2PhG89A' },
-  { id: 'a-dualipa', kind: 'artist', code: 'D3', themeKey: 'Dua Lipa', label: 'Dua Lipa', subtitle: 'Estrenos & Pop', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'qod03PVTLqk' },
-  { id: 'a-fleetwood', kind: 'artist', code: 'D4', themeKey: 'Fleetwood Mac', label: 'Fleetwood Mac', subtitle: 'Especialistas', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'Y3ywicffOj4' }
+  { id: 'a-queen', kind: 'artist', code: 'D1', themeKey: 'Queen', label: 'Queen', subtitle: 'Rock Clásico', tone: '#f97316', glow: 'rgba(249, 115, 22, 0.24)', thumbVideoId: 'fJ9rUzIMcZQ' },
+  { id: 'a-mj', kind: 'artist', code: 'D2', themeKey: 'Michael Jackson', label: 'Michael Jackson', subtitle: 'Pop 80s & 90s', tone: '#ec4899', glow: 'rgba(236, 72, 153, 0.24)', thumbVideoId: 'Zi_XLOBDo_Y' },
+  { id: 'a-daftpunk', kind: 'artist', code: 'D3', themeKey: 'Daft Punk', label: 'Daft Punk', subtitle: 'Electrónica', tone: '#06b6d4', glow: 'rgba(6, 182, 212, 0.24)', thumbVideoId: 'FGBhQbmPwH8' },
+  { id: 'a-yoyoma', kind: 'artist', code: 'D4', themeKey: 'Bach Yo-Yo Ma', label: 'Yo-Yo Ma · Bach', subtitle: 'Clásica & Piano', tone: '#cbd5e1', glow: 'rgba(203, 213, 225, 0.22)', thumbVideoId: '1prweT95Mo0' },
+  { id: 'a-andersonpaak', kind: 'artist', code: 'E1', themeKey: 'Anderson .Paak Tiny Desk', label: 'Anderson .Paak', subtitle: 'Sesiones en Vivo', tone: '#fb923c', glow: 'rgba(251, 146, 60, 0.24)', thumbVideoId: 'ferZnZ0_rSM' },
+  { id: 'a-lakonga', kind: 'artist', code: 'E2', themeKey: 'La Konga', label: 'La Konga', subtitle: 'Cuarteto', tone: '#facc15', glow: 'rgba(250, 204, 21, 0.24)', thumbVideoId: 'rrrSGplAgOs' },
+  { id: 'a-karolg', kind: 'artist', code: 'E3', themeKey: 'Karol G', label: 'Karol G', subtitle: 'Urbano', tone: '#f472b6', glow: 'rgba(244, 114, 182, 0.24)', thumbVideoId: 'tbneQDc2H3I' },
+  { id: 'a-sade', kind: 'artist', code: 'E4', themeKey: 'Sade', label: 'Sade', subtitle: 'Chill & Noche', tone: '#22d3ee', glow: 'rgba(34, 211, 238, 0.22)', thumbVideoId: '4TYv2PhG89A' },
+  { id: 'a-dualipa', kind: 'artist', code: 'F1', themeKey: 'Dua Lipa', label: 'Dua Lipa', subtitle: 'Estrenos & Pop', accent: 'cyan', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.32)', thumbVideoId: 'qod03PVTLqk' },
+  { id: 'a-fleetwood', kind: 'artist', code: 'F2', themeKey: 'Fleetwood Mac', label: 'Fleetwood Mac', subtitle: 'Selección +700k', accent: 'cyan', tone: '#67e8f9', glow: 'rgba(103, 232, 249, 0.30)', thumbVideoId: 'Y3ywicffOj4' }
 ];
 
 const CUSTOM_ARTISTS_STORAGE_KEY = 'youapp_rokola_custom_artists_v1';

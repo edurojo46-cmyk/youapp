@@ -78,6 +78,11 @@ import {
   matchVaultFromSpokenText
 } from '../../lib/tv/atlasVaultLauncher';
 import {
+  buildAtlasMood18dSignal,
+  buildMood18dIntentFromAi,
+  detectAtlasMood18dIntent
+} from '../../lib/tv/atlasMood18dEngine';
+import {
   executeAtlasSmartJump,
   parseAtlasSmartJumpCommand
 } from '../../lib/tv/atlasLiveIntelligence';
@@ -96,7 +101,11 @@ import {
 } from '../../lib/tv/atlasNewsCuratorEngine';
 import { getActiveCountryProfile } from '../../lib/geo/userCountry';
 import { searchYouTubeVideos } from '../../lib/youtubeChannelSearch';
-import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
+import {
+  speakAtlasConversational,
+  speakPiperHostLine,
+  stopPiperHostLine
+} from '../../lib/audio/piperBrowserTts';
 import {
   getAtlasVoiceMemory,
   playAtlasChime,
@@ -1170,15 +1179,18 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             prompt: `Resumime brevemente en 2 frases de qué trata el video actual: "${quickSaveItem?.title || ''}"`,
             currentVideoTitle: quickSaveItem?.title || '',
             context: 'player',
-            personalRules: loadAtlasPersonalRules()
+            personalRules: [
+              ...loadAtlasPersonalRules(),
+              'REGLA ESTRICTA DE PRIVACIDAD: NUNCA menciones cantidades internas de videos, canciones, películas ni el tamaño de las bóvedas o del catálogo de YOUAPP.'
+            ]
           }),
-          signal: AbortSignal.timeout(7500)
+          signal: AbortSignal.timeout(10500)
         });
         const j = await r.json().catch(() => null);
         if (r.ok && j?.ok && j.reply) {
           pushAtlasVoiceTurn('atlas', j.reply);
           showAtlasVoiceBanner(`🎬 ${j.reply}`, undefined, 7000);
-          void speakPiperHostLine(j.reply, true);
+          void speakAtlasConversational(j.reply);
         }
       } finally {
         setAtlasCmdBusy(false);
@@ -2011,10 +2023,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
 
     const playNow = /\b(ahora|ya|en este momento|reproduci ya)\b/.test(low);
-    const isConversational =
-      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|esa banda|ese musico|ese cantante)\b|[?¿]/i.test(
+    const hasFreeMoodOrContextCue =
+      /\b(quien|que es|de que trata|de que ano|de que pais|contame|explicame|recomendame|parecido a|otro parecido|hola|como estas|para un dia|esa banda|ese musico|ese cantante|tuve un dia|estoy|necesito|vienen amigos|asado|laburo|trabaj|estudi|concentr|lluvia|llueve|mate|cafe|noche|madrugada|tranqui|relaj|abrace|abrazar|melancol|triste|cansad|feliz|fiesta|energia|vibra|animo|dormir|manejar|ruta|quiero algo|poneme algo)\b|[?¿]/i.test(
         low
       );
+    const isDirectAddShortTrack =
+      words.length <= 5 &&
+      /^(agregame|agrega|agregar|sumame|suma|sumar|meteme|mete|añadime|anadime)\s+/i.test(low);
+    const isConversational =
+      hasFreeMoodOrContextCue || (!isDirectAddShortTrack && words.length >= 6);
 
     let aiTopic = '';
     let aiStyle: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general' | null = null;
@@ -2035,10 +2052,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             context: 'player',
             history: getAtlasVoiceMemory(),
             contactNames: savedNames,
-            personalRules: loadAtlasPersonalRules(),
+            personalRules: [
+              ...loadAtlasPersonalRules(),
+              'REGLA ESTRICTA DE PRIVACIDAD: NUNCA menciones cantidades internas de videos, canciones, películas ni el tamaño de las bóvedas o del catálogo de YOUAPP. Respondé en español rioplatense cálido y natural, en 1 o 2 frases breves como una conversación real.'
+            ],
             localHour: new Date().getHours()
           }),
-          signal: AbortSignal.timeout(7500)
+          signal: AbortSignal.timeout(10500)
         });
         const aiJson = (await aiRes.json().catch(() => null)) as {
           ok?: boolean;
@@ -2050,11 +2070,34 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           recipient?: string;
           command?: string;
           style?: 'noticias' | 'documental' | 'pelicula' | 'musica' | 'general';
+          momento?: string;
+          mood?: string;
+          textura?: string;
+          energia?: number;
+          ascendingEnergy?: boolean;
         } | null;
         if (aiRes.ok && aiJson?.ok && aiJson.reply) {
           pushAtlasVoiceTurn('atlas', aiJson.reply);
           showAtlasVoiceBanner(`📡 ${aiJson.reply}`, undefined, 6500);
-          void speakPiperHostLine(aiJson.reply, true);
+          void speakAtlasConversational(aiJson.reply);
+          if (aiJson.action === 'mood_18d') {
+            const aiMoodIntent = buildMood18dIntentFromAi({
+              topic: aiJson.topic,
+              reply: aiJson.reply,
+              momento: aiJson.momento,
+              mood: aiJson.mood,
+              textura: aiJson.textura,
+              energia: aiJson.energia,
+              ascendingEnergy: aiJson.ascendingEnergy
+            });
+            const moodSig = await buildAtlasMood18dSignal(aiMoodIntent, 12).catch(() => null);
+            if (moodSig && moodSig.schedule?.length) {
+              activateVoiceWaveSignal(moodSig);
+              showAtlasVoiceBanner(`✨ ${aiMoodIntent.title} al aire`, undefined, 5000);
+              setAtlasCmdBusy(false);
+              return;
+            }
+          }
           if (aiJson.action === 'sleep_timer' && aiJson.minutes && aiJson.minutes > 0) {
             if (sleepTimerRef.current) window.clearTimeout(sleepTimerRef.current);
             sleepTimerRef.current = window.setTimeout(() => {
@@ -2099,6 +2142,27 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         // fallback al router local ATLAS
       } finally {
         setAtlasCmdBusy(false);
+      }
+    }
+
+    // Fallback instantáneo 18D (0 ms, sin depender de IA) si la frase describe un clima o momento
+    if (!aiTopic) {
+      const localMood18d = detectAtlasMood18dIntent(clean);
+      if (localMood18d) {
+        setAtlasCmdBusy(true);
+        showAtlasVoiceBanner(`✨ Armando «${localMood18d.title}»…`, undefined, 0);
+        try {
+          const moodSig = await buildAtlasMood18dSignal(localMood18d, 12).catch(() => null);
+          if (moodSig && moodSig.schedule?.length) {
+            activateVoiceWaveSignal(moodSig);
+            pushAtlasVoiceTurn('atlas', localMood18d.spokenIntro);
+            showAtlasVoiceBanner(`✨ ${localMood18d.title} al aire`, undefined, 5000);
+            void speakAtlasConversational(localMood18d.spokenIntro);
+            return;
+          }
+        } finally {
+          setAtlasCmdBusy(false);
+        }
       }
     }
 

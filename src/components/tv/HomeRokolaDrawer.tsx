@@ -578,30 +578,19 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         >
           <span className="rokola-bar-grip" aria-hidden="true" />
           <span className="rokola-bar-row">
-            <span className="rokola-bar-left">
+            <span className="rokola-bar-center">
               <span className="rokola-mini-vinyl" aria-hidden="true">
                 <span className="rokola-mini-vinyl-label" />
               </span>
-              <span className="rokola-bar-texts">
-                <span className="rokola-bar-title">ROKOLA</span>
-                <span className="rokola-bar-sub">
-                  {open
-                    ? selectedItems.length > 0
-                      ? `${selectedItems.length}/3 elegidas · Podés sumar más o lanzar`
-                      : 'Elegí 1 a 3 fichas de Géneros o Artistas para mezclar'
-                    : 'Deslizá hacia arriba · Elegí tus fichas'}
-                </span>
-              </span>
-            </span>
-            <span className="rokola-bar-right" aria-hidden="true">
-              <span className="rokola-eq">
+              <span className="rokola-bar-title">ROKOLA</span>
+              <span className="rokola-eq" aria-hidden="true">
                 <span className="rokola-eq-bar b1" />
                 <span className="rokola-eq-bar b2" />
                 <span className="rokola-eq-bar b3" />
               </span>
-              <span className="rokola-bar-chevron">
-                {open ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
-              </span>
+            </span>
+            <span className="rokola-bar-chevron" aria-hidden="true">
+              {open ? <ChevronDown size={17} /> : <ChevronUp size={17} />}
             </span>
           </span>
         </button>
@@ -808,20 +797,20 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           display: flex;
           flex-direction: column;
           pointer-events: auto;
-          border-radius: 22px 22px 0 0;
-          border-top: 1px solid rgba(251, 191, 36, 0.34);
+          border-radius: 50% 50% 0 0 / 28px 28px 0 0;
+          border-top: 1.5px solid rgba(251, 191, 36, 0.42);
           background:
-            radial-gradient(ellipse 46% 18px at 50% 0%, rgba(251, 191, 36, 0.16), transparent 100%),
-            linear-gradient(180deg, rgba(14, 18, 30, 0.84) 0%, rgba(7, 10, 20, 0.94) 100%);
+            radial-gradient(ellipse 52% 22px at 50% 0%, rgba(251, 191, 36, 0.2), transparent 100%),
+            linear-gradient(180deg, rgba(14, 18, 30, 0.86) 0%, rgba(7, 10, 20, 0.95) 100%);
           backdrop-filter: blur(18px);
           -webkit-backdrop-filter: blur(18px);
-          box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.54), 0 -1px 18px rgba(251, 191, 36, 0.12);
+          box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.54), 0 -1px 20px rgba(251, 191, 36, 0.16);
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
         }
         .rokola-dock-sheet.is-open .rokola-panel {
-          border-top-color: rgba(251, 191, 36, 0.54);
-          box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.6), 0 -1px 24px rgba(251, 191, 36, 0.18);
+          border-top-color: rgba(251, 191, 36, 0.6);
+          box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.6), 0 -1px 26px rgba(251, 191, 36, 0.22);
         }
 
         .rokola-bar-head {
@@ -831,7 +820,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           flex-direction: column;
           align-items: center;
           gap: 6px;
-          padding: 7px 18px 11px;
+          padding: 9px 18px 11px;
           border: none;
           background: transparent;
           color: #f8fafc;
@@ -843,27 +832,27 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           width: 36px;
           height: 3px;
           border-radius: 999px;
-          background: rgba(254, 240, 138, 0.36);
+          background: rgba(254, 240, 138, 0.4);
         }
         .rokola-bar-row {
+          position: relative;
           width: 100%;
           max-width: 820px;
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          gap: 12px;
+          justify-content: center;
+          min-height: 34px;
         }
-        .rokola-bar-left {
-          display: flex;
+        .rokola-bar-center {
+          display: inline-flex;
           align-items: center;
+          justify-content: center;
           gap: 11px;
-          min-width: 0;
-          text-align: left;
         }
         .rokola-mini-vinyl {
           position: relative;
-          width: 36px;
-          height: 36px;
+          width: 32px;
+          height: 32px;
           border-radius: 999px;
           flex-shrink: 0;
           display: inline-flex;
@@ -877,43 +866,23 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
               rgba(255, 255, 255, 0.12) 2.5px,
               #090b10 3.5px
             );
-          border: 1px solid rgba(251, 191, 36, 0.44);
+          border: 1px solid rgba(251, 191, 36, 0.46);
           box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55), inset 0 0 6px rgba(251, 191, 36, 0.18);
           animation: rokolaVinylSpin 8s linear infinite;
         }
         .rokola-mini-vinyl-label {
-          width: 12px;
-          height: 12px;
+          width: 10px;
+          height: 10px;
           border-radius: 999px;
-          background: radial-gradient(circle, #090b10 0 2px, #fbbf24 2.5px 6px);
+          background: radial-gradient(circle, #090b10 0 1.8px, #fbbf24 2.2px 5px);
           box-shadow: 0 0 6px rgba(251, 191, 36, 0.55);
         }
-        .rokola-bar-texts {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-          min-width: 0;
-        }
         .rokola-bar-title {
-          font-size: 0.86rem;
+          font-size: 0.92rem;
           font-weight: 800;
           color: #ffffff;
-          line-height: 1.1;
-          letter-spacing: 0.14em;
-        }
-        .rokola-bar-sub {
-          font-size: 0.72rem;
-          color: rgba(203, 213, 225, 0.72);
-          line-height: 1.15;
-          white-space: nowrap;
-          overflow: hidden;
-          text-overflow: ellipsis;
-        }
-        .rokola-bar-right {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          flex-shrink: 0;
+          line-height: 1;
+          letter-spacing: 0.2em;
         }
         .rokola-eq {
           display: inline-flex;
@@ -933,6 +902,10 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
         .rokola-eq-bar.b2 { animation-delay: 0.28s; height: 14px; }
         .rokola-eq-bar.b3 { animation-delay: 0.56s; height: 9px; }
         .rokola-bar-chevron {
+          position: absolute;
+          right: 0;
+          top: 50%;
+          transform: translateY(-50%);
           width: 30px;
           height: 30px;
           border-radius: 999px;

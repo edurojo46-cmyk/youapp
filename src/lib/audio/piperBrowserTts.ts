@@ -21,9 +21,19 @@ export type PiperTtsStatus = 'idle' | 'downloading' | 'ready' | 'failed';
 const PIPER_ESM_URL = 'https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.4/+esm';
 const PREFERRED_VOICES = ['es_AR-daniela-high', 'es_ES-davefx-medium', 'es_MX-ald-medium'];
 
+/** Elimina emojis, corazones, pictografías y emoticonos de texto para que el TTS lea solo palabras */
+export function stripEmojisAndSymbolsForSpeech(raw: string): string {
+  return String(raw || '')
+    // Emoticonos ASCII clásicos (<3, :), :-), :D, ;), :P, :-(, xD, etc.)
+    .replace(/(?:^|\s)(?:<\/?3+|[:;=8][-~^']?[)D(\\/|pP3*oO]|xd|xD|XD|:\'\()(?=$|\s)/g, ' ')
+    // Emojis Unicode completos, banderas, modificadores de tono de piel, ZWJ y símbolos decorativos
+    .replace(/[\p{Extended_Pictographic}\p{Regional_Indicator}\u{1F3FB}-\u{1F3FF}\u200D\uFE0E\uFE0F\u20E3]/gu, ' ')
+    .replace(/[♥♡❤❥❣✦✧★☆♪♫♬♩☀☁☂☃☄✿❀❁✾❖➔➜➝➞➤➢➥➦]/g, ' ');
+}
+
 /** Limpia y normaliza texto en español para pronunciación natural en Piper y TTS */
 export function normalizeSpanishForSpeech(raw: string): string {
-  const htmlClean = String(raw || '')
+  const htmlClean = stripEmojisAndSymbolsForSpeech(raw)
     .replace(/<[^>]+>/g, ' ')
     .replace(/&aacute;/gi, 'á')
     .replace(/&eacute;/gi, 'é')
@@ -34,7 +44,7 @@ export function normalizeSpanishForSpeech(raw: string): string {
     .replace(/&uuml;/gi, 'ü')
     .replace(/&quot;|&ldquo;|&rdquo;|&#8220;|&#8221;/gi, ' ')
     .replace(/&apos;|&#39;|&rsquo;/gi, ' ')
-    .replace(/&amp;/gi, ' y ')
+    .replace(/&amp;/g, ' y ')
     .replace(/&#\d+;/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ');
 
@@ -46,6 +56,7 @@ export function normalizeSpanishForSpeech(raw: string): string {
     .replace(/\s*[·•|—–]\s*/g, ', ')
     .replace(/[«»""''_#*~^<>[\]{}]/g, ' ')
     .replace(/,\s*,+/g, ', ')
+    .replace(/\s+([.,!?;:])/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 }

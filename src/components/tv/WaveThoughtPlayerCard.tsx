@@ -2,7 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Gift, SkipForward, Sparkles } from 'lucide-react';
 import type { ScheduleBlock } from '../../lib/tv/signalTypes';
 import { getWaveThoughtData } from '../../lib/tv/waveThoughtTemplates';
-import { speakPiperHostLine, stopPiperHostLine } from '../../lib/audio/piperBrowserTts';
+import {
+  normalizeSpanishForSpeech,
+  speakPiperHostLine,
+  stopPiperHostLine
+} from '../../lib/audio/piperBrowserTts';
 
 interface WaveThoughtPlayerCardProps {
   block: ScheduleBlock;
@@ -41,10 +45,17 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
       // Dar margen extra por si la frase tarda unos segundos más en leerse
       window.clearTimeout(fallbackTimer);
       fallbackTimer = window.setTimeout(finishOnce, Math.max(totalMs, 18000));
-      const cleanBody = data.text.replace(/[.!?…\s]+$/g, '');
-      const spokenLine = data.dedicatedTo
-        ? `Esta Onda es para ${data.dedicatedTo}. ${cleanBody}. Seguimos al aire.`
-        : `${cleanBody}. Seguimos al aire.`;
+      const cleanRecipient = data.dedicatedTo
+        ? normalizeSpanishForSpeech(data.dedicatedTo).replace(/[.!?…\s]+$/g, '')
+        : '';
+      const cleanBody = normalizeSpanishForSpeech(data.text).replace(/[.!?…\s]+$/g, '');
+      const spokenLine = cleanRecipient
+        ? cleanBody
+          ? `Esta Onda es para ${cleanRecipient}. ${cleanBody}. Seguimos al aire.`
+          : `Esta Onda es para ${cleanRecipient}. Seguimos al aire.`
+        : cleanBody
+          ? `${cleanBody}. Seguimos al aire.`
+          : 'Seguimos al aire.';
       void speakPiperHostLine(spokenLine, true).then(() => {
         window.setTimeout(finishOnce, 700);
       });

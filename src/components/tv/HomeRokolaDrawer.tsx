@@ -67,6 +67,54 @@ export const ROKOLA_ARTISTS: RokolaItemOption[] = [
 ];
 
 const CUSTOM_ARTISTS_STORAGE_KEY = 'youapp_rokola_custom_artists_v1';
+const RECENT_MIXES_STORAGE_KEY = 'youapp_rokola_recent_mixes_v1';
+
+interface RecentRokolaMix {
+  key: string;
+  label: string;
+  items: RokolaItemOption[];
+}
+
+function loadRecentRokolaMixes(): RecentRokolaMix[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(RECENT_MIXES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as RecentRokolaMix[]).slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveRecentRokolaMix(items: RokolaItemOption[], prev: RecentRokolaMix[]): RecentRokolaMix[] {
+  if (!items.length) return prev;
+  const key = items.map((x) => `${x.kind}:${x.themeKey.toLowerCase()}`).join('|');
+  const label = items.map((x) => x.label).join(' + ');
+  const next: RecentRokolaMix[] = [
+    { key, label, items },
+    ...prev.filter((m) => m.key !== key)
+  ].slice(0, 3);
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(RECENT_MIXES_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return next;
+}
+
+function triggerHaptic(pattern: number | number[]): void {
+  if (typeof navigator === 'undefined') return;
+  try {
+    if (typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // ignore unsupported browsers
+  }
+}
 
 type CustomArtistSlotMap = Record<string, { label: string; themeKey: string; thumbVideoId: string }>;
 
@@ -299,6 +347,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [artistQuery, setArtistQuery] = useState('');
   const [customArtists, setCustomArtists] = useState<CustomArtistSlotMap>(() => loadCustomArtistSlots());
+  const [recentMixes, setRecentMixes] = useState<RecentRokolaMix[]>(() => loadRecentRokolaMixes());
 
   const dynamicArtists: RokolaItemOption[] = ROKOLA_ARTISTS.map((item) => {
     const custom = customArtists[item.id];
@@ -493,6 +542,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const handleToggleItem = (item: RokolaItemOption) => {
     if (loading) return;
     playRokolaSound('select');
+    triggerHaptic(10);
     setSelectedIds((prev) => {
       if (prev.includes(item.id)) {
         return prev.filter((id) => id !== item.id);
@@ -511,10 +561,21 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
   const handleLaunchPicked = () => {
     if (loading || selectedItems.length === 0) return;
     playRokolaSound('launch');
+    triggerHaptic([12, 24, 16]);
     const batch = [...selectedItems];
+    setRecentMixes((prev) => saveRecentRokolaMix(batch, prev));
     setSelectedIds([]);
     setOpen(false);
     onLaunchSelection(batch);
+  };
+
+  const handleReplayRecentMix = (mix: RecentRokolaMix) => {
+    if (loading || !mix.items?.length) return;
+    playRokolaSound('launch');
+    triggerHaptic([12, 24, 16]);
+    setRecentMixes((prev) => saveRecentRokolaMix(mix.items, prev));
+    setOpen(false);
+    onLaunchSelection(mix.items);
   };
 
   const handleArtistSubmit = (e: React.FormEvent) => {
@@ -661,6 +722,25 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
               </button>
             </div>
           </div>
+
+          {recentMixes.length > 0 && (
+            <div className="rokola-recent-row" aria-label="Tus últimas ondas de Rokola">
+              {recentMixes.map((mix) => (
+                <button
+                  key={mix.key}
+                  type="button"
+                  className="rokola-recent-chip"
+                  tabIndex={open ? 0 : -1}
+                  disabled={loading}
+                  onClick={() => handleReplayRecentMix(mix)}
+                  title={`Volver a lanzar ${mix.label} (temas nuevos sin repetir)`}
+                >
+                  <span className="rokola-recent-dot" aria-hidden="true">↺</span>
+                  <span>{mix.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="rokola-genre-grid">
             {visibleItems.map((item) => {
@@ -1021,6 +1101,51 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           border-color: rgba(56, 189, 248, 0.78);
           background: rgba(56, 189, 248, 0.22);
           color: #ffffff;
+        }
+
+        .rokola-recent-row {
+          width: 100%;
+          max-width: 820px;
+          margin: 0 auto;
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          padding: 8px 16px 0;
+          overflow-x: auto;
+          scrollbar-width: none;
+          box-sizing: border-box;
+        }
+        .rokola-recent-row::-webkit-scrollbar {
+          display: none;
+        }
+        @media (max-width: 640px) {
+          .rokola-recent-row {
+            padding: 8px 14px 0;
+          }
+        }
+        .rokola-recent-chip {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 5px 10px;
+          border-radius: 999px;
+          border: 1px solid rgba(251, 191, 36, 0.28);
+          background: rgba(251, 191, 36, 0.08);
+          color: #fef3c7;
+          font-size: 0.72rem;
+          font-weight: 600;
+          white-space: nowrap;
+          cursor: pointer;
+          flex-shrink: 0;
+          transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .rokola-recent-chip:hover:not(:disabled) {
+          border-color: rgba(251, 191, 36, 0.62);
+          background: rgba(251, 191, 36, 0.16);
+        }
+        .rokola-recent-dot {
+          color: #fbbf24;
+          font-weight: 800;
         }
 
         .rokola-genre-grid {

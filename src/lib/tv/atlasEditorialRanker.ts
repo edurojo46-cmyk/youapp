@@ -125,6 +125,10 @@ export interface TrackEmotionProfile {
   energy: 1 | 2 | 3 | 4 | 5;
   sonicFamily: SonicFamily;
   emotionScore: number; // 0..100
+  /** Metadatos 18D reales para Resonancia Suave por defecto entre tema A -> tema B */
+  mood18d?: string;
+  texture18d?: string;
+  bridges18d?: string[];
 }
 
 /** Matriz de Familias Sonoras Compatibles (0 cambios bruscos: un lento nunca salta a heavy metal) */
@@ -141,6 +145,52 @@ export const COMPATIBLE_SONIC_FAMILIES: Record<SonicFamily, readonly SonicFamily
 export function isSmoothTransition(prev: TrackEmotionProfile, next: TrackEmotionProfile): boolean {
   if (Math.abs(prev.energy - next.energy) > 1) return false;
   return COMPATIBLE_SONIC_FAMILIES[prev.sonicFamily].includes(next.sonicFamily);
+}
+
+/**
+ * Resonancia Suave 18D (por defecto en todas las ondas musicales):
+ * Puntúa cuánto fluye el tema `next` después de `prev` según su energía 18D (±1),
+ * clima (`mood:*`), textura (`textura:*`), puentes culturales (`puente:*`) y familia sonora.
+ */
+export function scoreSoftResonance18d(prev: TrackEmotionProfile, next: TrackEmotionProfile): number {
+  let score = 0;
+  const dE = Math.abs(prev.energy - next.energy);
+  if (dE === 0) score += 20;
+  else if (dE === 1) score += 12;
+  else score -= 35;
+
+  if (prev.sonicFamily === next.sonicFamily) score += 12;
+  else if (COMPATIBLE_SONIC_FAMILIES[prev.sonicFamily].includes(next.sonicFamily)) score += 6;
+
+  if (prev.mood18d && next.mood18d && prev.mood18d === next.mood18d) score += 28;
+  if (prev.texture18d && next.texture18d && prev.texture18d === next.texture18d) score += 22;
+
+  if (prev.bridges18d?.length && next.bridges18d?.length) {
+    const prevSet = new Set(prev.bridges18d);
+    if (next.bridges18d.some((b) => prevSet.has(b))) score += 32;
+  }
+
+  return score;
+}
+
+function findBestResonantIndex<T extends { emotion: TrackEmotionProfile }>(
+  list: T[],
+  prevEmo: TrackEmotionProfile,
+  filterFn: (item: T) => boolean
+): number {
+  let bestIdx = -1;
+  let bestScore = -Infinity;
+  for (let i = 0; i < list.length; i += 1) {
+    const it = list[i];
+    if (!filterFn(it)) continue;
+    // Combinar Resonancia Suave 18D con calidad emocional para no sacrificar joyas
+    const s = scoreSoftResonance18d(prevEmo, it.emotion) + it.emotion.emotionScore * 0.15;
+    if (s > bestScore) {
+      bestScore = s;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
 }
 
 /**
@@ -432,6 +482,18 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     if (/\b(en\s+vivo|estadio|fiesta|carnaval|live)\b/i.test(combined)) energy = 5;
   }
 
+  // Si el tema ya fue curado en 18D, usar su energía real `energia:1..5`, clima, textura y puentes
+  const tagEnergyStr = tags.find((t) => /^energia:[1-5]$/.test(t));
+  if (tagEnergyStr) {
+    const parsedE = Number(tagEnergyStr.split(':')[1]);
+    if (parsedE >= 1 && parsedE <= 5) {
+      energy = parsedE as 1 | 2 | 3 | 4 | 5;
+    }
+  }
+  const mood18d = tags.find((t) => t.startsWith('mood:'))?.slice(5);
+  const texture18d = tags.find((t) => t.startsWith('textura:'))?.slice(8);
+  const bridges18d = tags.filter((t) => t.startsWith('puente:')).map((t) => t.slice(7));
+
   // 4. Puntaje Emocional compuesto (0..100) + Ley 14 Afinidad Local (+12 pts) + Memoria Viva de Gustos (-12..+15 pts)
   const fameBonus = fameTier === 'himno' ? 12 : fameTier === 'clasico' ? 8 : 6;
   const localBonus = getLocalCountryAffinityBonus({ title, channelTitle: ch, tags });
@@ -441,7 +503,17 @@ export function computeTrackEmotionProfile(v: EditorialRankableVideo): TrackEmot
     Math.min(100, Math.round(goosebump * 0.82 + fameBonus + (energy >= 3 ? 6 : 4) + localBonus * 0.75 + tasteBonus * 0.8))
   );
 
-  return { goosebumpIndex: goosebump, fameTier, consagradoTier, energy, sonicFamily, emotionScore };
+  return {
+    goosebumpIndex: goosebump,
+    fameTier,
+    consagradoTier,
+    energy,
+    sonicFamily,
+    emotionScore,
+    mood18d,
+    texture18d,
+    bridges18d: bridges18d.length ? bridges18d : undefined
+  };
 }
 
 export interface EditorialRankableVideo {
@@ -783,17 +855,21 @@ export async function curateAndSequenceEditorialSignal<T extends EditorialRankab
     const prev = sequenced[sequenced.length - 1];
     const prevCh = prev?.chKey;
     const prevEmo = prev?.emotion;
-    // 1) Óptimo: distinto canal + transición suave (misma/vecina familia Y Δ energía <= 1) + tier del reloj
+    // 1) Óptimo: distinto canal + Resonancia Suave 18D (familia compatible + Δ energía <= 1 + afinidad mood/textura/puentes) + tier del reloj
     if (prevEmo && opts.style === 'musica') {
       for (const pred of predicates) {
-        const idx = remaining.findIndex(
+        const idx = findBestResonantIndex(
+          remaining,
+          prevEmo,
           (it) => it.chKey !== prevCh && isSmoothTransition(prevEmo, it.emotion) && pred(it)
         );
         if (idx >= 0) return remaining.splice(idx, 1)[0];
       }
-      // 2) Muy bueno: distinto canal + Δ energía <= 1 + tier del reloj
+      // 2) Muy bueno: distinto canal + Δ energía <= 1 + afinidad 18D + tier del reloj
       for (const pred of predicates) {
-        const idx = remaining.findIndex(
+        const idx = findBestResonantIndex(
+          remaining,
+          prevEmo,
           (it) => it.chKey !== prevCh && Math.abs(prevEmo.energy - it.emotion.energy) <= 1 && pred(it)
         );
         if (idx >= 0) return remaining.splice(idx, 1)[0];
@@ -1029,23 +1105,29 @@ export function applyDjRegulationToScheduleBlocks(
     const diffArtistAndCh = (it: (typeof pool)[number]) => it.chKey !== prev.chKey && it.artistKey !== prev.artistKey;
     const allowTier = (it: (typeof pool)[number]) => !forbidTier3 || it.emotion.consagradoTier !== 3;
 
-    // 1) Óptimo: distinto canal/artista + transición suave (familia compatible + ΔE <= 1) + tier + prioridad Oficial HD
+    // 1) Óptimo: distinto canal/artista + Resonancia Suave 18D (familia compatible + ΔE <= 1 + mood/textura/puentes) + tier + prioridad Oficial HD
     for (const pred of predicates) {
-      const i = pool.findIndex(
+      const i = findBestResonantIndex(
+        pool,
+        prev.emotion,
         (it) => diffArtistAndCh(it) && allowTier(it) && isSmoothTransition(prev.emotion, it.emotion) && pred(it)
       );
       if (i >= 0) return pool.splice(i, 1)[0];
     }
-    // 2) Muy bueno: distinto canal/artista + Δ energía <= 1 + tier
+    // 2) Muy bueno: distinto canal/artista + Δ energía <= 1 + afinidad 18D + tier
     for (const pred of predicates) {
-      const i = pool.findIndex(
+      const i = findBestResonantIndex(
+        pool,
+        prev.emotion,
         (it) => diffArtistAndCh(it) && allowTier(it) && Math.abs(prev.emotion.energy - it.emotion.energy) <= 1 && pred(it)
       );
       if (i >= 0) return pool.splice(i, 1)[0];
     }
-    // 3) Bueno: distinto canal (relaja artista si es playlist de 1 artista) + transición suave + tier
+    // 3) Bueno: distinto canal (relaja artista si es playlist de 1 artista) + Resonancia Suave 18D + tier
     for (const pred of predicates) {
-      const i = pool.findIndex(
+      const i = findBestResonantIndex(
+        pool,
+        prev.emotion,
         (it) => it.chKey !== prev.chKey && allowTier(it) && isSmoothTransition(prev.emotion, it.emotion) && pred(it)
       );
       if (i >= 0) return pool.splice(i, 1)[0];

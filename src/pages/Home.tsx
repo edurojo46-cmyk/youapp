@@ -44,7 +44,12 @@ import {
   savePiperProfileConfig,
   type PiperAgeRange
 } from '../lib/audio/piperProfileConfig';
-import { speakPiperHostLine, stopPiperHostLine } from '../lib/audio/piperBrowserTts';
+import {
+  pickNaturalAtlasLine,
+  speakAtlasConversational,
+  speakPiperHostLine,
+  stopPiperHostLine
+} from '../lib/audio/piperBrowserTts';
 import {
   getAtlasVoiceMemory,
   getAtlasVoiceSuggestions,
@@ -233,7 +238,14 @@ export default function Home() {
         const res = await buildExquisiteHiddenGemsSignal(12, single.themeKey, { prioritizeBest: true });
         if (res && res.signal && res.signal.schedule?.length) {
           useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
-          void speakPiperHostLine(`Listo, lo mejor de ${single.label} ya está al aire.`, true);
+          void speakPiperHostLine(
+            pickNaturalAtlasLine([
+              `Listo, ahí va lo mejor de ${single.label}.`,
+              `Ya está sonando ${single.label}.`,
+              `Dale, arrancamos con ${single.label}.`
+            ]),
+            true
+          );
           navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
           return;
         }
@@ -305,7 +317,14 @@ export default function Home() {
         schedule: regulated
       };
       useSignalStore.getState().setSignal(mixedSignal, { saveToOwn: false });
-      void speakPiperHostLine(`Listo, tu mezcla de ${mixLabel} ya está al aire.`, true);
+      void speakPiperHostLine(
+        pickNaturalAtlasLine([
+          `Listo, tu mezcla de ${mixLabel} ya está al aire.`,
+          `Ahí arranca tu mezcla de ${mixLabel}.`,
+          `Quedó armada tu onda de ${mixLabel}.`
+        ]),
+        true
+      );
       navigate(`/misenal1?signal=${encodeURIComponent(mixedSignal.id)}&autoplay=1`);
     } catch {
       // silent
@@ -320,14 +339,28 @@ export default function Home() {
     stopPiperHostLine();
     playAtlasChime('start');
     setBuildingDiamante(true);
-    void speakPiperHostLine('Abriendo tu bóveda de Música Diamante.', true);
+    void speakPiperHostLine(
+      pickNaturalAtlasLine([
+        'Abriendo Música Diamante.',
+        'Ahí va tu selección Diamante.',
+        'Preparando Música Diamante para vos.'
+      ]),
+      true
+    );
     try {
       const route = resolveAtlasUnifiedRoute('música diamante', { context: 'home' });
       if (route.kind === 'exact_vault') {
         const vaultSignal = await buildCuratedVaultSignal(route.vault);
         if (vaultSignal && vaultSignal.schedule?.length) {
           useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
-          void speakPiperHostLine('Listo, tu onda de Música Diamante ya está al aire.', true);
+          void speakPiperHostLine(
+            pickNaturalAtlasLine([
+              'Listo, Música Diamante ya está al aire.',
+              'Arrancamos con Diamante.',
+              'Ya suena tu onda Diamante.'
+            ]),
+            true
+          );
           navigate(`/misenal1?signal=${encodeURIComponent(vaultSignal.id)}&autoplay=1`);
           return;
         }
@@ -544,8 +577,12 @@ export default function Home() {
     setBuildingGems(true);
     void speakPiperHostLine(
       safeTheme
-        ? `Abriendo tu bóveda de joyas ocultas de ${safeTheme}.`
-        : 'Abriendo tu bóveda de veinte mil joyas ocultas en vinilo.',
+        ? `Armando tus joyas ocultas de ${safeTheme}.`
+        : pickNaturalAtlasLine([
+            'Abriendo tus joyas ocultas en vinilo.',
+            'Ahí van tus joyas ocultas.',
+            'Buscando joyas en vinilo para vos.'
+          ]),
       true
     );
     try {
@@ -1214,14 +1251,20 @@ export default function Home() {
               context: 'home',
               history: getAtlasVoiceMemory(),
               contactNames: loadQuickContacts().map((c) => c.name),
-              personalRules: loadAtlasPersonalRules(),
+              personalRules: [
+                ...loadAtlasPersonalRules(),
+                'REGLA ESTRICTA DE PRIVACIDAD: NUNCA menciones cantidades internas de videos, canciones, películas ni el tamaño de las bóvedas o del catálogo de YOUAPP. Respondé en español rioplatense cálido y natural, en 1 o 2 frases breves como una conversación real.'
+              ],
               localHour: new Date().getHours(),
               screenState: {
                 activeNewsOutlet: atlasNewsCard?.outletName || undefined,
                 activeNewsHeadlines: atlasNewsCard?.items?.map((x) => x.title) || undefined,
                 activeRouteOrigin: atlasRouteCard?.originLabel || undefined,
                 activeRouteDestination: atlasRouteCard?.destinationLabel || undefined,
-                activeSignalName: useSignalStore.getState().activeSignal?.name || undefined
+                activeSignalName: useSignalStore.getState().activeSignal?.name || undefined,
+                activeTrackTitle:
+                  (useSignalStore.getState().activeSignal?.schedule?.[0]?.contentItem as any)?.title ||
+                  undefined
               }
             }),
             signal: AbortSignal.timeout(10500)
@@ -1265,8 +1308,8 @@ export default function Home() {
               pushAtlasVoiceTurn('atlas', aiJson.reply);
               aiSpokeAlready = true;
               if (aiJson.action === 'chat') {
-                // Espera exacta a que ATLAS termine de hablar (cero eco propio) y reabre el micrófono si estamos en charla o hizo una pregunta
-                await speakPiperHostLine(aiJson.reply, true);
+                // Respuesta fluida por oraciones con precarga paralela + reapertura automática en charla
+                await speakAtlasConversational(aiJson.reply);
                 if (chatModeRef.current || aiJson.reply.trim().endsWith('?')) {
                   window.setTimeout(() => {
                     if (chatModeRef.current || !atlasListening) {
@@ -1735,7 +1778,12 @@ export default function Home() {
   };
 
   const toggleAtlasVoiceListener = () => {
-    if (atlasVoiceBusy) return;
+    // Barge-in natural: si ATLAS está hablando o procesando, cortar su voz en 0 ms y abrir el micrófono en el mismo toque
+    if (atlasVoiceBusy) {
+      stopHomeDailyBriefing(setBriefing);
+      stopPiperHostLine();
+      setAtlasVoiceBusy(false);
+    }
     if (atlasListening && voiceRecRef.current) {
       try {
         voiceRecRef.current.stop();
@@ -2855,7 +2903,7 @@ export default function Home() {
                 type="button"
                 className="home-crystal-tile"
                 onClick={() => navigate('/disqueria')}
-                title="Explorar Disquería YOUAPP · 20.800+ joyas curadas, 2.569 Música Oro y 32 países"
+                title="Explorar Disquería YOUAPP · Joyas curadas, Música Oro y sonidos del mundo"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Disc3 size={18} strokeWidth={1.6} />
@@ -2881,7 +2929,7 @@ export default function Home() {
                 className="home-crystal-tile"
                 disabled={buildingCineOro || buildingGems || buildingDj}
                 onClick={() => void handleLaunchCineOro()}
-                title="ATLAS Cinéfilo · 250+ películas y documentales completos verificados (sin tráilers)"
+                title="ATLAS Cinéfilo · Películas y documentales completos verificados (sin tráilers)"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Film size={18} strokeWidth={1.6} />
@@ -2894,7 +2942,7 @@ export default function Home() {
                 className="home-crystal-tile"
                 disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems('musica oro')}
-                title="19.000+ joyas HD curadas · cero repeticiones en el día"
+                title="Música Oro curada · cero repeticiones en el día"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Gem size={18} strokeWidth={1.6} />
@@ -2920,7 +2968,7 @@ export default function Home() {
                 className="home-crystal-tile"
                 disabled={buildingGems || buildingDj || buildingSurprise}
                 onClick={() => void handleLaunchHiddenGems()}
-                title="Bóveda completa de 20.000+ joyas ocultas en vinilo"
+                title="Bóveda de joyas ocultas en vinilo"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Star size={18} strokeWidth={1.6} />

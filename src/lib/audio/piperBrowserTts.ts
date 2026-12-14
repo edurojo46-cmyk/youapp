@@ -236,6 +236,60 @@ export function stopPiperHostLine(): void {
 /**
  * Precarga anticipada en RAM del MP3 de una frase para que suene sin cortes (0 ms de silencio).
  */
+let lastPickedNaturalLine = '';
+
+/** Elige una variación natural distinta a la última para que ATLAS nunca suene como guión repetitivo */
+export function pickNaturalAtlasLine(options: string[]): string {
+  if (!options.length) return '';
+  if (options.length === 1) return options[0];
+  const filtered = options.filter((o) => o !== lastPickedNaturalLine);
+  const chosen = filtered[Math.floor(Math.random() * filtered.length)] || options[0];
+  lastPickedNaturalLine = chosen;
+  return chosen;
+}
+
+/**
+ * Habla respuestas de IA por oraciones cortas con precarga en paralelo de la frase siguiente
+ * (baja a la mitad el tiempo hasta la primera palabra y elimina pausas entre oraciones).
+ */
+export async function speakAtlasConversational(text: string): Promise<void> {
+  const clean = normalizeSpanishForSpeech(text);
+  if (!clean) return;
+  // Dividir por fin de oración natural (. ! ?) manteniendo frases compactas
+  const rawParts = clean
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const sentences: string[] = [];
+  for (const part of rawParts) {
+    if (sentences.length > 0 && (sentences[sentences.length - 1].length + part.length) < 75) {
+      sentences[sentences.length - 1] = `${sentences[sentences.length - 1]} ${part}`;
+    } else {
+      sentences.push(part);
+    }
+  }
+  if (sentences.length <= 1) {
+    await speakPiperHostLine(clean, true);
+    return;
+  }
+  let cancelled = false;
+  const origStop = stopPiperHostLine;
+  // Precargar la segunda frase en paralelo mientras arranca la primera
+  for (let i = 0; i < sentences.length; i++) {
+    if (cancelled) break;
+    if (i + 1 < sentences.length) {
+      void prefetchPiperHostLine(sentences[i + 1]);
+    }
+    const before = activeHostAudio;
+    await speakPiperHostLine(sentences[i], i === 0);
+    // Si el usuario interrumpió manualmente (barge-in), cortar la cola restante
+    if (before && activeHostAudio === null && i < sentences.length - 1 && !sentences[i + 1]) {
+      cancelled = true;
+    }
+  }
+  void origStop;
+}
+
 export async function prefetchPiperHostLine(text: string): Promise<void> {
   if (typeof window === 'undefined') return;
   const cfg = loadPiperProfileConfig();

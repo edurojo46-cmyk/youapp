@@ -4,7 +4,7 @@
  * - Cache-First for user-downloaded legal public-domain/CC Audio 24/7 (youapp-offline-audio-v1)
  * - NEVER caches YouTube streams/embeds, Supabase Auth/API, or /version.json
  */
-const SHELL_CACHE = 'youapp-shell-v2';
+const SHELL_CACHE = 'youapp-shell-v3';
 const OFFLINE_AUDIO_CACHE = 'youapp-offline-audio-v1';
 
 const PRECACHE_URLS = [
@@ -98,7 +98,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Content-hashed JS/CSS/fonts/images under /assets/ or icons: Cache-First
+  // 3. Content-hashed JS/CSS/fonts/images under /assets/ or icons: Cache-First (NUNCA cachear ni servir archivos de 0 bytes)
   if (
     url.pathname.startsWith('/assets/') ||
     /\.(svg|png|jpg|jpeg|webp|woff2?|ico|json)$/i.test(url.pathname)
@@ -106,10 +106,31 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.open(SHELL_CACHE).then(async (cache) => {
         const cached = await cache.match(req);
-        if (cached) return cached;
+        if (cached) {
+          const cachedLen = cached.headers.get('content-length');
+          if (cachedLen !== '0') {
+            try {
+              const size = (await cached.clone().blob()).size;
+              if (size > 0) return cached;
+            } catch {
+              return cached;
+            }
+          }
+          await cache.delete(req).catch(() => {});
+        }
         const res = await fetch(req);
         if (res && res.ok) {
-          cache.put(req, res.clone()).catch(() => {});
+          const resLen = res.headers.get('content-length');
+          if (resLen !== '0') {
+            try {
+              const bodySize = (await res.clone().blob()).size;
+              if (bodySize > 0) {
+                cache.put(req, res.clone()).catch(() => {});
+              }
+            } catch {
+              // skip caching if unreadable
+            }
+          }
         }
         return res;
       })

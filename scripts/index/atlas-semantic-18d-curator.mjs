@@ -49,6 +49,7 @@ if (!SUPABASE_URL || !SUPABASE_KEY || !GEMINI_KEY) {
 const LIMIT = Number(process.argv.find((a) => a.startsWith('--limit='))?.split('=')[1] || 600);
 const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 30);
 const PAUSE_MS = Number(process.argv.find((a) => a.startsWith('--pauseMs='))?.split('=')[1] || 4200);
+const ONLY_TAG = process.argv.find((a) => a.startsWith('--tag='))?.split('=')[1] || '';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,12 +64,13 @@ function slugify(raw, maxLen = 36) {
 }
 
 async function fetchCandidatesByTag(tag, count) {
+  const encodedTag = encodeURIComponent(`{"${tag}"}`);
   const url =
     `${SUPABASE_URL}/rest/v1/youapp_index` +
-    `?select=id,video_id,title,creator_name,duration_seconds,language,tags` +
+    `?select=id,video_id,title,creator_name,duration_seconds,language,tags,description` +
     `&provider=eq.youtube` +
     `&embeddable=eq.true` +
-    `&tags=cs.%7B${encodeURIComponent(tag)}%7D` +
+    `&tags=cs.${encodedTag}` +
     `&metadata_provenance=neq.atlas-semantic-18d-v1` +
     `&order=views.desc.nullslast` +
     `&limit=${count}`;
@@ -210,6 +212,17 @@ async function persistSemanticBatch(batchRows, semItems) {
     await Promise.all(
       slice.map(async ({ row, s }) => {
         const nextTags = buildStructuredTags(row.tags, s);
+        const cleanFicha = typeof s.ficha === 'string' ? s.ficha.trim().slice(0, 180) : '';
+        const patchBody = {
+          tags: nextTags,
+          metadata_completeness: 100,
+          metadata_readiness: 100,
+          metadata_provenance: 'atlas-semantic-18d-v1',
+          updated_at: new Date().toISOString()
+        };
+        if (cleanFicha.length >= 18) {
+          patchBody.description = cleanFicha;
+        }
         const p = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?id=eq.${row.id}`, {
           method: 'PATCH',
           headers: {
@@ -218,13 +231,7 @@ async function persistSemanticBatch(batchRows, semItems) {
             'Content-Type': 'application/json',
             Prefer: 'return=minimal'
           },
-          body: JSON.stringify({
-            tags: nextTags,
-            metadata_completeness: 100,
-            metadata_readiness: 100,
-            metadata_provenance: 'atlas-semantic-18d-v1',
-            updated_at: new Date().toISOString()
-          })
+          body: JSON.stringify(patchBody)
         });
         if (p.ok) updatedIndex++;
       })
@@ -288,18 +295,26 @@ async function main() {
   const start = Date.now();
   const perVault = Math.ceil(LIMIT / 4);
   console.log(`\n🧠 ATLAS DEEP SEMANTIC CURATOR V1 (18 Dimensiones · US$ 0)`);
-  console.log(`   Objetivo: ${LIMIT} videos (PRIORIDAD #1: Música Platino, luego Cine Oro + Documentales + Música Oro + Conciertos)`);
-
-  const [platino, cine, docs, music, concerts] = await Promise.all([
-    fetchCandidatesByTag('musica-platino', LIMIT),
-    fetchCandidatesByTag('cine-oro', perVault),
-    fetchCandidatesByTag('documental', perVault),
-    fetchCandidatesByTag('musica-oro', perVault),
-    fetchCandidatesByTag('concierto-vivo', perVault)
-  ]);
+  let allRows = [];
+  if (ONLY_TAG) {
+    console.log(`   Objetivo: ${LIMIT} videos (MODO ENFOCADO: ${ONLY_TAG})`);
+    allRows = await fetchCandidatesByTag(ONLY_TAG, LIMIT);
+  } else {
+    console.log(`   Objetivo: ${LIMIT} videos (PRIORIDAD #1: Bóveda Diamante, #2: Joyas Ocultas, #3: Música Platino, luego Cine/Docs/Oro/Conciertos)`);
+    const [diamante, joyas, platino, cine, docs, music, concerts] = await Promise.all([
+      fetchCandidatesByTag('indice:diamante', LIMIT),
+      fetchCandidatesByTag('joya-oculta', perVault),
+      fetchCandidatesByTag('musica-platino', perVault),
+      fetchCandidatesByTag('cine-oro', perVault),
+      fetchCandidatesByTag('documental', perVault),
+      fetchCandidatesByTag('musica-oro', perVault),
+      fetchCandidatesByTag('concierto-vivo', perVault)
+    ]);
+    allRows = [...diamante, ...joyas, ...platino, ...cine, ...docs, ...music, ...concerts];
+  }
 
   const dedup = new Map();
-  for (const r of [...platino, ...cine, ...docs, ...music, ...concerts]) {
+  for (const r of allRows) {
     if (r?.video_id && !dedup.has(r.video_id)) dedup.set(r.video_id, r);
   }
   const queue = Array.from(dedup.values()).slice(0, LIMIT);

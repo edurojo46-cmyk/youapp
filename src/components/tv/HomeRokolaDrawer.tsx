@@ -396,13 +396,32 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
     return Math.max(120, el.offsetHeight - BAR_PEEK_PX);
   };
 
+  const rafIdRef = useRef<number | null>(null);
+  const pendingOffsetRef = useRef<number | null>(null);
+
   const applySheetTransform = (offsetPx: number, animate: boolean) => {
     const el = sheetRef.current;
     if (!el) return;
-    el.style.transition = animate
-      ? 'transform 0.22s cubic-bezier(0.22, 1, 0.36, 1)'
-      : 'none';
-    el.style.transform = `translate3d(0, ${Math.round(offsetPx)}px, 0)`;
+    if (animate) {
+      if (rafIdRef.current !== null) {
+        window.cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
+      pendingOffsetRef.current = null;
+      el.style.transition = 'transform 0.16s cubic-bezier(0.2, 0.9, 0.25, 1)';
+      el.style.transform = `translate3d(0, ${Math.round(offsetPx)}px, 0)`;
+      return;
+    }
+    pendingOffsetRef.current = offsetPx;
+    if (rafIdRef.current !== null) return;
+    rafIdRef.current = window.requestAnimationFrame(() => {
+      rafIdRef.current = null;
+      const target = sheetRef.current;
+      const px = pendingOffsetRef.current;
+      if (!target || px === null) return;
+      target.style.transition = 'none';
+      target.style.transform = `translate3d(0, ${Math.round(px)}px, 0)`;
+    });
   };
 
   useEffect(() => {
@@ -768,7 +787,7 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
                   onClick={() => handleToggleItem(item)}
                 >
                   <img
-                    src={`https://i.ytimg.com/vi/${item.thumbVideoId}/hqdefault.jpg`}
+                    src={`https://i.ytimg.com/vi/${item.thumbVideoId}/mqdefault.jpg`}
                     alt=""
                     loading="lazy"
                     decoding="async"
@@ -878,19 +897,18 @@ export const HomeRokolaDrawer: React.FC<HomeRokolaDrawerProps> = ({
           flex-direction: column;
           pointer-events: auto;
           border-radius: 50% 50% 0 0 / 28px 28px 0 0;
-          border-top: 1.5px solid rgba(251, 191, 36, 0.42);
+          border-top: 1.5px solid rgba(251, 191, 36, 0.48);
           background:
-            radial-gradient(ellipse 52% 22px at 50% 0%, rgba(251, 191, 36, 0.2), transparent 100%),
-            linear-gradient(180deg, rgba(14, 18, 30, 0.86) 0%, rgba(7, 10, 20, 0.95) 100%);
-          backdrop-filter: blur(18px);
-          -webkit-backdrop-filter: blur(18px);
-          box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.54), 0 -1px 20px rgba(251, 191, 36, 0.16);
+            radial-gradient(ellipse 52% 22px at 50% 0%, rgba(251, 191, 36, 0.22), transparent 100%),
+            linear-gradient(180deg, rgba(12, 16, 28, 0.95) 0%, rgba(6, 9, 18, 0.98) 100%);
+          box-shadow: 0 -8px 22px rgba(0, 0, 0, 0.48);
           padding-bottom: env(safe-area-inset-bottom, 0px);
           box-sizing: border-box;
+          contain: layout paint style;
         }
         .rokola-dock-sheet.is-open .rokola-panel {
-          border-top-color: rgba(251, 191, 36, 0.6);
-          box-shadow: 0 -14px 42px rgba(0, 0, 0, 0.6), 0 -1px 26px rgba(251, 191, 36, 0.22);
+          border-top-color: rgba(251, 191, 36, 0.62);
+          box-shadow: 0 -10px 26px rgba(0, 0, 0, 0.54);
         }
 
         .rokola-bar-head {

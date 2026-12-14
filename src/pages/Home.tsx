@@ -2975,7 +2975,7 @@ export default function Home() {
                   onClick={() => setAtlasGuideOpen((v) => !v)}
                 >
                   <Sparkles size={13} aria-hidden="true" />
-                  <span>Hola, soy ATLAS IA · ¿Qué podés pedirme?</span>
+                  <span>Hola, soy ATLAS IA</span>
                   <span className="home-atlas-guide-caret" aria-hidden="true">
                     {atlasGuideOpen ? '▴' : '▾'}
                   </span>

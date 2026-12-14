@@ -190,6 +190,16 @@ function buildStructuredTags(existingTags, s) {
   if (s.audio_ok === true) tags.add('audio-ok');
   if (s.familia === true) tags.add('apto-familia');
   if (s.escena) tags.add(`escena:${slugify(s.escena, 32)}`);
+  if (s.entidad) {
+    const entSlug = slugify(s.entidad, 32);
+    if (entSlug.length >= 2) tags.add(`entidad:${entSlug}`);
+  }
+  if (Array.isArray(s.puentes)) {
+    for (const p of s.puentes.slice(0, 3)) {
+      const pSlug = slugify(p, 30);
+      if (pSlug.length >= 2) tags.add(`puente:${pSlug}`);
+    }
+  }
   return Array.from(tags);
 }
 
@@ -258,16 +268,22 @@ async function persistSemanticBatch(batchRows, semItems) {
         : s.formato === 'cancion_estudio'
           ? 'STUDIO'
           : 'EDITORIAL';
+    const entSlug = s.entidad ? slugify(s.entidad, 40).replace(/-/g, '_') : '';
+    const workSlug = s.obra ? slugify(s.obra, 50).replace(/-/g, '_') : '';
     annotationsToInsert.push({
-      provider_asset_id: row.id,
+      asset_id: row.id,
+      semantic_entity_id: entSlug ? `entity_${entSlug}` : null,
+      semantic_work_id: workSlug ? `work_${workSlug}` : null,
       content_type: contentTypeMap[s.formato] || 'EDITORIAL',
       performance_mode: perfMode,
-      content_role: String(s.rol || 'corazon').toUpperCase(),
+      content_role: 'PRIMARY',
       overall_confidence: Math.min(1, Math.max(0.2, (Number(s.autenticidad || 4) / 5))),
-      annotation_status: s.calidad === 'spam' ? 'FLAGGED_SPAM' : 'VERIFIED_AI_18D',
+      annotation_status: s.calidad === 'spam' ? 'REJECTED' : 'VERIFIED',
       semantic_version: 2,
       evidence: {
         video_id: row.video_id,
+        slot_role: s.rol || 'corazon',
+        classifier: 'atlas-semantic-18d-v1',
         ...s
       }
     });
@@ -281,11 +297,16 @@ async function persistSemanticBatch(batchRows, semItems) {
         apikey: SUPABASE_KEY,
         Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal'
+        Prefer: 'return=minimal,resolution=ignore-duplicates'
       },
       body: JSON.stringify(annotationsToInsert)
     });
-    if (ins.ok) savedAnnotations = annotationsToInsert.length;
+    if (ins.ok) {
+      savedAnnotations = annotationsToInsert.length;
+    } else {
+      const errTxt = await ins.text().catch(() => '');
+      console.warn(`  ⚠️ asset_semantic_annotations HTTP ${ins.status}: ${errTxt.slice(0, 140)}`);
+    }
   }
 
   return { updatedIndex, savedAnnotations };

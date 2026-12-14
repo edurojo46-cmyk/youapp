@@ -2505,7 +2505,11 @@ export default function Home() {
               onLaunchWave={() => void handleLaunchDiamante()}
             />
 
-            <h1 className="home-hero-title home-hero-voice-title">
+            <h1
+              className={`home-hero-title home-hero-voice-title ${
+                !atlasListening && !atlasVoiceBusy ? 'is-mobile-idle' : ''
+              }`}
+            >
               {atlasListening
                 ? 'Escuchando… hablá ahora'
                 : atlasVoiceBusy
@@ -5487,6 +5491,47 @@ export default function Home() {
         @media (max-width: 640px) {
           .home-ebook-card {
             width: 128px;
+          }
+          /* Celular: Disco Vinilo + Micrófono Azul siempre protagonista y visible en 1 solo pantallazo */
+          .home-hero-voice-first {
+            padding-top: 4px !important;
+            padding-bottom: 10px !important;
+            min-height: auto !important;
+          }
+          .home-hero-voice-title.is-mobile-idle {
+            display: none !important;
+          }
+          .home-hero-speech {
+            margin: 4px auto 6px !important;
+          }
+          .home-hero-speech-lead {
+            font-size: 0.86rem !important;
+            line-height: 1.32 !important;
+          }
+          .home-hero-speech-sub {
+            display: none !important;
+          }
+          .home-spotlight-bar {
+            margin-top: 6px !important;
+            margin-bottom: 4px !important;
+          }
+          .home-voice-chips {
+            flex-wrap: nowrap !important;
+            overflow: hidden;
+            margin: 4px auto 2px !important;
+            gap: 6px !important;
+          }
+          .home-voice-chip {
+            white-space: nowrap;
+            font-size: 0.7rem !important;
+            padding: 3px 9px !important;
+          }
+          .home-voice-chip:nth-child(n+3) {
+            display: none !important;
+          }
+          .home-crystal-tiles {
+            margin-top: 8px !important;
+            gap: 8px !important;
           }
         }
       `}</style>

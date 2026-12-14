@@ -2003,7 +2003,67 @@ export default function Home() {
   const writtenTrackRef = useRef<HTMLDivElement | null>(null);
   const ebooksTrackRef = useRef<HTMLDivElement | null>(null);
 
+  // Carga diferida debajo del pliegue: libera CPU y red en el primer segundo en celular
+  const [belowFoldReady, setBelowFoldReady] = useState(false);
   useEffect(() => {
+    if (belowFoldReady) return;
+    let done = false;
+    const activate = () => {
+      if (done) return;
+      done = true;
+      setBelowFoldReady(true);
+    };
+    const onScroll = () => {
+      if (window.scrollY > 100) activate();
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    const timer = window.setTimeout(activate, 2200);
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      window.clearTimeout(timer);
+    };
+  }, [belowFoldReady]);
+
+  // Sugerencias clicables vivas según la hora del día (enseñan qué pedirle a ATLAS en 1 toque)
+  const voiceChips = useMemo(() => {
+    const hr = new Date().getHours();
+    if (hr >= 6 && hr < 12) {
+      return [
+        { label: '«Rock nacional tranquilo»', query: 'poneme rock nacional tranquilo' },
+        { label: '«Últimas noticias»', query: 'ultimas noticias' },
+        { label: '«Clásica y piano»', query: 'poneme musica clasica y piano' }
+      ];
+    }
+    if (hr >= 12 && hr < 20) {
+      return [
+        { label: '«Jazz de los 60»', query: 'poneme jazz de los 60' },
+        { label: '«Sesiones en vivo»', query: 'poneme sesiones en vivo tiny desk' },
+        { label: '«Bossa nova y soul»', query: 'poneme bossa nova y soul' }
+      ];
+    }
+    return [
+      { label: '«Blues y noche»', query: 'poneme blues para la noche' },
+      { label: '«Cine clásico»', query: 'poneme cine oro' },
+      { label: '«Chill para bajar un cambio»', query: 'poneme musica ambient tranquila' }
+    ];
+  }, []);
+
+  const activeLaunchMessage = buildingDiamante
+    ? 'Afinando tu Onda de Música Diamante…'
+    : buildingLatestNews
+      ? 'Buscando últimas noticias en vivo…'
+      : buildingCineOro
+        ? 'Preparando Cinemateca ATLAS…'
+        : buildingGems
+          ? 'Curando joyas sin repeticiones…'
+          : buildingDj
+            ? 'Armando tu mezcla en la Rokola…'
+            : buildingSurprise
+              ? 'Armando tu Onda Sorpresa…'
+              : '';
+
+  useEffect(() => {
+    if (!belowFoldReady) return;
     let cancelled = false;
     const qs = new URLSearchParams({
       select: 'video_id,provider_content_id,title,creator_name,thumbnail_url,thumbnail,url,duration_text',
@@ -2050,7 +2110,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [belowFoldReady]);
 
   const scrollCineTrack = (dir: -1 | 1) => {
     const track = cineTrackRef.current;
@@ -2060,6 +2120,7 @@ export default function Home() {
   };
 
   useEffect(() => {
+    if (!belowFoldReady) return;
     let cancelled = false;
     if (freeEbooks.length > 0) return;
     fetchFeaturedSpanishEbooks(14)
@@ -2070,7 +2131,7 @@ export default function Home() {
     return () => {
       cancelled = true;
     };
-  }, [freeEbooks.length]);
+  }, [belowFoldReady, freeEbooks.length]);
 
   const scrollEbooksTrack = (dir: -1 | 1) => {
     const track = ebooksTrackRef.current;
@@ -2765,6 +2826,28 @@ export default function Home() {
                 </button>
               )}
             </form>
+
+            {/* CHIPS CLICABLES SEGÚN LA HORA DEL DÍA + FEEDBACK INSTANTÁNEO DE ARRANQUE */}
+            {activeLaunchMessage ? (
+              <div className="home-launch-live-pill" role="status" aria-live="polite">
+                <span className="home-launch-live-dot" aria-hidden="true" />
+                <span>{activeLaunchMessage}</span>
+              </div>
+            ) : (
+              <div className="home-voice-chips" aria-label="Sugerencias rápidas para ATLAS">
+                {voiceChips.map((chip) => (
+                  <button
+                    key={chip.query}
+                    type="button"
+                    className="home-voice-chip"
+                    disabled={atlasVoiceBusy}
+                    onClick={() => void handleAtlasVoiceOrder(chip.query)}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {/* 7 MÓDULOS CUADRADOS EN CRISTAL NEUTRO LIQUID GLASS (ESTILO APPLE) CON MÚSICA ORO EN EL CENTRO */}
             <div className="home-briefing-row home-crystal-tiles">
@@ -4074,6 +4157,55 @@ export default function Home() {
           border-color: rgba(125, 211, 252, 0.55);
           background: rgba(15, 23, 42, 0.76);
           box-shadow: 0 12px 34px rgba(14, 165, 233, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+        }
+        .home-voice-chips {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 6px;
+          margin: 8px auto 2px;
+          max-width: 520px;
+        }
+        .home-voice-chip {
+          border: 1px solid rgba(226, 232, 240, 0.14);
+          background: rgba(15, 23, 42, 0.44);
+          color: rgba(226, 232, 240, 0.78);
+          border-radius: 999px;
+          padding: 4px 10px;
+          font-size: 0.72rem;
+          font-weight: 500;
+          cursor: pointer;
+          transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .home-voice-chip:hover {
+          background: rgba(56, 189, 248, 0.16);
+          border-color: rgba(125, 211, 252, 0.42);
+          color: #f8fafc;
+        }
+        .home-launch-live-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          margin: 8px auto 2px;
+          padding: 6px 14px;
+          border-radius: 999px;
+          background: rgba(14, 165, 233, 0.16);
+          border: 1px solid rgba(125, 211, 252, 0.44);
+          color: #e0f2fe;
+          font-size: 0.78rem;
+          font-weight: 600;
+        }
+        .home-launch-live-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          background: #38bdf8;
+          box-shadow: 0 0 8px #38bdf8;
+          animation: homeLaunchPulse 1s ease-in-out infinite;
+        }
+        @keyframes homeLaunchPulse {
+          0%, 100% { opacity: 0.45; transform: scale(0.85); }
+          50% { opacity: 1; transform: scale(1.15); }
         }
         .home-spotlight-icon {
           color: rgba(148, 163, 184, 0.82);

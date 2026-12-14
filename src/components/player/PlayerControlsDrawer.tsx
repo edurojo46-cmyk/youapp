@@ -2484,7 +2484,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           window.clearTimeout(startWatchdog);
           let txt = '';
           let isFinal = false;
-          for (let i = ev.resultIndex; i < ev.results.length; i += 1) {
+          for (let i = 0; i < ev.results.length; i += 1) {
             txt += ev.results[i][0]?.transcript || '';
             if (ev.results[i].isFinal) isFinal = true;
           }
@@ -2546,18 +2546,23 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       // ignore
     }
     setAtlasCmdListening(true);
-    showAtlasVoiceBanner('🎙️ Escuchando… hablá ahora', undefined, 0);
+    showAtlasVoiceBanner('🎙️ Preparando micrófono…', undefined, 0);
 
-    // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo) con watchdog a Deepgram
-    const hasWebSpeech =
-      typeof window !== 'undefined' &&
-      Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
-    if (hasWebSpeech) {
-      startPlayerWebSpeech();
-      return;
-    }
+    // Dar 180 ms para que el iframe de YouTube pause y libere el foco de audio antes de abrir el micrófono
+    const launchAfterAudioSettle = () => {
+      // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo) con watchdog a Deepgram
+      const hasWebSpeech =
+        typeof window !== 'undefined' &&
+        Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+      if (hasWebSpeech) {
+        startPlayerWebSpeech();
+        return;
+      }
 
-    launchProMicFallback();
+      launchProMicFallback();
+    };
+
+    window.setTimeout(launchAfterAudioSettle, 180);
   };
 
   const handleQuickSaveClick = () => {

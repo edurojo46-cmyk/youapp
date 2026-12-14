@@ -977,31 +977,42 @@ Deno.serve(async (req: Request) => {
         }
 
         if (!parsed) {
-          const gRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${geminiKey}`,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: sysPrompt }] }],
-                generationConfig: {
-                  temperature: 0.45,
-                  maxOutputTokens: 360,
-                  responseMimeType: 'application/json'
+          const fallbackModels = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
+          let lastStatus = 502;
+          for (const model of fallbackModels) {
+            try {
+              const gRes = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    contents: [{ parts: [{ text: sysPrompt }] }],
+                    generationConfig: {
+                      temperature: 0.45,
+                      maxOutputTokens: 360,
+                      responseMimeType: 'application/json'
+                    }
+                  }),
+                  signal: AbortSignal.timeout(8000)
                 }
-              }),
-              signal: AbortSignal.timeout(7500)
+              );
+              lastStatus = gRes.status;
+              if (!gRes.ok) continue;
+              const gJson = await gRes.json();
+              const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+              parsed = parseChatPayload(rawTxt);
+              if (parsed) break;
+            } catch {
+              // probar siguiente modelo gratis
             }
-          );
-          if (!gRes.ok) {
+          }
+          if (!parsed) {
             return new Response(
-              JSON.stringify({ ok: false, error: `Gemini ${gRes.status}` }),
+              JSON.stringify({ ok: false, error: `Gemini ${lastStatus}` }),
               { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
             );
           }
-          const gJson = await gRes.json();
-          const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
-          parsed = parseChatPayload(rawTxt);
         }
 
         const allowedActions = new Set([

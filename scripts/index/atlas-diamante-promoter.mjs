@@ -170,8 +170,9 @@ async function main() {
   // 2) Carriles balanceados (0 cuota YouTube, solo joyas ya verificadas dentro de youapp_index)
   const lanes = [
     { name: 'Platino >=700k', tag: 'musica-platino', minViews: 700_000, quota: 1200, fetchMax: 2500 },
+    { name: 'Índice Platino >=250k', tag: 'indice:platino', minViews: 250_000, quota: 300, fetchMax: 1000 },
     { name: 'Hueco: Blues', tag: 'blues', minViews: 100_000, quota: 240, fetchMax: 1000 },
-    { name: 'Hueco: Clásica', tag: 'clasica', minViews: 100_000, quota: 240, fetchMax: 1000 },
+    { name: 'Hueco: Clásica Pura', tag: 'clasica-intima', minViews: 100_000, quota: 240, fetchMax: 1000 },
     { name: 'Hueco: Electrónica', tag: 'electronica', minViews: 150_000, quota: 240, fetchMax: 1000 },
     { name: 'Hueco: Folklore', tag: 'folklore', minViews: 100_000, quota: 240, fetchMax: 1000 },
     { name: 'Hueco: Bolero', tag: 'bolero', minViews: 100_000, quota: 220, fetchMax: 1000 },

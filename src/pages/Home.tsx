@@ -2118,8 +2118,34 @@ export default function Home() {
     };
   }, [belowFoldReady]);
 
-  // Desplegable interactivo «Hola, soy ATLAS IA · ¿Qué podés pedirme?»
+  // Desplegable interactivo «Buen día / Buenas tardes / Buenas noches · Soy ATLAS IA»
   const [atlasGuideOpen, setAtlasGuideOpen] = useState(false);
+
+  const atlasGreetingLabel = useMemo(() => {
+    const hr = new Date().getHours();
+    const baseGreeting = hr >= 6 && hr < 12 ? 'Buen día' : hr >= 12 && hr < 20 ? 'Buenas tardes' : 'Buenas noches';
+    const rawName = String(loadPiperProfileConfig().userName || '').trim().split(/\s+/)[0] || '';
+    return rawName ? `${baseGreeting}, ${rawName} · Soy ATLAS IA` : `${baseGreeting} · Soy ATLAS IA`;
+  }, [user?.id]);
+
+  // Placeholder vivo rotativo dentro de la barra Spotlight (enseña sin ocupar espacio)
+  const SPOTLIGHT_PLACEHOLDERS = useMemo(
+    () => [
+      'Probá: "tuve un día pesado, algo cálido"',
+      'Probá: "rock nacional de los 80"',
+      'Probá: "¿cómo está el clima hoy?"',
+      'Probá: "poneme una película clásica"',
+      'Probá: "vienen amigos a comer, buena vibra"'
+    ],
+    []
+  );
+  const [placeholderIdx, setPlaceholderIdx] = useState(0);
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setPlaceholderIdx((prev) => (prev + 1) % SPOTLIGHT_PLACEHOLDERS.length);
+    }, 5200);
+    return () => window.clearInterval(id);
+  }, [SPOTLIGHT_PLACEHOLDERS.length]);
 
   const atlasGuideGroups = useMemo(
     () => [
@@ -2537,14 +2563,17 @@ export default function Home() {
         <section className="home-hero home-hero-voice-first" aria-label="Hablar con ATLAS">
           <div className="home-hero-copy">
             {/* PROTAGONISTA CENTRAL: DISCO VINILO INTERACTIVO (LANZA MÚSICA DIAMANTE) + MICRÓFONO AZUL ATLAS AL CENTRO */}
-            <HomeVinylHeroDeck
-              listening={atlasListening}
-              busy={atlasVoiceBusy}
-              launchingWave={buildingDiamante || buildingSurprise || buildingGems || buildingDj}
-              voiceLevel={voiceLevel}
-              onToggleMic={toggleAtlasVoiceListener}
-              onLaunchWave={() => void handleLaunchDiamante()}
-            />
+            <div className="home-vinyl-studio-stage">
+              <div className="home-vinyl-studio-halo" aria-hidden="true" />
+              <HomeVinylHeroDeck
+                listening={atlasListening}
+                busy={atlasVoiceBusy}
+                launchingWave={buildingDiamante || buildingSurprise || buildingGems || buildingDj}
+                voiceLevel={voiceLevel}
+                onToggleMic={toggleAtlasVoiceListener}
+                onLaunchWave={() => void handleLaunchDiamante()}
+              />
+            </div>
 
             <h1
               className={`home-hero-title home-hero-voice-title ${
@@ -2573,7 +2602,7 @@ export default function Home() {
                   onClick={() => setAtlasGuideOpen((v) => !v)}
                 >
                   <Sparkles size={13} aria-hidden="true" />
-                  <span>Hola, soy ATLAS IA</span>
+                  <span>{atlasGreetingLabel}</span>
                   <span className="home-atlas-guide-caret" aria-hidden="true">
                     {atlasGuideOpen ? '▴' : '▾'}
                   </span>
@@ -3005,7 +3034,7 @@ export default function Home() {
                 className="home-spotlight-input"
                 value={spotlightQuery}
                 onChange={(e) => setSpotlightQuery(e.target.value)}
-                placeholder="Pedile algo a ATLAS… música, cine, clima o cómo llegar"
+                placeholder={SPOTLIGHT_PLACEHOLDERS[placeholderIdx]}
                 aria-label="Escribir un pedido a ATLAS"
                 disabled={atlasVoiceBusy}
               />
@@ -3068,7 +3097,7 @@ export default function Home() {
                   <Newspaper size={18} strokeWidth={1.6} />
                 </span>
                 <span className="home-crystal-label">
-                  {buildingLatestNews ? 'Armando…' : 'Últimas noticias'}
+                  {buildingLatestNews ? 'Armando…' : 'Noticias'}
                 </span>
               </button>
 
@@ -3082,7 +3111,7 @@ export default function Home() {
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Headphones size={18} strokeWidth={1.6} />
                 </span>
-                <span className="home-crystal-label">Música × Edad</span>
+                <span className="home-crystal-label">Por Edad</span>
               </button>
             </div>
           </div>
@@ -5607,6 +5636,43 @@ export default function Home() {
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
+        }
+        /* Halo de estudio suave detrás del Disco Vinilo + respuesta táctil en los 4 accesos */
+        .home-vinyl-studio-stage {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .home-vinyl-studio-halo {
+          position: absolute;
+          inset: -26px;
+          border-radius: 999px;
+          pointer-events: none;
+          background: radial-gradient(
+            circle,
+            rgba(56, 189, 248, 0.24) 0%,
+            rgba(148, 163, 184, 0.09) 46%,
+            transparent 72%
+          );
+          animation: homeVinylHaloBreathe 7.5s ease-in-out infinite;
+          will-change: opacity;
+        }
+        @keyframes homeVinylHaloBreathe {
+          0%, 100% { opacity: 0.55; }
+          50% { opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .home-vinyl-studio-halo { animation: none; opacity: 0.72; }
+        }
+        .home-crystal-tiles-4 .home-crystal-tile {
+          transition: transform 0.14s ease, border-color 0.16s ease, background 0.16s ease;
+        }
+        .home-crystal-tiles-4 .home-crystal-tile:active {
+          transform: scale(0.95);
+        }
+        .home-crystal-tiles-4 .home-crystal-label {
+          white-space: nowrap;
         }
         /* Tipografía editorial de lujo para el lema central */
         .home-hero-speech-lead {

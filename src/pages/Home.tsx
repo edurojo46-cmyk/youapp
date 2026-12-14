@@ -2559,14 +2559,66 @@ export default function Home() {
             </h1>
 
             {!atlasListening && !atlasVoiceBusy && !(atlasTranscript || atlasReplyText) && (
-              <div className="home-hero-speech">
-                <p className="home-hero-speech-lead">
-                  <span>Una buena canción mejora el mundo.</span>
-                  <span>No escuches cualquiera.</span>
-                </p>
-                <p className="home-hero-speech-sub">
-                  Pedile a ATLAS lo que quieras o tocá el disco: creá tu Señal y dejá que tu Onda viaje lejos.
-                </p>
+              <div className="home-atlas-guide-wrap">
+                <button
+                  type="button"
+                  className={`home-atlas-guide-trigger ${atlasGuideOpen ? 'is-open' : ''}`}
+                  aria-expanded={atlasGuideOpen}
+                  onClick={() => setAtlasGuideOpen((v) => !v)}
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  <span>Hola, soy ATLAS IA</span>
+                  <span className="home-atlas-guide-caret" aria-hidden="true">
+                    {atlasGuideOpen ? '▴' : '▾'}
+                  </span>
+                </button>
+
+                {atlasGuideOpen && (
+                  <div className="home-atlas-guide-panel" role="region" aria-label="¿Qué podés pedirle a ATLAS IA?">
+                    <div className="home-atlas-guide-head">
+                      <div>
+                        <strong className="home-atlas-guide-heading">¿Qué podés pedirme?</strong>
+                        <p className="home-atlas-guide-sub">Tocá un ejemplo o decilo con tu voz — hablame como a un amigo.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="home-atlas-guide-close"
+                        onClick={() => setAtlasGuideOpen(false)}
+                        aria-label="Cerrar guía"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                    {atlasGuideGroups.map((group) => (
+                      <div key={group.title} className="home-atlas-guide-group">
+                        <div className="home-atlas-guide-group-title">{group.title}</div>
+                        <div className="home-atlas-guide-items">
+                          {group.items.map((item) => (
+                            <button
+                              key={item.label}
+                              type="button"
+                              className="home-atlas-guide-item"
+                              disabled={atlasVoiceBusy}
+                              onClick={() => {
+                                setAtlasGuideOpen(false);
+                                if ('prefill' in item && item.prefill) {
+                                  setSpotlightQuery(item.prefill);
+                                  return;
+                                }
+                                if ('query' in item && item.query) {
+                                  void handleAtlasVoiceOrder(item.query);
+                                }
+                              }}
+                            >
+                              <span className="home-atlas-guide-item-icon" aria-hidden="true">{item.icon}</span>
+                              <span className="home-atlas-guide-item-text">{item.label}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -2962,73 +3014,11 @@ export default function Home() {
               )}
             </form>
 
-            {/* PÍLDORA DESPLEGABLE «HOLA, SOY ATLAS IA» + FEEDBACK INSTANTÁNEO DE ARRANQUE */}
-            {activeLaunchMessage ? (
+            {/* FEEDBACK INSTANTÁNEO DE ARRANQUE */}
+            {activeLaunchMessage && (
               <div className="home-launch-live-pill" role="status" aria-live="polite">
                 <span className="home-launch-live-dot" aria-hidden="true" />
                 <span>{activeLaunchMessage}</span>
-              </div>
-            ) : (
-              <div className="home-atlas-guide-wrap">
-                <button
-                  type="button"
-                  className={`home-atlas-guide-trigger ${atlasGuideOpen ? 'is-open' : ''}`}
-                  aria-expanded={atlasGuideOpen}
-                  onClick={() => setAtlasGuideOpen((v) => !v)}
-                >
-                  <Sparkles size={13} aria-hidden="true" />
-                  <span>Hola, soy ATLAS IA</span>
-                  <span className="home-atlas-guide-caret" aria-hidden="true">
-                    {atlasGuideOpen ? '▴' : '▾'}
-                  </span>
-                </button>
-
-                {atlasGuideOpen && (
-                  <div className="home-atlas-guide-panel" role="region" aria-label="¿Qué podés pedirle a ATLAS IA?">
-                    <div className="home-atlas-guide-head">
-                      <div>
-                        <strong className="home-atlas-guide-heading">¿Qué podés pedirme?</strong>
-                        <p className="home-atlas-guide-sub">Tocá un ejemplo o decilo con tu voz — hablame como a un amigo.</p>
-                      </div>
-                      <button
-                        type="button"
-                        className="home-atlas-guide-close"
-                        onClick={() => setAtlasGuideOpen(false)}
-                        aria-label="Cerrar guía"
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    {atlasGuideGroups.map((group) => (
-                      <div key={group.title} className="home-atlas-guide-group">
-                        <div className="home-atlas-guide-group-title">{group.title}</div>
-                        <div className="home-atlas-guide-items">
-                          {group.items.map((item) => (
-                            <button
-                              key={item.label}
-                              type="button"
-                              className="home-atlas-guide-item"
-                              disabled={atlasVoiceBusy}
-                              onClick={() => {
-                                setAtlasGuideOpen(false);
-                                if ('prefill' in item && item.prefill) {
-                                  setSpotlightQuery(item.prefill);
-                                  return;
-                                }
-                                if ('query' in item && item.query) {
-                                  void handleAtlasVoiceOrder(item.query);
-                                }
-                              }}
-                            >
-                              <span className="home-atlas-guide-item-icon" aria-hidden="true">{item.icon}</span>
-                              <span className="home-atlas-guide-item-text">{item.label}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
             )}
 

@@ -54,6 +54,12 @@ jobs:
             cp dist/index.html "dist/${route}/index.html"
           done
           [ -f public/CNAME ] && cp public/CNAME dist/CNAME || true
+          EMPTY_FILES=$(find dist -type f -size 0)
+          if [ -n "$EMPTY_FILES" ]; then
+            echo "ERROR: archivos vacios (0 bytes) en dist/:"
+            echo "$EMPTY_FILES"
+            exit 1
+          fi
 
       - name: Setup Pages
         uses: actions/configure-pages@v5

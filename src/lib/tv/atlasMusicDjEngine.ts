@@ -24,6 +24,7 @@ import {
   recordTodayServedTracks,
   syncTodayServedMusicFromCloud
 } from './dailyServedMusicTracker';
+import { finalizeMusicWave } from './atlasMusicWaveFinalizer';
 import { interleaveRepeaterPodcasts12x1 } from './podcastRepeaterBridge';
 import {
   avoidConsecutiveSameCountry,
@@ -2425,13 +2426,14 @@ async function fetchHiddenGemsFromVault(params: {
         if (m.description) ci.description = m.description;
       }
     }
-    // Aplicar Reglamento DJ V1 completo (Apertura #1 VEVO/Oficial + 4 consagrados + Alta Calidad + Cierre #12 + Ley 13/14)
-    signal.schedule = applyDjRegulationToScheduleBlocks(signal.schedule || [], {
+    // Embudo único ATLAS: pureza + 500 temas sin repetir + Reglamento DJ V1 + registro atómico
+    signal.schedule = finalizeMusicWave(signal.schedule || [], {
       explicitTopic: resolvedTheme ? `${themeFilter || ''} ${resolvedTheme.label}` : 'joyas ocultas',
-      targetCount
+      targetCount,
+      recordServed: true
     });
 
-    // Registrar en memoria de 3 días SOLO los `targetCount` temas finalmente emitidos
+    // Actualizar memoria complementaria de artistas/48h solo con los bloques finalmente emitidos
     const emittedFinalVideos = (signal.schedule || []).map((blk) => ({
       videoId: String((blk.contentItem as any)?.providerId || blk.contentItem?.id || ''),
       title: String(blk.contentItem?.title || ''),
@@ -2445,7 +2447,6 @@ async function fetchHiddenGemsFromVault(params: {
     );
     recordSeen48hVideos(playedIds);
     recordSeenArtists72h(emittedFinalVideos);
-    recordTodayServedTracks(emittedFinalVideos);
 
     const artists = Array.from(
       new Set(

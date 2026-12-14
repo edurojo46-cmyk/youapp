@@ -304,6 +304,46 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'Embudo Único finalizeMusicWave conectado en bóvedas, DJ y Rokola + memoria RAM anti-QuotaExceeded',
+    run() {
+      const finalizer = readRel('src/lib/tv/atlasMusicWaveFinalizer.ts');
+      const vault = readRel('src/lib/tv/atlasVaultLauncher.ts');
+      const dj = readRel('src/lib/tv/atlasMusicDjEngine.ts');
+      const home = readRel('src/pages/Home.tsx');
+      const tracker = readRel('src/lib/tv/dailyServedMusicTracker.ts');
+      if (!finalizer.includes('export function finalizeMusicWave(')) {
+        return 'atlasMusicWaveFinalizer.ts perdió finalizeMusicWave';
+      }
+      if (!vault.includes('finalizeMusicWave(')) {
+        return 'atlasVaultLauncher.ts no pasa por finalizeMusicWave';
+      }
+      if (!dj.includes('finalizeMusicWave(')) {
+        return 'atlasMusicDjEngine.ts no pasa por finalizeMusicWave';
+      }
+      if (!home.includes('finalizeMusicWave(')) {
+        return 'Home.tsx (Rokola) no pasa por finalizeMusicWave';
+      }
+      if (!tracker.includes('inMemoryRollingState') || !tracker.includes('reclaimSafeLocalStorageSpace')) {
+        return 'dailyServedMusicTracker.ts perdió respaldo RAM o recuperación QuotaExceededError';
+      }
+      return null;
+    }
+  },
+  {
+    name: 'Comportamiento Real (NO simulado): 0 repeticiones consecutivas, pureza Soul y 0 DIRECTOS en Noticias',
+    run() {
+      const r = spawnSync(process.execPath, ['scripts/qa/atlas-wave-contract-smoke.mjs'], {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 30000
+      });
+      if (r.status !== 0) {
+        return (r.stderr || r.stdout || 'atlas-wave-contract-smoke falló').trim().slice(0, 320);
+      }
+      return null;
+    }
   }
 ];
 

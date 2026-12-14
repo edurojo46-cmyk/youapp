@@ -5,7 +5,7 @@
  * y arma una Onda 100 % fresca con ventana aleatoria, ley de 3 días sin repetir y cero duplicados.
  */
 import { supabaseAnonKey, supabaseUrl } from '../supabase';
-import { applyDjRegulationToScheduleBlocks } from './atlasEditorialRanker';
+import { finalizeMusicWave } from './atlasMusicWaveFinalizer';
 import { isSpanishOrSubtitledFilm } from './atlasCineOroEngine';
 import {
   getTodayServedMusicState,
@@ -222,19 +222,12 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   });
 
   if (vault.isMusic) {
-    // Aplicar Reglamento DJ V1 completo (Apertura #1 VEVO/Oficial + 4 consagrados + Alta Calidad + Cierre #12 + Ley 13/14)
-    schedule = applyDjRegulationToScheduleBlocks(schedule, {
+    // Embudo único ATLAS: pureza + 500 temas sin repetir + Reglamento DJ V1 + registro atómico
+    schedule = finalizeMusicWave(schedule, {
       explicitTopic: `${vault.id} ${vault.label}`,
-      targetCount: targetLen
+      targetCount: targetLen,
+      recordServed: true
     });
-    // Registrar solo los 12 temas finalmente emitidos en el tracker de 3 días sin repetir
-    recordTodayServedTracks(
-      schedule.map((blk) => ({
-        videoId: String((blk.contentItem as any)?.providerId || blk.contentItem?.id || ''),
-        title: String(blk.contentItem?.title || ''),
-        channelTitle: String(blk.contentItem?.channelTitle || '')
-      }))
-    );
     schedule = await interleaveRepeaterPodcasts12x1(schedule, {
       signalName: vault.label,
       prompt: vault.label

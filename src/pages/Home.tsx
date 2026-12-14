@@ -109,7 +109,7 @@ import {
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
 import { HomeRokolaDrawer, type RokolaItemOption } from '../components/tv/HomeRokolaDrawer';
-import { applyDjRegulationToScheduleBlocks } from '../lib/tv/atlasEditorialRanker';
+import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
   buildCuratedVaultSignal,
@@ -304,9 +304,10 @@ export default function Home() {
           interleaved.push(blk);
         }
       }
-      const regulated = applyDjRegulationToScheduleBlocks(interleaved, {
+      const regulated = finalizeMusicWave(interleaved, {
         explicitTopic: items.map((x) => x.themeKey).join(' '),
-        targetCount: 12
+        targetCount: 12,
+        recordServed: true
       });
       const base = validSignals[0];
       const mixedSignal = {

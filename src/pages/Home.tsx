@@ -346,9 +346,12 @@ export default function Home() {
     setBuildingDiamante(true);
     void speakPiperHostLine(
       pickNaturalAtlasLine([
-        'Abriendo Música Diamante.',
-        'Ahí va tu selección Diamante.',
-        'Preparando Música Diamante para vos.'
+        'Ahí pongo a girar buena música para vos.',
+        'Preparando una selección especial para este momento.',
+        'Buscando canciones que valen la pena.',
+        'Poniendo el vinilo en la bandeja.',
+        'Armando tu onda con lo mejor de la casa.',
+        'Ahí va buena música.'
       ]),
       true
     );
@@ -360,9 +363,10 @@ export default function Home() {
           useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
           void speakPiperHostLine(
             pickNaturalAtlasLine([
-              'Listo, Música Diamante ya está al aire.',
-              'Arrancamos con Diamante.',
-              'Ya suena tu onda Diamante.'
+              'Listo, ya está sonando.',
+              'Ya estamos al aire, disfrutalo.',
+              'Ya suena tu onda.',
+              'Ya está sonando.'
             ]),
             true
           );
@@ -2139,7 +2143,7 @@ export default function Home() {
   }, []);
 
   const activeLaunchMessage = buildingDiamante
-    ? 'Afinando tu Onda de Música Diamante…'
+    ? 'Preparando tu selección musical…'
     : buildingLatestNews
       ? 'Buscando últimas noticias en vivo…'
       : buildingCineOro

@@ -124,27 +124,57 @@ export async function buildAtlasResonanciaSignal(params: {
   const bridgeTerms = expertBridge ? expertBridge.bridges.slice(0, 3).join(' ') : '';
   const semQuery = `${rawTitle} ${rawChannel} ${bridgeTerms}`.trim().slice(0, 240);
 
-  // 1) En paralelo: bóveda completa de Música Oro (1.006+) + vecinos semánticos pgvector
-  const [vaultRes, vecHits] = await Promise.all([
+  // 1) En paralelo: seed 18D + bóveda Música Oro + bóveda Diamante + vecinos semánticos pgvector
+  const [seedRowRes, vaultRes, diamondRes, vecHits] = await Promise.all([
+    seedId
+      ? supabase
+          .from('youapp_index')
+          .select('tags')
+          .eq('video_id', seedId)
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
     supabase
       .from('youapp_index')
       .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
       .contains('tags', ['musica-oro'])
       .eq('embeddable', true)
       .limit(1200),
+    supabase
+      .from('youapp_index')
+      .select('video_id,title,creator_name,duration_seconds,thumbnail_url,tags,views')
+      .contains('tags', ['indice:diamante'])
+      .eq('embeddable', true)
+      .order('views', { ascending: false, nullsFirst: false })
+      .limit(600),
     searchAtlasSemanticVectors(semQuery, 30).catch(() => [])
   ]);
+
+  // Extraer dimensiones 18D reales de la canción semilla (puentes culturales, mood, energía, textura, tema)
+  const seedTags: string[] = Array.isArray((seedRowRes as any)?.data?.tags) ? (seedRowRes as any).data.tags : [];
+  const seedBridges = new Set(
+    seedTags.filter((t) => t.startsWith('puente:')).map((t) => t.slice(7))
+  );
+  const seedEntity = seedTags.find((t) => t.startsWith('entidad:'))?.slice(8) || '';
+  const seedMood = seedTags.find((t) => t.startsWith('mood:')) || '';
+  const seedTexture = seedTags.find((t) => t.startsWith('textura:')) || '';
+  const seedTema = seedTags.find((t) => t.startsWith('tema:')) || '';
+  const seedEnergyTag = seedTags.find((t) => /^energia:[1-5]$/.test(t));
+  const seedEnergy = seedEnergyTag ? Number(seedEnergyTag.split(':')[1]) : null;
 
   const vecSimById = new Map<string, number>();
   for (const v of vecHits) {
     if (v?.video_id) vecSimById.set(String(v.video_id), Number(v.similarity || 0.7));
   }
 
-  const rawRows = Array.isArray(vaultRes.data) ? vaultRes.data : [];
-  // Unir también los hits de pgvector que pudieran no estar en musica-oro
+  const rawRows = [
+    ...(Array.isArray(diamondRes.data) ? diamondRes.data : []),
+    ...(Array.isArray(vaultRes.data) ? vaultRes.data : [])
+  ];
+  // Unir también los hits de pgvector que pudieran no estar en musica-oro/diamante
   const mergedById = new Map<string, any>();
   for (const r of rawRows) {
-    if (r?.video_id) mergedById.set(String(r.video_id), r);
+    if (r?.video_id && !mergedById.has(String(r.video_id))) mergedById.set(String(r.video_id), r);
   }
   for (const v of vecHits) {
     if (v?.video_id && !mergedById.has(String(v.video_id))) {
@@ -173,13 +203,37 @@ export async function buildAtlasResonanciaSignal(params: {
       const vid = String(r.video_id);
       const title = String(r.title || '');
       const creator = String(r.creator_name || '');
-      const tags = Array.isArray(r.tags) ? r.tags : [];
+      const tags: string[] = Array.isArray(r.tags) ? r.tags : [];
       const dur = Number(r.duration_seconds || 260);
       const views = Number(r.views || 0);
       const country = inferTrackCountry(`${title} ${creator}`, tags);
       const sonic = inferSonicVector(`${title} ${creator}`, tags, dur);
       const acousticSim = cosineSimilarity(seedSonic, sonic);
       const semanticSim = vecSimById.get(vid) ?? 0.56;
+
+      // Bono de Resonancia Cultural 18D (Puentes reales, Mood, Textura, Energía, Tema)
+      let semantic18dBonus = 0;
+      if (seedBridges.size > 0 || seedMood || seedTexture || seedTema || seedEnergy !== null) {
+        const candEntity = tags.find((t) => t.startsWith('entidad:'))?.slice(8) || '';
+        const candBridges = tags.filter((t) => t.startsWith('puente:')).map((t) => t.slice(7));
+        const lowerHay = `${title} ${creator}`.toLowerCase();
+        const directBridgeHit =
+          (candEntity && seedBridges.has(candEntity)) ||
+          (seedEntity && candBridges.includes(seedEntity)) ||
+          candBridges.some((b) => seedBridges.has(b)) ||
+          Array.from(seedBridges).some((b) => b.length >= 4 && lowerHay.includes(b.replace(/-/g, ' ')));
+        if (directBridgeHit) semantic18dBonus += 0.18;
+        if (seedMood && tags.includes(seedMood)) semantic18dBonus += 0.07;
+        if (seedTexture && tags.includes(seedTexture)) semantic18dBonus += 0.06;
+        if (seedTema && tags.includes(seedTema)) semantic18dBonus += 0.06;
+        if (seedEnergy !== null) {
+          const candETag = tags.find((t) => /^energia:[1-5]$/.test(t));
+          if (candETag) {
+            const diff = Math.abs(Number(candETag.split(':')[1]) - seedEnergy);
+            if (diff <= 1) semantic18dBonus += 0.05;
+          }
+        }
+      }
 
       // Privilegiar descubrimientos de OTROS países, OTROS artistas y joyas menos masivas
       const isDifferentArtist =
@@ -192,8 +246,9 @@ export async function buildAtlasResonanciaSignal(params: {
       const jitter = Math.random() * 0.025; // frescura sutil entre sesiones
 
       const resonance =
-        acousticSim * 0.62 +
+        acousticSim * 0.56 +
         semanticSim * 0.22 +
+        semantic18dBonus +
         crossCountryBonus +
         diffArtistBonus +
         hiddenGemBonus +
@@ -206,7 +261,7 @@ export async function buildAtlasResonanciaSignal(params: {
         creator,
         country,
         resonance,
-        servedToday: isTrackServedToday(vid, title, todayServed)
+        servedToday: isTrackServedToday(vid, title, todayServed, creator)
       };
     })
     .sort((a, b) => {

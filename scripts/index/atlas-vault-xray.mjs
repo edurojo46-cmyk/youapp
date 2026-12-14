@@ -37,6 +37,73 @@ if (!SUPABASE_URL || !SUPABASE_KEY) {
 
 const VAULT_TAG = process.argv.find((a) => a.startsWith('--tag='))?.split('=')[1] || 'indice:diamante';
 const QUARANTINE_SPAM = process.argv.includes('--quarantine-spam');
+const DEDUPE_VAULT = process.argv.includes('--dedupe');
+
+function extractArtistAndSongKey(row) {
+  const tags = Array.isArray(row.tags) ? row.tags : [];
+  const entTag = tags.find((t) => t.startsWith('entidad:'));
+  const rawTitle = String(row.title || '')
+    .replace(/&quot;|&#39;|&amp;/g, ' ')
+    .trim();
+  const dashMatch = rawTitle.match(/^(.{2,45}?)\s*[-–—:]\s*(.{2,})$/);
+  let artist = entTag
+    ? entTag.slice(8).replace(/-/g, ' ')
+    : dashMatch
+      ? dashMatch[1]
+      : String(row.creator_name || '')
+          .replace(/\s*-\s*Topic$/i, '')
+          .replace(/VEVO$/i, '')
+          .replace(/Official$/i, '');
+  const song = dashMatch ? dashMatch[2] : rawTitle;
+  const normArtist = normalizeKey(artist);
+  const normSong = normalizeKey(song);
+  if (normArtist.length < 2 || normSong.length < 4) return '';
+  if (normArtist === 'bluesky at protocol backfill' || normArtist === 'bluesky jetstream drain') return '';
+  return `${normArtist}::${normSong}`;
+}
+
+function scoreCanonicalWinner(row) {
+  let score = Math.log10(Math.max(1, Number(row.views || 0)) + 1) * 10;
+  if (row.metadata_provenance === 'atlas-semantic-18d-v1') score += 50;
+  const t = String(row.title || '');
+  const c = String(row.creator_name || '');
+  if (/official\s*(music\s*)?video|remaster|hd/i.test(t)) score += 18;
+  if (/vevo|-\s*topic|official/i.test(c)) score += 15;
+  if (/live|vivo|cover|karaoke|remix/i.test(t)) score -= 8;
+  return score;
+}
+
+async function dedupeVaultClusters(dupClusters, vaultTag) {
+  let demoted = 0;
+  const toDemote = [];
+  for (const [, list] of dupClusters) {
+    const sorted = [...list].sort((a, b) => scoreCanonicalWinner(b) - scoreCanonicalWinner(a));
+    // Keep index 0 (the canonical best recording), demote extra copies of the SAME artist+song
+    for (const copy of sorted.slice(1)) {
+      toDemote.push(copy);
+    }
+  }
+  for (let i = 0; i < toDemote.length; i += 10) {
+    const slice = toDemote.slice(i, i + 10);
+    await Promise.all(
+      slice.map(async (row) => {
+        const nextTags = Array.from(new Set([...(row.tags || []).filter((t) => t !== vaultTag), 'diamante-dedup-copy']));
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/youapp_index?id=eq.${row.id}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=minimal'
+          },
+          body: JSON.stringify({ tags: nextTags, updated_at: new Date().toISOString() })
+        });
+        if (res.ok) demoted++;
+      })
+    );
+  }
+  return demoted;
+}
 
 function normalizeKey(title) {
   return String(title || '')
@@ -170,8 +237,8 @@ async function main() {
       inc(artistas, artistKey);
     }
 
-    const nk = normalizeKey(r.title);
-    if (nk.length >= 10) {
+    const nk = extractArtistAndSongKey(r);
+    if (nk) {
       if (!normGroups.has(nk)) normGroups.set(nk, []);
       normGroups.get(nk).push(r);
     }
@@ -187,6 +254,11 @@ async function main() {
     quarantined = await quarantineSpamRows(spamRows);
   }
 
+  let deduped = 0;
+  if (DEDUPE_VAULT && dupClusters.length > 0) {
+    deduped = await dedupeVaultClusters(dupClusters, VAULT_TAG);
+  }
+
   const pct = (n) => (rows.length ? ((n / rows.length) * 100).toFixed(1) : '0.0');
   const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
 
@@ -196,7 +268,7 @@ async function main() {
   console.log(`Entendidos 18D:             ${understood18d} (${pct(understood18d)}%)`);
   console.log(`Con Puentes Culturales:     ${withBridges} (${pct(withBridges)}%)`);
   console.log(`Con Entidad limpia:         ${withEntity} (${pct(withEntity)}%)`);
-  console.log(`Duplicados ocultos:         ${dupClusters.length} títulos (${extraDupVideos} copias extra)`);
+  console.log(`Duplicados mismo artista:   ${dupClusters.length} temas (${extraDupVideos} copias extra)${DEDUPE_VAULT ? ` -> depuradas ahora: ${deduped}` : ''}`);
   console.log(`Intrusos calidad:spam:      ${spamRows.length}${QUARANTINE_SPAM ? ` (cuarentenados ahora: ${quarantined})` : ''}`);
 
   console.log(`\n🎵 TOP 15 TEMAS / GÉNEROS (sobre los entendidos 18D):`);

@@ -2124,34 +2124,25 @@ export default function Home() {
   const atlasGuideGroups = useMemo(
     () => [
       {
-        title: '🎧 Por emoción o momento',
+        title: 'Música y estado de ánimo',
         items: [
-          { label: '«Tuve un día pesado, algo que abrace»', query: 'tuve un día durísimo, poneme algo que me abrace' },
-          { label: '«Vienen amigos a comer, buena vibra»', query: 'vienen amigos a comer asado y quiero buena vibra' },
-          { label: '«Arrancá suave y subí la energía»', query: 'armame una onda que arranque suave y vaya subiendo la energia' }
+          { icon: '😌', label: 'Tuve un día pesado, algo tranquilo', query: 'tuve un día durísimo, poneme algo que me abrace' },
+          { icon: '🎉', label: 'Amigos a comer, buena vibra', query: 'vienen amigos a comer asado y quiero buena vibra' },
+          { icon: '🎸', label: 'Rock nacional de los 80', query: 'poneme rock nacional de los 80' },
+          { icon: '🎷', label: 'Jazz suave para la noche', query: 'poneme jazz suave para la noche' },
+          { icon: '📈', label: 'Arrancá suave y subí energía', query: 'armame una onda que arranque suave y vaya subiendo la energia' },
+          { icon: '🧠', label: 'Música para concentrarme', query: 'poneme musica para concentrarme sin distracciones' }
         ]
       },
       {
-        title: '🎵 Música & Climas',
+        title: 'Cine, noticias y día a día',
         items: [
-          { label: '«Música para concentrarme»', query: 'poneme musica para concentrarme sin distracciones' },
-          { label: '«Acústico y cálido»', query: 'poneme algo acustico y calido' },
-          { label: '«Sesiones en vivo»', query: 'poneme sesiones en vivo tiny desk' }
-        ]
-      },
-      {
-        title: '🌍 Día a día',
-        items: [
-          { label: '«¿Cómo está el clima hoy?»', query: 'como esta el clima hoy' },
-          { label: '«Leeme las noticias de hoy»', query: 'leeme las ultimas noticias de infobae' },
-          { label: '«¿Cómo llego a…?»', prefill: 'cómo llego a ' }
-        ]
-      },
-      {
-        title: '🎬 Cine & Charla',
-        items: [
-          { label: '«Poneme una película clásica»', query: 'poneme cine oro' },
-          { label: '«Charlemos un rato»', query: 'hola atlas charlemos un rato' }
+          { icon: '🎬', label: 'Poneme una película clásica', query: 'poneme cine oro' },
+          { icon: '📰', label: 'Leeme las noticias de hoy', query: 'leeme las ultimas noticias de infobae' },
+          { icon: '🌤️', label: '¿Cómo está el clima hoy?', query: 'como esta el clima hoy' },
+          { icon: '🗺️', label: '¿Cómo llego a…?', prefill: 'cómo llego a ' },
+          { icon: '⏱️', label: 'Apagá en 30 minutos', query: 'apaga la musica en 30 minutos' },
+          { icon: '💬', label: 'Charlemos un rato', query: 'hola atlas charlemos un rato' }
         ]
       }
     ],
@@ -2982,7 +2973,21 @@ export default function Home() {
                 </button>
 
                 {atlasGuideOpen && (
-                  <div className="home-atlas-guide-panel" role="region" aria-label="Guía rápida de ATLAS IA">
+                  <div className="home-atlas-guide-panel" role="region" aria-label="¿Qué podés pedirle a ATLAS IA?">
+                    <div className="home-atlas-guide-head">
+                      <div>
+                        <strong className="home-atlas-guide-heading">¿Qué podés pedirme?</strong>
+                        <p className="home-atlas-guide-sub">Tocá un ejemplo o decilo con tu voz — hablame como a un amigo.</p>
+                      </div>
+                      <button
+                        type="button"
+                        className="home-atlas-guide-close"
+                        onClick={() => setAtlasGuideOpen(false)}
+                        aria-label="Cerrar guía"
+                      >
+                        ✕
+                      </button>
+                    </div>
                     {atlasGuideGroups.map((group) => (
                       <div key={group.title} className="home-atlas-guide-group">
                         <div className="home-atlas-guide-group-title">{group.title}</div>
@@ -3004,7 +3009,8 @@ export default function Home() {
                                 }
                               }}
                             >
-                              {item.label}
+                              <span className="home-atlas-guide-item-icon" aria-hidden="true">{item.icon}</span>
+                              <span className="home-atlas-guide-item-text">{item.label}</span>
                             </button>
                           ))}
                         </div>
@@ -4288,50 +4294,99 @@ export default function Home() {
         }
         .home-atlas-guide-panel {
           width: 100%;
-          margin-top: 8px;
-          padding: 12px 13px;
-          border-radius: 16px;
-          background: rgba(10, 15, 28, 0.94);
-          border: 1px solid rgba(125, 211, 252, 0.24);
-          box-shadow: 0 14px 32px rgba(0, 0, 0, 0.48);
+          margin-top: 9px;
+          padding: 14px;
+          border-radius: 18px;
+          background: linear-gradient(180deg, rgba(13, 19, 35, 0.96) 0%, rgba(7, 11, 22, 0.98) 100%);
+          border: 1px solid rgba(226, 232, 240, 0.22);
+          box-shadow: 0 18px 38px rgba(0, 0, 0, 0.56);
           display: flex;
           flex-direction: column;
-          gap: 10px;
+          gap: 12px;
           text-align: left;
           box-sizing: border-box;
+        }
+        .home-atlas-guide-head {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 10px;
+          padding-bottom: 8px;
+          border-bottom: 1px solid rgba(226, 232, 240, 0.1);
+        }
+        .home-atlas-guide-heading {
+          display: block;
+          font-size: 0.88rem;
+          font-weight: 700;
+          color: #f8fafc;
+          letter-spacing: -0.01em;
+        }
+        .home-atlas-guide-sub {
+          margin: 3px 0 0;
+          font-size: 0.72rem;
+          color: rgba(203, 213, 225, 0.76);
+          line-height: 1.35;
+        }
+        .home-atlas-guide-close {
+          flex-shrink: 0;
+          width: 26px;
+          height: 26px;
+          border-radius: 999px;
+          border: 1px solid rgba(226, 232, 240, 0.16);
+          background: rgba(30, 41, 59, 0.55);
+          color: rgba(226, 232, 240, 0.85);
+          font-size: 0.75rem;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
         }
         .home-atlas-guide-group {
           display: flex;
           flex-direction: column;
-          gap: 5px;
+          gap: 7px;
         }
         .home-atlas-guide-group-title {
-          font-size: 0.7rem;
+          font-size: 0.68rem;
           font-weight: 700;
-          letter-spacing: 0.04em;
-          color: rgba(148, 163, 184, 0.9);
+          letter-spacing: 0.06em;
+          color: rgba(125, 211, 252, 0.88);
           text-transform: uppercase;
         }
         .home-atlas-guide-items {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 6px;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 7px;
         }
         .home-atlas-guide-item {
-          border: 1px solid rgba(226, 232, 240, 0.14);
-          background: rgba(30, 41, 59, 0.56);
-          color: #e2e8f0;
-          border-radius: 999px;
-          padding: 5px 10px;
-          font-size: 0.73rem;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          border: 1px solid rgba(226, 232, 240, 0.13);
+          background: rgba(30, 41, 59, 0.52);
+          color: #f1f5f9;
+          border-radius: 12px;
+          padding: 8px 10px;
+          font-size: 0.74rem;
           font-weight: 500;
+          line-height: 1.25;
+          text-align: left;
           cursor: pointer;
-          transition: background 0.15s ease, border-color 0.15s ease;
+          transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
         }
         .home-atlas-guide-item:hover {
-          background: rgba(56, 189, 248, 0.2);
-          border-color: rgba(125, 211, 252, 0.5);
+          background: rgba(56, 189, 248, 0.18);
+          border-color: rgba(125, 211, 252, 0.48);
           color: #ffffff;
+          transform: translateY(-1px);
+        }
+        .home-atlas-guide-item-icon {
+          font-size: 0.95rem;
+          line-height: 1;
+          flex-shrink: 0;
+        }
+        .home-atlas-guide-item-text {
+          min-width: 0;
         }
         .home-launch-live-pill {
           display: inline-flex;

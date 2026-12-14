@@ -49,7 +49,7 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
 
   // Élite Musical
   if (/\bdiamante\b/.test(s) && s.split(' ').length <= 3) {
-    return { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 3200, isMusic: true };
+    return { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 8200, isMusic: true };
   }
   if (/\bplatino\b/.test(s) && s.split(' ').length <= 3) {
     return { id: 'platino', label: 'Música Platino', tag: 'musica-platino', maxOffset: 9500, isMusic: true };
@@ -95,9 +95,7 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
   const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
   if (!base || !supabaseAnonKey) return null;
 
-  const encTag = encodeURIComponent(
-    vault.id === 'diamante' ? `{${vault.tag},joya-oculta}` : `{${vault.tag}}`
-  );
+  const encTag = encodeURIComponent(`{"${vault.tag}"}`);
   const durFilter = vault.minDurSec
     ? `&duration_seconds=gte.${vault.minDurSec}`
     : vault.isMusic

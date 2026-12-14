@@ -61,7 +61,45 @@ const EXPERT_CHANNELS = [
   { id: 'UCGuPSXfz9D5w-omTZACdJ7g', name: 'Deckdisc Brasil', tag: 'exp-deckdisc', pillar: 'oro-mundo' },
   { id: 'UCXC3VvleQnzW0FCYE5wRPyQ', name: 'World Circuit Records', tag: 'exp-world-circuit', pillar: 'oro-mundo' },
   { id: 'UChwsdJhw39wrCg1upk2fSZg', name: 'Analog Africa', tag: 'exp-analog-africa', pillar: 'oro-mundo' },
-  { id: 'UCUpwbPnDuNKhsDzkqRHCLhA', name: 'Real World Records', tag: 'exp-real-world', pillar: 'oro-mundo' }
+  { id: 'UCUpwbPnDuNKhsDzkqRHCLhA', name: 'Real World Records', tag: 'exp-real-world', pillar: 'oro-mundo' },
+  // Ola 2 — Huecos Rokola: Clásica Pura, Electrónica Elegante, Bossa/MPB, Folklore, Rock Nacional, Bolero, Salsa, Cuarteto, Nu-Jazz
+  { id: 'UCxt3ESHv8W9Lavl3zfBkkzQ', name: 'Sony Classical', tag: 'exp-sony-classical', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCtRkmSO4PrhJ4TzNOmFIwjw', name: 'Berliner Philharmoniker', tag: 'exp-berlin-phil', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCY1yTIi-DaxPbNtLCnwAM1g', name: 'London Symphony Orchestra', tag: 'exp-lso', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCiyuYC0D4-AO0AonCfMifPQ', name: 'hr-Sinfonieorchester Frankfurt', tag: 'exp-hr-sinfonie', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCqHyRvOUHhUh2yBUeiZMKHQ', name: 'Erased Tapes (Neoclassical)', tag: 'exp-erased-tapes', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCQxsahIsaO7_nDwVlFRMQiA', name: 'Ludovico Einaudi', tag: 'exp-einaudi', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UC-n5eIZ0AecwjWyXYeSwXkA', name: 'Max Richter', tag: 'exp-max-richter', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UC9XfDqYSm6ezuw0y_u3t_4A', name: 'Ólafur Arnalds', tag: 'exp-olafur-arnalds', genre: 'clasica-intima', pillar: 'oro-maestros' },
+  { id: 'UCJUSZH98MEv0Sa5KKeP-PPQ', name: 'Defected Records', tag: 'exp-defected', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCH3RGiX9bimOPwQmEgrMAtg', name: 'Afterlife', tag: 'exp-afterlife', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCYzx8QoAiRb69fEgyBInAug', name: 'Keinemusik', tag: 'exp-keinemusik', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UC6iin46o7SrAsnl9ig__vlw', name: 'RÜFÜS DU SOL', tag: 'exp-rufus', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCXF6DMVLIVRr2OQAqyfEGeg', name: 'Fred again..', tag: 'exp-fred-again', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCQdCIrTpkhEH5Z8KPsn7NvQ', name: 'Mixmag Lab', tag: 'exp-mixmag', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCi3WG3NGWPDrfKjBDvM0niQ', name: 'HÖR Berlin', tag: 'exp-hor-berlin', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UCBywdtzY7_SvIhy8DFPRQzw', name: 'Hernán Cattáneo', tag: 'exp-cattaneo', genre: 'electronica', pillar: 'oro-maestros' },
+  { id: 'UC4EZ1VRVao2-bByh-x8O6PQ', name: 'Marisa Monte', tag: 'exp-marisa-monte', genre: 'bossa-nova', pillar: 'oro-mundo' },
+  { id: 'UCEu4zYAMGPBi3vGAiEA5srg', name: 'Seu Jorge', tag: 'exp-seu-jorge', genre: 'bossa-nova', pillar: 'oro-mundo' },
+  { id: 'UCQkUNXUhkm6KewHbDxK_g0g', name: 'Djavan', tag: 'exp-djavan', genre: 'bossa-nova', pillar: 'oro-mundo' },
+  { id: 'UCEATCATai_oafDuqKssZITw', name: 'Som Livre Brasil', tag: 'exp-som-livre', genre: 'bossa-nova', pillar: 'oro-mundo' },
+  { id: 'UCetq_ZOSLiWxiwNXMniNR9g', name: 'Mercedes Sosa', tag: 'exp-mercedes-sosa', genre: 'folklore', pillar: 'oro-clasicos' },
+  { id: 'UCp0x0iqZJhBIRYhuhwWX91A', name: 'Abel Pintos', tag: 'exp-abel-pintos', genre: 'folklore', pillar: 'oro-clasicos' },
+  { id: 'UCPtWSu00zGwITNcRIQvjzmQ', name: 'Los Nocheros', tag: 'exp-los-nocheros', genre: 'folklore', pillar: 'oro-clasicos' },
+  { id: 'UC56dYLjxQUThYGqceDJUUKQ', name: 'Jorge Rojas', tag: 'exp-jorge-rojas', genre: 'folklore', pillar: 'oro-clasicos' },
+  { id: 'UCMIb8--yPdP32qOiyZXG-eg', name: 'Divididos', tag: 'exp-divididos', genre: 'rock-nacional', pillar: 'oro-clasicos' },
+  { id: 'UCyEkygywMOCJIOhx1DJTYYw', name: 'Andrés Calamaro', tag: 'exp-calamaro', genre: 'rock-nacional', pillar: 'oro-clasicos' },
+  { id: 'UC_MAancGcA0YeACrpSwokhQ', name: 'Soda Stereo', tag: 'exp-soda-stereo', genre: 'rock-nacional', pillar: 'oro-clasicos' },
+  { id: 'UC6r3CG3J2zEtJt0XabdOwug', name: 'Él Mató a un Policía Motorizado', tag: 'exp-el-mato', genre: 'rock-nacional', pillar: 'oro-clasicos' },
+  { id: 'UCzY1-NKVNDA4UpE4MmTq0eg', name: 'WOS', tag: 'exp-wos', genre: 'rock-nacional', pillar: 'oro-clasicos' },
+  { id: 'UCKw8oP0rF37jTEq_3R8O5Mg', name: 'Natalia Lafourcade', tag: 'exp-lafourcade', genre: 'bolero', pillar: 'oro-mundo' },
+  { id: 'UCiKsRIULyLr783nNZm-JlAQ', name: 'Marc Anthony', tag: 'exp-marc-anthony', genre: 'salsa', pillar: 'oro-mundo' },
+  { id: 'UC9KvDJG-v_Pvceni6W2d1hg', name: 'Luck Ra', tag: 'exp-luck-ra', genre: 'cuarteto', pillar: 'oro-clasicos' },
+  { id: 'UCkpuDtzkZdavEqgXzLr9-Uw', name: 'Gondwana Records (Nu-Jazz)', tag: 'exp-gondwana', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UC-dbAMT_ZkZlByJge49qlfA', name: 'Brownswood Recordings', tag: 'exp-brownswood', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UCo1t7ajBc5r44Ejxnod-h7Q', name: 'Snarky Puppy', tag: 'exp-snarky-puppy', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UCbI0u4X87G0Ddvw6V7VpDLg', name: 'Robert Glasper', tag: 'exp-glasper', genre: 'jazz', pillar: 'oro-maestros' },
+  { id: 'UCZGBua-dvwfSdcF9AskDIgw', name: 'Khruangbin', tag: 'exp-khruangbin', genre: 'soul', pillar: 'oro-soul' }
 ];
 
 const BAD_TITLE_RE =
@@ -197,6 +235,7 @@ async function main() {
       'expertos-musica',
       v.ch.tag,
       v.ch.pillar,
+      ...(v.ch.genre ? [v.ch.genre] : []),
       'decade-2020s'
     ];
     if (ex && ex.embeddable !== false) {

@@ -7249,8 +7249,8 @@ export default function MiSenal1() {
               </div>
             )}
 
-            {/* ACCESO RÁPIDO 1 TOQUE: INTERCALAR TEMAS DE MIS LISTAS EN LA ONDA ACTUAL SIN CORTAR LA MÚSICA */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 4 }}>
+            {/* ACCESO RÁPIDO 1 TOQUE: INTERCALAR TEMAS DE MIS LISTAS A CONTINUACIÓN DEL TEMA ACTUAL */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <button
                   type="button"
@@ -7261,23 +7261,29 @@ export default function MiSenal1() {
                   style={{
                     display: 'inline-flex',
                     alignItems: 'center',
-                    gap: 6,
-                    padding: '5px 12px',
+                    gap: 7,
+                    padding: '7px 14px',
                     borderRadius: 999,
                     border: myListsPickerOpen
-                      ? '1px solid rgba(56, 189, 248, 0.55)'
-                      : '1px solid rgba(148, 163, 184, 0.25)',
+                      ? '1px solid rgba(56, 189, 248, 0.7)'
+                      : '1px solid rgba(148, 163, 184, 0.3)',
                     background: myListsPickerOpen
-                      ? 'rgba(56, 189, 248, 0.14)'
-                      : 'rgba(118, 118, 128, 0.10)',
-                    color: myListsPickerOpen ? '#0284c7' : 'inherit',
-                    fontSize: 11.5,
+                      ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.22))'
+                      : 'linear-gradient(135deg, rgba(15, 23, 42, 0.82), rgba(30, 41, 59, 0.78))',
+                    color: '#f8fafc',
+                    fontSize: 12,
                     fontWeight: 700,
-                    cursor: 'pointer'
+                    letterSpacing: '-0.01em',
+                    boxShadow: myListsPickerOpen
+                      ? '0 4px 16px rgba(14, 165, 233, 0.22)'
+                      : '0 2px 10px rgba(0, 0, 0, 0.16)',
+                    cursor: 'pointer',
+                    transition: 'all 180ms ease'
                   }}
                 >
-                  <BookmarkPlus size={12} />
-                  <span>{myListsPickerOpen ? 'Cerrar Mis Listas ▴' : 'Sumar de Mis Listas ▾'}</span>
+                  <BookmarkPlus size={13} color="#38bdf8" />
+                  <span>{myListsPickerOpen ? 'Cerrar Mis Listas' : 'Sumar de Mis Listas'}</span>
+                  <span style={{ opacity: 0.75, fontSize: 10 }}>{myListsPickerOpen ? '▴' : '▾'}</span>
                 </button>
               </div>
 
@@ -7299,20 +7305,41 @@ export default function MiSenal1() {
                 return (
                   <div
                     style={{
-                      padding: '10px 11px',
-                      borderRadius: 14,
-                      background: 'rgba(15, 23, 42, 0.06)',
-                      border: '1px solid rgba(148, 163, 184, 0.24)',
+                      padding: '12px 12px 11px',
+                      borderRadius: 18,
+                      background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.88))',
+                      border: '1px solid rgba(148, 163, 184, 0.26)',
+                      boxShadow: '0 14px 36px rgba(2, 6, 23, 0.36)',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: 8,
-                      maxHeight: 260,
+                      gap: 10,
+                      maxHeight: 300,
                       overflowY: 'auto'
                     }}
                   >
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        paddingBottom: 6,
+                        borderBottom: '1px solid rgba(148, 163, 184, 0.16)'
+                      }}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+                          🔖 Tus temas guardados ({allSaved.length})
+                        </span>
+                        <span style={{ fontSize: 10.8, color: '#94a3b8' }}>
+                          Se agrega inmediatamente después del tema que está sonando
+                        </span>
+                      </div>
+                    </div>
+
                     {allSaved.length === 0 ? (
-                      <div style={{ fontSize: 12, opacity: 0.75, padding: '4px 2px' }}>
-                        Todavía no guardaste temas en Mis Listas. Tocá el marcador 🔖 en cualquier canción para guardarla.
+                      <div style={{ fontSize: 12, color: '#cbd5e1', padding: '6px 2px', lineHeight: 1.45 }}>
+                        Todavía no guardaste temas en Mis Listas. Tocá el marcador 🔖 en cualquier canción para tenerla siempre a mano acá.
                       </div>
                     ) : (
                       <>
@@ -7321,20 +7348,20 @@ export default function MiSenal1() {
                             type="text"
                             value={myListsPickerFilter}
                             onChange={(e) => setMyListsPickerFilter(e.target.value)}
-                            placeholder="Filtrar tus temas guardados…"
+                            placeholder="Buscar en tus temas guardados…"
                             style={{
                               width: '100%',
-                              padding: '6px 10px',
+                              padding: '7px 12px',
                               borderRadius: 999,
-                              border: '1px solid rgba(148, 163, 184, 0.3)',
-                              background: 'rgba(255, 255, 255, 0.85)',
-                              color: '#0f172a',
+                              border: '1px solid rgba(148, 163, 184, 0.28)',
+                              background: 'rgba(30, 41, 59, 0.85)',
+                              color: '#f8fafc',
                               fontSize: 12,
                               outline: 'none'
                             }}
                           />
                         )}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                           {visible.slice(0, 30).map((it) => {
                             const alreadyIn = inWaveIds.has(it.videoId);
                             return (
@@ -7344,11 +7371,15 @@ export default function MiSenal1() {
                                   display: 'flex',
                                   alignItems: 'center',
                                   justifyContent: 'space-between',
-                                  gap: 8,
-                                  padding: '5px 7px',
-                                  borderRadius: 10,
-                                  background: 'rgba(255, 255, 255, 0.65)',
-                                  border: '1px solid rgba(148, 163, 184, 0.18)'
+                                  gap: 10,
+                                  padding: '7px 8px',
+                                  borderRadius: 12,
+                                  background: alreadyIn
+                                    ? 'rgba(16, 185, 129, 0.10)'
+                                    : 'rgba(255, 255, 255, 0.05)',
+                                  border: alreadyIn
+                                    ? '1px solid rgba(16, 185, 129, 0.32)'
+                                    : '1px solid rgba(255, 255, 255, 0.08)'
                                 }}
                               >
                                 <img
@@ -7356,19 +7387,20 @@ export default function MiSenal1() {
                                   alt=""
                                   loading="lazy"
                                   style={{
-                                    width: 44,
-                                    height: 28,
-                                    borderRadius: 6,
+                                    width: 52,
+                                    height: 32,
+                                    borderRadius: 8,
                                     objectFit: 'cover',
-                                    flexShrink: 0
+                                    flexShrink: 0,
+                                    border: '1px solid rgba(255,255,255,0.12)'
                                   }}
                                 />
                                 <div style={{ flex: 1, minWidth: 0 }}>
                                   <div
                                     style={{
-                                      fontSize: 12,
+                                      fontSize: 12.2,
                                       fontWeight: 700,
-                                      color: '#0f172a',
+                                      color: '#f8fafc',
                                       whiteSpace: 'nowrap',
                                       overflow: 'hidden',
                                       textOverflow: 'ellipsis'
@@ -7378,11 +7410,12 @@ export default function MiSenal1() {
                                   </div>
                                   <div
                                     style={{
-                                      fontSize: 10.5,
-                                      color: '#64748b',
+                                      fontSize: 10.8,
+                                      color: '#94a3b8',
                                       whiteSpace: 'nowrap',
                                       overflow: 'hidden',
-                                      textOverflow: 'ellipsis'
+                                      textOverflow: 'ellipsis',
+                                      marginTop: 1
                                     }}
                                   >
                                     {it.author}
@@ -7392,12 +7425,14 @@ export default function MiSenal1() {
                                   type="button"
                                   disabled={alreadyIn}
                                   onClick={() => {
+                                    const sigState = useSignalStore.getState();
+                                    const insertAfterIdx = Math.max(0, sigState.currentBlockIndex ?? 0);
                                     const newBlk: ScheduleBlock = {
-                                      id: `mylist-add-${it.videoId}-${Date.now()}`,
-                                      position: activeSignal?.schedule?.length || 0,
+                                      id: `mylist-next-${it.videoId}-${Date.now()}`,
+                                      position: insertAfterIdx + 1,
                                       startOffsetSec: 0,
                                       durationSec: 260,
-                                      topic: 'Mis Listas',
+                                      topic: 'A continuación · Mis Listas',
                                       contentItem: {
                                         id: it.videoId,
                                         provider: 'youtube',
@@ -7411,23 +7446,26 @@ export default function MiSenal1() {
                                         durationSec: 260
                                       } as any
                                     };
-                                    handleAddBlockToSignal(newBlk);
-                                    setCuratedToast(`✓ Sumado desde Mis Listas: ${it.title}`);
+                                    sigState.insert(newBlk, insertAfterIdx);
+                                    setCuratedToast(`⏭️ A continuación en tu onda: ${it.title}`);
                                   }}
                                   style={{
-                                    border: 'none',
+                                    border: alreadyIn ? '1px solid rgba(52, 211, 153, 0.4)' : 'none',
                                     borderRadius: 999,
-                                    padding: '4px 10px',
+                                    padding: '5px 11px',
                                     fontSize: 11,
                                     fontWeight: 700,
                                     cursor: alreadyIn ? 'default' : 'pointer',
-                                    background: alreadyIn ? 'rgba(22, 163, 74, 0.14)' : '#0284c7',
-                                    color: alreadyIn ? '#15803d' : '#ffffff',
+                                    background: alreadyIn
+                                      ? 'rgba(16, 185, 129, 0.16)'
+                                      : 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+                                    color: alreadyIn ? '#6ee7b7' : '#ffffff',
+                                    boxShadow: alreadyIn ? 'none' : '0 3px 10px rgba(14, 165, 233, 0.3)',
                                     flexShrink: 0,
                                     whiteSpace: 'nowrap'
                                   }}
                                 >
-                                  {alreadyIn ? '✓ En tu onda' : '+ Sumar'}
+                                  {alreadyIn ? '✓ En tu onda' : '+ Siguiente'}
                                 </button>
                               </div>
                             );

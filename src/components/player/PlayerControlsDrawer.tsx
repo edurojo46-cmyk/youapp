@@ -398,6 +398,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [cutLooping, setCutLooping] = useState<boolean>(false);
   const [atlasCmdListening, setAtlasCmdListening] = useState<boolean>(false);
   const [atlasCmdBusy, setAtlasCmdBusy] = useState<boolean>(false);
+  const [showFloatingAtlasMic, setShowFloatingAtlasMic] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowFloatingAtlasMic(window.scrollY > 150);
+    };
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [atlasVoiceStatus, setAtlasVoiceStatus] = useState<{
     text: string;
     addedBlockId?: string;
@@ -3397,14 +3407,13 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             className={`yapp-pcd-atlas-voice-btn ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}
             onClick={handleToggleAtlasInPlayerVoice}
             disabled={atlasCmdBusy}
-            aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Pedirle a ATLAS por voz que agregue un tema o video a tu señal'}
-            title='Hablar con ATLAS mientras mirás (ej: "agregame un tema de Queen")'
+            aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS Voz'}
+            title='Hablar con ATLAS (ej: "tirame 3 de Charly", "bajá un cambio", "¿qué suena?")'
           >
-            <svg className="yapp-pcd-atlas-arcs" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-              <path d="M8 10 C4.5 13.5 4.5 18.5 8 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-              <path d="M24 10 C27.5 13.5 27.5 18.5 24 22" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" />
-            </svg>
-            <Mic size={12} strokeWidth={2.4} />
+            <Mic size={13} strokeWidth={2.5} />
+            <span className="yapp-pcd-atlas-label">
+              {atlasCmdListening ? 'Escuchando' : atlasCmdBusy ? 'ATLAS…' : 'ATLAS'}
+            </span>
           </button>
 
           <div className="yapp-pcd-mic-wrap">
@@ -3473,6 +3482,20 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           )}
         </div>
       </div>
+
+      {(showFloatingAtlasMic || atlasCmdListening || atlasCmdBusy) && (
+        <button
+          type="button"
+          className={`yapp-pcd-atlas-fab ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}
+          onClick={handleToggleAtlasInPlayerVoice}
+          disabled={atlasCmdBusy}
+          aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS Voz'}
+          title='Hablar con ATLAS (ej: "tirame 3 ondas", "dame 2 de Charly y 2 de Pugliese")'
+        >
+          <Mic size={16} strokeWidth={2.4} />
+          <span>{atlasCmdListening ? 'Escuchando…' : atlasCmdBusy ? 'ATLAS…' : 'ATLAS'}</span>
+        </button>
+      )}
 
       <BackgroundAudioInlineBar />
 
@@ -3911,27 +3934,30 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           display: inline-flex;
           align-items: center;
           justify-content: center;
-          width: 28px;
-          height: 28px;
-          padding: 0;
+          gap: 5px;
+          height: 29px;
+          padding: 0 10px;
           border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.52);
-          background: radial-gradient(circle at 35% 30%, rgba(56, 189, 248, 0.36), rgba(14, 165, 233, 0.14));
-          color: #7dd3fc;
+          border: 1px solid rgba(100, 210, 255, 0.58);
+          background: linear-gradient(135deg, rgba(14, 165, 233, 0.34), rgba(56, 189, 248, 0.16));
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
           cursor: pointer;
           box-shadow: 0 0 12px rgba(56, 189, 248, 0.34);
           transition: transform 0.15s ease, box-shadow 0.18s ease, border-color 0.18s ease;
         }
         .yapp-pcd-atlas-voice-btn:hover {
-          transform: scale(1.08);
+          transform: scale(1.05);
           color: #ffffff;
-          border-color: rgba(186, 230, 253, 0.85);
-          box-shadow: 0 0 16px rgba(56, 189, 248, 0.58);
+          border-color: rgba(186, 230, 253, 0.9);
+          box-shadow: 0 0 16px rgba(56, 189, 248, 0.62);
         }
         .yapp-pcd-atlas-voice-btn.is-listening {
           color: #ffffff;
           border-color: rgba(255, 90, 82, 0.9);
-          background: rgba(255, 59, 48, 0.36);
+          background: rgba(255, 59, 48, 0.42);
           box-shadow: 0 0 0 3px rgba(255, 59, 48, 0.28), 0 0 16px rgba(255, 59, 48, 0.62);
           animation: yappPcdMicPulse 1s ease-in-out infinite;
         }
@@ -3939,16 +3965,53 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           border-color: rgba(56, 189, 248, 0.95);
           box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
         }
-        .yapp-pcd-atlas-arcs {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          pointer-events: none;
+        .yapp-pcd-atlas-label {
+          line-height: 1;
+          white-space: nowrap;
+        }
+        .yapp-pcd-atlas-fab {
+          position: fixed;
+          right: 16px;
+          bottom: max(18px, env(safe-area-inset-bottom, 18px));
+          z-index: 960;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          height: 44px;
+          padding: 0 16px;
+          border-radius: 999px;
+          border: 1.5px solid rgba(125, 211, 252, 0.72);
+          background: rgba(8, 18, 38, 0.88);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
+          color: #f0f9ff;
+          font-size: 13px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+          cursor: pointer;
+          box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), 0 0 18px rgba(56, 189, 248, 0.42);
+          transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+        }
+        .yapp-pcd-atlas-fab:hover {
+          transform: translateY(-2px) scale(1.03);
+          border-color: #bae6fd;
+          box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 24px rgba(56, 189, 248, 0.68);
+        }
+        .yapp-pcd-atlas-fab.is-listening {
+          border-color: rgba(255, 90, 82, 0.95);
+          background: rgba(185, 28, 28, 0.92);
+          box-shadow: 0 0 0 4px rgba(255, 59, 48, 0.28), 0 10px 28px rgba(239, 68, 68, 0.55);
+          animation: yappPcdMicPulse 1s ease-in-out infinite;
+        }
+        .yapp-pcd-atlas-fab.is-busy {
+          border-color: rgba(56, 189, 248, 0.95);
+          box-shadow: 0 10px 28px rgba(14, 165, 233, 0.55);
         }
         @media (max-width: 768px) {
           .yapp-pcd-atlas-voice-btn {
-            display: none !important;
+            height: 27px;
+            padding: 0 8px;
+            font-size: 10.5px;
           }
         }
         .yapp-pcd-voice-banner {

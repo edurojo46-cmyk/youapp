@@ -11,9 +11,14 @@ import {
 interface WaveThoughtPlayerCardProps {
   block: ScheduleBlock;
   onComplete: () => void;
+  actionLabel?: string;
 }
 
-export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ block, onComplete }) => {
+export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({
+  block,
+  onComplete,
+  actionLabel = 'Siguiente'
+}) => {
   const data = getWaveThoughtData(block);
   const [progress, setProgress] = useState(0);
   const completedRef = useRef(false);
@@ -41,7 +46,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
 
     let fallbackTimer = window.setTimeout(finishOnce, totalMs);
 
-    if (data.speakWithAntonia && data.text) {
+    if (data.speakWithAntonia && (data.text || data.dedicatedTo)) {
       // Dar margen extra por si la frase tarda unos segundos más en leerse
       window.clearTimeout(fallbackTimer);
       fallbackTimer = window.setTimeout(finishOnce, Math.max(totalMs, 18000));
@@ -74,6 +79,9 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
   const effectiveAccentColor = photoUrl ? '#fde68a' : template.accentColor;
   const effectiveBorderColor = photoUrl ? 'rgba(255, 255, 255, 0.32)' : template.borderColor;
 
+  const hasText = Boolean(text && text.trim().length > 0);
+  const photoOnly = Boolean(photoUrl && !hasText);
+
   return (
     <div
       style={{
@@ -99,16 +107,17 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
         style={{
           position: 'relative',
           width: 'min(92%, 640px)',
+          minHeight: photoOnly ? '260px' : undefined,
           borderRadius: '22px',
           background: template.background,
           border: `1px solid ${effectiveBorderColor}`,
           boxShadow: '0 22px 54px rgba(0, 0, 0, 0.58)',
-          padding: '26px 24px 24px',
+          padding: photoOnly ? '20px 20px 18px' : '26px 24px 24px',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: 'center'
+          justifyContent: photoOnly ? 'space-between' : 'center'
         }}
       >
         {photoUrl && (
@@ -130,8 +139,9 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
               style={{
                 position: 'absolute',
                 inset: 0,
-                background:
-                  'linear-gradient(180deg, rgba(2, 6, 23, 0.42) 0%, rgba(2, 6, 23, 0.68) 55%, rgba(2, 6, 23, 0.84) 100%)',
+                background: photoOnly
+                  ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.16) 0%, rgba(2, 6, 23, 0.12) 55%, rgba(2, 6, 23, 0.54) 100%)'
+                  : 'linear-gradient(180deg, rgba(2, 6, 23, 0.42) 0%, rgba(2, 6, 23, 0.68) 55%, rgba(2, 6, 23, 0.84) 100%)',
                 zIndex: 1
               }}
             />
@@ -153,39 +163,41 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
             fontSize: '11px',
             fontWeight: 800,
             letterSpacing: '0.08em',
-            marginBottom: '14px'
+            marginBottom: photoOnly ? 0 : '14px'
           }}
         >
           {dedicatedTo ? <Gift size={13} /> : <Sparkles size={12} />}
           <span>{dedicatedTo ? `ONDA DEDICADA · PARA ${dedicatedTo.toUpperCase()}` : 'TU ONDA EN ESCRITA'}</span>
         </div>
 
-        <blockquote
-          style={{
-            position: 'relative',
-            zIndex: 2,
-            margin: 0,
-            maxWidth: '580px',
-            color: effectiveTextColor,
-            fontFamily: template.fontFamily,
-            fontSize: text.length > 100 ? 'clamp(17px, 2.7vw, 24px)' : 'clamp(20px, 3.4vw, 30px)',
-            fontWeight: 700,
-            lineHeight: 1.32,
-            textShadow: photoUrl
-              ? '0 2px 20px rgba(0, 0, 0, 0.82)'
-              : template.id === 'papel'
-                ? 'none'
-                : '0 2px 18px rgba(0, 0, 0, 0.35)'
-          }}
-        >
-          «{text}»
-        </blockquote>
+        {hasText && (
+          <blockquote
+            style={{
+              position: 'relative',
+              zIndex: 2,
+              margin: 0,
+              maxWidth: '580px',
+              color: effectiveTextColor,
+              fontFamily: template.fontFamily,
+              fontSize: text.length > 100 ? 'clamp(17px, 2.7vw, 24px)' : 'clamp(20px, 3.4vw, 30px)',
+              fontWeight: 700,
+              lineHeight: 1.32,
+              textShadow: photoUrl
+                ? '0 2px 20px rgba(0, 0, 0, 0.82)'
+                : template.id === 'papel'
+                  ? 'none'
+                  : '0 2px 18px rgba(0, 0, 0, 0.35)'
+            }}
+          >
+            «{text}»
+          </blockquote>
+        )}
 
         <div
           style={{
             position: 'relative',
             zIndex: 2,
-            marginTop: '14px',
+            marginTop: photoOnly ? 0 : '14px',
             fontSize: '13px',
             fontWeight: 700,
             color: effectiveAccentColor,
@@ -223,7 +235,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
           cursor: 'pointer'
         }}
       >
-        <span>Siguiente</span>
+        <span>{actionLabel}</span>
         <SkipForward size={13} />
       </button>
 

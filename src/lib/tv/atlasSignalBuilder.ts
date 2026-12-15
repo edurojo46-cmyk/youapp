@@ -3639,11 +3639,11 @@ function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
   for (const blk of schedule) {
     if (isWaveThoughtBlock(blk)) {
       const d = getWaveThoughtData(blk);
-      if (d && d.text) {
+      if (d && (d.text || d.photoUrl)) {
         const photoRef = compactWavePhotoRef(d.photoUrl);
         items.push({
           p: ytPos,
-          t: d.text.slice(0, 140),
+          t: (d.text || '').slice(0, 140),
           k: d.template.id,
           a: d.authorName.slice(0, 32),
           s: d.speakWithAntonia ? 1 : 0,
@@ -3684,11 +3684,16 @@ function decodeWaveThoughtsParam(
     const parsed = JSON.parse(json);
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((x) => x && typeof x.t === 'string' && x.t.trim().length > 0)
+      .filter(
+        (x) =>
+          x &&
+          ((typeof x.t === 'string' && x.t.trim().length > 0) ||
+            (typeof x.i === 'string' && x.i.trim().length > 0))
+      )
       .slice(0, 3)
       .map((x) => ({
         p: Math.max(0, Math.min(20, Number(x.p || 0))),
-        t: String(x.t).trim().slice(0, 140),
+        t: typeof x.t === 'string' ? x.t.trim().slice(0, 140) : '',
         k: (x.k || 'vinilo') as WaveThoughtTemplateId,
         a: String(x.a || 'Creador YOUAPP').trim().slice(0, 32),
         s: x.s === 0 ? 0 : 1,

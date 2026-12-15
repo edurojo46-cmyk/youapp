@@ -92,7 +92,10 @@ export function getWaveThoughtData(block?: ScheduleBlock | null): {
   const dedicatedTo = String(ci.dedicatedTo || '').trim() || undefined;
   const photoUrl = String(ci.thoughtPhotoUrl || ci.thumbnailUrl || '').trim() || undefined;
   return {
-    text: String(ci.title || block.topic || '').trim(),
+    text:
+      typeof ci.title === 'string'
+        ? ci.title.trim()
+        : String(block.topic || '').trim(),
     authorName: String(ci.channelTitle || ci.channelName || 'Creador YOUAPP').trim(),
     dedicatedTo,
     photoUrl,
@@ -116,14 +119,21 @@ export function buildWaveThoughtBlock(params: {
   const cleanDedicatedTo = String(params.dedicatedTo || '').trim().slice(0, 40) || undefined;
   const cleanPhotoUrl = String(params.photoUrl || '').trim() || undefined;
   const id = `thought-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const durationSec = params.speakWithAntonia ? 11 : 8;
+  const hasSpokenContent = Boolean(cleanText || cleanDedicatedTo);
+  const effectiveSpeak = Boolean(params.speakWithAntonia && hasSpokenContent);
+  const durationSec = effectiveSpeak ? 11 : 8;
+  const fallbackTopic = cleanDedicatedTo
+    ? cleanText
+      ? `Para ${cleanDedicatedTo}: ${cleanText}`
+      : `Para ${cleanDedicatedTo} · Foto`
+    : cleanText || 'Foto en tu Onda';
 
   return {
     id,
     position: params.position,
     startOffsetSec: 0,
     durationSec,
-    topic: cleanDedicatedTo ? `Para ${cleanDedicatedTo}: ${cleanText}` : cleanText,
+    topic: fallbackTopic,
     role: params.position === 0 ? 'apertura' : 'context',
     contentItem: {
       id,
@@ -143,7 +153,7 @@ export function buildWaveThoughtBlock(params: {
       thoughtTemplateId: params.templateId,
       thoughtPhotoUrl: cleanPhotoUrl,
       dedicatedTo: cleanDedicatedTo,
-      speakWithAntonia: Boolean(params.speakWithAntonia)
+      speakWithAntonia: effectiveSpeak
     } as any
   };
 }

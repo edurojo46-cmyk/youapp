@@ -5053,7 +5053,26 @@ export default function MiSenal1() {
                         {isThoughtNow && (
                           <WaveThoughtPlayerCard
                             block={currentBlock}
-                            onComplete={handleVideoEndedWithContinuousMode}
+                            actionLabel={
+                              mediaBlock && lastMediaBlockRef.current?.id === mediaBlock.id
+                                ? 'Volver al video'
+                                : 'Siguiente'
+                            }
+                            onComplete={() => {
+                              const ps = usePlayerStore.getState();
+                              const trackAlreadyEnded =
+                                ps.playbackState === 'ended' ||
+                                (ps.duration > 10 && ps.currentTime >= ps.duration - 2);
+                              if (
+                                mediaBlock &&
+                                lastMediaBlockRef.current?.id === mediaBlock.id &&
+                                !trackAlreadyEnded
+                              ) {
+                                jumpTo(mediaBlock.id);
+                              } else {
+                                handleVideoEndedWithContinuousMode();
+                              }
+                            }}
                           />
                         )}
                       </>

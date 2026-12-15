@@ -63,13 +63,15 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
     }
   };
 
+  const canSubmit = (Boolean(trimmed) || Boolean(photoUrl)) && !photoUploading;
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmed || photoUploading) return;
+    if (!canSubmit) return;
     onSubmit({
       text: trimmed,
       templateId,
-      speakWithAntonia,
+      speakWithAntonia: Boolean(speakWithAntonia && (trimmed || isDedicate)),
       dedicatedTo: isDedicate ? cleanRecipient || 'vos' : undefined,
       photoUrl: photoUrl || undefined,
       shareNow: isDedicate
@@ -191,8 +193,9 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
                 style={{
                   position: 'absolute',
                   inset: 0,
-                  background:
-                    'linear-gradient(180deg, rgba(2, 6, 23, 0.45) 0%, rgba(2, 6, 23, 0.72) 60%, rgba(2, 6, 23, 0.85) 100%)',
+                  background: trimmed
+                    ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.45) 0%, rgba(2, 6, 23, 0.72) 60%, rgba(2, 6, 23, 0.85) 100%)'
+                    : 'linear-gradient(180deg, rgba(2, 6, 23, 0.14) 0%, rgba(2, 6, 23, 0.22) 60%, rgba(2, 6, 23, 0.56) 100%)',
                   zIndex: 1
                 }}
               />
@@ -216,26 +219,28 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
               🎁 ONDA DEDICADA · PARA {(cleanRecipient || 'VOS').toUpperCase()}
             </span>
           )}
-          <p
-            style={{
-              position: 'relative',
-              zIndex: 2,
-              margin: 0,
-              color: photoUrl ? '#f8fafc' : tpl.textColor,
-              fontFamily: tpl.fontFamily,
-              fontSize: trimmed.length > 95 ? '16px' : '19px',
-              fontWeight: 700,
-              lineHeight: 1.35,
-              wordBreak: 'break-word',
-              textShadow: photoUrl ? '0 2px 14px rgba(0,0,0,0.75)' : 'none'
-            }}
-          >
-            {trimmed
-              ? `«${trimmed}»`
-              : isDedicate
-                ? '«Armé esta Onda pensando en vos. Subí el volumen y disfrutala…»'
-                : '«Escribí un pensamiento, recuerdo o dedicatoria para tu Onda…»'}
-          </p>
+          {(trimmed || !photoUrl) && (
+            <p
+              style={{
+                position: 'relative',
+                zIndex: 2,
+                margin: 0,
+                color: photoUrl ? '#f8fafc' : tpl.textColor,
+                fontFamily: tpl.fontFamily,
+                fontSize: trimmed.length > 95 ? '16px' : '19px',
+                fontWeight: 700,
+                lineHeight: 1.35,
+                wordBreak: 'break-word',
+                textShadow: photoUrl ? '0 2px 14px rgba(0,0,0,0.75)' : 'none'
+              }}
+            >
+              {trimmed
+                ? `«${trimmed}»`
+                : isDedicate
+                  ? '«Armé esta Onda pensando en vos. Subí el volumen y disfrutala…»'
+                  : '«Escribí un pensamiento, recuerdo o dedicatoria para tu Onda…»'}
+            </p>
+          )}
           <span
             style={{
               position: 'relative',
@@ -375,7 +380,11 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             rows={3}
             maxLength={180}
             autoFocus
-            placeholder="Ej: Este tema lo escuchábamos con mi viejo en la ruta. Subí el volumen para el que viene…"
+            placeholder={
+              photoUrl
+                ? 'Mensaje opcional (podés subir solo la foto si querés)…'
+                : 'Ej: Este tema lo escuchábamos con mi viejo en la ruta. Subí el volumen para el que viene…'
+            }
             style={{
               width: '100%',
               boxSizing: 'border-box',
@@ -442,20 +451,20 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
           </button>
           <button
             type="submit"
-            disabled={!trimmed}
+            disabled={!canSubmit}
             style={{
               padding: '9px 18px',
               borderRadius: 999,
               border: 'none',
-              background: trimmed
+              background: canSubmit
                 ? isDedicate
                   ? 'linear-gradient(135deg, #d97706, #fbbf24)'
                   : 'linear-gradient(135deg, #0284c7, #38bdf8)'
                 : 'rgba(100,116,139,0.35)',
-              color: isDedicate && trimmed ? '#0f172a' : '#ffffff',
+              color: isDedicate && canSubmit ? '#0f172a' : '#ffffff',
               fontSize: '12.5px',
               fontWeight: 750,
-              cursor: trimmed ? 'pointer' : 'not-allowed'
+              cursor: canSubmit ? 'pointer' : 'not-allowed'
             }}
           >
             {isDedicate ? '🎁 Crear y compartir Onda Dedicada' : 'Insertar en mi Onda'}

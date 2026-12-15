@@ -3160,10 +3160,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       <AppleMiniProgressStrip />
 
       <div className="yapp-pcd-bar">
-        {!isOpen && (
-          <button
-            type="button"
-            className="yapp-pcd-share-arrow-btn"
+        <div className="yapp-pcd-left-group">
+          {!isOpen && (
+            <button
+              type="button"
+              className="yapp-pcd-share-arrow-btn"
             onClick={() => {
               const st = usePlayerStore.getState();
               const blk = st.currentBlock;
@@ -3231,6 +3232,54 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             <span>Editar</span>
           </button>
         )}
+          <div className="yapp-pcd-mic-wrap">
+            <button
+              type="button"
+              className={`yapp-pcd-mic-btn ${micRecording ? 'is-rec' : ''} ${pendingVoice ? 'is-ready' : ''} ${micPlayingPreview ? 'is-playing' : ''}`}
+              onClick={() => void handleToggleQuickMic()}
+              disabled={micUploading}
+              aria-label={
+                micRecording
+                  ? 'Detener grabación de voz'
+                  : pendingVoice
+                    ? 'Escuchar mensaje de voz guardado para compartir'
+                    : 'Grabar mensaje de voz para cuando compartas este video'
+              }
+              title={
+                micRecording
+                  ? 'Tocá para terminar (máx. 30 s)'
+                  : pendingVoice
+                    ? `Mensaje de voz listo (${pendingVoice.seconds}s) · se enviará al compartir`
+                    : 'Grabar mensaje de voz (se escucha al compartir)'
+              }
+            >
+              {micRecording ? (
+                <>
+                  <span className="yapp-pcd-mic-dot" aria-hidden="true" />
+                  <span className="yapp-pcd-mic-time">
+                    0:{String(micSeconds).padStart(2, '0')}
+                  </span>
+                  <Square size={9} fill="currentColor" />
+                </>
+              ) : micUploading ? (
+                <span className="yapp-pcd-mic-time">…</span>
+              ) : (
+                <Mic size={15} strokeWidth={2.1} />
+              )}
+            </button>
+            {pendingVoice && !micRecording && !micUploading && (
+              <button
+                type="button"
+                className="yapp-pcd-mic-clear"
+                onClick={handleClearQuickMic}
+                aria-label="Quitar mensaje de voz"
+                title="Quitar mensaje de voz"
+              >
+                <X size={10} strokeWidth={2.6} />
+              </button>
+            )}
+          </div>
+        </div>
 
         {/* PERILLA DESLIZABLE DE CRISTAL ÚNICA: Tap = Barra · Izquierda (←) = Tráiler / Resumen · Derecha (→) = x3 */}
         {handleVariant === 'white-dot' ? (
@@ -3415,54 +3464,6 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               {atlasCmdListening ? 'Escuchando' : atlasCmdBusy ? 'ATLAS…' : 'ATLAS'}
             </span>
           </button>
-
-          <div className="yapp-pcd-mic-wrap">
-            <button
-              type="button"
-              className={`yapp-pcd-mic-btn ${micRecording ? 'is-rec' : ''} ${pendingVoice ? 'is-ready' : ''} ${micPlayingPreview ? 'is-playing' : ''}`}
-              onClick={() => void handleToggleQuickMic()}
-              disabled={micUploading}
-              aria-label={
-                micRecording
-                  ? 'Detener grabación de voz'
-                  : pendingVoice
-                    ? 'Escuchar mensaje de voz guardado para compartir'
-                    : 'Grabar mensaje de voz para cuando compartas este video'
-              }
-              title={
-                micRecording
-                  ? 'Tocá para terminar (máx. 30 s)'
-                  : pendingVoice
-                    ? `Mensaje de voz listo (${pendingVoice.seconds}s) · se enviará al compartir`
-                    : 'Grabar mensaje de voz (se escucha al compartir)'
-              }
-            >
-              {micRecording ? (
-                <>
-                  <span className="yapp-pcd-mic-dot" aria-hidden="true" />
-                  <span className="yapp-pcd-mic-time">
-                    0:{String(micSeconds).padStart(2, '0')}
-                  </span>
-                  <Square size={9} fill="currentColor" />
-                </>
-              ) : micUploading ? (
-                <span className="yapp-pcd-mic-time">…</span>
-              ) : (
-                <Mic size={15} strokeWidth={2.1} />
-              )}
-            </button>
-            {pendingVoice && !micRecording && !micUploading && (
-              <button
-                type="button"
-                className="yapp-pcd-mic-clear"
-                onClick={handleClearQuickMic}
-                aria-label="Quitar mensaje de voz"
-                title="Quitar mensaje de voz"
-              >
-                <X size={10} strokeWidth={2.6} />
-              </button>
-            )}
-          </div>
 
           {quickSaveItem && (
             <button
@@ -3654,11 +3655,16 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           padding: 5px 10px 6px;
           box-sizing: border-box;
         }
-        .yapp-pcd-share-arrow-btn {
+        .yapp-pcd-left-group {
           position: absolute;
           left: 10px;
-          top: 50%;
-          transform: translateY(-50%);
+          z-index: 2;
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+        }
+        .yapp-pcd-share-arrow-btn {
+          position: relative;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -3679,7 +3685,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           border-color: rgba(255, 255, 255, 0.42);
         }
         .yapp-pcd-share-arrow-btn:active {
-          transform: translateY(-50%) scale(0.92);
+          transform: scale(0.92);
         }
         .yapp-pcd-white-btn {
           display: inline-flex;
@@ -4154,8 +4160,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           white-space: nowrap;
         }
         .yapp-pcd-edit-btn {
-          position: absolute;
-          left: 12px;
+          position: relative;
           z-index: 2;
           display: inline-flex;
           align-items: center;

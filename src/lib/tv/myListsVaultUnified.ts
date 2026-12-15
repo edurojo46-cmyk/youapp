@@ -74,14 +74,22 @@ export function buildSavedMusicSignalPayload(
 }
 
 /**
- * Reúne todos los temas y videos guardados del usuario (Música + Mis Listas)
- * deduplicados por videoId para lanzarlos por voz con "poneme mis favoritos".
+ * Devuelve todos los temas y videos guardados del usuario (Música + Mis Listas)
+ * deduplicados por videoId para mostrarlos en el selector rápido o lanzarlos por voz.
  */
-export function buildFavoritesVoiceSignal(
-  playlistName = 'Mis Favoritos · YOUAPP'
-): { sigId: string; signal: Record<string, unknown>; count: number } | null {
+export function collectSavedVaultItems(): Array<{
+  videoId: string;
+  title: string;
+  author: string;
+  thumbnailUrl: string;
+}> {
   const seen = new Set<string>();
-  const collected: SavedMusicItemInput[] = [];
+  const collected: Array<{
+    videoId: string;
+    title: string;
+    author: string;
+    thumbnailUrl: string;
+  }> = [];
 
   try {
     const ws = loadYouMusicWorkspace();
@@ -121,6 +129,17 @@ export function buildFavoritesVoiceSignal(
     // ignore
   }
 
+  return collected;
+}
+
+/**
+ * Reúne todos los temas y videos guardados del usuario (Música + Mis Listas)
+ * deduplicados por videoId para lanzarlos por voz con "poneme mis favoritos".
+ */
+export function buildFavoritesVoiceSignal(
+  playlistName = 'Mis Favoritos · YOUAPP'
+): { sigId: string; signal: Record<string, unknown>; count: number } | null {
+  const collected = collectSavedVaultItems();
   if (collected.length === 0) return null;
   const built = buildSavedMusicSignalPayload(collected, undefined, playlistName);
   if (!built) return null;

@@ -121,6 +121,7 @@ import {
 import { TvUserSessionMenu } from '../components/tv/TvUserSessionMenu';
 import { useYouAppPlayerUser } from '../lib/tv/youappPlayerUserIdentity';
 import { useAtlasAuthStore } from '../store/atlas/atlasAuthStore';
+import { collectSavedVaultItems } from '../lib/tv/myListsVaultUnified';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { shareContentUniversal } from '../components/ui/GlobalShareSheet';
 import { SignalAssociatedRepeatersRail } from '../components/tv/SignalAssociatedRepeatersRail';
@@ -515,6 +516,8 @@ function buildSignalScheduleByProfile(
 export default function MiSenal1() {
   const navigate = useNavigate();
   const authUser = useAtlasAuthStore((s) => s.user);
+  const [myListsPickerOpen, setMyListsPickerOpen] = useState(false);
+  const [myListsPickerFilter, setMyListsPickerFilter] = useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSignalParam = searchParams.get('signal') || '';
   const requestedChannelsParam = searchParams.get('channels') || '';
@@ -7245,6 +7248,197 @@ export default function MiSenal1() {
                 )}
               </div>
             )}
+
+            {/* ACCESO RÁPIDO 1 TOQUE: INTERCALAR TEMAS DE MIS LISTAS EN LA ONDA ACTUAL SIN CORTAR LA MÚSICA */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 4 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMyListsPickerOpen((v) => !v);
+                    setMyListsPickerFilter('');
+                  }}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 6,
+                    padding: '5px 12px',
+                    borderRadius: 999,
+                    border: myListsPickerOpen
+                      ? '1px solid rgba(56, 189, 248, 0.55)'
+                      : '1px solid rgba(148, 163, 184, 0.25)',
+                    background: myListsPickerOpen
+                      ? 'rgba(56, 189, 248, 0.14)'
+                      : 'rgba(118, 118, 128, 0.10)',
+                    color: myListsPickerOpen ? '#0284c7' : 'inherit',
+                    fontSize: 11.5,
+                    fontWeight: 700,
+                    cursor: 'pointer'
+                  }}
+                >
+                  <BookmarkPlus size={12} />
+                  <span>{myListsPickerOpen ? 'Cerrar Mis Listas ▴' : 'Sumar de Mis Listas ▾'}</span>
+                </button>
+              </div>
+
+              {myListsPickerOpen && (() => {
+                const allSaved = collectSavedVaultItems();
+                const inWaveIds = new Set(
+                  (activeSignal?.schedule || []).map((b) =>
+                    String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim()
+                  )
+                );
+                const q = myListsPickerFilter.trim().toLowerCase();
+                const visible = q
+                  ? allSaved.filter(
+                      (it) =>
+                        it.title.toLowerCase().includes(q) || it.author.toLowerCase().includes(q)
+                    )
+                  : allSaved;
+
+                return (
+                  <div
+                    style={{
+                      padding: '10px 11px',
+                      borderRadius: 14,
+                      background: 'rgba(15, 23, 42, 0.06)',
+                      border: '1px solid rgba(148, 163, 184, 0.24)',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      maxHeight: 260,
+                      overflowY: 'auto'
+                    }}
+                  >
+                    {allSaved.length === 0 ? (
+                      <div style={{ fontSize: 12, opacity: 0.75, padding: '4px 2px' }}>
+                        Todavía no guardaste temas en Mis Listas. Tocá el marcador 🔖 en cualquier canción para guardarla.
+                      </div>
+                    ) : (
+                      <>
+                        {allSaved.length > 5 && (
+                          <input
+                            type="text"
+                            value={myListsPickerFilter}
+                            onChange={(e) => setMyListsPickerFilter(e.target.value)}
+                            placeholder="Filtrar tus temas guardados…"
+                            style={{
+                              width: '100%',
+                              padding: '6px 10px',
+                              borderRadius: 999,
+                              border: '1px solid rgba(148, 163, 184, 0.3)',
+                              background: 'rgba(255, 255, 255, 0.85)',
+                              color: '#0f172a',
+                              fontSize: 12,
+                              outline: 'none'
+                            }}
+                          />
+                        )}
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                          {visible.slice(0, 30).map((it) => {
+                            const alreadyIn = inWaveIds.has(it.videoId);
+                            return (
+                              <div
+                                key={it.videoId}
+                                style={{
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8,
+                                  padding: '5px 7px',
+                                  borderRadius: 10,
+                                  background: 'rgba(255, 255, 255, 0.65)',
+                                  border: '1px solid rgba(148, 163, 184, 0.18)'
+                                }}
+                              >
+                                <img
+                                  src={it.thumbnailUrl}
+                                  alt=""
+                                  loading="lazy"
+                                  style={{
+                                    width: 44,
+                                    height: 28,
+                                    borderRadius: 6,
+                                    objectFit: 'cover',
+                                    flexShrink: 0
+                                  }}
+                                />
+                                <div style={{ flex: 1, minWidth: 0 }}>
+                                  <div
+                                    style={{
+                                      fontSize: 12,
+                                      fontWeight: 700,
+                                      color: '#0f172a',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis'
+                                    }}
+                                  >
+                                    {it.title}
+                                  </div>
+                                  <div
+                                    style={{
+                                      fontSize: 10.5,
+                                      color: '#64748b',
+                                      whiteSpace: 'nowrap',
+                                      overflow: 'hidden',
+                                      textOverflow: 'ellipsis'
+                                    }}
+                                  >
+                                    {it.author}
+                                  </div>
+                                </div>
+                                <button
+                                  type="button"
+                                  disabled={alreadyIn}
+                                  onClick={() => {
+                                    const newBlk: ScheduleBlock = {
+                                      id: `mylist-add-${it.videoId}-${Date.now()}`,
+                                      position: activeSignal?.schedule?.length || 0,
+                                      startOffsetSec: 0,
+                                      durationSec: 260,
+                                      topic: 'Mis Listas',
+                                      contentItem: {
+                                        id: it.videoId,
+                                        provider: 'youtube',
+                                        providerId: it.videoId,
+                                        type: 'video',
+                                        title: it.title,
+                                        channelTitle: it.author,
+                                        channelName: it.author,
+                                        thumbnailUrl: it.thumbnailUrl,
+                                        videoUrl: `https://www.youtube.com/watch?v=${it.videoId}`,
+                                        durationSec: 260
+                                      } as any
+                                    };
+                                    handleAddBlockToSignal(newBlk);
+                                    setCuratedToast(`✓ Sumado desde Mis Listas: ${it.title}`);
+                                  }}
+                                  style={{
+                                    border: 'none',
+                                    borderRadius: 999,
+                                    padding: '4px 10px',
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                    cursor: alreadyIn ? 'default' : 'pointer',
+                                    background: alreadyIn ? 'rgba(22, 163, 74, 0.14)' : '#0284c7',
+                                    color: alreadyIn ? '#15803d' : '#ffffff',
+                                    flexShrink: 0,
+                                    whiteSpace: 'nowrap'
+                                  }}
+                                >
+                                  {alreadyIn ? '✓ En tu onda' : '+ Sumar'}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
 
             <div className="ms-timeline-track">
               {(() => {

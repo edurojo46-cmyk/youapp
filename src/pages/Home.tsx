@@ -127,6 +127,7 @@ import {
   type AmbientSongIdentification
 } from '../lib/audio/atlasShazamAmbient';
 import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
+import { buildFavoritesVoiceSignal } from '../lib/tv/myListsVaultUnified';
 import {
   buildCuratedVaultSignal,
   matchVaultFromSpokenText
@@ -777,6 +778,76 @@ export default function Home() {
       ) {
         setAtlasVoiceBusy(false);
         void handleAmbientShazam();
+        return;
+      }
+
+      // BRIEFING COMPLETO EN 1 FRASE ("buen día atlas", "poneme al día", "resumen de la mañana", "mi briefing")
+      if (
+        /\b(buen\s+dia\s+atlas|buenos\s+dias\s+atlas|poneme\s+al\s+dia|resumen\s+de\s+la\s+manana|resumen\s+del\s+dia|mi\s+briefing|briefing\s+del\s+dia)\b/.test(
+          low
+        )
+      ) {
+        setAtlasTranscript('');
+        setAtlasReplyText('☀️ Armando tu briefing del día (clima, titulares y onda musical)…');
+        const hour = new Date().getHours();
+        const briefingMomento = hour < 12 ? 'manana' : hour < 19 ? 'tarde' : 'noche';
+        const briefingMood = hour < 12 ? 'luminoso' : hour < 19 ? 'fresco' : 'intimo';
+        const [weatherTxt, newsRes, moodSig] = await Promise.all([
+          fetchLiveWeatherVoiceAnswer('clima hoy').catch(() => ''),
+          fetchOutletHeadlinesForVoice(findNewsOutletById('infobae')).catch(() => null),
+          buildAtlasMood18dSignal(
+            buildMood18dIntentFromAi({
+              topic: hour < 12 ? 'Mañana con Alma' : hour < 19 ? 'Tarde en Movimiento' : 'Noche Serena',
+              momento: briefingMomento,
+              mood: briefingMood,
+              energia: hour < 12 ? 2 : 3
+            }),
+            12
+          ).catch(() => null)
+        ]);
+        const topHeadlines = (newsRes?.items || [])
+          .slice(0, 3)
+          .map((it, idx) => `${idx + 1}: ${it.title}`)
+          .join('. ');
+        const greeting = hour < 12 ? '¡Buen día!' : hour < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
+        const spokenBriefing = [
+          greeting,
+          weatherTxt ? weatherTxt.replace(/\s+/g, ' ').trim() : '',
+          topHeadlines ? `En los titulares de hoy: ${topHeadlines}.` : '',
+          moodSig?.schedule?.length ? 'Y ya te dejo sonando una onda ideal para acompañarte.' : ''
+        ]
+          .filter(Boolean)
+          .join(' ');
+        setAtlasReplyText(`☀️ ${spokenBriefing.slice(0, 220)}${spokenBriefing.length > 220 ? '…' : ''}`);
+        pushAtlasVoiceTurn('atlas', spokenBriefing);
+        await speakAtlasConversational(spokenBriefing);
+        if (moodSig?.schedule?.length) {
+          useSignalStore.getState().setSignal(moodSig, { saveToOwn: false });
+          navigate(`/misenal1?signal=${encodeURIComponent(moodSig.id)}&autoplay=1`);
+        }
+        return;
+      }
+
+      // CONTROL POR VOZ DE MIS LISTAS ("poneme mis favoritos", "poneme mis listas", "poneme lo que guardé")
+      if (
+        /\b((?:poneme|pone|escuchar|reproduci|abrime|abri|traeme)\s+(?:mis\s+favoritos|mis\s+listas|lo\s+que\s+guarde|mis\s+guardados|mi\s+musica\s+guardada|mis\s+temas\s+guardados)|mis\s+favoritos|lo\s+que\s+guarde)\b/.test(
+          low
+        )
+      ) {
+        const fav = buildFavoritesVoiceSignal('Mis Favoritos · YOUAPP');
+        if (!fav) {
+          const emptyMsg = 'Todavía no tenés temas guardados en Mis Listas. Tocá el marcador en cualquier canción para guardarla.';
+          setAtlasReplyText(`🔖 ${emptyMsg}`);
+          pushAtlasVoiceTurn('atlas', emptyMsg);
+          void speakAtlasConversational(emptyMsg);
+          return;
+        }
+        const okMsg = `Poniendo tus favoritos guardados. Ya están al aire.`;
+        setAtlasReplyText(`❤️ ${okMsg}`);
+        pushAtlasVoiceTurn('atlas', okMsg);
+        void speakAtlasConversational(okMsg);
+        useSignalStore.getState().setSignal(fav.signal as any, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(fav.sigId)}&autoplay=1`);
         return;
       }
 

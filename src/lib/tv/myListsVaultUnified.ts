@@ -4,7 +4,8 @@
 // - Construye señal reproducible directa para Mi Señal (/misenal1) sin pasar por /youmusic
 // ============================================================================
 
-import type { YouMusicWorkspace } from './youMusicPlaylistStore';
+import { loadYouMusicWorkspace, type YouMusicWorkspace } from './youMusicPlaylistStore';
+import { useYouAppStreamingStore } from '../../store/youapp/youappStreamingStore';
 
 export interface SavedMusicItemInput {
   videoId?: string;
@@ -70,4 +71,58 @@ export function buildSavedMusicSignalPayload(
       updated_at: nowIso
     }
   };
+}
+
+/**
+ * Reúne todos los temas y videos guardados del usuario (Música + Mis Listas)
+ * deduplicados por videoId para lanzarlos por voz con "poneme mis favoritos".
+ */
+export function buildFavoritesVoiceSignal(
+  playlistName = 'Mis Favoritos · YOUAPP'
+): { sigId: string; signal: Record<string, unknown>; count: number } | null {
+  const seen = new Set<string>();
+  const collected: SavedMusicItemInput[] = [];
+
+  try {
+    const ws = loadYouMusicWorkspace();
+    for (const pl of ws?.playlists || []) {
+      for (const it of pl.items || []) {
+        const vid = String(it?.videoId || '').trim();
+        if (!/^[A-Za-z0-9_-]{11}$/.test(vid) || seen.has(vid)) continue;
+        seen.add(vid);
+        collected.push({
+          videoId: vid,
+          title: it.title || 'Favorito',
+          author: it.author || 'Música',
+          thumbnailUrl: it.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+        });
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const saved = useYouAppStreamingStore.getState().savedContent || [];
+    for (const s of saved) {
+      const rawId = String(s?.contentItem?.providerId || s?.contentItem?.id || s?.id || '').trim();
+      const m = rawId.match(/([A-Za-z0-9_-]{11})/);
+      const vid = m?.[1] || '';
+      if (!vid || seen.has(vid)) continue;
+      seen.add(vid);
+      collected.push({
+        videoId: vid,
+        title: s?.contentItem?.title || 'Video guardado',
+        author: s?.contentItem?.channelTitle || (s?.contentItem as any)?.channelName || 'Mis Listas',
+        thumbnailUrl: s?.contentItem?.thumbnailUrl || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`
+      });
+    }
+  } catch {
+    // ignore
+  }
+
+  if (collected.length === 0) return null;
+  const built = buildSavedMusicSignalPayload(collected, undefined, playlistName);
+  if (!built) return null;
+  return { ...built, count: collected.length };
 }

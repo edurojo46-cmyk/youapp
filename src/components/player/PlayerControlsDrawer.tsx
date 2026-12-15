@@ -82,6 +82,8 @@ import {
   buildMood18dIntentFromAi,
   detectAtlasMood18dIntent
 } from '../../lib/tv/atlasMood18dEngine';
+import { buildFavoritesVoiceSignal } from '../../lib/tv/myListsVaultUnified';
+import { computeTrackEmotionProfile } from '../../lib/tv/atlasEditorialRanker';
 import {
   executeAtlasSmartJump,
   parseAtlasSmartJumpCommand
@@ -1456,6 +1458,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       showAtlasVoiceBanner('▶ Velocidad normal 1x', undefined, 2500);
       return;
     }
+    // FEATURE #2: LOCUTOR 18D AL AIRE ("¿qué tema está sonando?", "¿quién canta?", "¿cómo se llama?")
     if (
       /\b(que tema|que cancion|quien esta tocando|quien toca|quien canta|que estoy escuchando|como se llama|que suena|que es esto|quien es)\b/.test(
         low
@@ -1463,12 +1466,190 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     ) {
       const t = String(quickSaveItem?.title || 'este video').trim();
       const ch = String(quickSaveItem?.channelName || '').replace(/\s*-\s*Topic$/i, '').trim();
-      const info = ch ? `Está sonando ${t}, de ${ch}.` : `Está sonando ${t}.`;
+      const curVid = String(quickSaveItem?.videoId || '').trim();
+      let ficha18d = '';
+      if (/^[A-Za-z0-9_-]{11}$/.test(curVid) && supabaseUrl && supabaseAnonKey) {
+        try {
+          const base = String(supabaseUrl).trim().replace(/\/+$/, '');
+          const r18 = await fetch(
+            `${base}/rest/v1/youapp_index?select=description,tags&video_id=eq.${encodeURIComponent(curVid)}&limit=1`,
+            {
+              headers: { apikey: supabaseAnonKey, Authorization: `Bearer ${supabaseAnonKey}` },
+              signal: AbortSignal.timeout(1800)
+            }
+          );
+          const rows18 = r18.ok ? await r18.json().catch(() => []) : [];
+          const row18 = Array.isArray(rows18) && rows18[0] ? rows18[0] : null;
+          const tags18: string[] = Array.isArray(row18?.tags) ? row18.tags : [];
+          const desc18 = String(row18?.description || '').trim();
+          if (tags18.includes('sem:v1') && desc18.length >= 16 && desc18.length <= 240) {
+            ficha18d = desc18;
+          }
+        } catch {
+          // fallback limpio sin ficha
+        }
+      }
+      const baseInfo = ch ? `Está sonando ${t}, de ${ch}.` : `Está sonando ${t}.`;
+      const info = ficha18d ? `${baseInfo} ${ficha18d}` : baseInfo;
       pushAtlasVoiceTurn('atlas', info);
-      showAtlasVoiceBanner(`🎵 ${info}`, undefined, 5500);
-      void speakPiperHostLine(info, true);
+      showAtlasVoiceBanner(`🎙️ ${info}`, undefined, 7500);
+      void speakAtlasConversational(info);
       return;
     }
+
+    // FEATURE #3: AJUSTE DE CLIMA EN VIVO ("bajá un cambio", "más tranquilo" / "subí el ritmo", "más energía")
+    const wantsCalmerLive =
+      /\b(baja(?:me)?\s+un\s+cambio|mas\s+tranquil[oa]|baja(?:me)?\s+la\s+energia|algo\s+mas\s+suave|mas\s+relajad[oa]|mas\s+lento|baja\s+el\s+ritmo)\b/.test(
+        low
+      );
+    const wantsHigherLive =
+      /\b(subi(?:me)?\s+el\s+ritmo|subi(?:me)?\s+la\s+energia|mas\s+arriba|mas\s+energia|mas\s+movid[oa]|mas\s+rapido|ponele\s+onda|arriba\s+el\s+ritmo)\b/.test(
+        low
+      );
+    if (wantsCalmerLive || wantsHigherLive) {
+      const sigState = useSignalStore.getState();
+      const curSig = sigState.activeSignal;
+      const curIdx = sigState.currentBlockIndex ?? 0;
+      const upcoming = curSig?.schedule ? curSig.schedule.slice(curIdx + 1) : [];
+      if (curSig && upcoming.length >= 3) {
+        const sortedUpcoming = [...upcoming].sort((a, b) => {
+          const eA = computeTrackEmotionProfile({
+            title: a.contentItem?.title || '',
+            channelTitle: a.contentItem?.channelTitle || a.contentItem?.channelName || '',
+            tags: Array.isArray((a.contentItem as any)?.tags) ? (a.contentItem as any).tags : []
+          }).energy;
+          const eB = computeTrackEmotionProfile({
+            title: b.contentItem?.title || '',
+            channelTitle: b.contentItem?.channelTitle || b.contentItem?.channelName || '',
+            tags: Array.isArray((b.contentItem as any)?.tags) ? (b.contentItem as any).tags : []
+          }).energy;
+          return wantsCalmerLive ? eA - eB : eB - eA;
+        });
+        const updatedSig = {
+          ...curSig,
+          schedule: [...curSig.schedule.slice(0, curIdx + 1), ...sortedUpcoming]
+        };
+        sigState.setSignal(updatedSig, { saveToOwn: false, preservePlayback: true });
+        const msg = wantsCalmerLive
+          ? 'Listo, bajé un cambio: los próximos temas vienen más tranquilos y suaves.'
+          : 'Dale, subí el ritmo: los próximos temas vienen con más energía.';
+        pushAtlasVoiceTurn('atlas', msg);
+        showAtlasVoiceBanner(`🎚️ ${msg}`, undefined, 5000);
+        void speakAtlasConversational(msg);
+        return;
+      }
+      // Si quedan pocos temas en cola, armar una onda 18D nueva acorde al clima pedido
+      setAtlasCmdBusy(true);
+      try {
+        const moodIntent = buildMood18dIntentFromAi({
+          topic: wantsCalmerLive ? 'Clima Tranquilo y Suave' : 'Energía Arriba',
+          mood: wantsCalmerLive ? 'intimo' : 'euforico',
+          energia: wantsCalmerLive ? 2 : 5
+        });
+        const moodSig = await buildAtlasMood18dSignal(moodIntent, 12).catch(() => null);
+        if (moodSig?.schedule?.length) {
+          activateVoiceWaveSignal(moodSig);
+          const msg = wantsCalmerLive
+            ? 'Bajé un cambio con una onda tranquila al aire.'
+            : 'Subí el ritmo con una onda bien arriba.';
+          pushAtlasVoiceTurn('atlas', msg);
+          showAtlasVoiceBanner(`🎚️ ${msg}`, undefined, 5000);
+          void speakAtlasConversational(msg);
+          return;
+        }
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
+
+    // FEATURE #4: CONTROL POR VOZ DE MIS LISTAS ("poneme mis favoritos", "poneme mis listas", "poneme lo que guardé")
+    if (
+      /\b((?:poneme|pone|escuchar|reproduci|abrime|abri|traeme)\s+(?:mis\s+favoritos|mis\s+listas|lo\s+que\s+guarde|mis\s+guardados|mi\s+musica\s+guardada|mis\s+temas\s+guardados)|poneme\s+favoritos)\b/.test(
+        low
+      )
+    ) {
+      const fav = buildFavoritesVoiceSignal('Mis Favoritos · YOUAPP');
+      if (!fav) {
+        const emptyMsg = 'Todavía no tenés temas guardados en Mis Listas.';
+        pushAtlasVoiceTurn('atlas', emptyMsg);
+        showAtlasVoiceBanner(`🔖 ${emptyMsg}`, undefined, 4000);
+        void speakAtlasConversational(emptyMsg);
+        return;
+      }
+      activateVoiceWaveSignal(fav.signal as any);
+      const okMsg = 'Listo, ya están sonando tus favoritos guardados.';
+      pushAtlasVoiceTurn('atlas', okMsg);
+      showAtlasVoiceBanner(`❤️ ${okMsg}`, undefined, 4500);
+      void speakAtlasConversational(okMsg);
+      return;
+    }
+
+    // FEATURE #5: DEDICAR CANCIÓN POR VOZ ("dedicale esta canción a Juan diciendo feliz cumple")
+    if (/\bdedica(?:le|r|me)?\b/.test(low)) {
+      const sig = useSignalStore.getState().activeSignal;
+      const curVid = String(
+        quickSaveItem?.videoId ||
+          usePlayerStore.getState().currentBlock?.contentItem?.providerId ||
+          usePlayerStore.getState().currentBlock?.contentItem?.id ||
+          ''
+      ).trim();
+      const dedMatch = clean.match(
+        /dedic[aá](?:le|r|me)?(?:\s+(?:esta\s+canci[oó]n|este\s+tema|esto|esta\s+onda))?\s+a\s+([^,.:;]+?)(?:\s+(?:diciendo|con\s+el\s+mensaje|que\s+diga|que)\s+(.+))?$/i
+      );
+      const recipientName = String(dedMatch?.[1] || '').trim();
+      const dedicationMsg = String(dedMatch?.[2] || '').trim();
+      let shareUrl = typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com';
+      if (sig && Array.isArray(sig.schedule) && sig.schedule.length > 0) {
+        const reorderedSchedule = curVid
+          ? [
+              ...sig.schedule.filter((b) => (b?.contentItem?.providerId || b?.contentItem?.id) === curVid),
+              ...sig.schedule.filter((b) => (b?.contentItem?.providerId || b?.contentItem?.id) !== curVid)
+            ]
+          : sig.schedule;
+        shareUrl = buildShareableSignalUrl({
+          id: sig.id,
+          name: sig.name,
+          schedule: reorderedSchedule,
+          bgMood: (sig as any).bgMood,
+          bgVolume: (sig as any).bgVolume,
+          bgVideoId: (sig as any).bgVideoId
+        });
+      }
+      const trackTitle = quickSaveItem?.title || sig?.name || 'esta canción';
+      const header = recipientName
+        ? `🎁 ${recipientName}, te dedico «${trackTitle}» en YOUAPP TV`
+        : `🎁 Te dedico «${trackTitle}» en YOUAPP TV`;
+      const fullDedicationText = dedicationMsg
+        ? `${header}: «${dedicationMsg}»\n${shareUrl}`
+        : `${header}\n${shareUrl}`;
+
+      if (recipientName) {
+        await hydrateQuickContactsFromCloud();
+        const contact = findQuickContactByName(recipientName);
+        if (contact) {
+          const waUrl = buildWhatsAppDirectUrl(contact.phone, fullDedicationText);
+          window.open(waUrl, '_blank', 'noopener,noreferrer');
+          const okMsg = `Abrí WhatsApp para mandarle tu dedicatoria a ${contact.name}.`;
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`🎁 ${okMsg}`, undefined, 5000);
+          void speakAtlasConversational(okMsg);
+          return;
+        }
+      }
+      shareContentUniversal({
+        title: header,
+        text: fullDedicationText,
+        url: shareUrl
+      });
+      const okMsg = recipientName
+        ? `Dedicatoria para ${recipientName} lista para enviar.`
+        : 'Dedicatoria lista para compartir.';
+      pushAtlasVoiceTurn('atlas', okMsg);
+      showAtlasVoiceBanner(`🎁 ${okMsg}`, undefined, 5000);
+      void speakAtlasConversational(okMsg);
+      return;
+    }
+
     if (/\b(guard\w*|me encanta|me gusta|favorito|favoritos|agendar)\b/.test(low)) {
       if (quickSaveItem) {
         if (!isAtlasQuickSaved(quickSaveItem)) toggleAtlasQuickSave(quickSaveItem);

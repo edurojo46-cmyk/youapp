@@ -2631,7 +2631,9 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           ? /\b(resumen de noticias|ultimas noticias|noticias de hoy|noticiero)\b/i.test(raw)
             ? raw
             : `armame una onda de ${raw}`
-          : `poneme ${raw}`;
+          : /^(agregame|agrega|agregar|sumame|suma|sumar|meteme|mete)\b/i.test(raw)
+            ? raw
+            : `agregame ${raw}`;
       void handleAtlasVoiceOrderRef.current(cmd);
     };
     window.addEventListener('youapp:atlas-text-order', onTextOrder);

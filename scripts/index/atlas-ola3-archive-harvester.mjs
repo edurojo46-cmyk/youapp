@@ -60,7 +60,7 @@ function loadChannelsFromRssScript() {
 
 async function fetchAllDiamante() {
   const out = [];
-  for (let offset = 0; offset < 20000; offset += 1000) {
+  for (let offset = 0; offset < 30000; offset += 1000) {
     const r = await fetch(
       `${SB_URL}/rest/v1/youapp_index?select=id,provider_content_id,title,creator_name,tags&tags=cs.${encodeURIComponent('{"indice:diamante"}')}&limit=1000&offset=${offset}`,
       { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } }
@@ -162,11 +162,11 @@ async function main() {
     for (let j = 0; j < slice.length; j++) {
       const ch = slice[j];
       let addedForCh = 0;
-      const capForCh = /records|vevo|bbc|kexp|tiny|colors|audiotree|blogotheque|sofar|cercle|boiler|arte|paste|jam|triplej|sessions|biscoito|som livre|sony|popart|nacional|world circuit|analog|real world|ecm|blue note|verve|deutsche|decca|warner|ninja|warp|anjunadeep|sub pop|rhino|defected|afterlife|mixmag|hor|gondwana|brownswood|first take|putumayo|erased/i.test(
+      const capForCh = /records|vevo|bbc|kexp|tiny|colors|audiotree|blogotheque|sofar|cercle|boiler|arte|paste|jam|triplej|sessions|biscoito|som livre|sony|popart|nacional|world circuit|analog|real world|ecm|blue note|verve|deutsche|decca|warner|ninja|warp|anjunadeep|sub pop|rhino|defected|afterlife|mixmag|hor|gondwana|brownswood|first take|putumayo|erased|daptone|motown|stax|alligator|encuentro|chillhop|lofi|dispensary|mahogany/i.test(
         ch.name
       )
-        ? 40
-        : 18;
+        ? 48
+        : 28;
       for (const vid of lists[j]) {
         if (addedForCh >= capForCh) break;
         if (diamIds.has(vid) || seenCandidateIds.has(vid)) continue;

@@ -49,7 +49,7 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
 
   // Élite Musical
   if (/\bdiamante\b/.test(s) && s.split(' ').length <= 3) {
-    return { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 13200, isMusic: true };
+    return { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 18200, isMusic: true };
   }
   if (/\bplatino\b/.test(s) && s.split(' ').length <= 3) {
     return { id: 'platino', label: 'Música Platino', tag: 'musica-platino', maxOffset: 9500, isMusic: true };

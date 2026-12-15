@@ -1593,7 +1593,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       const unitLabel = quickCountOrder.count === 1 ? 'tema' : 'temas';
       showAtlasVoiceBanner(`⚡ Armándote ${quickCountOrder.count} ${unitLabel}${topicText}…`, undefined, 3200);
       const quickSig = await buildQuickCountWaveSignal(quickCountOrder, async (topic) => {
-        const draft = await buildAtlasDraftSignal(topic, 'musica');
+        const draft = await buildAtlasDraftSignal({
+          topic,
+          style: 'musica',
+          count: Math.max(quickCountOrder.count, 6)
+        });
         if (!draft?.videos?.length) return null;
         return convertAtlasDraftToCustomSignal(draft);
       });

@@ -892,7 +892,11 @@ export default function Home() {
         const unitLabel = quickCountOrder.count === 1 ? 'tema' : 'temas';
         setAtlasReplyText(`⚡ Preparando ${quickCountOrder.count} ${unitLabel}${topicText}…`);
         const quickSig = await buildQuickCountWaveSignal(quickCountOrder, async (topic) => {
-          const draft = await buildAtlasDraftSignal(topic, 'musica');
+          const draft = await buildAtlasDraftSignal({
+            topic,
+            style: 'musica',
+            count: Math.max(quickCountOrder.count, 6)
+          });
           if (!draft?.videos?.length) return null;
           return convertAtlasDraftToCustomSignal(draft);
         });

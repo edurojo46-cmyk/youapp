@@ -809,12 +809,44 @@ export default function Home() {
           .slice(0, 3)
           .map((it, idx) => `Titular ${idx + 1}: ${String(it.title || '').trim().slice(0, 95)}.`)
           .join(' ');
-        const greeting = hour < 12 ? '¡Buen día!' : hour < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
+        const rawFirstName = String(
+          loadPiperProfileConfig().userName ||
+            (user?.user_metadata as any)?.full_name ||
+            (user?.user_metadata as any)?.name ||
+            ''
+        )
+          .trim()
+          .split(/\s+/)[0] || '';
+        const firstName =
+          rawFirstName && !/^(usuario|invitado|guest|anon)$/i.test(rawFirstName) ? rawFirstName : '';
+        const nameComma = firstName ? `, ${firstName}` : '';
+        const morningLines = [
+          `¡Buen día${nameComma}! Qué linda alegría arrancar la mañana con vos.`,
+          `¡Buen día${nameComma}! Ojalá hoy sea un día hermoso para vos.`,
+          `¡Hola${nameComma}, buen día! Qué gusto escucharte tan temprano.`
+        ];
+        const afternoonLines = [
+          `¡Buenas tardes${nameComma}! Qué lindo escucharte, vamos a ponerte al día.`,
+          `¡Hola${nameComma}! Qué buena tarde para compartir un poco de música juntos.`
+        ];
+        const nightLines = [
+          `¡Buenas noches${nameComma}! Qué lindo cerrar el día juntos.`,
+          `¡Hola${nameComma}, buenas noches! Acá estoy para acompañarte.`
+        ];
+        const greeting = pickNaturalAtlasLine(
+          'briefing-warm',
+          hour < 12 ? morningLines : hour < 19 ? afternoonLines : nightLines
+        );
+        const warmOutro = moodSig?.schedule?.length
+          ? firstName
+            ? `Y ya te dejé preparada una onda especial para acompañarte, ${firstName}. Que la disfrutes.`
+            : 'Y ya te dejé preparada una onda especial para acompañarte. Que la disfrutes.'
+          : '';
         const spokenBriefing = [
           greeting,
           weatherTxt ? weatherTxt.replace(/\s+/g, ' ').trim() : '',
-          topHeadlines ? `En las noticias de hoy. ${topHeadlines}` : '',
-          moodSig?.schedule?.length ? 'Y ya te dejo sonando una onda ideal para acompañarte.' : ''
+          topHeadlines ? `Te cuento las noticias de hoy. ${topHeadlines}` : '',
+          warmOutro
         ]
           .filter(Boolean)
           .join(' ');

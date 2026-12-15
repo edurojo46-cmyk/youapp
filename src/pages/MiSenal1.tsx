@@ -890,6 +890,7 @@ export default function MiSenal1() {
   const setIsAnalyzingYOU4 = usePlayerStore((state) => state.setIsAnalyzingYOU4);
 
   const playerRef = useRef<YouAppPlayerHandle>(null);
+  const lastMediaBlockRef = useRef<ScheduleBlock | null>(null);
   const stageBoxRef = useRef<HTMLDivElement | null>(null);
   const [isRefreshingToday, setIsRefreshingToday] = useState(false);
   const [scheduleOptionsOpen, setScheduleOptionsOpen] = useState(false);
@@ -4965,75 +4966,99 @@ export default function MiSenal1() {
                     nextLabel="⏭ Siguiente video"
                     prevLabel="⏮ Video anterior"
                   >
-                  {isWaveThoughtBlock(currentBlock) ? (
-                    <WaveThoughtPlayerCard
-                      block={currentBlock}
-                      onComplete={handleVideoEndedWithContinuousMode}
-                    />
-                  ) : currentBlock.contentItem.provider === 'dailymotion' ||
-                  Boolean(extractDailymotionVideoId(currentBlock.contentItem.videoUrl || '')) ? (
-                    <DailymotionOfficialPlayer
-                      videoIdOrUrl={
-                        currentBlock.contentItem.videoUrl ||
-                        currentBlock.contentItem.providerId ||
-                        currentBlock.contentItem.id
-                      }
-                    />
-                  ) : (
-                    <YouAppPlayer
-                      key={`${currentBlock.id}-${currentBlock.contentItem.providerId || currentBlock.contentItem.id}`}
-                      ref={playerRef}
-                      item={{
-                        blockId: currentBlock.id,
-                        provider: currentBlock.contentItem.provider as any,
-                        providerContentId: currentBlock.contentItem.providerId || currentBlock.contentItem.id,
-                        playbackUrl: currentBlock.contentItem.videoUrl,
-                        title: currentBlock.contentItem.title,
-                        durationSec: currentBlock.durationSec,
-                        autoplay: true,
-                        muted: isSharedSignalView && !sharedAudioUnlocked
-                      }}
-                      onEnded={handleVideoEndedWithContinuousMode}
-                      onError={(err) => {
-                        console.error(err);
-                        if (isListeningLiveSync && liveSyncListenerMode === 'live-host') {
-                          setCuratedToast(
-                            'YouTube restringió este video en este navegador. Al cambiar de tema el Director, se sincroniza solo.'
-                          );
-                          return;
-                        }
-                        if (isUnplayableYouTubeError(err)) {
-                          const failedBlockId = currentBlock.id;
-                          if (lastErrorSkippedBlockRef.current === failedBlockId) return;
-                          lastErrorSkippedBlockRef.current = failedBlockId;
-                          const ytId = currentBlock.contentItem.providerId || currentBlock.contentItem.id;
-                          void reportUnplayableYouTubeVideo(ytId, err, 'MiSenal1');
-                          if (canAutoSkip('MiSenal1', 3)) {
-                            window.setTimeout(() => {
-                              const liveBlockId = useSignalStore.getState().currentBlockId;
-                              if (liveBlockId === failedBlockId) {
+                  {(() => {
+                    const isThoughtNow = isWaveThoughtBlock(currentBlock);
+                    if (!isThoughtNow && currentBlock) {
+                      lastMediaBlockRef.current = currentBlock;
+                    }
+                    const mediaBlock = isThoughtNow
+                      ? (lastMediaBlockRef.current &&
+                          effectiveSchedule.some((b) => b.id === lastMediaBlockRef.current?.id)
+                          ? lastMediaBlockRef.current
+                          : effectiveSchedule.find((b) => !isWaveThoughtBlock(b)) || null)
+                      : currentBlock;
+
+                    return (
+                      <>
+                        {mediaBlock &&
+                        (mediaBlock.contentItem.provider === 'dailymotion' ||
+                          Boolean(extractDailymotionVideoId(mediaBlock.contentItem.videoUrl || ''))) ? (
+                          <DailymotionOfficialPlayer
+                            videoIdOrUrl={
+                              mediaBlock.contentItem.videoUrl ||
+                              mediaBlock.contentItem.providerId ||
+                              mediaBlock.contentItem.id
+                            }
+                          />
+                        ) : mediaBlock ? (
+                          <YouAppPlayer
+                            key={`${mediaBlock.id}-${mediaBlock.contentItem.providerId || mediaBlock.contentItem.id}`}
+                            ref={playerRef}
+                            item={{
+                              blockId: mediaBlock.id,
+                              provider: mediaBlock.contentItem.provider as any,
+                              providerContentId: mediaBlock.contentItem.providerId || mediaBlock.contentItem.id,
+                              playbackUrl: mediaBlock.contentItem.videoUrl,
+                              title: mediaBlock.contentItem.title,
+                              durationSec: mediaBlock.durationSec,
+                              autoplay: true,
+                              muted: isSharedSignalView && !sharedAudioUnlocked
+                            }}
+                            onEnded={() => {
+                              if (!isWaveThoughtBlock(useSignalStore.getState().activeSignal?.schedule?.[useSignalStore.getState().currentBlockIndex])) {
                                 handleVideoEndedWithContinuousMode();
                               }
-                            }, 1200);
-                          } else {
-                            setCuratedToast(
-                              'Varios videos consecutivos no pudieron reproducirse en este navegador. Tocá Play o elegí otro tema.'
-                            );
-                          }
-                        }
-                      }}
-                      onReady={(duration) => {
-                        if (
-                          !currentBlock?.durationSec ||
-                          currentBlock.durationSec <= 0 ||
-                          Math.abs(duration - currentBlock.durationSec) > 10
-                        ) {
-                          void fetchMoments(duration);
-                        }
-                      }}
-                      hideResumePrompt
-                    />
-                  )}
+                            }}
+                            onError={(err) => {
+                              console.error(err);
+                              if (isListeningLiveSync && liveSyncListenerMode === 'live-host') {
+                                setCuratedToast(
+                                  'YouTube restringió este video en este navegador. Al cambiar de tema el Director, se sincroniza solo.'
+                                );
+                                return;
+                              }
+                              if (isUnplayableYouTubeError(err)) {
+                                const failedBlockId = mediaBlock.id;
+                                if (lastErrorSkippedBlockRef.current === failedBlockId) return;
+                                lastErrorSkippedBlockRef.current = failedBlockId;
+                                const ytId = mediaBlock.contentItem.providerId || mediaBlock.contentItem.id;
+                                void reportUnplayableYouTubeVideo(ytId, err, 'MiSenal1');
+                                if (canAutoSkip('MiSenal1', 3)) {
+                                  window.setTimeout(() => {
+                                    const liveBlockId = useSignalStore.getState().currentBlockId;
+                                    if (liveBlockId === failedBlockId) {
+                                      handleVideoEndedWithContinuousMode();
+                                    }
+                                  }, 1200);
+                                } else {
+                                  setCuratedToast(
+                                    'Varios videos consecutivos no pudieron reproducirse en este navegador. Tocá Play o elegí otro tema.'
+                                  );
+                                }
+                              }
+                            }}
+                            onReady={(duration) => {
+                              if (
+                                !mediaBlock?.durationSec ||
+                                mediaBlock.durationSec <= 0 ||
+                                Math.abs(duration - mediaBlock.durationSec) > 10
+                              ) {
+                                void fetchMoments(duration);
+                              }
+                            }}
+                            hideResumePrompt
+                          />
+                        ) : null}
+
+                        {isThoughtNow && (
+                          <WaveThoughtPlayerCard
+                            block={currentBlock}
+                            onComplete={handleVideoEndedWithContinuousMode}
+                          />
+                        )}
+                      </>
+                    );
+                  })()}
 
                   {retroTvModeOpen && (
                     <RetroTvScreenOverlay

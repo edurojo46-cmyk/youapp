@@ -807,13 +807,13 @@ export default function Home() {
         ]);
         const topHeadlines = (newsRes?.items || [])
           .slice(0, 3)
-          .map((it, idx) => `${idx + 1}: ${it.title}`)
-          .join('. ');
+          .map((it, idx) => `Titular ${idx + 1}: ${String(it.title || '').trim().slice(0, 95)}.`)
+          .join(' ');
         const greeting = hour < 12 ? '¡Buen día!' : hour < 19 ? '¡Buenas tardes!' : '¡Buenas noches!';
         const spokenBriefing = [
           greeting,
           weatherTxt ? weatherTxt.replace(/\s+/g, ' ').trim() : '',
-          topHeadlines ? `En los titulares de hoy: ${topHeadlines}.` : '',
+          topHeadlines ? `En las noticias de hoy. ${topHeadlines}` : '',
           moodSig?.schedule?.length ? 'Y ya te dejo sonando una onda ideal para acompañarte.' : ''
         ]
           .filter(Boolean)

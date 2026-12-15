@@ -410,6 +410,9 @@ export async function toggleHomeDailyBriefing(
     if (blocks[1] && !prefetchMap.has(1)) {
       prefetchMap.set(1, prefetchAudioBlob(blocks[1].text));
     }
+    if (blocks[2] && !prefetchMap.has(2)) {
+      prefetchMap.set(2, prefetchAudioBlob(blocks[2].text));
+    }
   });
 
   const speakBlock = (idx: number) => {
@@ -472,6 +475,9 @@ export async function toggleHomeDailyBriefing(
     prefetchMap.delete(idx);
     if (blocks[idx + 1] && !prefetchMap.has(idx + 1)) {
       prefetchMap.set(idx + 1, prefetchAudioBlob(blocks[idx + 1].text));
+    }
+    if (blocks[idx + 2] && !prefetchMap.has(idx + 2)) {
+      prefetchMap.set(idx + 2, prefetchAudioBlob(blocks[idx + 2].text));
     }
     void p.then((audioUrl) => {
       if (!isBriefingActive || activeNonce !== myNonce) {

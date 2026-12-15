@@ -206,6 +206,7 @@ export async function synthesizePiperBlobUrl(text: string, voiceOverride?: strin
 }
 
 const HOST_AUDIO_RAM_CACHE = new Map<string, string>();
+const HOST_AUDIO_INFLIGHT = new Map<string, Promise<string | null>>();
 let activeHostAudio: HTMLAudioElement | null = null;
 let activeHostResolve: (() => void) | null = null;
 
@@ -274,11 +275,14 @@ export async function speakAtlasConversational(text: string): Promise<void> {
   }
   let cancelled = false;
   const origStop = stopPiperHostLine;
-  // Precargar la segunda frase en paralelo mientras arranca la primera
+  // Precargar las próximas 2 frases en paralelo mientras arranca la primera (0 ms de silencio entre clima y noticias)
   for (let i = 0; i < sentences.length; i++) {
     if (cancelled) break;
     if (i + 1 < sentences.length) {
       void prefetchPiperHostLine(sentences[i + 1]);
+    }
+    if (i + 2 < sentences.length) {
+      void prefetchPiperHostLine(sentences[i + 2]);
     }
     const before = activeHostAudio;
     await speakPiperHostLine(sentences[i], i === 0);
@@ -290,33 +294,46 @@ export async function speakAtlasConversational(text: string): Promise<void> {
   void origStop;
 }
 
-export async function prefetchPiperHostLine(text: string): Promise<void> {
-  if (typeof window === 'undefined') return;
+export async function prefetchPiperHostLine(text: string): Promise<string | null> {
+  if (typeof window === 'undefined') return null;
   const cfg = loadPiperProfileConfig();
-  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') return;
+  if (cfg.voice === 'Dispositivo' || cfg.voice === 'DispositivoMasculino') return null;
   const clean = normalizeSpanishForSpeech(text).slice(0, 260);
-  if (!clean) return;
+  if (!clean) return null;
   const cacheKey = `${cfg.voice}:${clean}`;
-  if (HOST_AUDIO_RAM_CACHE.has(cacheKey)) return;
+  const cached = HOST_AUDIO_RAM_CACHE.get(cacheKey);
+  if (cached) return cached;
+  const existingInflight = HOST_AUDIO_INFLIGHT.get(cacheKey);
+  if (existingInflight) return existingInflight;
+
   const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
-  if (!rawUrl) return;
-  try {
-    const r = await fetch(rawUrl, { signal: AbortSignal.timeout(7000) });
-    if (!r.ok) return;
-    const b = await r.blob();
-    const blobUrl = URL.createObjectURL(b);
-    if (HOST_AUDIO_RAM_CACHE.size > 24) {
-      const oldest = HOST_AUDIO_RAM_CACHE.keys().next().value;
-      if (oldest) {
-        const oldUrl = HOST_AUDIO_RAM_CACHE.get(oldest);
-        if (oldUrl) URL.revokeObjectURL(oldUrl);
-        HOST_AUDIO_RAM_CACHE.delete(oldest);
+  if (!rawUrl) return null;
+
+  const p = (async (): Promise<string | null> => {
+    try {
+      const r = await fetch(rawUrl, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      const b = await r.blob();
+      const blobUrl = URL.createObjectURL(b);
+      if (HOST_AUDIO_RAM_CACHE.size > 24) {
+        const oldest = HOST_AUDIO_RAM_CACHE.keys().next().value;
+        if (oldest) {
+          const oldUrl = HOST_AUDIO_RAM_CACHE.get(oldest);
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+          HOST_AUDIO_RAM_CACHE.delete(oldest);
+        }
       }
+      HOST_AUDIO_RAM_CACHE.set(cacheKey, blobUrl);
+      return blobUrl;
+    } catch {
+      return null;
+    } finally {
+      HOST_AUDIO_INFLIGHT.delete(cacheKey);
     }
-    HOST_AUDIO_RAM_CACHE.set(cacheKey, blobUrl);
-  } catch {
-    // non-fatal prefetch
-  }
+  })();
+
+  HOST_AUDIO_INFLIGHT.set(cacheKey, p);
+  return p;
 }
 
 /**
@@ -378,29 +395,24 @@ export async function speakPiperHostLine(text: string, force = false): Promise<v
   let playUrl = HOST_AUDIO_RAM_CACHE.get(cacheKey) || '';
 
   if (!playUrl) {
-    const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
-    if (!rawUrl) {
-      await speakWithBrowserFallback(false);
-      return;
+    // Si prefetchPiperHostLine ya está descargando esta misma frase, esperarlo en vez de pedirla dos veces
+    const inflight = HOST_AUDIO_INFLIGHT.get(cacheKey);
+    if (inflight) {
+      const resolved = await inflight;
+      if (resolved) playUrl = resolved;
     }
-    try {
-      const r = await fetch(rawUrl);
-      if (r.ok) {
-        const b = await r.blob();
-        playUrl = URL.createObjectURL(b);
-        if (HOST_AUDIO_RAM_CACHE.size > 24) {
-          const oldest = HOST_AUDIO_RAM_CACHE.keys().next().value;
-          if (oldest) {
-            const oldUrl = HOST_AUDIO_RAM_CACHE.get(oldest);
-            if (oldUrl) URL.revokeObjectURL(oldUrl);
-            HOST_AUDIO_RAM_CACHE.delete(oldest);
-          }
-        }
-        HOST_AUDIO_RAM_CACHE.set(cacheKey, playUrl);
-      } else {
-        playUrl = rawUrl;
+  }
+
+  if (!playUrl) {
+    const fetched = await prefetchPiperHostLine(clean);
+    if (fetched) {
+      playUrl = fetched;
+    } else {
+      const rawUrl = buildCloudSpanishTtsUrl(clean, 'es-AR');
+      if (!rawUrl) {
+        await speakWithBrowserFallback(false);
+        return;
       }
-    } catch {
       playUrl = rawUrl;
     }
   }

@@ -130,8 +130,10 @@ import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
 import { buildFavoritesVoiceSignal } from '../lib/tv/myListsVaultUnified';
 import {
   buildCuratedVaultSignal,
+  buildMultiCountWaveSignal,
   buildQuickCountWaveSignal,
   matchVaultFromSpokenText,
+  parseMultiCountWaveOrder,
   parseQuickCountWaveOrder
 } from '../lib/tv/atlasVaultLauncher';
 import {
@@ -883,6 +885,31 @@ export default function Home() {
         useSignalStore.getState().setSignal(fav.signal as any, { saveToOwn: false });
         navigate(`/misenal1?signal=${encodeURIComponent(fav.sigId)}&autoplay=1`);
         return;
+      }
+
+      // ROKOLA MULTI-ARTISTA POR VOZ ("dame 2 temas de León Gieco, 2 de Charly García y 2 de Pugliese")
+      const multiCountSegments = parseMultiCountWaveOrder(cleanRaw);
+      if (multiCountSegments) {
+        const spokenList = multiCountSegments.map((s) => `${s.count} de ${s.topic}`).join(', ');
+        setAtlasReplyText(`🎛️ Armando tu mezcla: ${spokenList}…`);
+        const mixSig = await buildMultiCountWaveSignal(multiCountSegments, async (topic, count) => {
+          const draft = await buildAtlasDraftSignal({
+            topic,
+            style: 'musica',
+            count: Math.max(count, 6)
+          });
+          if (!draft?.videos?.length) return null;
+          return convertAtlasDraftToCustomSignal(draft);
+        });
+        if (mixSig) {
+          const okMsg = `Listo, te armé tu mezcla: ${spokenList}. ¡Al aire!`;
+          setAtlasReplyText(`🎛️ ${okMsg}`);
+          pushAtlasVoiceTurn('atlas', okMsg);
+          void speakAtlasConversational(okMsg);
+          useSignalStore.getState().setSignal(mixSig as any, { saveToOwn: false });
+          navigate(`/misenal1?signal=${encodeURIComponent(mixSig.id)}&autoplay=1`);
+          return;
+        }
       }
 
       // ONDA RÁPIDA CON CANTIDAD EXACTA ("tirame 3 ondas", "poneme 2 temas", "tirame 10 temas de jazz")
@@ -2337,6 +2364,7 @@ export default function Home() {
         items: [
           { icon: '🎧', label: '¿Qué canción suena acá? (Shazam)', query: 'shazam' },
           { icon: '⚡', label: 'Tirame 3 ondas (o 2, 5, 10 temas)', query: 'tirame 3 ondas' },
+          { icon: '🎛️', label: 'Rokola a medida (ej. 2 de Gieco, 2 de Charly, 2 de Pugliese)', query: 'dame 2 temas de leon gieco 2 de charly garcia y 2 de pugliese' },
           { icon: '❤️', label: 'Poneme mis favoritos guardados', query: 'poneme mis favoritos' },
           { icon: '😌', label: 'Tuve un día pesado, algo tranquilo', query: 'tuve un día durísimo, poneme algo que me abrace' },
           { icon: '🎉', label: 'Amigos a comer, buena vibra', query: 'vienen amigos a comer asado y quiero buena vibra' },

@@ -75,8 +75,10 @@ import {
 import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
 import {
   buildCuratedVaultSignal,
+  buildMultiCountWaveSignal,
   buildQuickCountWaveSignal,
   matchVaultFromSpokenText,
+  parseMultiCountWaveOrder,
   parseQuickCountWaveOrder
 } from '../../lib/tv/atlasVaultLauncher';
 import {
@@ -1584,6 +1586,30 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       showAtlasVoiceBanner(`❤️ ${okMsg}`, undefined, 4500);
       void speakAtlasConversational(okMsg);
       return;
+    }
+
+    // ROKOLA MULTI-ARTISTA POR VOZ ("dame 2 temas de León Gieco, 2 de Charly García y 2 de Pugliese")
+    const multiCountSegments = parseMultiCountWaveOrder(clean);
+    if (multiCountSegments) {
+      const spokenList = multiCountSegments.map((s) => `${s.count} de ${s.topic}`).join(', ');
+      showAtlasVoiceBanner(`🎛️ Armando tu mezcla: ${spokenList}…`, undefined, 3500);
+      const mixSig = await buildMultiCountWaveSignal(multiCountSegments, async (topic, count) => {
+        const draft = await buildAtlasDraftSignal({
+          topic,
+          style: 'musica',
+          count: Math.max(count, 6)
+        });
+        if (!draft?.videos?.length) return null;
+        return convertAtlasDraftToCustomSignal(draft);
+      });
+      if (mixSig) {
+        activateVoiceWaveSignal(mixSig as any);
+        const okMsg = `Listo, ya está al aire tu mezcla: ${spokenList}.`;
+        pushAtlasVoiceTurn('atlas', okMsg);
+        showAtlasVoiceBanner(`🎛️ ${okMsg}`, undefined, 4500);
+        void speakAtlasConversational(okMsg);
+        return;
+      }
     }
 
     // ONDA RÁPIDA CON CANTIDAD EXACTA ("tirame 3 ondas", "poneme 2 temas", "tirame 10 temas de rock")

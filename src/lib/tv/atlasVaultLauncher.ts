@@ -393,3 +393,122 @@ export async function buildQuickCountWaveSignal(
     schedule: trimmed
   };
 }
+
+export interface MultiCountWaveSegment {
+  count: number;
+  topic: string;
+}
+
+/**
+ * Reconoce pedidos Rokola multi-artista o multi-género en una sola frase hablada (con o sin comas):
+ *  - "dame 2 temas de leon gieco 2 de charli garcia y dos de pugliese"
+ *  - "tirame 3 de soda stereo y 3 de cerati"
+ *  - "poneme 2 de tango, 2 de jazz y 2 de bossa nova"
+ */
+export function parseMultiCountWaveOrder(raw: string): MultiCountWaveSegment[] | null {
+  const norm = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[¿?¡!.;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm) return null;
+  if (/\b(alarma|recorda|agenda|apagate|minutos?|horas?)\b/.test(norm)) return null;
+
+  const body = norm
+    .replace(
+      /^(?:hola\s+atlas\s+|atlas\s+|che\s+atlas\s+)?(?:tirame|tira|poneme|ponme|pone|poner|dame|armame|arma|haceme|hace|hazme|haz|traeme|trae|lanzame|lanza|pasame|pasa|mandame|manda|quiero|escuchar)\s+(?:una?\s+(?:onda|mezcla|rokola|lista|tanda)\s+(?:de|con)\s+)?/i,
+      ''
+    )
+    .trim();
+
+  const segStarterRe = new RegExp(
+    `(?:^|[\\s,]+(?:y\\s+|e\\s+)?)${COUNT_TOKEN_PATTERN}\\s+(?:(?:ondas?|temas?|temazos?|canciones|cancion|videos?)\\s+)?(?:de|del|con|sobre|estilo|tipo)\\s+`,
+    'gi'
+  );
+
+  const matches = Array.from(body.matchAll(segStarterRe));
+  if (matches.length < 2) return null;
+
+  const segments: MultiCountWaveSegment[] = [];
+  for (let i = 0; i < matches.length && segments.length < 6; i++) {
+    const m = matches[i];
+    const rawNum = String(m[1] || '').toLowerCase();
+    const count = /^\d+$/.test(rawNum) ? Number(rawNum) : SPANISH_COUNT_WORDS[rawNum];
+    if (!count || count < 1 || count > 15) continue;
+
+    const topicStart = (m.index ?? 0) + m[0].length;
+    const topicEnd = i + 1 < matches.length ? (matches[i + 1].index ?? body.length) : body.length;
+    const topic = body
+      .slice(topicStart, topicEnd)
+      .replace(/[,]+$/g, '')
+      .replace(/\b(?:por favor|gracias|rapido|nomas|para mi)\b$/gi, '')
+      .replace(/\s+(?:y|e)$/i, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (topic.length >= 2) {
+      segments.push({ count, topic });
+    }
+  }
+
+  return segments.length >= 2 ? segments : null;
+}
+
+/**
+ * Construye una Onda Rokola a medida combinando exactamente `N` temas de cada artista/género pedido
+ * en el orden solicitado (ej: 2 de León Gieco + 2 de Charly García + 2 de Pugliese).
+ */
+export async function buildMultiCountWaveSignal(
+  segments: MultiCountWaveSegment[],
+  buildTopicFallback: (topic: string, count: number) => Promise<CustomSignal | null>
+): Promise<CustomSignal | null> {
+  if (!Array.isArray(segments) || segments.length === 0) return null;
+
+  const resolvedList = await Promise.all(
+    segments.map(async (seg) => {
+      const vault = matchVaultFromSpokenText(seg.topic);
+      const sig = vault
+        ? await buildCuratedVaultSignal(vault, { targetCount: Math.max(seg.count + 2, 4) })
+        : await buildTopicFallback(seg.topic, Math.max(seg.count + 2, 6));
+      return { seg, sig };
+    })
+  );
+
+  const combined: ScheduleBlock[] = [];
+  const usedIds = new Set<string>();
+
+  for (const { seg, sig } of resolvedList) {
+    if (!sig?.schedule?.length) continue;
+    let picked = 0;
+    for (const blk of sig.schedule) {
+      if (picked >= seg.count) break;
+      const vid = String(blk.contentItem?.providerId || blk.contentItem?.id || '').trim();
+      if (!vid || usedIds.has(vid)) continue;
+      usedIds.add(vid);
+      combined.push({
+        ...blk,
+        id: `rokola-mix-${combined.length}-${vid}`,
+        position: combined.length
+      });
+      picked++;
+    }
+  }
+
+  if (combined.length === 0) return null;
+
+  const cap = (s: string) => s.replace(/\b\w/g, (c) => c.toUpperCase());
+  const summaryLabel = segments.map((s) => `${cap(s.topic)} ×${s.count}`).join(' · ');
+  const nowIso = new Date().toISOString();
+
+  return {
+    id: `atlas-rokola-mix-${Date.now().toString(36)}`,
+    name: `🎛️ ${summaryLabel}`.slice(0, 72),
+    prompt: segments.map((s) => `${s.count} de ${s.topic}`).join(', '),
+    visibility: 'public',
+    created_at: nowIso,
+    updated_at: nowIso,
+    schedule: combined
+  } as CustomSignal;
+}

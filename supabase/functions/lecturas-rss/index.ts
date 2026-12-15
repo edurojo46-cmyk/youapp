@@ -1324,6 +1324,69 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (mode === 'upload-wave-photo') {
+      if (req.method !== 'POST') {
+        return new Response(JSON.stringify({ ok: false, error: 'POST required' }), {
+          status: 405,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const sbUrl = (Deno.env.get('SUPABASE_URL') || '').trim().replace(/\/+$/, '');
+      const serviceKey = (Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '').trim();
+      if (!sbUrl || !serviceKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'Storage not configured' }), {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const rawCt = String(req.headers.get('content-type') || 'image/jpeg').split(';')[0].trim().toLowerCase();
+      const safeCt = /^image\/(jpeg|jpg|webp|png)$/.test(rawCt)
+        ? rawCt === 'image/jpg'
+          ? 'image/jpeg'
+          : rawCt
+        : 'image/jpeg';
+      const bytes = new Uint8Array(await req.arrayBuffer());
+      if (bytes.length < 100 || bytes.length > 900_000) {
+        return new Response(JSON.stringify({ ok: false, error: 'Invalid photo size' }), {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        });
+      }
+      const ext = safeCt === 'image/webp' ? 'webp' : safeCt === 'image/png' ? 'png' : 'jpg';
+      const rand = new Uint8Array(6);
+      crypto.getRandomValues(rand);
+      const hex = Array.from(rand)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join('');
+      const fileName = `wave-photos/p_${hex}.${ext}`;
+      const bucketCandidates = ['signal-story-media', 'atlas-local-media'];
+      let lastErr = '';
+      for (const bucket of bucketCandidates) {
+        const upRes = await fetch(`${sbUrl}/storage/v1/object/${bucket}/${fileName}`, {
+          method: 'POST',
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            'Content-Type': safeCt,
+            'x-upsert': 'false'
+          },
+          body: bytes
+        });
+        if (upRes.ok) {
+          const publicUrl = `${sbUrl}/storage/v1/object/public/${bucket}/${fileName}`;
+          return new Response(JSON.stringify({ ok: true, bucket, fileName, publicUrl }), {
+            status: 200,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        lastErr = `${bucket}:${upRes.status}:${(await upRes.text().catch(() => '')).slice(0, 120)}`;
+      }
+      return new Response(JSON.stringify({ ok: false, error: 'Upload failed', detail: lastErr }), {
+        status: 502,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
+    }
+
     if (mode === 'tts') {
       const rawText = (urlObj.searchParams.get('text') || '').trim().slice(0, 950);
       const lang = (urlObj.searchParams.get('lang') || 'es-AR').trim().slice(0, 10) || 'es-AR';

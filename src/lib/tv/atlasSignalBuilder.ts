@@ -28,6 +28,8 @@ import {
 import { isVideoMarkedUnplayable } from '../player/videoResilience';
 import {
   buildWaveThoughtBlock,
+  compactWavePhotoRef,
+  expandWavePhotoRef,
   getWaveThoughtData,
   isWaveThoughtBlock,
   type WaveThoughtTemplateId
@@ -3632,19 +3634,21 @@ function extractCleanYouTubeIdFromBlock(b: ScheduleBlock | null | undefined): st
 }
 
 function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
-  const items: Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string }> = [];
+  const items: Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string; i?: string }> = [];
   let ytPos = 0;
   for (const blk of schedule) {
     if (isWaveThoughtBlock(blk)) {
       const d = getWaveThoughtData(blk);
       if (d && d.text) {
+        const photoRef = compactWavePhotoRef(d.photoUrl);
         items.push({
           p: ytPos,
           t: d.text.slice(0, 140),
           k: d.template.id,
           a: d.authorName.slice(0, 32),
           s: d.speakWithAntonia ? 1 : 0,
-          ...(d.dedicatedTo ? { d: d.dedicatedTo.slice(0, 32) } : {})
+          ...(d.dedicatedTo ? { d: d.dedicatedTo.slice(0, 32) } : {}),
+          ...(photoRef ? { i: photoRef } : {})
         });
         if (items.length >= 3) break;
       }
@@ -3667,7 +3671,7 @@ function encodeWaveThoughtsParam(schedule: ScheduleBlock[] = []): string {
 
 function decodeWaveThoughtsParam(
   raw: string | null
-): Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string }> {
+): Array<{ p: number; t: string; k: WaveThoughtTemplateId; a: string; s: 0 | 1; d?: string; i?: string }> {
   const clean = String(raw || '').trim();
   if (!clean) return [];
   try {
@@ -3688,7 +3692,8 @@ function decodeWaveThoughtsParam(
         k: (x.k || 'vinilo') as WaveThoughtTemplateId,
         a: String(x.a || 'Creador YOUAPP').trim().slice(0, 32),
         s: x.s === 0 ? 0 : 1,
-        ...(typeof x.d === 'string' && x.d.trim() ? { d: x.d.trim().slice(0, 32) } : {})
+        ...(typeof x.d === 'string' && x.d.trim() ? { d: x.d.trim().slice(0, 32) } : {}),
+        ...(typeof x.i === 'string' && x.i.trim() ? { i: x.i.trim().slice(0, 220) } : {})
       }));
   } catch {
     return [];
@@ -3806,6 +3811,7 @@ export function hydrateSharedSignalFromParams(
         templateId: note.k,
         authorName: note.a,
         dedicatedTo: note.d,
+        photoUrl: expandWavePhotoRef(note.i),
         speakWithAntonia: note.s === 1,
         position: idx
       });

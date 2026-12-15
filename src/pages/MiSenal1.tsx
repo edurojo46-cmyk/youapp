@@ -909,6 +909,7 @@ export default function MiSenal1() {
     templateId: WaveThoughtTemplateId;
     speakWithAntonia: boolean;
     dedicatedTo?: string;
+    photoUrl?: string;
     shareNow?: boolean;
   }) => {
     const liveSig = useSignalStore.getState().activeSignal;
@@ -931,6 +932,7 @@ export default function MiSenal1() {
       templateId: payload.templateId,
       authorName: authorLabel,
       dedicatedTo: payload.dedicatedTo,
+      photoUrl: payload.photoUrl,
       speakWithAntonia: payload.speakWithAntonia,
       position: insertIdx
     });

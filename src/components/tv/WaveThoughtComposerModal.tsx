@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
-import { Gift, Sparkles, Volume2, X } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Camera, Gift, Sparkles, Trash2, Volume2, X } from 'lucide-react';
 import {
   WAVE_THOUGHT_TEMPLATES,
+  compressAndUploadWavePhoto,
   getWaveThoughtTemplate,
   type WaveThoughtTemplateId
 } from '../../lib/tv/waveThoughtTemplates';
@@ -17,6 +18,7 @@ interface WaveThoughtComposerModalProps {
     templateId: WaveThoughtTemplateId;
     speakWithAntonia: boolean;
     dedicatedTo?: string;
+    photoUrl?: string;
     shareNow?: boolean;
   }) => void;
 }
@@ -33,6 +35,10 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
   const [dedicatedTo, setDedicatedTo] = useState('');
   const [templateId, setTemplateId] = useState<WaveThoughtTemplateId>(mode === 'dedicate' ? 'atardecer' : 'vinilo');
   const [speakWithAntonia, setSpeakWithAntonia] = useState(true);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoUploading, setPhotoUploading] = useState(false);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
@@ -41,18 +47,37 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
   const trimmed = text.trim();
   const cleanRecipient = dedicatedTo.trim();
 
+  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPhotoUploading(true);
+    setPhotoError(null);
+    try {
+      const uploadedUrl = await compressAndUploadWavePhoto(file);
+      setPhotoUrl(uploadedUrl);
+    } catch {
+      setPhotoError('No pudimos subir esa foto. Probá con otra imagen (JPG/PNG/WebP).');
+    } finally {
+      setPhotoUploading(false);
+    }
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!trimmed) return;
+    if (!trimmed || photoUploading) return;
     onSubmit({
       text: trimmed,
       templateId,
       speakWithAntonia,
       dedicatedTo: isDedicate ? cleanRecipient || 'vos' : undefined,
+      photoUrl: photoUrl || undefined,
       shareNow: isDedicate
     });
     setText('');
     setDedicatedTo('');
+    setPhotoUrl(null);
+    setPhotoError(null);
     onClose();
   };
 
@@ -132,11 +157,13 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
         {/* Vista previa en vivo de la placa */}
         <div
           style={{
+            position: 'relative',
+            overflow: 'hidden',
             borderRadius: '16px',
             background: tpl.background,
             border: `1px solid ${tpl.borderColor}`,
             padding: '22px 20px',
-            minHeight: '124px',
+            minHeight: photoUrl ? '168px' : '124px',
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'center',
@@ -146,17 +173,44 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.18)'
           }}
         >
+          {photoUrl && (
+            <>
+              <img
+                src={photoUrl}
+                alt="Foto de tu dedicatoria"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'cover',
+                  zIndex: 0
+                }}
+              />
+              <div
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  background:
+                    'linear-gradient(180deg, rgba(2, 6, 23, 0.45) 0%, rgba(2, 6, 23, 0.72) 60%, rgba(2, 6, 23, 0.85) 100%)',
+                  zIndex: 1
+                }}
+              />
+            </>
+          )}
           {isDedicate && (
             <span
               style={{
+                position: 'relative',
+                zIndex: 2,
                 fontSize: '10.5px',
                 fontWeight: 800,
                 letterSpacing: '0.08em',
-                color: tpl.accentColor,
+                color: photoUrl ? '#fde68a' : tpl.accentColor,
                 padding: '3px 10px',
                 borderRadius: 999,
-                border: `1px solid ${tpl.borderColor}`,
-                background: 'rgba(0,0,0,0.18)'
+                border: `1px solid ${photoUrl ? 'rgba(253, 230, 138, 0.45)' : tpl.borderColor}`,
+                background: 'rgba(0,0,0,0.34)'
               }}
             >
               🎁 ONDA DEDICADA · PARA {(cleanRecipient || 'VOS').toUpperCase()}
@@ -164,13 +218,16 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
           )}
           <p
             style={{
+              position: 'relative',
+              zIndex: 2,
               margin: 0,
-              color: tpl.textColor,
+              color: photoUrl ? '#f8fafc' : tpl.textColor,
               fontFamily: tpl.fontFamily,
               fontSize: trimmed.length > 95 ? '16px' : '19px',
               fontWeight: 700,
               lineHeight: 1.35,
-              wordBreak: 'break-word'
+              wordBreak: 'break-word',
+              textShadow: photoUrl ? '0 2px 14px rgba(0,0,0,0.75)' : 'none'
             }}
           >
             {trimmed
@@ -181,14 +238,76 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
           </p>
           <span
             style={{
+              position: 'relative',
+              zIndex: 2,
               fontSize: '11.5px',
               fontWeight: 700,
-              color: tpl.accentColor,
-              letterSpacing: '0.03em'
+              color: photoUrl ? '#e2e8f0' : tpl.accentColor,
+              letterSpacing: '0.03em',
+              textShadow: photoUrl ? '0 1px 8px rgba(0,0,0,0.7)' : 'none'
             }}
           >
             {isDedicate ? `— De ${authorName} · YOUAPP TV` : `— ${authorName} · TU ONDA EN ESCRITA`}
           </span>
+        </div>
+
+        {/* Selector opcional de foto para la placa */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={(e) => void handlePhotoFileChange(e)}
+            style={{ display: 'none' }}
+          />
+          <button
+            type="button"
+            disabled={photoUploading}
+            onClick={() => photoInputRef.current?.click()}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '6px 12px',
+              borderRadius: 999,
+              border: photoUrl ? '1px solid rgba(56, 189, 248, 0.6)' : '1px solid rgba(148, 163, 184, 0.35)',
+              background: photoUrl ? 'rgba(56, 189, 248, 0.16)' : 'rgba(255, 255, 255, 0.06)',
+              color: '#f8fafc',
+              fontSize: '12px',
+              fontWeight: 700,
+              cursor: photoUploading ? 'wait' : 'pointer'
+            }}
+          >
+            <Camera size={14} color="#38bdf8" />
+            <span>
+              {photoUploading ? 'Subiendo foto…' : photoUrl ? 'Cambiar foto' : 'Agregar foto (opcional)'}
+            </span>
+          </button>
+          {photoUrl && !photoUploading && (
+            <button
+              type="button"
+              onClick={() => setPhotoUrl(null)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 5,
+                padding: '6px 10px',
+                borderRadius: 999,
+                border: '1px solid rgba(248, 113, 113, 0.35)',
+                background: 'rgba(248, 113, 113, 0.12)',
+                color: '#fca5a5',
+                fontSize: '11.5px',
+                fontWeight: 650,
+                cursor: 'pointer'
+              }}
+            >
+              <Trash2 size={12} />
+              <span>Quitar foto</span>
+            </button>
+          )}
+          {photoError && (
+            <span style={{ fontSize: '11.5px', color: '#fca5a5' }}>{photoError}</span>
+          )}
         </div>
 
         {/* Selector de 5 plantillas */}

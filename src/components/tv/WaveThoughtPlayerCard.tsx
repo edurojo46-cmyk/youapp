@@ -69,7 +69,10 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
   }, [block.id, data?.text, data?.durationSec, data?.speakWithAntonia]);
 
   if (!data) return null;
-  const { template, text, authorName, dedicatedTo } = data;
+  const { template, text, authorName, dedicatedTo, photoUrl } = data;
+  const effectiveTextColor = photoUrl ? '#f8fafc' : template.textColor;
+  const effectiveAccentColor = photoUrl ? '#fde68a' : template.accentColor;
+  const effectiveBorderColor = photoUrl ? 'rgba(255, 255, 255, 0.32)' : template.borderColor;
 
   return (
     <div
@@ -89,16 +92,45 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
       role="region"
       aria-label="Tu Onda en Escrita"
     >
+      {photoUrl && (
+        <>
+          <img
+            src={photoUrl}
+            alt={dedicatedTo ? `Dedicatoria para ${dedicatedTo}` : 'Foto de Tu Onda en Escrita'}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              transform: 'scale(1.04)',
+              zIndex: 0
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background:
+                'linear-gradient(180deg, rgba(2, 6, 23, 0.44) 0%, rgba(2, 6, 23, 0.68) 55%, rgba(2, 6, 23, 0.84) 100%)',
+              zIndex: 1
+            }}
+          />
+        </>
+      )}
+
       <div
         style={{
+          position: 'relative',
+          zIndex: 2,
           display: 'inline-flex',
           alignItems: 'center',
           gap: 6,
           padding: '4px 12px',
           borderRadius: 999,
-          border: `1px solid ${template.borderColor}`,
-          background: 'rgba(0, 0, 0, 0.16)',
-          color: template.accentColor,
+          border: `1px solid ${effectiveBorderColor}`,
+          background: photoUrl ? 'rgba(0, 0, 0, 0.38)' : 'rgba(0, 0, 0, 0.16)',
+          color: effectiveAccentColor,
           fontSize: '11px',
           fontWeight: 800,
           letterSpacing: '0.08em',
@@ -111,14 +143,20 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
 
       <blockquote
         style={{
+          position: 'relative',
+          zIndex: 2,
           margin: 0,
           maxWidth: '680px',
-          color: template.textColor,
+          color: effectiveTextColor,
           fontFamily: template.fontFamily,
           fontSize: text.length > 100 ? 'clamp(18px, 3vw, 26px)' : 'clamp(22px, 3.8vw, 34px)',
           fontWeight: 700,
           lineHeight: 1.32,
-          textShadow: template.id === 'papel' ? 'none' : '0 2px 18px rgba(0, 0, 0, 0.35)'
+          textShadow: photoUrl
+            ? '0 2px 20px rgba(0, 0, 0, 0.82)'
+            : template.id === 'papel'
+              ? 'none'
+              : '0 2px 18px rgba(0, 0, 0, 0.35)'
         }}
       >
         «{text}»
@@ -126,11 +164,14 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
 
       <div
         style={{
+          position: 'relative',
+          zIndex: 2,
           marginTop: '18px',
           fontSize: '13px',
           fontWeight: 700,
-          color: template.accentColor,
-          letterSpacing: '0.03em'
+          color: effectiveAccentColor,
+          letterSpacing: '0.03em',
+          textShadow: photoUrl ? '0 1px 10px rgba(0, 0, 0, 0.78)' : 'none'
         }}
       >
         — {authorName}
@@ -146,6 +187,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
         }}
         style={{
           position: 'absolute',
+          zIndex: 3,
           right: '14px',
           bottom: '16px',
           display: 'inline-flex',
@@ -153,9 +195,9 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
           gap: 5,
           padding: '6px 12px',
           borderRadius: 999,
-          border: `1px solid ${template.borderColor}`,
-          background: 'rgba(0, 0, 0, 0.28)',
-          color: template.textColor,
+          border: `1px solid ${effectiveBorderColor}`,
+          background: 'rgba(0, 0, 0, 0.42)',
+          color: effectiveTextColor,
           fontSize: '11.5px',
           fontWeight: 700,
           cursor: 'pointer'
@@ -169,6 +211,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
       <div
         style={{
           position: 'absolute',
+          zIndex: 3,
           left: 0,
           right: 0,
           bottom: 0,
@@ -180,7 +223,7 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({ bl
           style={{
             width: `${progress}%`,
             height: '100%',
-            background: template.accentColor,
+            background: effectiveAccentColor,
             transition: 'width 80ms linear'
           }}
         />

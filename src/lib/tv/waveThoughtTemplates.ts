@@ -6,6 +6,7 @@
  * CustomSignal.schedule (sin alterar migraciones ni tablas de base de datos).
  */
 import type { ScheduleBlock } from './signalTypes';
+import { supabaseAnonKey, supabaseUrl } from '../supabase';
 
 export type WaveThoughtTemplateId = 'vinilo' | 'atardecer' | 'papel' | 'radio' | 'esmeralda';
 
@@ -81,6 +82,7 @@ export function getWaveThoughtData(block?: ScheduleBlock | null): {
   text: string;
   authorName: string;
   dedicatedTo?: string;
+  photoUrl?: string;
   template: WaveThoughtTemplate;
   speakWithAntonia: boolean;
   durationSec: number;
@@ -88,10 +90,12 @@ export function getWaveThoughtData(block?: ScheduleBlock | null): {
   if (!isWaveThoughtBlock(block) || !block) return null;
   const ci = (block.contentItem || {}) as any;
   const dedicatedTo = String(ci.dedicatedTo || '').trim() || undefined;
+  const photoUrl = String(ci.thoughtPhotoUrl || ci.thumbnailUrl || '').trim() || undefined;
   return {
     text: String(ci.title || block.topic || '').trim(),
     authorName: String(ci.channelTitle || ci.channelName || 'Creador YOUAPP').trim(),
     dedicatedTo,
+    photoUrl,
     template: getWaveThoughtTemplate(ci.thoughtTemplateId),
     speakWithAntonia: Boolean(ci.speakWithAntonia),
     durationSec: Math.max(5, Math.min(16, Number(block.durationSec || 8)))
@@ -103,12 +107,14 @@ export function buildWaveThoughtBlock(params: {
   templateId: WaveThoughtTemplateId;
   authorName: string;
   dedicatedTo?: string;
+  photoUrl?: string;
   speakWithAntonia?: boolean;
   position: number;
 }): ScheduleBlock {
   const cleanText = String(params.text || '').trim().slice(0, 180);
   const cleanAuthor = String(params.authorName || 'Creador YOUAPP').trim().slice(0, 48);
   const cleanDedicatedTo = String(params.dedicatedTo || '').trim().slice(0, 40) || undefined;
+  const cleanPhotoUrl = String(params.photoUrl || '').trim() || undefined;
   const id = `thought-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const durationSec = params.speakWithAntonia ? 11 : 8;
 
@@ -125,8 +131,8 @@ export function buildWaveThoughtBlock(params: {
       type: 'video',
       provider: 'wave_thought',
       title: cleanText,
-      thumbnailUrl: '',
-      thumbnail: '',
+      thumbnailUrl: cleanPhotoUrl || '',
+      thumbnail: cleanPhotoUrl || '',
       videoUrl: '',
       channelName: cleanAuthor,
       channelTitle: cleanAuthor,
@@ -135,8 +141,88 @@ export function buildWaveThoughtBlock(params: {
       isLive: false,
       isVerified: true,
       thoughtTemplateId: params.templateId,
+      thoughtPhotoUrl: cleanPhotoUrl,
       dedicatedTo: cleanDedicatedTo,
       speakWithAntonia: Boolean(params.speakWithAntonia)
     } as any
   };
+}
+
+/** Comprime la foto elegida en el navegador (máx 960px JPEG ~50-90 KB) y la sube a Storage público vía lecturas-rss */
+export async function compressAndUploadWavePhoto(file: File): Promise<string> {
+  const blob: Blob = await new Promise((resolve, reject) => {
+    const img = new Image();
+    const objUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      try {
+        const maxDim = 960;
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) throw new Error('canvas_unavailable');
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob(
+          (out) => {
+            URL.revokeObjectURL(objUrl);
+            if (out) resolve(out);
+            else reject(new Error('compress_failed'));
+          },
+          'image/jpeg',
+          0.8
+        );
+      } catch (err) {
+        URL.revokeObjectURL(objUrl);
+        reject(err);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objUrl);
+      reject(new Error('invalid_image'));
+    };
+    img.src = objUrl;
+  });
+
+  const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+  if (!base) throw new Error('missing_supabase_url');
+
+  const res = await fetch(`${base}/functions/v1/lecturas-rss?mode=upload-wave-photo`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'image/jpeg',
+      ...(supabaseAnonKey ? { apikey: supabaseAnonKey } : {})
+    },
+    body: blob,
+    signal: AbortSignal.timeout(15000)
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || !json?.ok || !json?.publicUrl) {
+    throw new Error(json?.error || 'upload_failed');
+  }
+  return String(json.publicUrl);
+}
+
+/** Acorta una URL de foto de Storage para enlaces compartidos breves */
+export function compactWavePhotoRef(photoUrl?: string | null): string | undefined {
+  const raw = String(photoUrl || '').trim();
+  if (!raw) return undefined;
+  const m = raw.match(/\/signal-story-media\/wave-photos\/(p_[a-z0-9]+\.(?:jpg|jpeg|webp|png))$/i);
+  if (m?.[1]) return m[1];
+  if (/^https?:\/\//i.test(raw) && raw.length <= 220) return raw;
+  return undefined;
+}
+
+/** Expande una referencia corta `p_xxxx.jpg` de vuelta a su URL pública completa */
+export function expandWavePhotoRef(ref?: string | null): string | undefined {
+  const raw = String(ref || '').trim();
+  if (!raw) return undefined;
+  if (/^p_[a-z0-9]+\.(?:jpg|jpeg|webp|png)$/i.test(raw)) {
+    const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+    return base ? `${base}/storage/v1/object/public/signal-story-media/wave-photos/${raw}` : undefined;
+  }
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return undefined;
 }

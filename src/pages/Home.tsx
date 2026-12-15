@@ -2253,10 +2253,11 @@ export default function Home() {
   // Placeholder vivo rotativo dentro de la barra Spotlight (enseña sin ocupar espacio)
   const SPOTLIGHT_PLACEHOLDERS = useMemo(
     () => [
+      'Probá: "Buen día ATLAS"',
       'Probá: "tuve un día pesado, algo cálido"',
+      'Probá: "poneme mis favoritos"',
       'Probá: "rock nacional de los 80"',
       'Probá: "¿cómo está el clima hoy?"',
-      'Probá: "poneme una película clásica"',
       'Probá: "vienen amigos a comer, buena vibra"'
     ],
     []
@@ -2274,6 +2275,8 @@ export default function Home() {
       {
         title: 'Música y estado de ánimo',
         items: [
+          { icon: '🎧', label: '¿Qué canción suena acá? (Shazam)', query: 'shazam' },
+          { icon: '❤️', label: 'Poneme mis favoritos guardados', query: 'poneme mis favoritos' },
           { icon: '😌', label: 'Tuve un día pesado, algo tranquilo', query: 'tuve un día durísimo, poneme algo que me abrace' },
           { icon: '🎉', label: 'Amigos a comer, buena vibra', query: 'vienen amigos a comer asado y quiero buena vibra' },
           { icon: '🎸', label: 'Rock nacional de los 80', query: 'poneme rock nacional de los 80' },
@@ -2285,10 +2288,12 @@ export default function Home() {
       {
         title: 'En tu Señal (en vivo)',
         items: [
+          { icon: '🎙️', label: '¿Qué tema suena? (ficha 18D)', query: 'que tema esta sonando' },
+          { icon: '🎚️', label: 'Bajá un cambio / Subí el ritmo', prefill: 'bajá un cambio, ponelo más tranquilo' },
+          { icon: '🎁', label: 'Dedicale este tema a…', prefill: 'dedicale esta canción a ' },
           { icon: '✨', label: 'Armá una nueva onda de…', prefill: 'armame una nueva onda de ' },
           { icon: '➕', label: 'Agregá un tema de…', prefill: 'agregá un tema de ' },
           { icon: '🌊', label: 'Música parecida (Resonancia)', query: 'poneme musica parecida a lo que estaba escuchando' },
-          { icon: '🎁', label: 'Dedicar o compartir Onda', prefill: 'compartir onda con ' },
           { icon: '🔖', label: 'Abrí Mis Listas', query: 'abrir mis listas' },
           { icon: '⏭️', label: 'Cambiar tema / poner otro', query: 'poneme otro tema' }
         ]
@@ -2296,9 +2301,11 @@ export default function Home() {
       {
         title: 'Cine, noticias y día a día',
         items: [
+          { icon: '☀️', label: 'Buen día ATLAS (clima + noticias + música)', query: 'buen dia atlas' },
           { icon: '🎬', label: 'Poneme una película clásica', query: 'poneme cine oro' },
           { icon: '📰', label: 'Leeme las noticias de hoy', query: 'leeme las ultimas noticias de infobae' },
           { icon: '🌤️', label: '¿Cómo está el clima hoy?', query: 'como esta el clima hoy' },
+          { icon: '🔔', label: 'Agendame con música a las…', prefill: 'agendame a las 18 horas ' },
           { icon: '🗺️', label: '¿Cómo llego a…?', prefill: 'cómo llego a ' },
           { icon: '⏱️', label: 'Apagá en 30 minutos', query: 'apaga la musica en 30 minutos' },
           { icon: '💬', label: 'Charlemos un rato', query: 'hola atlas charlemos un rato' }

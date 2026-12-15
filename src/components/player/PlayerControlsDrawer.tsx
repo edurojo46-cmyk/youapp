@@ -3484,7 +3484,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         </div>
       </div>
 
-      {(showFloatingAtlasMic || atlasCmdListening || atlasCmdBusy) && (
+      {showFloatingAtlasMic && (
         <button
           type="button"
           className={`yapp-pcd-atlas-fab ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}

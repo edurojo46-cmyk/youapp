@@ -75,7 +75,9 @@ import {
 import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
 import {
   buildCuratedVaultSignal,
-  matchVaultFromSpokenText
+  buildQuickCountWaveSignal,
+  matchVaultFromSpokenText,
+  parseQuickCountWaveOrder
 } from '../../lib/tv/atlasVaultLauncher';
 import {
   buildAtlasMood18dSignal,
@@ -1582,6 +1584,27 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       showAtlasVoiceBanner(`❤️ ${okMsg}`, undefined, 4500);
       void speakAtlasConversational(okMsg);
       return;
+    }
+
+    // ONDA RÁPIDA CON CANTIDAD EXACTA ("tirame 3 ondas", "poneme 2 temas", "tirame 10 temas de rock")
+    const quickCountOrder = parseQuickCountWaveOrder(clean);
+    if (quickCountOrder) {
+      const topicText = quickCountOrder.topic ? ` de ${quickCountOrder.topic}` : '';
+      const unitLabel = quickCountOrder.count === 1 ? 'tema' : 'temas';
+      showAtlasVoiceBanner(`⚡ Armándote ${quickCountOrder.count} ${unitLabel}${topicText}…`, undefined, 3200);
+      const quickSig = await buildQuickCountWaveSignal(quickCountOrder, async (topic) => {
+        const draft = await buildAtlasDraftSignal(topic, 'musica');
+        if (!draft?.videos?.length) return null;
+        return convertAtlasDraftToCustomSignal(draft);
+      });
+      if (quickSig) {
+        activateVoiceWaveSignal(quickSig as any);
+        const okMsg = `Listo, ya están al aire tus ${quickSig.schedule.length} ${quickSig.schedule.length === 1 ? 'tema' : 'temas'}${topicText}.`;
+        pushAtlasVoiceTurn('atlas', okMsg);
+        showAtlasVoiceBanner(`⚡ ${okMsg}`, undefined, 4500);
+        void speakAtlasConversational(okMsg);
+        return;
+      }
     }
 
     // FEATURE #5: DEDICAR CANCIÓN POR VOZ ("dedicale esta canción a Juan diciendo feliz cumple")

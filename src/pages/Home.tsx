@@ -130,7 +130,9 @@ import { buildAtlasResonanciaSignal } from '../lib/tv/atlasResonanciaEngine';
 import { buildFavoritesVoiceSignal } from '../lib/tv/myListsVaultUnified';
 import {
   buildCuratedVaultSignal,
-  matchVaultFromSpokenText
+  buildQuickCountWaveSignal,
+  matchVaultFromSpokenText,
+  parseQuickCountWaveOrder
 } from '../lib/tv/atlasVaultLauncher';
 import {
   executeAtlasSmartJump,
@@ -881,6 +883,28 @@ export default function Home() {
         useSignalStore.getState().setSignal(fav.signal as any, { saveToOwn: false });
         navigate(`/misenal1?signal=${encodeURIComponent(fav.sigId)}&autoplay=1`);
         return;
+      }
+
+      // ONDA RÁPIDA CON CANTIDAD EXACTA ("tirame 3 ondas", "poneme 2 temas", "tirame 10 temas de jazz")
+      const quickCountOrder = parseQuickCountWaveOrder(cleanRaw);
+      if (quickCountOrder) {
+        const topicText = quickCountOrder.topic ? ` de ${quickCountOrder.topic}` : '';
+        const unitLabel = quickCountOrder.count === 1 ? 'tema' : 'temas';
+        setAtlasReplyText(`⚡ Preparando ${quickCountOrder.count} ${unitLabel}${topicText}…`);
+        const quickSig = await buildQuickCountWaveSignal(quickCountOrder, async (topic) => {
+          const draft = await buildAtlasDraftSignal(topic, 'musica');
+          if (!draft?.videos?.length) return null;
+          return convertAtlasDraftToCustomSignal(draft);
+        });
+        if (quickSig) {
+          const okMsg = `Listo, te armé ${quickSig.schedule.length} ${quickSig.schedule.length === 1 ? 'tema' : 'temas'}${topicText}. ¡Al aire!`;
+          setAtlasReplyText(`⚡ ${okMsg}`);
+          pushAtlasVoiceTurn('atlas', okMsg);
+          void speakAtlasConversational(okMsg);
+          useSignalStore.getState().setSignal(quickSig as any, { saveToOwn: false });
+          navigate(`/misenal1?signal=${encodeURIComponent(quickSig.id)}&autoplay=1`);
+          return;
+        }
       }
 
       // MODO CHARLA FLUIDA: entrar ("charlamos", "charlemos", "hablamos", "hablemos", "conversamos") o salir ("chau", "listo", "basta")
@@ -2308,6 +2332,7 @@ export default function Home() {
         title: 'Música y estado de ánimo',
         items: [
           { icon: '🎧', label: '¿Qué canción suena acá? (Shazam)', query: 'shazam' },
+          { icon: '⚡', label: 'Tirame 3 ondas (o 2, 5, 10 temas)', query: 'tirame 3 ondas' },
           { icon: '❤️', label: 'Poneme mis favoritos guardados', query: 'poneme mis favoritos' },
           { icon: '😌', label: 'Tuve un día pesado, algo tranquilo', query: 'tuve un día durísimo, poneme algo que me abrace' },
           { icon: '🎉', label: 'Amigos a comer, buena vibra', query: 'vienen amigos a comer asado y quiero buena vibra' },

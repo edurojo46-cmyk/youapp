@@ -87,7 +87,10 @@ export function matchVaultFromSpokenText(raw: string): CuratedVaultSpec | null {
   return null;
 }
 
-export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<CustomSignal | null> {
+export async function buildCuratedVaultSignal(
+  vault: CuratedVaultSpec,
+  opts?: { targetCount?: number }
+): Promise<CustomSignal | null> {
   // Sincronizar historial de 3 días en segundo plano sin frenar el arranque de la Onda
   void syncTodayServedMusicFromCloud().catch(() => undefined);
   const served3d = getTodayServedMusicState();
@@ -101,7 +104,11 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
     : vault.isMusic
       ? '&duration_seconds=gte.90&duration_seconds=lte.660'
       : '';
-  const targetLen = 12;
+  const explicitCount =
+    opts?.targetCount && Number.isFinite(opts.targetCount)
+      ? Math.max(1, Math.min(25, Math.round(opts.targetCount)))
+      : null;
+  const targetLen = explicitCount ?? 12;
 
   const fetchVaultPage = async (offset: number, limit = 250) => {
     const res = await fetch(
@@ -226,10 +233,14 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
       targetCount: targetLen,
       recordServed: true
     });
-    schedule = await interleaveRepeaterPodcasts12x1(schedule, {
-      signalName: vault.label,
-      prompt: vault.label
-    });
+    if (!explicitCount) {
+      schedule = await interleaveRepeaterPodcasts12x1(schedule, {
+        signalName: vault.label,
+        prompt: vault.label
+      });
+    } else if (schedule.length > explicitCount) {
+      schedule = schedule.slice(0, explicitCount).map((b, i) => ({ ...b, position: i }));
+    }
   } else {
     recordTodayServedTracks(
       chosen.map((c) => ({
@@ -249,4 +260,136 @@ export async function buildCuratedVaultSignal(vault: CuratedVaultSpec): Promise<
     updated_at: nowIso,
     schedule
   } as CustomSignal;
+}
+
+const SPANISH_COUNT_WORDS: Record<string, number> = {
+  un: 1,
+  uno: 1,
+  una: 1,
+  dos: 2,
+  tres: 3,
+  cuatro: 4,
+  cinco: 5,
+  seis: 6,
+  siete: 7,
+  ocho: 8,
+  nueve: 9,
+  diez: 10,
+  once: 11,
+  doce: 12,
+  trece: 13,
+  catorce: 14,
+  quince: 15,
+  dieciseis: 16,
+  diecisiete: 17,
+  dieciocho: 18,
+  diecinueve: 19,
+  veinte: 20,
+  veinticinco: 25
+};
+
+const COUNT_TOKEN_PATTERN =
+  '(\\d{1,2}|un|uno|una|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieciseis|diecisiete|dieciocho|diecinueve|veinte|veinticinco)';
+
+/**
+ * Reconoce órdenes rápidas con cantidad exacta de temas u ondas:
+ *  - "tirame 3 ondas" / "tirame tres ondas" -> { count: 3 }
+ *  - "poneme 2 temas" / "dame diez canciones" -> { count: 2 / 10 }
+ *  - "tirame 5 ondas de jazz" / "armame una onda de 4 temas de rock nacional" -> { count: 5 / 4, topic }
+ */
+export function parseQuickCountWaveOrder(raw: string): { count: number; topic?: string } | null {
+  const norm = String(raw || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[¿?¡!.,;:]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!norm) return null;
+
+  // Evitar falsos positivos con alarmas ("a las 18"), temporizadores ("en 10 minutos") o décadas ("de los 80")
+  if (/\b(alarma|recorda|agenda|apagate|minutos?|horas?)\b/.test(norm)) return null;
+
+  const unitRe = '(?:ondas?|temas?|temazos?|canciones|cancion|videos?)';
+  const patterns = [
+    new RegExp(
+      `^(?:hola\\s+atlas\\s+|atlas\\s+|che\\s+atlas\\s+)?(?:tirame|tira|poneme|ponme|pone|poner|dame|armame|arma|haceme|hace|hazme|haz|traeme|trae|lanzame|lanza|pasame|pasa|mandame|manda|quiero|escuchar)\\s+(?:una?\\s+onda\\s+de\\s+|una?\\s+tanda\\s+de\\s+|una?\\s+lista\\s+de\\s+)?${COUNT_TOKEN_PATTERN}\\s+${unitRe}(?:\\s+(?:de|con|sobre|estilo|tipo)\\s+(.+))?$`,
+      'i'
+    ),
+    new RegExp(
+      `^(?:hola\\s+atlas\\s+|atlas\\s+)?${COUNT_TOKEN_PATTERN}\\s+${unitRe}(?:\\s+(?:de|con|sobre|estilo|tipo)\\s+(.+))?$`,
+      'i'
+    )
+  ];
+
+  for (const re of patterns) {
+    const m = norm.match(re);
+    if (!m) continue;
+    const rawNum = String(m[1] || '').toLowerCase();
+    const parsed = /^\d+$/.test(rawNum) ? Number(rawNum) : SPANISH_COUNT_WORDS[rawNum];
+    if (!parsed || parsed < 1 || parsed > 25) continue;
+
+    // Ignorar "una onda" genérica (sin cantidad explícita mayor a 1) cuando dice "una onda" / "1 onda"
+    if (parsed === 1 && /\buna?\s+onda\b/.test(norm) && !/\btema|cancion|video\b/.test(norm)) {
+      continue;
+    }
+
+    const rawTopic = String(m[2] || '')
+      .replace(/\b(por favor|gracias|rapido|nom[aá]s|nomas|para mi)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return {
+      count: parsed,
+      ...(rawTopic.length >= 2 ? { topic: rawTopic } : {})
+    };
+  }
+  return null;
+}
+
+/**
+ * Construye una mini-Onda (o Onda larga) con la cantidad EXACTA de temas pedida (1..25),
+ * usando Bóveda Diamante por defecto o el género/tema indicado por el usuario.
+ */
+export async function buildQuickCountWaveSignal(
+  order: { count: number; topic?: string },
+  buildTopicFallback?: (topic: string) => Promise<CustomSignal | null>
+): Promise<CustomSignal | null> {
+  const count = Math.max(1, Math.min(25, Math.round(order.count || 3)));
+  const cleanTopic = String(order.topic || '').trim();
+  let sig: CustomSignal | null = null;
+
+  if (cleanTopic) {
+    const matchedVault = matchVaultFromSpokenText(cleanTopic);
+    if (matchedVault) {
+      sig = await buildCuratedVaultSignal(matchedVault, { targetCount: count });
+    } else if (buildTopicFallback) {
+      sig = await buildTopicFallback(cleanTopic);
+    }
+  }
+
+  if (!sig) {
+    sig = await buildCuratedVaultSignal(
+      { id: 'diamante', label: 'Música Diamante', tag: 'indice:diamante', maxOffset: 18200, isMusic: true },
+      { targetCount: count }
+    );
+  }
+  if (!sig || !Array.isArray(sig.schedule) || sig.schedule.length === 0) return null;
+
+  const trimmed = sig.schedule.slice(0, count).map((blk, idx) => ({
+    ...blk,
+    position: idx
+  }));
+
+  const topicLabel = cleanTopic
+    ? cleanTopic.charAt(0).toUpperCase() + cleanTopic.slice(1)
+    : 'Diamante';
+
+  return {
+    ...sig,
+    id: `atlas-quick-${count}-${Date.now().toString(36)}`,
+    name: `⚡ ${trimmed.length} ${trimmed.length === 1 ? 'tema' : 'temas'} · ${topicLabel}`,
+    prompt: cleanTopic ? `${trimmed.length} temas de ${cleanTopic}` : `${trimmed.length} temas Diamante`,
+    schedule: trimmed
+  };
 }

@@ -6088,8 +6088,8 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio */}
-          {currentBlock && (
+          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio (solo en tu propia onda, oculto en ondas compartidas) */}
+          {currentBlock && !isSharedSignalView && (
             <div
               style={{
                 display: 'flex',

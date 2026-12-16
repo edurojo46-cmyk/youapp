@@ -982,6 +982,7 @@ export default function MiSenal1() {
 
   useEffect(() => {
     const onOpenStudioWrite = () => {
+      setMyListsPickerOpen(false);
       setStudioModeOpen(true);
       window.setTimeout(() => {
         const el = studioWriteInputRef.current;
@@ -6087,30 +6088,42 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* DISPARADOR DISIMULADO CENTRADO ABAJO: MODO STUDIO (tocar o deslizar abre Vinilo en música o TV Retro en cine/documental/TV) */}
+          {/* DOCK ÚNICO MINIMALISTA: Studio · Mis Listas · Foto/Nota · Dedicar (acordeón exclusivo) */}
           {currentBlock && (
             <div
+              role="toolbar"
+              aria-label="Accesos rápidos de tu Onda"
               style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                gap: 8,
-                margin: '4px 0 2px',
-                touchAction: 'none'
+                flexWrap: 'wrap',
+                gap: 6,
+                margin: '6px auto 4px',
+                padding: '4px 6px',
+                maxWidth: '100%',
+                borderRadius: 999,
+                background: 'rgba(15, 23, 42, 0.56)',
+                border: '1px solid rgba(148, 163, 184, 0.16)',
+                backdropFilter: 'blur(12px)',
+                WebkitBackdropFilter: 'blur(12px)',
+                width: 'fit-content',
+                touchAction: 'manipulation'
               }}
             >
               <button
                 type="button"
                 aria-expanded={studioModeOpen}
-                aria-label="Modo Studio (tocar o deslizar para abrir Vinilo o TV Retro)"
+                aria-label="Modo Studio (Vinilo o TV Retro)"
                 title={
                   studioModeOpen
                     ? 'Cerrar Modo Studio'
                     : studioAutoKind === 'tv'
-                      ? 'Modo Studio · Tocá o deslizá para abrir TV Retro'
-                      : 'Modo Studio · Tocá o deslizá para abrir Vinilo'
+                      ? 'Modo Studio · TV Retro y buscador'
+                      : 'Modo Studio · Vinilo y buscador'
                 }
                 onClick={() => {
+                  setMyListsPickerOpen(false);
                   setStudioModeOpen((prev) => {
                     const next = !prev;
                     if (next && activeStudioKind === 'tv') {
@@ -6129,6 +6142,7 @@ export default function MiSenal1() {
                   if (startY === null) return;
                   const dy = e.clientY - startY;
                   if (dy < -18) {
+                    setMyListsPickerOpen(false);
                     setStudioModeOpen(true);
                     setRetroTvPowerOff(false);
                     if (activeStudioKind === 'tv') setRetroTvStaticPulse((p) => p + 1);
@@ -6140,31 +6154,29 @@ export default function MiSenal1() {
                 style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 6,
-                  height: 28,
-                  padding: '0 12px 0 6px',
+                  gap: 5,
+                  height: 29,
+                  padding: '0 11px 0 6px',
                   borderRadius: 999,
                   border: studioModeOpen
-                    ? '1px solid rgba(251, 191, 36, 0.55)'
-                    : '1px solid rgba(255, 255, 255, 0.12)',
+                    ? '1px solid rgba(251, 191, 36, 0.58)'
+                    : '1px solid rgba(255, 255, 255, 0.08)',
                   background: studioModeOpen
-                    ? 'rgba(251, 191, 36, 0.16)'
-                    : 'rgba(15, 23, 42, 0.55)',
-                  color: studioModeOpen ? '#fde68a' : 'rgba(203, 213, 225, 0.72)',
-                  fontSize: 11,
+                    ? 'rgba(251, 191, 36, 0.18)'
+                    : 'rgba(255, 255, 255, 0.04)',
+                  color: studioModeOpen ? '#fde68a' : '#e2e8f0',
+                  fontSize: 11.5,
                   fontWeight: 700,
-                  letterSpacing: '0.06em',
                   cursor: 'pointer',
-                  opacity: studioModeOpen ? 1 : 0.78,
-                  transition: 'opacity 180ms ease, border-color 180ms ease, background 180ms ease'
+                  whiteSpace: 'nowrap',
+                  transition: 'all 160ms ease'
                 }}
               >
-                {/* Mini disco de vinilo disimulado */}
                 <span
                   aria-hidden="true"
                   style={{
-                    width: 18,
-                    height: 18,
+                    width: 17,
+                    height: 17,
                     borderRadius: '50%',
                     display: 'inline-flex',
                     alignItems: 'center',
@@ -6172,15 +6184,14 @@ export default function MiSenal1() {
                     background:
                       'repeating-radial-gradient(circle at center, #090b10 0px, #1e293b 2px, #090b10 4px)',
                     border: studioModeOpen
-                      ? '1px solid rgba(251, 191, 36, 0.75)'
-                      : '1px solid rgba(148, 163, 184, 0.4)',
-                    boxShadow: studioModeOpen ? '0 0 8px rgba(251, 191, 36, 0.35)' : 'none'
+                      ? '1px solid rgba(251, 191, 36, 0.78)'
+                      : '1px solid rgba(148, 163, 184, 0.4)'
                   }}
                 >
                   <span
                     style={{
-                      width: 6,
-                      height: 6,
+                      width: 5,
+                      height: 5,
                       borderRadius: '50%',
                       background: studioModeOpen ? '#fbbf24' : '#94a3b8'
                     }}
@@ -6199,8 +6210,8 @@ export default function MiSenal1() {
                     gap: 2,
                     padding: 2,
                     borderRadius: 999,
-                    background: 'rgba(15, 23, 42, 0.72)',
-                    border: '1px solid rgba(255, 255, 255, 0.14)'
+                    background: 'rgba(2, 6, 23, 0.55)',
+                    border: '1px solid rgba(251, 191, 36, 0.28)'
                   }}
                 >
                   <button
@@ -6212,8 +6223,8 @@ export default function MiSenal1() {
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      height: 22,
+                      gap: 3,
+                      height: 23,
                       padding: '0 8px',
                       borderRadius: 999,
                       border: 'none',
@@ -6237,8 +6248,8 @@ export default function MiSenal1() {
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: 4,
-                      height: 22,
+                      gap: 3,
+                      height: 23,
                       padding: '0 8px',
                       borderRadius: 999,
                       border: 'none',
@@ -6254,8 +6265,316 @@ export default function MiSenal1() {
                   </button>
                 </div>
               )}
+
+              <button
+                type="button"
+                aria-expanded={myListsPickerOpen}
+                onClick={() => {
+                  setStudioModeOpen(false);
+                  setRetroTvPowerOff(false);
+                  setMyListsPickerOpen((v) => !v);
+                  setMyListsPickerFilter('');
+                }}
+                title="Sumar temas de Mis Listas a continuación en tu onda"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 29,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: myListsPickerOpen
+                    ? '1px solid rgba(56, 189, 248, 0.65)'
+                    : '1px solid rgba(255, 255, 255, 0.08)',
+                  background: myListsPickerOpen
+                    ? 'rgba(14, 165, 233, 0.22)'
+                    : 'rgba(255, 255, 255, 0.04)',
+                  color: myListsPickerOpen ? '#e0f2fe' : '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 160ms ease'
+                }}
+              >
+                <BookmarkPlus size={13} color="#38bdf8" />
+                <span>Mis Listas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setThoughtComposerMode('thought');
+                  setThoughtInsertAfterId(currentBlock?.id || null);
+                  setThoughtComposerOpen(true);
+                }}
+                title="Insertar foto o nota escrita en tu Onda"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 29,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  background: 'rgba(255, 255, 255, 0.04)',
+                  color: '#e2e8f0',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 160ms ease'
+                }}
+              >
+                <Sparkles size={12} color="#38bdf8" />
+                <span>Foto / Nota</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setThoughtComposerMode('dedicate');
+                  setThoughtInsertAfterId(null);
+                  setThoughtComposerOpen(true);
+                }}
+                title="Dedicar esta Onda con foto o mensaje por WhatsApp"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  height: 29,
+                  padding: '0 11px',
+                  borderRadius: 999,
+                  border: '1px solid rgba(251, 191, 36, 0.34)',
+                  background: 'rgba(245, 158, 11, 0.14)',
+                  color: '#fef3c7',
+                  fontSize: 11.5,
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                  transition: 'all 160ms ease'
+                }}
+              >
+                <Gift size={12} color="#fbbf24" />
+                <span>Dedicar</span>
+              </button>
             </div>
           )}
+
+          {/* PANEL DESPLEGABLE DE MIS LISTAS (comparte lugar limpio con Studio, nunca se apilan) */}
+          {myListsPickerOpen && (() => {
+            const allSaved = collectSavedVaultItems();
+            const inWaveIds = new Set(
+              (activeSignal?.schedule || []).map((b) =>
+                String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim()
+              )
+            );
+            const q = myListsPickerFilter.trim().toLowerCase();
+            const visible = q
+              ? allSaved.filter(
+                  (it) =>
+                    it.title.toLowerCase().includes(q) || it.author.toLowerCase().includes(q)
+                )
+              : allSaved;
+
+            return (
+              <div
+                style={{
+                  margin: '6px auto 10px',
+                  width: '100%',
+                  maxWidth: 680,
+                  padding: '12px 12px 11px',
+                  borderRadius: 18,
+                  background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.88))',
+                  border: '1px solid rgba(56, 189, 248, 0.28)',
+                  boxShadow: '0 14px 36px rgba(2, 6, 23, 0.42)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 10,
+                  maxHeight: 300,
+                  overflowY: 'auto',
+                  boxSizing: 'border-box'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    paddingBottom: 6,
+                    borderBottom: '1px solid rgba(148, 163, 184, 0.16)'
+                  }}
+                >
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em' }}>
+                      🔖 Tus temas guardados ({allSaved.length})
+                    </span>
+                    <span style={{ fontSize: 10.8, color: '#94a3b8' }}>
+                      Se agrega inmediatamente después del tema que está sonando
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setMyListsPickerOpen(false)}
+                    aria-label="Cerrar Mis Listas"
+                    style={{
+                      width: 26,
+                      height: 26,
+                      borderRadius: 999,
+                      border: '1px solid rgba(148, 163, 184, 0.25)',
+                      background: 'rgba(255, 255, 255, 0.06)',
+                      color: '#cbd5e1',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+
+                {allSaved.length === 0 ? (
+                  <div style={{ fontSize: 12, color: '#cbd5e1', padding: '6px 2px', lineHeight: 1.45 }}>
+                    Todavía no guardaste temas en Mis Listas. Tocá el marcador 🔖 en cualquier canción para tenerla siempre a mano acá.
+                  </div>
+                ) : (
+                  <>
+                    {allSaved.length > 5 && (
+                      <input
+                        type="text"
+                        value={myListsPickerFilter}
+                        onChange={(e) => setMyListsPickerFilter(e.target.value)}
+                        placeholder="Buscar en tus temas guardados…"
+                        style={{
+                          width: '100%',
+                          boxSizing: 'border-box',
+                          padding: '7px 12px',
+                          borderRadius: 999,
+                          border: '1px solid rgba(148, 163, 184, 0.28)',
+                          background: 'rgba(30, 41, 59, 0.85)',
+                          color: '#f8fafc',
+                          fontSize: 12,
+                          outline: 'none'
+                        }}
+                      />
+                    )}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+                      {visible.slice(0, 30).map((it) => {
+                        const alreadyIn = inWaveIds.has(it.videoId);
+                        return (
+                          <div
+                            key={it.videoId}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 10,
+                              padding: '7px 8px',
+                              borderRadius: 12,
+                              background: alreadyIn
+                                ? 'rgba(16, 185, 129, 0.10)'
+                                : 'rgba(255, 255, 255, 0.05)',
+                              border: alreadyIn
+                                ? '1px solid rgba(16, 185, 129, 0.32)'
+                                : '1px solid rgba(255, 255, 255, 0.08)'
+                            }}
+                          >
+                            <img
+                              src={it.thumbnailUrl}
+                              alt=""
+                              loading="lazy"
+                              style={{
+                                width: 52,
+                                height: 32,
+                                borderRadius: 8,
+                                objectFit: 'cover',
+                                flexShrink: 0,
+                                border: '1px solid rgba(255,255,255,0.12)'
+                              }}
+                            />
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
+                                style={{
+                                  fontSize: 12.2,
+                                  fontWeight: 700,
+                                  color: '#f8fafc',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis'
+                                }}
+                              >
+                                {it.title}
+                              </div>
+                              <div
+                                style={{
+                                  fontSize: 10.8,
+                                  color: '#94a3b8',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  marginTop: 1
+                                }}
+                              >
+                                {it.author}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              disabled={alreadyIn}
+                              onClick={() => {
+                                const sigState = useSignalStore.getState();
+                                const insertAfterIdx = Math.max(0, sigState.currentBlockIndex ?? 0);
+                                const newBlk: ScheduleBlock = {
+                                  id: `mylist-next-${it.videoId}-${Date.now()}`,
+                                  position: insertAfterIdx + 1,
+                                  startOffsetSec: 0,
+                                  durationSec: 260,
+                                  topic: 'A continuación · Mis Listas',
+                                  contentItem: {
+                                    id: it.videoId,
+                                    provider: 'youtube',
+                                    providerId: it.videoId,
+                                    type: 'video',
+                                    title: it.title,
+                                    channelTitle: it.author,
+                                    channelName: it.author,
+                                    thumbnailUrl: it.thumbnailUrl,
+                                    videoUrl: `https://www.youtube.com/watch?v=${it.videoId}`,
+                                    durationSec: 260
+                                  } as any
+                                };
+                                sigState.insert(newBlk, insertAfterIdx);
+                                setCuratedToast(`⏭️ A continuación en tu onda: ${it.title}`);
+                              }}
+                              style={{
+                                border: alreadyIn ? '1px solid rgba(52, 211, 153, 0.4)' : 'none',
+                                borderRadius: 999,
+                                padding: '5px 11px',
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: alreadyIn ? 'default' : 'pointer',
+                                background: alreadyIn
+                                  ? 'rgba(16, 185, 129, 0.16)'
+                                  : 'linear-gradient(135deg, #0ea5e9, #2563eb)',
+                                color: alreadyIn ? '#6ee7b7' : '#ffffff',
+                                boxShadow: alreadyIn ? 'none' : '0 3px 10px rgba(14, 165, 233, 0.3)',
+                                flexShrink: 0,
+                                whiteSpace: 'nowrap'
+                              }}
+                            >
+                              {alreadyIn ? '✓ En tu onda' : '+ Siguiente'}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
+            );
+          })()}
 
           {/* MODO STUDIO — VINILO O TV RETRO (con los 4 botones de dirección integrados ADENTRO, debajo del disco/consola) */}
           {studioModeOpen && currentBlock && (() => {
@@ -6781,62 +7100,6 @@ export default function MiSenal1() {
                     </button>
                   );
                 })()}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThoughtComposerMode('thought');
-                    setThoughtInsertAfterId(currentBlock?.id || null);
-                    setThoughtComposerOpen(true);
-                  }}
-                  title="Insertar Tu Onda en Escrita (pensamiento con plantilla) entre dos videos"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    height: 26,
-                    padding: '0 9px',
-                    borderRadius: 999,
-                    border: '1px solid rgba(56, 189, 248, 0.42)',
-                    background: 'rgba(14, 165, 233, 0.16)',
-                    color: '#e0f2fe',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  <Sparkles size={11} color="#38bdf8" />
-                  <span>Tu Onda en Escrita</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThoughtComposerMode('dedicate');
-                    setThoughtInsertAfterId(null);
-                    setThoughtComposerOpen(true);
-                  }}
-                  title="Dedicar esta Onda: quien abra tu link verá tu placa primero y Antonia la leerá antes del tema #1"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                    height: 26,
-                    padding: '0 9px',
-                    borderRadius: 999,
-                    border: '1px solid rgba(251, 191, 36, 0.48)',
-                    background: 'rgba(245, 158, 11, 0.18)',
-                    color: '#fef3c7',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  <Gift size={11} color="#fbbf24" />
-                  <span>Dedicar</span>
-                </button>
               </div>
             </div>
 
@@ -7294,235 +7557,6 @@ export default function MiSenal1() {
                 )}
               </div>
             )}
-
-            {/* ACCESO RÁPIDO 1 TOQUE: INTERCALAR TEMAS DE MIS LISTAS A CONTINUACIÓN DEL TEMA ACTUAL */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMyListsPickerOpen((v) => !v);
-                    setMyListsPickerFilter('');
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 7,
-                    padding: '7px 14px',
-                    borderRadius: 999,
-                    border: myListsPickerOpen
-                      ? '1px solid rgba(56, 189, 248, 0.7)'
-                      : '1px solid rgba(148, 163, 184, 0.3)',
-                    background: myListsPickerOpen
-                      ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.22), rgba(37, 99, 235, 0.22))'
-                      : 'linear-gradient(135deg, rgba(15, 23, 42, 0.82), rgba(30, 41, 59, 0.78))',
-                    color: '#f8fafc',
-                    fontSize: 12,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    boxShadow: myListsPickerOpen
-                      ? '0 4px 16px rgba(14, 165, 233, 0.22)'
-                      : '0 2px 10px rgba(0, 0, 0, 0.16)',
-                    cursor: 'pointer',
-                    transition: 'all 180ms ease'
-                  }}
-                >
-                  <BookmarkPlus size={13} color="#38bdf8" />
-                  <span>{myListsPickerOpen ? 'Cerrar Mis Listas' : 'Sumar de Mis Listas'}</span>
-                  <span style={{ opacity: 0.75, fontSize: 10 }}>{myListsPickerOpen ? '▴' : '▾'}</span>
-                </button>
-              </div>
-
-              {myListsPickerOpen && (() => {
-                const allSaved = collectSavedVaultItems();
-                const inWaveIds = new Set(
-                  (activeSignal?.schedule || []).map((b) =>
-                    String(b?.contentItem?.providerId || b?.contentItem?.id || '').trim()
-                  )
-                );
-                const q = myListsPickerFilter.trim().toLowerCase();
-                const visible = q
-                  ? allSaved.filter(
-                      (it) =>
-                        it.title.toLowerCase().includes(q) || it.author.toLowerCase().includes(q)
-                    )
-                  : allSaved;
-
-                return (
-                  <div
-                    style={{
-                      padding: '12px 12px 11px',
-                      borderRadius: 18,
-                      background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(15, 23, 42, 0.88))',
-                      border: '1px solid rgba(148, 163, 184, 0.26)',
-                      boxShadow: '0 14px 36px rgba(2, 6, 23, 0.36)',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: 10,
-                      maxHeight: 300,
-                      overflowY: 'auto'
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        paddingBottom: 6,
-                        borderBottom: '1px solid rgba(148, 163, 184, 0.16)'
-                      }}
-                    >
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                        <span style={{ fontSize: 12.5, fontWeight: 800, color: '#f8fafc', letterSpacing: '-0.01em' }}>
-                          🔖 Tus temas guardados ({allSaved.length})
-                        </span>
-                        <span style={{ fontSize: 10.8, color: '#94a3b8' }}>
-                          Se agrega inmediatamente después del tema que está sonando
-                        </span>
-                      </div>
-                    </div>
-
-                    {allSaved.length === 0 ? (
-                      <div style={{ fontSize: 12, color: '#cbd5e1', padding: '6px 2px', lineHeight: 1.45 }}>
-                        Todavía no guardaste temas en Mis Listas. Tocá el marcador 🔖 en cualquier canción para tenerla siempre a mano acá.
-                      </div>
-                    ) : (
-                      <>
-                        {allSaved.length > 5 && (
-                          <input
-                            type="text"
-                            value={myListsPickerFilter}
-                            onChange={(e) => setMyListsPickerFilter(e.target.value)}
-                            placeholder="Buscar en tus temas guardados…"
-                            style={{
-                              width: '100%',
-                              padding: '7px 12px',
-                              borderRadius: 999,
-                              border: '1px solid rgba(148, 163, 184, 0.28)',
-                              background: 'rgba(30, 41, 59, 0.85)',
-                              color: '#f8fafc',
-                              fontSize: 12,
-                              outline: 'none'
-                            }}
-                          />
-                        )}
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
-                          {visible.slice(0, 30).map((it) => {
-                            const alreadyIn = inWaveIds.has(it.videoId);
-                            return (
-                              <div
-                                key={it.videoId}
-                                style={{
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: 10,
-                                  padding: '7px 8px',
-                                  borderRadius: 12,
-                                  background: alreadyIn
-                                    ? 'rgba(16, 185, 129, 0.10)'
-                                    : 'rgba(255, 255, 255, 0.05)',
-                                  border: alreadyIn
-                                    ? '1px solid rgba(16, 185, 129, 0.32)'
-                                    : '1px solid rgba(255, 255, 255, 0.08)'
-                                }}
-                              >
-                                <img
-                                  src={it.thumbnailUrl}
-                                  alt=""
-                                  loading="lazy"
-                                  style={{
-                                    width: 52,
-                                    height: 32,
-                                    borderRadius: 8,
-                                    objectFit: 'cover',
-                                    flexShrink: 0,
-                                    border: '1px solid rgba(255,255,255,0.12)'
-                                  }}
-                                />
-                                <div style={{ flex: 1, minWidth: 0 }}>
-                                  <div
-                                    style={{
-                                      fontSize: 12.2,
-                                      fontWeight: 700,
-                                      color: '#f8fafc',
-                                      whiteSpace: 'nowrap',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis'
-                                    }}
-                                  >
-                                    {it.title}
-                                  </div>
-                                  <div
-                                    style={{
-                                      fontSize: 10.8,
-                                      color: '#94a3b8',
-                                      whiteSpace: 'nowrap',
-                                      overflow: 'hidden',
-                                      textOverflow: 'ellipsis',
-                                      marginTop: 1
-                                    }}
-                                  >
-                                    {it.author}
-                                  </div>
-                                </div>
-                                <button
-                                  type="button"
-                                  disabled={alreadyIn}
-                                  onClick={() => {
-                                    const sigState = useSignalStore.getState();
-                                    const insertAfterIdx = Math.max(0, sigState.currentBlockIndex ?? 0);
-                                    const newBlk: ScheduleBlock = {
-                                      id: `mylist-next-${it.videoId}-${Date.now()}`,
-                                      position: insertAfterIdx + 1,
-                                      startOffsetSec: 0,
-                                      durationSec: 260,
-                                      topic: 'A continuación · Mis Listas',
-                                      contentItem: {
-                                        id: it.videoId,
-                                        provider: 'youtube',
-                                        providerId: it.videoId,
-                                        type: 'video',
-                                        title: it.title,
-                                        channelTitle: it.author,
-                                        channelName: it.author,
-                                        thumbnailUrl: it.thumbnailUrl,
-                                        videoUrl: `https://www.youtube.com/watch?v=${it.videoId}`,
-                                        durationSec: 260
-                                      } as any
-                                    };
-                                    sigState.insert(newBlk, insertAfterIdx);
-                                    setCuratedToast(`⏭️ A continuación en tu onda: ${it.title}`);
-                                  }}
-                                  style={{
-                                    border: alreadyIn ? '1px solid rgba(52, 211, 153, 0.4)' : 'none',
-                                    borderRadius: 999,
-                                    padding: '5px 11px',
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    cursor: alreadyIn ? 'default' : 'pointer',
-                                    background: alreadyIn
-                                      ? 'rgba(16, 185, 129, 0.16)'
-                                      : 'linear-gradient(135deg, #0ea5e9, #2563eb)',
-                                    color: alreadyIn ? '#6ee7b7' : '#ffffff',
-                                    boxShadow: alreadyIn ? 'none' : '0 3px 10px rgba(14, 165, 233, 0.3)',
-                                    flexShrink: 0,
-                                    whiteSpace: 'nowrap'
-                                  }}
-                                >
-                                  {alreadyIn ? '✓ En tu onda' : '+ Siguiente'}
-                                </button>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
 
             <div className="ms-timeline-track">
               {(() => {

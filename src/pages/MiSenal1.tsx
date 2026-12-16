@@ -2556,7 +2556,7 @@ export default function MiSenal1() {
   const incomingWaveParam = searchParams.get('onda') || '';
   const [isListeningLiveSync, setIsListeningLiveSync] = useState<boolean>(() => Boolean(incomingSyncParam));
   const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
-  const [sharedAudioUnlocked, setSharedAudioUnlocked] = useState<boolean>(() => !isSharedSignalView);
+  const [sharedAudioUnlocked, setSharedAudioUnlocked] = useState<boolean>(true);
 
   // Registrar visita real atribuible a una Onda (?onda=w-xxxxxx) una vez por sesión
   useEffect(() => {
@@ -5050,6 +5050,20 @@ export default function MiSenal1() {
                               }
                             }}
                             onReady={(duration) => {
+                              if (isSharedSignalView) {
+                                // Intentar autoplay con sonido real primero; solo si el navegador lo bloquea (ej. iOS Safari frío),
+                                // caer suavemente a mute + play y mostrar el botón «Tocar para activar sonido».
+                                void playerRef.current?.unmute?.();
+                                void playerRef.current?.play?.();
+                                window.setTimeout(() => {
+                                  const st = usePlayerStore.getState();
+                                  if (st.playbackState !== 'playing' && st.playbackState !== 'buffering') {
+                                    setSharedAudioUnlocked(false);
+                                    void playerRef.current?.mute?.();
+                                    void playerRef.current?.play?.();
+                                  }
+                                }, 950);
+                              }
                               if (
                                 !mediaBlock?.durationSec ||
                                 mediaBlock.durationSec <= 0 ||

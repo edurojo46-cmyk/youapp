@@ -2558,6 +2558,21 @@ export default function MiSenal1() {
   const [liveSyncListenerMode, setLiveSyncListenerMode] = useState<'live-host' | 'virtual-247'>('live-host');
   const [sharedAudioUnlocked, setSharedAudioUnlocked] = useState<boolean>(true);
 
+  // En links compartidos, desbloquear sonido y ocultar banner al primer toque en cualquier parte
+  useEffect(() => {
+    if (!isSharedSignalView) return;
+    const unlockAnyTap = () => {
+      setSharedAudioUnlocked(true);
+      if (usePlayerStore.getState().isMuted) {
+        usePlayerStore.getState().setIsMuted(false, true);
+      }
+      void playerRef.current?.unmute?.();
+      void playerRef.current?.play?.();
+    };
+    window.addEventListener('pointerdown', unlockAnyTap, { once: true, capture: true });
+    return () => window.removeEventListener('pointerdown', unlockAnyTap, { capture: true });
+  }, [isSharedSignalView]);
+
   // Registrar visita real atribuible a una Onda (?onda=w-xxxxxx) una vez por sesión
   useEffect(() => {
     if (incomingWaveParam) {
@@ -5051,18 +5066,9 @@ export default function MiSenal1() {
                             }}
                             onReady={(duration) => {
                               if (isSharedSignalView) {
-                                // Intentar autoplay con sonido real primero; solo si el navegador lo bloquea (ej. iOS Safari frío),
-                                // caer suavemente a mute + play y mostrar el botón «Tocar para activar sonido».
+                                usePlayerStore.getState().setIsMuted(false, true);
                                 void playerRef.current?.unmute?.();
                                 void playerRef.current?.play?.();
-                                window.setTimeout(() => {
-                                  const st = usePlayerStore.getState();
-                                  if (st.playbackState !== 'playing' && st.playbackState !== 'buffering') {
-                                    setSharedAudioUnlocked(false);
-                                    void playerRef.current?.mute?.();
-                                    void playerRef.current?.play?.();
-                                  }
-                                }, 950);
                               }
                               if (
                                 !mediaBlock?.durationSec ||

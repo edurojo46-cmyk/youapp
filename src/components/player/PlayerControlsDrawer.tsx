@@ -2607,7 +2607,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         showAtlasVoiceBanner(`▶ Reproduciendo: ${picked.title}`, undefined, 4500);
         void speakPiperHostLine(`Dale, ya te puse ${finalTopic}.`, true);
       } else {
-        showAtlasVoiceBanner(`✦ Sumado a continuación: ${picked.title}`, newBlock.id, 8500);
+        showAtlasVoiceBanner('Listo', newBlock.id, 1500);
         void speakPiperHostLine(`Listo, agregué ${finalTopic} a continuación en tu señal.`, true);
       }
     } catch {
@@ -3153,7 +3153,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
                 setAtlasVoiceStatus(null);
               }}
             >
-              <Play size={10} fill="currentColor" /> Poner ya
+              <Play size={10} fill="currentColor" /> Probar
             </button>
           )}
         </div>
@@ -4023,41 +4023,36 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
         }
         .yapp-pcd-voice-banner {
-          position: fixed;
-          top: 62px;
-          left: 50%;
-          transform: translateX(-50%);
-          z-index: 9999;
-          display: flex;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 10px;
-          width: max-content;
-          max-width: min(92vw, 460px);
-          padding: 8px 16px;
+          gap: 8px;
+          margin: 4px auto 2px;
+          padding: 4px 11px;
           border-radius: 999px;
-          border: 1px solid rgba(100, 210, 255, 0.55);
-          background: rgba(15, 23, 42, 0.94);
-          backdrop-filter: blur(16px);
-          box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
-          color: #e0f2fe;
-          font-size: 12.5px;
-          font-weight: 600;
-          max-width: 96%;
+          border: 1px solid rgba(148, 163, 184, 0.24);
+          background: rgba(15, 23, 42, 0.72);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: #e2e8f0;
+          font-size: 11.5px;
+          font-weight: 650;
+          max-width: 92%;
           width: fit-content;
-          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
+          box-shadow: 0 4px 12px rgba(2, 6, 23, 0.28);
+          animation: yappPcdRightTrayIn 0.2s ease;
         }
         .yapp-pcd-voice-playnow {
           display: inline-flex;
           align-items: center;
           gap: 4px;
-          padding: 3px 9px;
+          padding: 2px 8px;
           border-radius: 999px;
           border: none;
-          background: #0a84ff;
-          color: #ffffff;
+          background: rgba(56, 189, 248, 0.24);
+          color: #bae6fd;
           font-size: 11px;
-          font-weight: 700;
+          font-weight: 750;
           cursor: pointer;
           flex-shrink: 0;
         }

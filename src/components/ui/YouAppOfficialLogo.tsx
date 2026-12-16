@@ -33,7 +33,7 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
   };
 
   const isDark = theme === 'dark';
-  const heightPx = size === 'sm' ? 30 : size === 'lg' ? 48 : 38;
+  const heightPx = size === 'sm' ? 36 : size === 'lg' ? 58 : 48;
   const interactive = Boolean(onClick || to);
   const logoFullSrc = `${import.meta.env.BASE_URL}youapp-logo-full.png?v=2`;
 
@@ -82,7 +82,7 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
       <style>{`
         @media (max-width: 480px) {
           .youapp-official-logo-img {
-            height: 34px !important;
+            height: 44px !important;
           }
         }
       `}</style>

@@ -241,3 +241,192 @@ export function shouldAutoFollowUpAfterReply(replyText?: string): boolean {
   if (clean.length > 180) return false;
   return /\?$/.test(clean);
 }
+
+/* ── MEMORIA PERSISTENTE ENTRE DÍAS (localStorage · US$ 0 · 100% web/móvil) ── */
+
+export interface AtlasSignalHistoryEntry {
+  id: string;
+  name: string;
+  topic: string;
+  artist?: string;
+  dateKey: string; // YYYY-MM-DD local
+  timestamp: number;
+  route?: string;
+}
+
+const SIGNAL_HISTORY_KEY = 'youapp_atlas_signal_history_v1';
+
+export function formatLocalDateKey(ts = Date.now()): string {
+  const d = new Date(ts);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function getRecentAtlasSignals(limit = 15): AtlasSignalHistoryEntry[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(SIGNAL_HISTORY_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as AtlasSignalHistoryEntry[])
+      .filter((x) => x && typeof x.name === 'string' && x.name.trim().length > 0)
+      .slice(0, limit);
+  } catch {
+    return [];
+  }
+}
+
+export function recordAtlasSignalVisit(
+  entry: Omit<AtlasSignalHistoryEntry, 'dateKey' | 'timestamp'> & { timestamp?: number }
+): AtlasSignalHistoryEntry[] {
+  const name = String(entry.name || '').trim();
+  const id = String(entry.id || '').trim();
+  if (!name || typeof window === 'undefined') return getRecentAtlasSignals();
+
+  const ts = typeof entry.timestamp === 'number' ? entry.timestamp : Date.now();
+  const dateKey = formatLocalDateKey(ts);
+  const cleanEntry: AtlasSignalHistoryEntry = {
+    id,
+    name: name.slice(0, 90),
+    topic: String(entry.topic || name).trim().slice(0, 90),
+    artist: entry.artist ? String(entry.artist).trim().slice(0, 60) : undefined,
+    dateKey,
+    timestamp: ts,
+    route: entry.route ? String(entry.route).trim() : undefined
+  };
+
+  const prev = getRecentAtlasSignals(25);
+  const top = prev[0];
+  const sameTop =
+    top &&
+    top.dateKey === dateKey &&
+    ((id && top.id === id) || normEs(top.name) === normEs(cleanEntry.name));
+
+  const next = sameTop
+    ? [{ ...top, ...cleanEntry }, ...prev.slice(1)]
+    : [
+        cleanEntry,
+        ...prev.filter(
+          (p) => !(p.dateKey === dateKey && id && p.id === id)
+        )
+      ].slice(0, 20);
+
+  try {
+    window.localStorage.setItem(SIGNAL_HISTORY_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota
+  }
+  return next;
+}
+
+export function getPreviousAtlasSignal(
+  currentId?: string,
+  currentName?: string
+): AtlasSignalHistoryEntry | null {
+  const list = getRecentAtlasSignals(20);
+  if (list.length === 0) return null;
+  const curId = String(currentId || '').trim();
+  const curNorm = normEs(currentName || '');
+  for (const item of list) {
+    if (curId && item.id === curId) continue;
+    if (curNorm && normEs(item.name) === curNorm) continue;
+    return item;
+  }
+  return null;
+}
+
+export function getYesterdayAtlasSignal(
+  nowMs = Date.now()
+): { entry: AtlasSignalHistoryEntry; exactYesterday: boolean } | null {
+  const list = getRecentAtlasSignals(20);
+  if (list.length === 0) return null;
+  const todayKey = formatLocalDateKey(nowMs);
+  const yesterdayKey = formatLocalDateKey(nowMs - 24 * 60 * 60 * 1000);
+
+  const exact = list.find((item) => item.dateKey === yesterdayKey);
+  if (exact) return { entry: exact, exactYesterday: true };
+
+  const anyPriorDay = list.find((item) => item.dateKey < todayKey);
+  if (anyPriorDay) return { entry: anyPriorDay, exactYesterday: false };
+
+  return null;
+}
+
+export type ContextualRecallKind = 'yesterday' | 'previous_signal';
+
+/**
+ * Detecta en 0 ms pedidos de memoria entre sesiones o señal anterior:
+ * "poneme la misma señal de ayer", "lo que escuché ayer", "volvé a la señal anterior".
+ */
+export function detectContextualRecallOrder(rawText: string): ContextualRecallKind | null {
+  const low = normEs(rawText);
+  if (!low) return null;
+
+  if (
+    /\b(?:lo\s+(?:mismo\s+)?(?:de|que)\s+ayer|la\s+(?:misma\s+)?(?:senal|onda|musica|lista)\s+de\s+ayer|lo\s+que\s+(?:escuche|escuchamos|puse|pusimos|vi|vimos)\s+ayer|igual\s+que\s+ayer|como\s+(?:lo\s+de\s+)?ayer|hace\s+lo\s+mismo\s+que\s+ayer|poneme\s+ayer)\b/.test(
+      low
+    )
+  ) {
+    return 'yesterday';
+  }
+
+  if (
+    /\b(?:(?:volve|volver|poneme|pone|ponme|abri|abrime|traeme|dame)\s+(?:a\s+)?(?:la\s+)?(?:senal|onda)\s+(?:anterior|de\s+recien|pasada)|(?:la\s+)?(?:senal|onda)\s+anterior|la\s+de\s+recien)\b/.test(
+      low
+    )
+  ) {
+    return 'previous_signal';
+  }
+
+  return null;
+}
+
+/* ── CONFIRMACIÓN SEGURA SOLO PARA ACCIONES CRÍTICAS / SENSIBLES ── */
+
+export interface SensitiveVoiceAction {
+  kind: 'clear_list' | 'delete_signal' | 'publish_public';
+  prompt: string;
+}
+
+export function detectSensitiveVoiceAction(rawText: string): SensitiveVoiceAction | null {
+  const low = normEs(rawText);
+  if (!low) return null;
+
+  if (/\b(?:borra|borrar|vacia|vaciar|elimina|eliminar)\s+(?:toda\s+)?(?:mi\s+lista|mis\s+listas|mis\s+favoritos|todos\s+mis\s+guardados)\b/.test(low)) {
+    return {
+      kind: 'clear_list',
+      prompt: 'Esto borraría tus guardados. ¿Confirmás que querés vaciar tu lista?'
+    };
+  }
+
+  if (/\b(?:borra|borrar|elimina|eliminar)\s+(?:esta\s+|mi\s+)?(?:senal|onda)\b/.test(low)) {
+    return {
+      kind: 'delete_signal',
+      prompt: '¿Confirmás que querés eliminar esta señal?'
+    };
+  }
+
+  if (/\b(?:publica|publicar)\s+(?:esta\s+)?(?:senal|onda)\s+(?:para\s+todos|publicamente|en\s+publico)\b/.test(low)) {
+    return {
+      kind: 'publish_public',
+      prompt: '¿Confirmás que querés publicar esta señal de forma pública?'
+    };
+  }
+
+  return null;
+}
+
+export function parseVoiceConfirmationAnswer(rawText: string): 'yes' | 'no' | null {
+  const low = normEs(rawText).replace(/[¡!¿?.,]/g, '').trim();
+  if (!low || low.split(/\s+/).length > 5) return null;
+  if (/^(?:si|sí|dale|confirmo|confirmado|hacelo|hazlo|ok|okey|bueno|por\s+supuesto|claro|si\s+dale|si\s+confirmo|si\s+hacelo)$/.test(low)) {
+    return 'yes';
+  }
+  if (/^(?:no|cancelar|cancela|deja|dejalo|mejor\s+no|ni\s+loco|para|no\s+gracias|olvida|olvidalo)$/.test(low)) {
+    return 'no';
+  }
+  return null;
+}

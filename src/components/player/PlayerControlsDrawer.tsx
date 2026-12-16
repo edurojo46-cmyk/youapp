@@ -129,8 +129,13 @@ import {
   setAtlasRadioHostMode
 } from '../../lib/audio/atlasSemanticBrain';
 import {
+  detectContextualRecallOrder,
+  detectSensitiveVoiceAction,
   extractArtistFromMediaTitle,
   getAtlasVoiceContext,
+  getPreviousAtlasSignal,
+  getYesterdayAtlasSignal,
+  recordAtlasSignalVisit,
   resolveContextualVoiceOrder,
   shouldAutoFollowUpAfterReply,
   updateAtlasVoiceContext
@@ -1163,6 +1168,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       activeSignalName: sig?.name || undefined,
       upcomingTitles
     });
+    if (sig?.id && sig?.name) {
+      recordAtlasSignalVisit({
+        id: sig.id,
+        name: sig.name,
+        topic: sig.name,
+        artist: artist || undefined,
+        route: `/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`
+      });
+    }
   }, [quickSaveItem?.title, quickSaveItem?.channelName]);
 
   const handleAtlasInPlayerVoiceOrder = async (rawText: string) => {
@@ -1180,6 +1194,85 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     updateAtlasVoiceContext({ lastOrder: clean });
     playAtlasChime('done');
     pushAtlasVoiceTurn('user', normalized);
+
+    // Guardia de seguridad: bloquear acciones destructivas o públicas por voz sin confirmación explícita
+    const sensitiveCheck = detectSensitiveVoiceAction(clean);
+    if (sensitiveCheck) {
+      pushAtlasVoiceTurn('atlas', sensitiveCheck.prompt);
+      showAtlasVoiceBanner(`🛡️ ${sensitiveCheck.prompt}`, undefined, 6000);
+      void speakAtlasConversational(sensitiveCheck.prompt);
+      return;
+    }
+
+    // Memoria persistente entre días ("poneme la misma señal de ayer", "volvé a la señal anterior")
+    const recallKind = detectContextualRecallOrder(clean);
+    if (recallKind) {
+      const curSig = useSignalStore.getState().activeSignal;
+      const found =
+        recallKind === 'yesterday'
+          ? getYesterdayAtlasSignal()
+          : (() => {
+              const prev = getPreviousAtlasSignal(curSig?.id, curSig?.name);
+              return prev ? { entry: prev, exactYesterday: false } : null;
+            })();
+
+      if (!found?.entry) {
+        const emptyMsg =
+          recallKind === 'yesterday'
+            ? 'Todavía no tengo una señal registrada de ayer. A partir de hoy las voy recordando por vos.'
+            : 'Todavía no tengo una señal anterior guardada en esta sesión.';
+        pushAtlasVoiceTurn('atlas', emptyMsg);
+        showAtlasVoiceBanner(`🧠 ${emptyMsg}`, undefined, 5000);
+        void speakAtlasConversational(emptyMsg);
+        return;
+      }
+
+      const target = found.entry;
+      const st = useSignalStore.getState();
+      const existing =
+        st.signals.find((s) => s.id === target.id && (s.schedule?.length || 0) > 0) ||
+        st.recentUnsavedSignals.find((s) => s.id === target.id && (s.schedule?.length || 0) > 0);
+
+      const okMsg =
+        recallKind === 'yesterday'
+          ? found.exactYesterday
+            ? `Volviendo a tu señal de ayer: ${target.name}.`
+            : `Ayer no tengo registro, pero tu señal previa fue ${target.name}. ¡Al aire!`
+          : `Volviendo a tu señal anterior: ${target.name}.`;
+
+      if (existing) {
+        activateVoiceWaveSignal(existing);
+        pushAtlasVoiceTurn('atlas', okMsg);
+        showAtlasVoiceBanner(`🧠 ${okMsg}`, undefined, 5000);
+        void speakAtlasConversational(okMsg);
+        return;
+      }
+
+      setAtlasCmdBusy(true);
+      showAtlasVoiceBanner(`🧠 Recuperando «${target.name}»…`, undefined, 0);
+      try {
+        const rebuiltDraft = await buildAtlasDraftSignal({
+          topic: target.artist || target.topic || target.name,
+          style: 'musica',
+          count: 12
+        }).catch(() => null);
+        if (rebuiltDraft && rebuiltDraft.videos.length > 0) {
+          const rebuiltSig = convertAtlasDraftToCustomSignal(rebuiltDraft, target.name);
+          activateVoiceWaveSignal(rebuiltSig as any);
+          pushAtlasVoiceTurn('atlas', okMsg);
+          showAtlasVoiceBanner(`🧠 ${okMsg}`, undefined, 5000);
+          void speakAtlasConversational(okMsg);
+          return;
+        }
+        const failMsg = `Recordé tu señal «${target.name}», pero no pude verificar videos reproducibles ahora.`;
+        pushAtlasVoiceTurn('atlas', failMsg);
+        showAtlasVoiceBanner(`⚠️ ${failMsg}`, undefined, 5000);
+        void speakAtlasConversational(failMsg);
+        return;
+      } finally {
+        setAtlasCmdBusy(false);
+      }
+    }
     const low = clean
       .toLowerCase()
       .normalize('NFD')
@@ -2369,8 +2462,11 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
             localHour: new Date().getHours(),
             screenState: (() => {
               const liveCtx = getAtlasVoiceContext();
+              const curSig = useSignalStore.getState().activeSignal;
               return {
-                activeSignalName: useSignalStore.getState().activeSignal?.name || liveCtx.activeSignalName || undefined,
+                activeSignalName: curSig?.name || liveCtx.activeSignalName || undefined,
+                yesterdaySignalName: getYesterdayAtlasSignal()?.entry?.name || undefined,
+                previousSignalName: getPreviousAtlasSignal(curSig?.id, curSig?.name)?.name || undefined,
                 activeTrackTitle: quickSaveItem?.title || liveCtx.activeTrackTitle || undefined,
                 activeArtist:
                   extractArtistFromMediaTitle(quickSaveItem?.title, quickSaveItem?.channelName) ||

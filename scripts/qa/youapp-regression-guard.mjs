@@ -364,6 +364,20 @@ const checks = [
       }
       return null;
     }
+  },
+  {
+    name: 'ATLAS Voice Context & Multi-Day Recall: 30 casos reales (fonética 5-alt, anáforas, señal de ayer y seguridad)',
+    run() {
+      const r = spawnSync(process.execPath, ['scripts/qa/atlas-voice-context-smoke.mjs'], {
+        cwd: root,
+        encoding: 'utf8',
+        timeout: 30000
+      });
+      if (r.status !== 0) {
+        return (r.stderr || r.stdout || 'atlas-voice-context-smoke falló').trim().slice(0, 320);
+      }
+      return null;
+    }
   }
 ];
 

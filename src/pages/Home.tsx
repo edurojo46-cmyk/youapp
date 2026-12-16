@@ -70,7 +70,11 @@ import {
   splitCompoundVoiceOrder
 } from '../lib/audio/atlasSemanticBrain';
 import {
+  detectContextualRecallOrder,
+  detectSensitiveVoiceAction,
   getAtlasVoiceContext,
+  getPreviousAtlasSignal,
+  getYesterdayAtlasSignal,
   resolveContextualVoiceOrder,
   updateAtlasVoiceContext
 } from '../lib/audio/atlasVoiceContext';
@@ -793,6 +797,91 @@ export default function Home() {
     }
     updateAtlasVoiceContext({ lastOrder: cleanRaw });
 
+    // Guardia de seguridad: nunca ejecutar acciones destructivas o públicas por voz sin confirmación explícita
+    const sensitiveCheck = detectSensitiveVoiceAction(cleanRaw);
+    if (sensitiveCheck) {
+      setAtlasTranscript(cleanRaw);
+      setAtlasReplyText(`🛡️ ${sensitiveCheck.prompt}`);
+      pushAtlasVoiceTurn('atlas', sensitiveCheck.prompt);
+      void speakAtlasConversational(sensitiveCheck.prompt);
+      return;
+    }
+
+    // Memoria persistente entre días ("poneme la misma señal de ayer", "volvé a la señal anterior")
+    const recallKind = detectContextualRecallOrder(cleanRaw);
+    if (recallKind) {
+      setAtlasTranscript(cleanRaw);
+      pushAtlasVoiceTurn('user', cleanRaw);
+      setAtlasVoiceBusy(true);
+      try {
+        const curSig = useSignalStore.getState().activeSignal;
+        const found =
+          recallKind === 'yesterday'
+            ? getYesterdayAtlasSignal()
+            : (() => {
+                const prev = getPreviousAtlasSignal(curSig?.id, curSig?.name);
+                return prev ? { entry: prev, exactYesterday: false } : null;
+              })();
+
+        if (!found?.entry) {
+          const emptyMsg =
+            recallKind === 'yesterday'
+              ? 'Todavía no tengo una señal registrada de ayer. Pedime una onda ahora y la guardo en memoria.'
+              : 'Todavía no tengo una señal anterior registrada en este dispositivo.';
+          setAtlasReplyText(`🧠 ${emptyMsg}`);
+          pushAtlasVoiceTurn('atlas', emptyMsg);
+          void speakAtlasConversational(emptyMsg);
+          return;
+        }
+
+        const target = found.entry;
+        const st = useSignalStore.getState();
+        const existing =
+          st.signals.find((s) => s.id === target.id && (s.schedule?.length || 0) > 0) ||
+          st.recentUnsavedSignals.find((s) => s.id === target.id && (s.schedule?.length || 0) > 0);
+
+        const prefix =
+          recallKind === 'yesterday'
+            ? found.exactYesterday
+              ? `Volviendo a tu señal de ayer: ${target.name}.`
+              : `No tengo registro de ayer, pero tu señal previa fue ${target.name}. La pongo ahora.`
+            : `Volviendo a tu señal anterior: ${target.name}.`;
+
+        if (existing) {
+          st.setSignal(existing, { saveToOwn: false });
+          setAtlasReplyText(`🧠 ${prefix}`);
+          pushAtlasVoiceTurn('atlas', prefix);
+          void speakAtlasConversational(prefix);
+          navigate(`/misenal1?signal=${encodeURIComponent(existing.id)}&autoplay=1`);
+          return;
+        }
+
+        const rebuiltDraft = await buildAtlasDraftSignal({
+          topic: target.artist || target.topic || target.name,
+          style: 'musica',
+          count: 12
+        }).catch(() => null);
+
+        if (rebuiltDraft && rebuiltDraft.videos.length > 0) {
+          const rebuiltSig = convertAtlasDraftToCustomSignal(rebuiltDraft, target.name);
+          st.setSignal(rebuiltSig as any, { saveToOwn: false });
+          setAtlasReplyText(`🧠 ${prefix}`);
+          pushAtlasVoiceTurn('atlas', prefix);
+          void speakAtlasConversational(prefix);
+          navigate(`/misenal1?signal=${encodeURIComponent(rebuiltSig.id)}&autoplay=1`);
+          return;
+        }
+
+        const failMsg = `Encontré tu señal «${target.name}», pero en este momento no pude verificar videos reproducibles. Probá pedirme otro artista o estilo.`;
+        setAtlasReplyText(`⚠️ ${failMsg}`);
+        pushAtlasVoiceTurn('atlas', failMsg);
+        void speakAtlasConversational(failMsg);
+        return;
+      } finally {
+        setAtlasVoiceBusy(false);
+      }
+    }
+
     setAtlasTranscript(cleanFull);
     playAtlasChime('done');
     pushAtlasVoiceTurn('user', cleanRaw);
@@ -1510,6 +1599,12 @@ export default function Home() {
                 activeRouteOrigin: atlasRouteCard?.originLabel || undefined,
                 activeRouteDestination: atlasRouteCard?.destinationLabel || undefined,
                 activeSignalName: useSignalStore.getState().activeSignal?.name || undefined,
+                yesterdaySignalName: getYesterdayAtlasSignal()?.entry?.name || undefined,
+                previousSignalName:
+                  getPreviousAtlasSignal(
+                    useSignalStore.getState().activeSignal?.id,
+                    useSignalStore.getState().activeSignal?.name
+                  )?.name || undefined,
                 activeTrackTitle:
                   (useSignalStore.getState().activeSignal?.schedule?.[0]?.contentItem as any)?.title ||
                   undefined

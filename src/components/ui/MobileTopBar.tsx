@@ -290,7 +290,7 @@ export function MobileTopBar() {
           }
 
           .app-layout {
-            padding-top: calc(54px + env(safe-area-inset-top));
+            padding-top: calc(48px + env(safe-area-inset-top));
             padding-bottom: env(safe-area-inset-bottom);
             box-sizing: border-box;
           }
@@ -345,7 +345,7 @@ export function MobileTopBar() {
             display: grid;
             grid-template-columns: 1fr auto 1fr;
             align-items: center;
-            height: calc(54px + env(safe-area-inset-top));
+            height: calc(48px + env(safe-area-inset-top));
             padding: env(safe-area-inset-top) 10px 0 10px;
             box-sizing: border-box;
             background: rgba(14, 16, 22, 0.76);

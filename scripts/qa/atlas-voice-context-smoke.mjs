@@ -141,7 +141,14 @@ try {
   assert.equal(ctx.shouldAutoFollowUpAfterReply('¿Confirmás que querés vaciar tu lista?'), true);
   assert.equal(ctx.shouldAutoFollowUpAfterReply('Listo, tu señal ya está al aire.'), false);
 
-  console.log('OK: 30/30 casos reales de ATLAS Voice Context + Fonética + Memoria de Ayer + Seguridad PASS');
+  // 5. Recomendación abierta en 0 ms ("recomendame algo para escuchar") sin pisar pedidos específicos ("de jazz")
+  assert.equal(brain.resolveAtlasLocalIntent('recomendame algo para escuchar', 'home')?.theme, 'diamante');
+  assert.equal(brain.resolveAtlasLocalIntent('qué me recomendás escuchar', 'player')?.theme, 'diamante');
+  assert.equal(brain.resolveAtlasLocalIntent('no sé qué escuchar', 'home')?.theme, 'diamante');
+  assert.equal(brain.resolveAtlasLocalIntent('poneme algo bueno', 'player')?.theme, 'diamante');
+  assert.equal(brain.resolveAtlasLocalIntent('recomendame algo de jazz', 'home'), null);
+
+  console.log('OK: 35/35 casos reales de ATLAS Voice Context + Fonética + Memoria + Recomendación PASS');
 } finally {
   await vite.close();
 }

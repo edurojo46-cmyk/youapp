@@ -1396,6 +1396,32 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       void speakPiperHostLine(msg, true);
       return;
     }
+    if (localIntent?.type === 'vault') {
+      const targetTheme = localIntent.theme || 'diamante';
+      const vaultSpec =
+        matchVaultFromSpokenText(targetTheme) ||
+        matchVaultFromSpokenText('diamante');
+      if (vaultSpec) {
+        setAtlasCmdBusy(true);
+        showAtlasVoiceBanner(`💎 Armando ${localIntent.label || vaultSpec.label}…`, undefined, 0);
+        try {
+          const sig = await buildCuratedVaultSignal(vaultSpec);
+          if (sig && sig.schedule?.length > 0) {
+            activateVoiceWaveSignal(sig as any);
+            const okMsg =
+              targetTheme === 'diamante'
+                ? 'Te preparé una selección especial para vos. ¡Al aire!'
+                : `Listo, ${localIntent.label || vaultSpec.label} ya está al aire.`;
+            pushAtlasVoiceTurn('atlas', okMsg);
+            showAtlasVoiceBanner(`💎 ${okMsg}`, undefined, 5000);
+            void speakAtlasConversational(okMsg);
+            return;
+          }
+        } finally {
+          setAtlasCmdBusy(false);
+        }
+      }
+    }
     if (localIntent?.type === 'control' && localIntent.command === 'next') {
       if (quickSaveItem?.title) recordDjTrackFeedback(quickSaveItem.title, 'skip');
       sendAtlasVectorFeedback(quickSaveItem?.videoId, 'skip');

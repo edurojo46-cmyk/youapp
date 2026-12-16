@@ -564,7 +564,20 @@ export function resolveAtlasLocalIntent(
     }
   }
 
-  // 6) Escenarios cotidianos argentinos -> Bóveda exacta (0 ms)
+  // 6) Recomendación musical abierta ("recomendame algo para escuchar", "no sé qué escuchar", "poneme algo bueno") -> Diamante (0 ms)
+  const hasOpenRecommendCue =
+    /\b(recomendame|recomienda\w*|recomend\w*\s+algo|sugerime|sugeri\w*|que\s+me\s+recomendas|que\s+puedo\s+escuchar|no\s+se\s+que\s+escuchar|no\s+se\s+que\s+poner|poneme\s+algo\s+(?:bueno|lindo|copado|piola|nuevo|para\s+escuchar)|dame\s+algo\s+(?:bueno|lindo|copado|para\s+escuchar)|tirame\s+algo\s+(?:bueno|lindo|copado|para\s+escuchar)|algo\s+(?:bueno|lindo|nuevo)\s+para\s+escuchar)\b/.test(
+      norm
+    );
+  const hasExplicitTopicQualifier =
+    /\b(de\s+(?!hoy|ahora|esta\s+hora)|sobre|estilo|genero|rock|tango|jazz|blues|soul|cumbia|salsa|folklore|folclore|bolero|bossa|clasica|pop|funk|reggae|metal|rap|hip\s+hop|pelicula|peliculas|cine|documental|documentales|noticia|noticias|ver|mirar)\b/.test(
+      norm
+    );
+  if (hasOpenRecommendCue && !hasExplicitTopicQualifier) {
+    return { type: 'vault', theme: 'diamante', label: 'tu selección recomendada' };
+  }
+
+  // 7) Escenarios cotidianos argentinos -> Bóveda exacta (0 ms)
   if (/\b(musica oro|poneme oro|seleccion oro|lo mejor de lo mejor|obras maestras|joyas de oro)\b/.test(norm) || norm === 'oro') {
     return { type: 'vault', theme: 'oro', label: '🏆 Música Oro' };
   }

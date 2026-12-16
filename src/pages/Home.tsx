@@ -1255,6 +1255,14 @@ export default function Home() {
             // ignore
           }
         }
+        if (localIntent.theme === 'diamante') {
+          const msg = `Te preparé ${localIntent.label || 'una selección especial para vos'}. ¡Al aire!`;
+          setAtlasReplyText(`💎 ${msg}`);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakAtlasConversational(msg);
+          await handleLaunchDiamante();
+          return;
+        }
         const msg = `Abriendo ${localIntent.label || localIntent.theme || 'tu bóveda de joyas'}.`;
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);

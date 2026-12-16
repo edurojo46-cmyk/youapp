@@ -167,28 +167,32 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({
           </>
         )}
 
-        <div
-          style={{
-            position: 'relative',
-            zIndex: 3,
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: 6,
-            padding: '4px 12px',
-            borderRadius: 999,
-            border: `1px solid ${effectiveBorderColor}`,
-            background: photoUrl ? 'rgba(2, 6, 23, 0.52)' : 'rgba(0, 0, 0, 0.18)',
-            backdropFilter: photoUrl ? 'blur(8px)' : undefined,
-            color: effectiveAccentColor,
-            fontSize: '11px',
-            fontWeight: 800,
-            letterSpacing: '0.08em',
-            marginBottom: photoUrl ? 0 : '14px'
-          }}
-        >
-          {dedicatedTo ? <Gift size={13} /> : <Sparkles size={12} />}
-          <span>{dedicatedTo ? `ONDA DEDICADA · PARA ${dedicatedTo.toUpperCase()}` : 'TU ONDA EN ESCRITA'}</span>
-        </div>
+        {dedicatedTo ? (
+          <div
+            style={{
+              position: 'relative',
+              zIndex: 3,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '4px 12px',
+              borderRadius: 999,
+              border: `1px solid ${effectiveBorderColor}`,
+              background: photoUrl ? 'rgba(2, 6, 23, 0.52)' : 'rgba(0, 0, 0, 0.18)',
+              backdropFilter: photoUrl ? 'blur(8px)' : undefined,
+              color: effectiveAccentColor,
+              fontSize: '11px',
+              fontWeight: 800,
+              letterSpacing: '0.08em',
+              marginBottom: photoUrl ? 0 : '14px'
+            }}
+          >
+            <Gift size={13} />
+            <span>{`PARA ${dedicatedTo.toUpperCase()}`}</span>
+          </div>
+        ) : (
+          <div aria-hidden="true" />
+        )}
 
         <div
           style={{

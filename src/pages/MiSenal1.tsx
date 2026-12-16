@@ -7890,6 +7890,8 @@ export default function MiSenal1() {
 
                         const thoughtData = getWaveThoughtData(block);
                         if (thoughtData) {
+                          const hasPhoto = Boolean(thoughtData.photoUrl);
+                          const hasText = Boolean(thoughtData.text && thoughtData.text.trim().length > 0);
                           return (
                             <div
                               key={block.id}
@@ -7908,44 +7910,88 @@ export default function MiSenal1() {
                               }}
                               style={{
                                 position: 'relative',
+                                overflow: 'hidden',
                                 borderRadius: '18px',
-                                background: thoughtData.template.background,
+                                background: hasPhoto ? '#050814' : thoughtData.template.background,
                                 border: isCurrent
                                   ? '2px solid #38bdf8'
-                                  : `1px solid ${thoughtData.template.borderColor}`,
+                                  : `1px solid ${hasPhoto ? 'rgba(255, 255, 255, 0.22)' : thoughtData.template.borderColor}`,
                                 padding: '14px 16px',
+                                minHeight: hasPhoto ? '104px' : undefined,
                                 margin: '4px 0',
                                 cursor: 'pointer',
                                 display: 'flex',
                                 flexDirection: 'column',
+                                justifyContent: 'space-between',
                                 gap: '6px',
                                 boxShadow: isCurrent
                                   ? '0 0 0 3px rgba(56, 189, 248, 0.25), 0 10px 26px rgba(0,0,0,0.35)'
                                   : '0 6px 18px rgba(0,0,0,0.22)'
                               }}
                             >
-                              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                                <span
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 5,
-                                    fontSize: '10.5px',
-                                    fontWeight: 800,
-                                    letterSpacing: '0.07em',
-                                    color: thoughtData.template.accentColor
-                                  }}
-                                >
-                                  {thoughtData.dedicatedTo ? <Gift size={11} /> : <Sparkles size={11} />}
-                                  {thoughtData.dedicatedTo
-                                    ? `${isCurrent ? 'EN PANTALLA · ' : ''}ONDA DEDICADA · PARA ${thoughtData.dedicatedTo.toUpperCase()}`
-                                    : isCurrent
-                                      ? 'EN PANTALLA · TU ONDA EN ESCRITA'
-                                      : 'TU ONDA EN ESCRITA'}
-                                </span>
+                              {hasPhoto && (
+                                <>
+                                  <img
+                                    src={thoughtData.photoUrl}
+                                    alt=""
+                                    loading="lazy"
+                                    style={{
+                                      position: 'absolute',
+                                      inset: 0,
+                                      width: '100%',
+                                      height: '100%',
+                                      objectFit: 'cover',
+                                      objectPosition: 'center 30%',
+                                      opacity: 0.72,
+                                      zIndex: 0
+                                    }}
+                                  />
+                                  <div
+                                    aria-hidden="true"
+                                    style={{
+                                      position: 'absolute',
+                                      inset: 0,
+                                      background:
+                                        'linear-gradient(180deg, rgba(2, 6, 23, 0.22) 0%, rgba(2, 6, 23, 0.46) 52%, rgba(2, 6, 23, 0.84) 100%)',
+                                      zIndex: 1
+                                    }}
+                                  />
+                                </>
+                              )}
+                              <div
+                                style={{
+                                  position: 'relative',
+                                  zIndex: 2,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'space-between',
+                                  gap: 8
+                                }}
+                              >
+                                {thoughtData.dedicatedTo || isCurrent ? (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: 5,
+                                      fontSize: '10.5px',
+                                      fontWeight: 800,
+                                      letterSpacing: '0.07em',
+                                      color: hasPhoto ? '#fde68a' : thoughtData.template.accentColor,
+                                      textShadow: hasPhoto ? '0 1px 8px rgba(0,0,0,0.85)' : 'none'
+                                    }}
+                                  >
+                                    {thoughtData.dedicatedTo && <Gift size={11} />}
+                                    {thoughtData.dedicatedTo
+                                      ? `${isCurrent ? 'EN PANTALLA · ' : ''}PARA ${thoughtData.dedicatedTo.toUpperCase()}`
+                                      : 'EN PANTALLA'}
+                                  </span>
+                                ) : (
+                                  <span />
+                                )}
                                 <button
                                   type="button"
-                                  aria-label="Quitar Tu Onda en Escrita"
+                                  aria-label="Quitar foto o nota"
                                   title="Quitar de la grilla"
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -7955,9 +8001,9 @@ export default function MiSenal1() {
                                     width: 24,
                                     height: 24,
                                     borderRadius: 999,
-                                    border: `1px solid ${thoughtData.template.borderColor}`,
-                                    background: 'rgba(0, 0, 0, 0.24)',
-                                    color: thoughtData.template.textColor,
+                                    border: `1px solid ${hasPhoto ? 'rgba(255,255,255,0.28)' : thoughtData.template.borderColor}`,
+                                    background: 'rgba(0, 0, 0, 0.36)',
+                                    color: hasPhoto ? '#f8fafc' : thoughtData.template.textColor,
                                     display: 'inline-flex',
                                     alignItems: 'center',
                                     justifyContent: 'center',
@@ -7967,26 +8013,34 @@ export default function MiSenal1() {
                                   <X size={12} />
                                 </button>
                               </div>
-                              <p
-                                style={{
-                                  margin: 0,
-                                  color: thoughtData.template.textColor,
-                                  fontFamily: thoughtData.template.fontFamily,
-                                  fontSize: '14.5px',
-                                  fontWeight: 700,
-                                  lineHeight: 1.38
-                                }}
-                              >
-                                «{thoughtData.text}»
-                              </p>
+                              {hasText && (
+                                <p
+                                  style={{
+                                    position: 'relative',
+                                    zIndex: 2,
+                                    margin: 0,
+                                    color: hasPhoto ? '#f8fafc' : thoughtData.template.textColor,
+                                    fontFamily: thoughtData.template.fontFamily,
+                                    fontSize: '14.5px',
+                                    fontWeight: 700,
+                                    lineHeight: 1.38,
+                                    textShadow: hasPhoto ? '0 2px 12px rgba(0,0,0,0.9)' : 'none'
+                                  }}
+                                >
+                                  «{thoughtData.text}»
+                                </p>
+                              )}
                               <span
                                 style={{
+                                  position: 'relative',
+                                  zIndex: 2,
                                   fontSize: '11px',
                                   fontWeight: 650,
-                                  color: thoughtData.template.accentColor
+                                  color: hasPhoto ? '#e2e8f0' : thoughtData.template.accentColor,
+                                  textShadow: hasPhoto ? '0 1px 8px rgba(0,0,0,0.88)' : 'none'
                                 }}
                               >
-                                — {thoughtData.authorName} · {thoughtData.durationSec}s{thoughtData.speakWithAntonia ? ' · 🎙️ Antonia' : ''}
+                                — {thoughtData.authorName}
                               </span>
                             </div>
                           );

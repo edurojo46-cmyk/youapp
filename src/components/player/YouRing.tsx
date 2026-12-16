@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Pause, SkipForward, SkipBack, LayoutGrid, Mic } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack } from 'lucide-react';
 
 interface YouRingProps {
   playing: boolean;
@@ -15,202 +15,164 @@ interface YouRingProps {
 
 export function YouRing({
   playing,
-  signalProgress,
   onPlayPause,
   onNext,
   onPrevious,
-  onSurprise,
-  onDirector,
   isMosaic = false,
   onExitMosaic
 }: YouRingProps) {
-  // SVG for progress ring
-  const radius = 64;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (signalProgress / 100) * circumference;
-
   return (
-    <div className="you-ring-wrapper">
-      <div className="you-ring-label">YOU RING</div>
-      <div className="you-ring-container">
-        
-        {/* SVG Progress */}
-        <svg className="you-ring-svg" width="160" height="160" viewBox="0 0 160 160">
-          {/* Background dashed track */}
-          <circle 
-            className="you-ring-track" 
-            cx="80" cy="80" r={radius} 
-            strokeWidth="2" fill="none" 
-            strokeDasharray="4 6"
-          />
-          {/* Progress solid track */}
-          <circle 
-            className="you-ring-progress" 
-            cx="80" cy="80" r={radius} 
-            strokeWidth="4" fill="none" 
-            strokeDasharray={circumference}
-            strokeDashoffset={strokeDashoffset}
-            strokeLinecap="round"
-          />
-        </svg>
+    <div className="you-silver-overlay" aria-label="Controles de reproducción">
+      <div className="you-silver-row">
+        <button
+          type="button"
+          className="you-silver-side-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPrevious();
+          }}
+          aria-label="Anterior"
+          title="Anterior"
+        >
+          <SkipBack size={18} strokeWidth={2.2} fill="currentColor" />
+        </button>
 
-        {/* Action Buttons Around Ring */}
-        <div className="you-ring-btn-group top" onClick={isMosaic ? onExitMosaic : onDirector}>
-          <div className="you-ring-btn">
-            {isMosaic ? <Pause size={16} color="white" /> : <Mic size={16} color="white" />}
-          </div>
-          <span className="you-ring-text">{isMosaic ? "Salir Mosaico" : "Director"}</span>
-        </div>
-        <div className="you-ring-btn-group right" onClick={onNext}>
-          <div className="you-ring-btn">
-            <SkipForward size={16} color="white" />
-          </div>
-          <span className="you-ring-text">{isMosaic ? "Siguiente" : "Siguiente"}</span>
-        </div>
-        <div className="you-ring-btn-group bottom" onClick={isMosaic ? () => {} : onSurprise}>
-          <div className="you-ring-btn">
-            {isMosaic ? <Pause size={16} color="white" /> : <LayoutGrid size={16} color="white" />}
-          </div>
-          <span className="you-ring-text">{isMosaic ? "Pausar pre-vistas" : "YOU4"}</span>
-        </div>
-        <div className="you-ring-btn-group left" onClick={onPrevious}>
-          <div className="you-ring-btn">
-            <SkipBack size={16} color="white" />
-          </div>
-          <span className="you-ring-text">{isMosaic ? "Anterior" : "Anterior"}</span>
-        </div>
-
-        {/* Center Play/Pause */}
-        <div className="you-ring-center" onClick={onPlayPause}>
+        <button
+          type="button"
+          className="you-silver-play-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onPlayPause();
+          }}
+          aria-label={playing ? 'Pausar' : 'Reproducir'}
+          title={playing ? 'Pausar' : 'Reproducir'}
+        >
           {playing ? (
-            <Pause size={24} color="#2b6cb0" fill="#2b6cb0" />
+            <Pause size={26} strokeWidth={2.2} color="#0f172a" fill="#0f172a" />
           ) : (
-            <Play size={24} color="#2b6cb0" fill="#2b6cb0" style={{ marginLeft: 4 }} />
+            <Play size={26} strokeWidth={2.2} color="#0f172a" fill="#0f172a" style={{ marginLeft: 3 }} />
           )}
-        </div>
+        </button>
+
+        <button
+          type="button"
+          className="you-silver-side-btn"
+          onClick={(e) => {
+            e.stopPropagation();
+            onNext();
+          }}
+          aria-label="Siguiente"
+          title="Siguiente"
+        >
+          <SkipForward size={18} strokeWidth={2.2} fill="currentColor" />
+        </button>
       </div>
 
+      {isMosaic && onExitMosaic && (
+        <button
+          type="button"
+          className="you-silver-exit-mosaic"
+          onClick={(e) => {
+            e.stopPropagation();
+            onExitMosaic();
+          }}
+        >
+          Salir Mosaico
+        </button>
+      )}
+
       <style>{`
-        .you-ring-wrapper {
+        .you-silver-overlay {
           position: absolute;
           inset: 0;
           display: flex;
           flex-direction: column;
           align-items: center;
           justify-content: center;
+          gap: 14px;
           pointer-events: none;
           z-index: 20;
         }
 
-        .you-ring-label {
-          color: white;
-          font-size: 11px;
-          font-weight: 700;
-          letter-spacing: 1px;
-          margin-bottom: 24px;
-          text-shadow: 0 2px 4px rgba(0,0,0,0.5);
-        }
-
-        .you-ring-container {
-          position: relative;
-          width: 260px;
-          height: 260px;
-          display: flex;
+        .you-silver-row {
+          display: inline-flex;
           align-items: center;
-          justify-content: center;
-          transform: ${isMosaic ? 'scale(0.8)' : 'scale(1)'};
-          transition: transform 0.3s ease;
+          gap: 20px;
+          pointer-events: auto;
         }
 
-        .you-ring-svg {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%) rotate(-90deg);
-          pointer-events: none;
-        }
-
-        .you-ring-track {
-          stroke: rgba(255,255,255,0.4);
-        }
-
-        .you-ring-progress {
-          stroke: #4299e1;
-          filter: drop-shadow(0 0 8px rgba(66, 153, 225, 0.6));
-          transition: stroke-dashoffset 0.5s ease;
-        }
-
-        .you-ring-center {
-          width: 64px;
-          height: 64px;
+        .you-silver-play-btn {
+          width: 62px;
+          height: 62px;
           border-radius: 50%;
-          background: white;
-          display: flex;
+          border: 1.5px solid rgba(255, 255, 255, 0.85);
+          background: linear-gradient(145deg, #ffffff 0%, #e2e8f0 46%, #94a3b8 100%);
+          box-shadow:
+            inset 0 2px 3px rgba(255, 255, 255, 0.9),
+            inset 0 -3px 6px rgba(15, 23, 42, 0.28),
+            0 10px 28px rgba(0, 0, 0, 0.48),
+            0 0 18px rgba(226, 232, 240, 0.35);
+          display: inline-flex;
           align-items: center;
           justify-content: center;
           cursor: pointer;
-          pointer-events: auto;
-          box-shadow: 0 0 24px rgba(255, 255, 255, 0.5), inset 0 2px 4px rgba(255, 255, 255, 1);
-          transition: 0.2s;
+          transition: transform 0.16s ease, box-shadow 0.18s ease, filter 0.16s ease;
         }
 
-        .you-ring-center:hover {
-          transform: scale(1.05);
+        .you-silver-play-btn:hover {
+          transform: scale(1.06);
+          filter: brightness(1.04);
+          box-shadow:
+            inset 0 2px 3px rgba(255, 255, 255, 0.95),
+            inset 0 -3px 6px rgba(15, 23, 42, 0.25),
+            0 12px 32px rgba(0, 0, 0, 0.54),
+            0 0 24px rgba(241, 245, 249, 0.5);
         }
 
-        .you-ring-btn-group {
-          position: absolute;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          gap: 6px;
-          pointer-events: auto;
-          cursor: pointer;
-          transition: 0.2s;
+        .you-silver-play-btn:active {
+          transform: scale(0.94);
         }
 
-        .you-ring-btn-group:hover {
-          transform: scale(1.1);
-        }
-
-        .you-ring-btn {
-          width: 32px;
-          height: 32px;
-          display: flex;
+        .you-silver-side-btn {
+          width: 42px;
+          height: 42px;
+          border-radius: 50%;
+          border: 1px solid rgba(226, 232, 240, 0.42);
+          background: rgba(15, 23, 42, 0.56);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: #f1f5f9;
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.28),
+            0 6px 18px rgba(0, 0, 0, 0.42);
+          display: inline-flex;
           align-items: center;
           justify-content: center;
-          background: transparent;
+          cursor: pointer;
+          transition: transform 0.15s ease, background 0.16s ease, border-color 0.16s ease;
         }
 
-        .you-ring-text {
-          color: white;
-          font-size: 11px;
-          font-weight: 500;
-          text-shadow: 0 1px 4px rgba(0,0,0,0.8);
+        .you-silver-side-btn:hover {
+          transform: scale(1.08);
+          background: rgba(30, 41, 59, 0.78);
+          border-color: rgba(248, 250, 252, 0.75);
         }
 
-        .you-ring-btn-group.top { top: 10px; left: 50%; transform: translateX(-50%); }
-        .you-ring-btn-group.bottom { bottom: 10px; left: 50%; transform: translateX(-50%); }
-        .you-ring-btn-group.left { left: 10px; top: 50%; transform: translateY(-50%); }
-        .you-ring-btn-group.right { right: 10px; top: 50%; transform: translateY(-50%); }
-        
-        .you-ring-btn-group.top:hover { transform: translateX(-50%) scale(1.1); }
-        .you-ring-btn-group.bottom:hover { transform: translateX(-50%) scale(1.1); }
-        .you-ring-btn-group.left:hover { transform: translateY(-50%) scale(1.1); }
-        .you-ring-btn-group.right:hover { transform: translateY(-50%) scale(1.1); }
+        .you-silver-side-btn:active {
+          transform: scale(0.94);
+        }
 
-        @media (max-width: 768px) {
-          .you-ring-label {
-            font-size: 9px;
-            margin-bottom: 6px;
-          }
-          .you-ring-container {
-            transform: scale(0.64);
-            transform-origin: center center;
-          }
-          .you-ring-wrapper {
-            justify-content: center;
-          }
+        .you-silver-exit-mosaic {
+          pointer-events: auto;
+          padding: 5px 12px;
+          border-radius: 999px;
+          border: 1px solid rgba(226, 232, 240, 0.4);
+          background: rgba(15, 23, 42, 0.74);
+          backdrop-filter: blur(10px);
+          color: #f8fafc;
+          font-size: 11.5px;
+          font-weight: 700;
+          cursor: pointer;
         }
       `}</style>
     </div>

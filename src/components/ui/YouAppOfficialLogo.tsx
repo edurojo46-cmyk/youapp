@@ -11,8 +11,7 @@ export interface YouAppOfficialLogoProps {
 }
 
 /**
- * Logo oficial de youapptv:
- * Isotipo exacto de capas de cristal superpuestas con Play calado + tipografía "youapptv".
+ * Logo oficial completo de youapptv (isotipo Aurora Prism + tipografía 3D de cristal exacta).
  */
 export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
   theme = 'light',
@@ -34,14 +33,9 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
   };
 
   const isDark = theme === 'dark';
-  const iconPx = size === 'sm' ? 30 : size === 'lg' ? 46 : 38;
-  const fontSize = size === 'sm' ? '1.22rem' : size === 'lg' ? '1.68rem' : '1.46rem';
-  const mainColor = isDark ? '#f8fafc' : '#0f172a';
-  const tvGradient = isDark
-    ? 'linear-gradient(135deg, #e0f2fe 0%, #93c5fd 52%, #60a5fa 100%)'
-    : 'linear-gradient(135deg, #2563eb 0%, #0284c7 100%)';
+  const heightPx = size === 'sm' ? 30 : size === 'lg' ? 48 : 38;
   const interactive = Boolean(onClick || to);
-  const logoMarkSrc = `${import.meta.env.BASE_URL}youapp-logo-mark.png`;
+  const logoFullSrc = `${import.meta.env.BASE_URL}youapp-logo-full.png`;
 
   return (
     <div
@@ -63,60 +57,31 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: size === 'sm' ? '7px' : '9px',
-        fontFamily: "var(--you-font-display, 'Space Grotesk', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif)",
-        fontSize,
-        fontWeight: 800,
-        letterSpacing: '-0.03em',
         lineHeight: 1,
-        whiteSpace: 'nowrap',
         userSelect: 'none',
         cursor: interactive ? 'pointer' : 'default',
         flexShrink: 0
       }}
     >
       <img
-        src={logoMarkSrc}
-        alt=""
-        aria-hidden="true"
-        className="youapp-official-logo-mark"
-        width={iconPx}
-        height={iconPx}
+        src={logoFullSrc}
+        alt="youapptv"
+        className="youapp-official-logo-img"
         draggable={false}
         style={{
-          width: iconPx,
-          height: iconPx,
+          height: heightPx,
+          width: 'auto',
           objectFit: 'contain',
-          flexShrink: 0,
           display: 'block',
           filter: isDark
-            ? 'drop-shadow(0 0 8px rgba(147, 197, 253, 0.32)) drop-shadow(0 2px 5px rgba(0, 0, 0, 0.45))'
-            : 'drop-shadow(0 2px 6px rgba(30, 58, 138, 0.24))'
+            ? 'drop-shadow(0 0 10px rgba(125, 211, 252, 0.25)) drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45))'
+            : 'drop-shadow(0 1px 3px rgba(15, 23, 42, 0.45)) contrast(1.06)'
         }}
       />
 
-      <span style={{ display: 'inline-flex', alignItems: 'baseline' }}>
-        <span style={{ color: mainColor }}>youapp</span>
-        <span
-          style={{
-            background: tvGradient,
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text'
-          }}
-        >
-          tv
-        </span>
-      </span>
-
       <style>{`
         @media (max-width: 480px) {
-          .youapp-official-logo {
-            font-size: 1.36rem !important;
-            gap: 8px !important;
-          }
-          .youapp-official-logo-mark {
-            width: 34px !important;
+          .youapp-official-logo-img {
             height: 34px !important;
           }
         }

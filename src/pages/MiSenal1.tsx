@@ -6088,7 +6088,7 @@ export default function MiSenal1() {
           )}
           </section>
 
-          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle iguales (Studio · Listas · Foto · Dedicar) */}
+          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio */}
           {currentBlock && (
             <div
               style={{
@@ -6096,10 +6096,16 @@ export default function MiSenal1() {
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: 7,
-                margin: '7px auto 5px',
+                margin: '7px auto 6px',
                 width: '100%',
-                maxWidth: 380,
-                padding: '0 4px',
+                maxWidth: 388,
+                padding: '8px',
+                borderRadius: 22,
+                background: 'rgba(15, 23, 42, 0.62)',
+                border: '1px solid rgba(148, 163, 184, 0.2)',
+                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 26px rgba(2, 6, 23, 0.34)',
+                backdropFilter: 'blur(18px)',
+                WebkitBackdropFilter: 'blur(18px)',
                 boxSizing: 'border-box'
               }}
             >

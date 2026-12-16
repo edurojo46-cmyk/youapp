@@ -7908,140 +7908,110 @@ export default function MiSenal1() {
                                   setViewMode('single');
                                 }
                               }}
-                              style={{
-                                position: 'relative',
-                                overflow: 'hidden',
-                                borderRadius: '18px',
-                                background: hasPhoto ? '#050814' : thoughtData.template.background,
-                                border: isCurrent
-                                  ? '2px solid #38bdf8'
-                                  : `1px solid ${hasPhoto ? 'rgba(255, 255, 255, 0.22)' : thoughtData.template.borderColor}`,
-                                padding: '14px 16px',
-                                minHeight: hasPhoto ? '104px' : undefined,
-                                margin: '4px 0',
-                                cursor: 'pointer',
-                                display: 'flex',
-                                flexDirection: 'column',
-                                justifyContent: 'space-between',
-                                gap: '6px',
-                                boxShadow: isCurrent
-                                  ? '0 0 0 3px rgba(56, 189, 248, 0.25), 0 10px 26px rgba(0,0,0,0.35)'
-                                  : '0 6px 18px rgba(0,0,0,0.22)'
-                              }}
+                              className={`ms-program-card ${isCurrent ? 'active' : isPast ? 'past' : ''}`}
                             >
-                              {hasPhoto && (
-                                <>
-                                  <img
-                                    src={thoughtData.photoUrl}
-                                    alt=""
-                                    loading="lazy"
-                                    style={{
-                                      position: 'absolute',
-                                      inset: 0,
-                                      width: '100%',
-                                      height: '100%',
-                                      objectFit: 'cover',
-                                      objectPosition: 'center 30%',
-                                      opacity: 0.72,
-                                      zIndex: 0
-                                    }}
-                                  />
-                                  <div
-                                    aria-hidden="true"
-                                    style={{
-                                      position: 'absolute',
-                                      inset: 0,
-                                      background:
-                                        'linear-gradient(180deg, rgba(2, 6, 23, 0.22) 0%, rgba(2, 6, 23, 0.46) 52%, rgba(2, 6, 23, 0.84) 100%)',
-                                      zIndex: 1
-                                    }}
-                                  />
-                                </>
-                              )}
+                              {/* Miniatura del MISMO tamaño exacto que los videos (foto en blanco y negro + desenfoque suave) */}
                               <div
+                                className={`ms-program-thumb-wrap ${isCurrent ? 'ring-live' : ''}`}
                                 style={{
-                                  position: 'relative',
-                                  zIndex: 2,
+                                  background: hasPhoto ? '#090d16' : thoughtData.template.background,
                                   display: 'flex',
                                   alignItems: 'center',
-                                  justifyContent: 'space-between',
-                                  gap: 8
+                                  justifyContent: 'center'
                                 }}
                               >
-                                {thoughtData.dedicatedTo || isCurrent ? (
-                                  <span
+                                {hasPhoto ? (
+                                  <>
+                                    <img
+                                      src={thoughtData.photoUrl}
+                                      alt={thoughtData.dedicatedTo ? `Para ${thoughtData.dedicatedTo}` : 'Foto'}
+                                      loading="lazy"
+                                      style={{
+                                        width: '100%',
+                                        height: '100%',
+                                        objectFit: 'cover',
+                                        objectPosition: 'center 30%',
+                                        filter: 'grayscale(100%) blur(2.4px) brightness(0.76)',
+                                        transform: 'scale(1.06)'
+                                      }}
+                                    />
+                                    <div
+                                      aria-hidden="true"
+                                      style={{
+                                        position: 'absolute',
+                                        inset: 0,
+                                        background:
+                                          'linear-gradient(180deg, rgba(2, 6, 23, 0.14) 0%, rgba(2, 6, 23, 0.56) 100%)',
+                                        pointerEvents: 'none'
+                                      }}
+                                    />
+                                  </>
+                                ) : thoughtData.dedicatedTo ? (
+                                  <Gift size={22} color={thoughtData.template.accentColor} />
+                                ) : (
+                                  <Sparkles size={20} color={thoughtData.template.accentColor} />
+                                )}
+                              </div>
+
+                              {/* Columna derecha alineada igual que los videos */}
+                              <div className="ms-program-info">
+                                <div className="ms-program-status-row" style={{ justifyContent: 'space-between' }}>
+                                  {thoughtData.dedicatedTo || isCurrent ? (
+                                    <span
+                                      className={`ms-program-badge ${isCurrent ? 'live' : ''}`}
+                                      style={{
+                                        color: thoughtData.dedicatedTo ? '#fde68a' : undefined
+                                      }}
+                                    >
+                                      {thoughtData.dedicatedTo
+                                        ? `🎁 Para ${thoughtData.dedicatedTo}`
+                                        : 'En pantalla'}
+                                    </span>
+                                  ) : (
+                                    <span className="ms-program-badge">
+                                      {hasPhoto ? 'Foto' : 'Nota'}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    aria-label="Quitar foto o nota"
+                                    title="Quitar de la grilla"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleRemoveWaveThought(block.id);
+                                    }}
                                     style={{
+                                      width: 22,
+                                      height: 22,
+                                      borderRadius: 999,
+                                      border: '1px solid rgba(148, 163, 184, 0.26)',
+                                      background: 'rgba(15, 23, 42, 0.55)',
+                                      color: '#cbd5e1',
                                       display: 'inline-flex',
                                       alignItems: 'center',
-                                      gap: 5,
-                                      fontSize: '10.5px',
-                                      fontWeight: 800,
-                                      letterSpacing: '0.07em',
-                                      color: hasPhoto ? '#fde68a' : thoughtData.template.accentColor,
-                                      textShadow: hasPhoto ? '0 1px 8px rgba(0,0,0,0.85)' : 'none'
+                                      justifyContent: 'center',
+                                      cursor: 'pointer',
+                                      flexShrink: 0
                                     }}
                                   >
-                                    {thoughtData.dedicatedTo && <Gift size={11} />}
-                                    {thoughtData.dedicatedTo
-                                      ? `${isCurrent ? 'EN PANTALLA · ' : ''}PARA ${thoughtData.dedicatedTo.toUpperCase()}`
-                                      : 'EN PANTALLA'}
-                                  </span>
-                                ) : (
-                                  <span />
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                                {hasText && (
+                                  <div
+                                    className="ms-program-title"
+                                    style={{
+                                      fontFamily: thoughtData.template.fontFamily,
+                                      fontStyle: 'italic'
+                                    }}
+                                  >
+                                    «{thoughtData.text}»
+                                  </div>
                                 )}
-                                <button
-                                  type="button"
-                                  aria-label="Quitar foto o nota"
-                                  title="Quitar de la grilla"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleRemoveWaveThought(block.id);
-                                  }}
-                                  style={{
-                                    width: 24,
-                                    height: 24,
-                                    borderRadius: 999,
-                                    border: `1px solid ${hasPhoto ? 'rgba(255,255,255,0.28)' : thoughtData.template.borderColor}`,
-                                    background: 'rgba(0, 0, 0, 0.36)',
-                                    color: hasPhoto ? '#f8fafc' : thoughtData.template.textColor,
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    cursor: 'pointer'
-                                  }}
-                                >
-                                  <X size={12} />
-                                </button>
+                                <div className="ms-program-channel">
+                                  — {thoughtData.authorName}
+                                </div>
                               </div>
-                              {hasText && (
-                                <p
-                                  style={{
-                                    position: 'relative',
-                                    zIndex: 2,
-                                    margin: 0,
-                                    color: hasPhoto ? '#f8fafc' : thoughtData.template.textColor,
-                                    fontFamily: thoughtData.template.fontFamily,
-                                    fontSize: '14.5px',
-                                    fontWeight: 700,
-                                    lineHeight: 1.38,
-                                    textShadow: hasPhoto ? '0 2px 12px rgba(0,0,0,0.9)' : 'none'
-                                  }}
-                                >
-                                  «{thoughtData.text}»
-                                </p>
-                              )}
-                              <span
-                                style={{
-                                  position: 'relative',
-                                  zIndex: 2,
-                                  fontSize: '11px',
-                                  fontWeight: 650,
-                                  color: hasPhoto ? '#e2e8f0' : thoughtData.template.accentColor,
-                                  textShadow: hasPhoto ? '0 1px 8px rgba(0,0,0,0.88)' : 'none'
-                                }}
-                              >
-                                — {thoughtData.authorName}
-                              </span>
                             </div>
                           );
                         }

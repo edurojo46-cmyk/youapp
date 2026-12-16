@@ -282,54 +282,72 @@ export default function Home() {
     try {
       const results = await Promise.all(
         items.map(async (item) => {
+          let sig: any = null;
           if (item.kind === 'genre') {
             const r = await buildExquisiteHiddenGemsSignal(8, item.themeKey, { prioritizeBest: true }).catch(() => null);
-            return r?.signal || null;
+            if (r?.signal?.schedule?.length) {
+              sig = r.signal;
+            }
           }
-          const draft = await buildAtlasDraftSignal({
-            topic: item.themeKey,
-            style: 'musica',
-            count: 8
-          }).catch(() => null);
-          if (!draft || !draft.videos?.length) return null;
-          return convertAtlasDraftToCustomSignal(draft, item.label, {
-            subtitle: `Rokola · ${item.label}`,
-            visibility: 'public',
-            autoRefreshLive: false
-          });
+          // Fallback garantizado si el género vino vacío o es un artista puntual
+          if (!sig) {
+            const draft = await buildAtlasDraftSignal({
+              topic: item.themeKey,
+              style: 'musica',
+              count: 8
+            }).catch(() => null);
+            if (draft && draft.videos?.length) {
+              sig = convertAtlasDraftToCustomSignal(draft, item.label, {
+                subtitle: `Rokola · ${item.label}`,
+                visibility: 'public',
+                autoRefreshLive: false
+              });
+            }
+          }
+          return sig && sig.schedule?.length ? { item, sig } : null;
         })
       );
-      const validSignals = results.filter(
-        (s): s is NonNullable<typeof s> => Boolean(s && s.schedule?.length)
+      const validPairs = results.filter(
+        (x): x is { item: RokolaItemOption; sig: any } => Boolean(x)
       );
-      if (validSignals.length === 0) {
+      if (validPairs.length === 0) {
         await handleLaunchHiddenGems(items[0].themeKey);
         return;
       }
-      const interleaved: typeof validSignals[0]['schedule'] = [];
+
+      // Cuota garantizada por género/artista ANTES de intercalar (ej: 3 géneros -> 4 c/u = 12)
+      // Así Resonancia 18D ordena dentro de cada género sin expulsar al 3.er género distinto.
+      const targetTotal = 12;
+      const quotaPerItem = Math.max(2, Math.ceil(targetTotal / validPairs.length));
+      const regulatedBuckets = validPairs.map(({ item, sig }) =>
+        finalizeMusicWave(sig.schedule, {
+          explicitTopic: item.themeKey,
+          targetCount: quotaPerItem,
+          recordServed: true
+        })
+      );
+
+      const interleaved: any[] = [];
       const seenVid = new Set<string>();
-      const maxLen = Math.max(...validSignals.map((s) => s.schedule.length));
-      for (let i = 0; i < maxLen; i++) {
-        for (const sig of validSignals) {
-          const blk = sig.schedule[i];
+      const maxLen = Math.max(...regulatedBuckets.map((b) => b.length));
+      for (let i = 0; i < maxLen && interleaved.length < targetTotal; i++) {
+        for (const bucket of regulatedBuckets) {
+          if (interleaved.length >= targetTotal) break;
+          const blk = bucket[i];
           const vid = String((blk?.contentItem as any)?.providerId || blk?.contentItem?.id || '');
           if (!blk || !vid || seenVid.has(vid)) continue;
           seenVid.add(vid);
-          interleaved.push(blk);
+          interleaved.push({ ...blk, position: interleaved.length });
         }
       }
-      const regulated = finalizeMusicWave(interleaved, {
-        explicitTopic: items.map((x) => x.themeKey).join(' '),
-        targetCount: 12,
-        recordServed: true
-      });
-      const base = validSignals[0];
+
+      const base = validPairs[0].sig;
       const mixedSignal = {
         ...base,
         id: `rokola-mix-${Date.now()}`,
         name: `🎵 Rokola · ${mixLabel}`,
         prompt: `Rokola Mix: ${mixLabel}`,
-        schedule: regulated
+        schedule: interleaved
       };
       useSignalStore.getState().setSignal(mixedSignal, { saveToOwn: false });
       void speakPiperHostLine(

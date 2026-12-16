@@ -3782,19 +3782,19 @@ export function hydrateSharedSignalFromParams(
       position: idx,
       startOffsetSec: offset,
       durationSec: dur,
-      topic: `${sigName} · #${idx + 1}`,
+      topic: '',
       role: EDITORIAL_ROLES[idx % EDITORIAL_ROLES.length],
       contentItem: {
         id: vid,
         providerId: vid,
         type: 'video',
         provider: 'youtube',
-        title: `${sigName} · Video ${idx + 1}`,
+        title: 'Cargando…',
         thumbnailUrl: thumb,
         thumbnail: thumb,
         videoUrl: `https://www.youtube.com/watch?v=${vid}`,
-        channelName: sigName,
-        channelTitle: sigName,
+        channelName: '',
+        channelTitle: '',
         channelId: `yt-${vid}`,
         durationSec: dur,
         isLive: false,
@@ -3839,6 +3839,114 @@ export function hydrateSharedSignalFromParams(
     schedule,
     __isSharedLink: true
   } as unknown as CustomSignal;
+}
+
+/**
+ * Hidrata los títulos y nombres de canal/artista reales de una señal compartida por link
+ * (1 consulta rápida a `youapp_index` + fallback `oEmbed` de YouTube, 0 cuota API).
+ */
+export async function hydrateSharedSignalMetadata(signal: CustomSignal): Promise<CustomSignal> {
+  const blocks = Array.isArray(signal?.schedule) ? signal.schedule : [];
+  const ytIds = Array.from(
+    new Set(
+      blocks
+        .filter((b) => !isWaveThoughtBlock(b))
+        .map((b) => extractCleanYouTubeIdFromBlock(b))
+        .filter((id) => /^[A-Za-z0-9_-]{11}$/.test(id))
+    )
+  );
+  if (ytIds.length === 0) return signal;
+
+  const metaById = new Map<string, { title: string; author: string; durationSec?: number; description?: string }>();
+
+  // 1) Consulta única ultra rápida a Supabase `youapp_index`
+  try {
+    const base = String(supabaseUrl || '').trim().replace(/\/+$/, '');
+    if (base && supabaseAnonKey) {
+      const res = await fetch(
+        `${base}/rest/v1/youapp_index?select=provider_content_id,title,creator_name,duration_seconds,description&provider=eq.youtube&provider_content_id=in.(${ytIds.join(',')})&limit=${ytIds.length}`,
+        {
+          headers: {
+            apikey: supabaseAnonKey,
+            Authorization: `Bearer ${supabaseAnonKey}`,
+            Accept: 'application/json'
+          },
+          signal: AbortSignal.timeout(4500)
+        }
+      );
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        if (Array.isArray(rows)) {
+          for (const r of rows) {
+            const vid = String(r?.provider_content_id || '').trim();
+            const title = String(r?.title || '').trim();
+            if (vid && title) {
+              metaById.set(vid, {
+                title,
+                author: String(r?.creator_name || '').trim(),
+                durationSec: Number(r?.duration_seconds || 0) || undefined,
+                description: String(r?.description || '').trim() || undefined
+              });
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    // non-blocking
+  }
+
+  // 2) Fallback paralelo vía YouTube oEmbed (0 cuota API) para los IDs no presentes en youapp_index
+  const missingIds = ytIds.filter((id) => !metaById.has(id));
+  if (missingIds.length > 0) {
+    await Promise.all(
+      missingIds.slice(0, 18).map(async (vid) => {
+        try {
+          const r = await fetch(
+            `https://www.youtube.com/oembed?url=${encodeURIComponent(`https://www.youtube.com/watch?v=${vid}`)}&format=json`,
+            { signal: AbortSignal.timeout(4000) }
+          );
+          if (!r.ok) return;
+          const d = await r.json().catch(() => null);
+          const title = String(d?.title || '').trim();
+          const author = String(d?.author_name || '').trim();
+          if (title) {
+            metaById.set(vid, { title, author });
+          }
+        } catch {
+          // ignore
+        }
+      })
+    );
+  }
+
+  if (metaById.size === 0) return signal;
+
+  const nextSchedule = blocks.map((blk) => {
+    if (isWaveThoughtBlock(blk)) return blk;
+    const vid = extractCleanYouTubeIdFromBlock(blk);
+    const found = metaById.get(vid);
+    if (!found) return blk;
+    const dur = found.durationSec && found.durationSec > 15 ? found.durationSec : blk.durationSec;
+    return {
+      ...blk,
+      durationSec: dur,
+      topic: found.author || blk.topic || '',
+      contentItem: {
+        ...blk.contentItem,
+        title: found.title,
+        channelName: found.author || (blk.contentItem as any)?.channelName || '',
+        channelTitle: found.author || blk.contentItem?.channelTitle || '',
+        durationSec: dur,
+        ...(found.description ? { description: found.description } : {})
+      } as any
+    };
+  });
+
+  return {
+    ...signal,
+    schedule: nextSchedule
+  };
 }
 
 /**

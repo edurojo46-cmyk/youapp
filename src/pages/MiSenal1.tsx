@@ -255,6 +255,7 @@ import {
 import {
   buildShareableSignalUrl,
   hydrateSharedSignalFromParams,
+  hydrateSharedSignalMetadata,
   refreshSignalWithToday
 } from '../lib/tv/atlasSignalBuilder';
 import {
@@ -2621,6 +2622,11 @@ export default function MiSenal1() {
         if (sharedFromUrl) {
           hydratedSharedUrlKeyRef.current = sharedUrlKey;
           setSignal(sharedFromUrl as any, { saveToOwn: false, preservePlayback: false });
+          void hydrateSharedSignalMetadata(sharedFromUrl).then((enriched) => {
+            if (useSignalStore.getState().activeSignal?.id === sharedFromUrl.id) {
+              setSignal(enriched as any, { saveToOwn: false, preservePlayback: true });
+            }
+          });
           return;
         }
       } else {
@@ -2675,6 +2681,11 @@ export default function MiSenal1() {
         const sharedFromUrl = hydrateSharedSignalFromParams(searchParams);
         if (sharedFromUrl) {
           setSignal(sharedFromUrl as any, { saveToOwn: false });
+          void hydrateSharedSignalMetadata(sharedFromUrl).then((enriched) => {
+            if (useSignalStore.getState().activeSignal?.id === sharedFromUrl.id) {
+              setSignal(enriched as any, { saveToOwn: false, preservePlayback: true });
+            }
+          });
           return;
         }
         listSwitchableSignals()

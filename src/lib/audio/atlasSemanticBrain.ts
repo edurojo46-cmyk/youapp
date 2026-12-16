@@ -100,6 +100,7 @@ export type AtlasSemanticIntent =
   | { type: 'clock' };
 
 const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
+  // Periodistas, streaming y figuras argentinas
   [/\b(?:el\s+duca|el\s+educa|el\s+duka|duka)\b/gi, 'El Duka'],
   [/^educa$/i, 'El Duka'],
   [/\bsantiago\s+cuneo\b/gi, 'Santiago Cúneo'],
@@ -109,17 +110,166 @@ const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
   [/\b(?:davo\s+xeneize|davo\s+senese|davoo)\b/gi, 'Davoo Xeneize'],
   [/\b(?:luquitas\s+rodriguez|paren\s+la\s+mano)\b/gi, 'Paren la Mano'],
   [/\b(?:bisarrap|bizarap|bzrp)\b/gi, 'Bizarrap'],
-  [/\b(?:piatzola|piassola|piazzola)\b/gi, 'Astor Piazzolla'],
-  [/\bgolleneche\b/gi, 'Roberto Goyeneche'],
-  [/\bpugliese\b/gi, 'Osvaldo Pugliese'],
-  [/\btroilo\b/gi, 'Aníbal Troilo'],
-  [/\bespineta\b/gi, 'Luis Alberto Spinetta'],
-  [/\bserati\b/gi, 'Gustavo Cerati'],
-  [/\bcharli\s+garcia\b/gi, 'Charly García'],
-  [/\bindio\s+solari\b/gi, 'Indio Solari'],
-  [/\bleon\s+gieco\b/gi, 'León Gieco'],
-  [/\bmercedes\s+sosa\b/gi, 'Mercedes Sosa']
+  // Tango y folklore argentino
+  [/\b(?:piatzola|piassola|piazzola|astor\s+piasola)\b/gi, 'Astor Piazzolla'],
+  [/\b(?:golleneche|goyenechee|polaco\s+golleneche)\b/gi, 'Roberto Goyeneche'],
+  [/\b(?:pugliese|osvaldo\s+pugliesi|pugliesi)\b/gi, 'Osvaldo Pugliese'],
+  [/\b(?:troilo|pichuco|anibal\s+troylo)\b/gi, 'Aníbal Troilo'],
+  [/\b(?:darienzo|d\s+arienzo|juan\s+darienzo)\b/gi, "Juan D'Arienzo"],
+  [/\b(?:di\s+sarli|disarli|carlos\s+disarli)\b/gi, 'Carlos Di Sarli'],
+  [/\b(?:gardel|carlitos\s+gardel)\b/gi, 'Carlos Gardel'],
+  [/\b(?:julio\s+sosa|el\s+varon\s+del\s+tango)\b/gi, 'Julio Sosa'],
+  [/\b(?:edmundo\s+rivero|rivero)\b/gi, 'Edmundo Rivero'],
+  [/\b(?:adriana\s+varela|la\s+gata\s+varela)\b/gi, 'Adriana Varela'],
+  [/\b(?:atahualpa|yupanqui|atahualpa\s+llupanqui)\b/gi, 'Atahualpa Yupanqui'],
+  [/\b(?:horacio\s+guarani|guarani)\b/gi, 'Horacio Guarany'],
+  [/\b(?:jorge\s+cafrune|cafrune)\b/gi, 'Jorge Cafrune'],
+  [/\b(?:mercedes\s+sosa|la\s+negra\s+sosa)\b/gi, 'Mercedes Sosa'],
+  [/\b(?:los\s+chalchaleros|chalchaleros)\b/gi, 'Los Chalchaleros'],
+  [/\b(?:abel\s+pintos|avel\s+pintos)\b/gi, 'Abel Pintos'],
+  [/\b(?:soledad\s+pastoruti|la\s+sole)\b/gi, 'Soledad Pastorutti'],
+  // Rock nacional y pop en español
+  [/\b(?:espineta|spinetas|luis\s+alberto\s+espineta)\b/gi, 'Luis Alberto Spinetta'],
+  [/\b(?:serati|ceratti|gustavo\s+serati)\b/gi, 'Gustavo Cerati'],
+  [/\b(?:soda\s+estereo|soda\s+esterio|sodastereo)\b/gi, 'Soda Stereo'],
+  [/\b(?:charli\s+garcia|charlie\s+garcia|charly\s+garcia)\b/gi, 'Charly García'],
+  [/\b(?:sui\s+generis|suigeneris)\b/gi, 'Sui Generis'],
+  [/\b(?:seru\s+giran|serugiran|ceru\s+giran)\b/gi, 'Serú Girán'],
+  [/\b(?:indio\s+solari|el\s+indio|patricio\s+rey|los\s+redondos)\b/gi, 'Indio Solari'],
+  [/\b(?:leon\s+gieco|leon\s+yeco|leon\s+gieko|gieco)\b/gi, 'León Gieco'],
+  [/\b(?:fito\s+paez|fito\s+paes)\b/gi, 'Fito Páez'],
+  [/\b(?:andres\s+calamaro|calamaro)\b/gi, 'Andrés Calamaro'],
+  [/\b(?:luca\s+prodan|sumo\s+banda)\b/gi, 'Sumo'],
+  [/\b(?:divididos|ricardo\s+mollo)\b/gi, 'Divididos'],
+  [/\b(?:la\s+renga|chizzo)\b/gi, 'La Renga'],
+  [/\b(?:los\s+piojos|ciro\s+y\s+los\s+persas)\b/gi, 'Los Piojos'],
+  [/\b(?:los\s+fabulosos\s+cadilacs|cadilacs|vicentico)\b/gi, 'Los Fabulosos Cadillacs'],
+  [/\b(?:babasonicos|baba\s+sonicos)\b/gi, 'Babasónicos'],
+  [/\b(?:ratones\s+paranoicos|juanse)\b/gi, 'Ratones Paranoicos'],
+  [/\b(?:papo|pappo|norberto\s+napolitano)\b/gi, 'Pappo'],
+  [/\b(?:almendra|pescado\s+rabioso|invisible\s+spinetta)\b/gi, 'Spinetta'],
+  [/\b(?:virus\s+federico\s+moura|federico\s+moura)\b/gi, 'Virus'],
+  [/\b(?:los\s+abuelos\s+de\s+la\s+nada|miguel\s+abuelo)\b/gi, 'Los Abuelos de la Nada'],
+  [/\b(?:enanos\s+verdes|enanitos\s+verdes)\b/gi, 'Enanitos Verdes'],
+  [/\b(?:sandro\s+de\s+america|sandro)\b/gi, 'Sandro'],
+  [/\b(?:palito\s+ortega)\b/gi, 'Palito Ortega'],
+  [/\b(?:joaquin\s+sabina|sabina)\b/gi, 'Joaquín Sabina'],
+  [/\b(?:joan\s+manuel\s+serrat|serrat)\b/gi, 'Joan Manuel Serrat'],
+  [/\b(?:silvio\s+rodriguez)\b/gi, 'Silvio Rodríguez'],
+  [/\b(?:luis\s+miguel|luismi)\b/gi, 'Luis Miguel'],
+  // Cumbia, cuarteto, salsa y latam
+  [/\b(?:los\s+palmeras|palmeras)\b/gi, 'Los Palmeras'],
+  [/\b(?:gilda)\b/gi, 'Gilda'],
+  [/\b(?:damas\s+gratis|pablo\s+lescano|lescano)\b/gi, 'Damas Gratis'],
+  [/\b(?:rodrigo\s+bueno|el\s+potro\s+rodrigo)\b/gi, 'Rodrigo'],
+  [/\b(?:la\s+mona\s+jimenez|mona\s+jimenez)\b/gi, 'La Mona Jiménez'],
+  [/\b(?:leo\s+matioli|leo\s+mattioli|mattioli)\b/gi, 'Leo Mattioli'],
+  [/\b(?:rafaga|grupo\s+rafaga)\b/gi, 'Ráfaga'],
+  [/\b(?:ke\s+personajes|que\s+personajes)\b/gi, 'Ke Personajes'],
+  [/\b(?:hector\s+lavoe|lavoe)\b/gi, 'Héctor Lavoe'],
+  [/\b(?:ruben\s+blades|blades)\b/gi, 'Rubén Blades'],
+  [/\b(?:celia\s+cruz)\b/gi, 'Celia Cruz'],
+  [/\b(?:juan\s+luis\s+guerra)\b/gi, 'Juan Luis Guerra'],
+  [/\b(?:caetano\s+veloso|caetano)\b/gi, 'Caetano Veloso'],
+  [/\b(?:tom\s+jobim|antonio\s+carlos\s+jobim|jobim)\b/gi, 'Tom Jobim'],
+  [/\b(?:elis\s+regina)\b/gi, 'Elis Regina'],
+  [/\b(?:chico\s+buarque)\b/gi, 'Chico Buarque'],
+  // Rock internacional, jazz, soul y blues (deformados por STT en español)
+  [/\b(?:los\s+bitles|the\s+bitles|bitels|beatles)\b/gi, 'The Beatles'],
+  [/\b(?:rolin\s+estons|roling\s+stones|rolling\s+ston)\b/gi, 'Rolling Stones'],
+  [/\b(?:pin\s+floid|pink\s+floid|pinkfloyd)\b/gi, 'Pink Floyd'],
+  [/\b(?:cuin|kwin|fredi\s+mercuri|freddie\s+mercury)\b/gi, 'Queen'],
+  [/\b(?:led\s+sepelin|led\s+zepelin|zepelin)\b/gi, 'Led Zeppelin'],
+  [/\b(?:cridens|credens|creedence)\b/gi, 'Creedence Clearwater Revival'],
+  [/\b(?:eisi\s+disi|ac\s+dc|acdc)\b/gi, 'AC/DC'],
+  [/\b(?:gans\s+an\s+roses|gans\s+and\s+roses|guns\s+and\s+roses)\b/gi, "Guns N' Roses"],
+  [/\b(?:nirvana|kurt\s+cobain)\b/gi, 'Nirvana'],
+  [/\b(?:metalica|metallica)\b/gi, 'Metallica'],
+  [/\b(?:u2|u\s+dos|bono\s+u2)\b/gi, 'U2'],
+  [/\b(?:coldplei|colplay|coldplay)\b/gi, 'Coldplay'],
+  [/\b(?:deivid\s+bowi|david\s+bowi|bowie)\b/gi, 'David Bowie'],
+  [/\b(?:bob\s+marli|bob\s+marley)\b/gi, 'Bob Marley'],
+  [/\b(?:bob\s+dilan|bob\s+dylan)\b/gi, 'Bob Dylan'],
+  [/\b(?:eric\s+clapton|clapton)\b/gi, 'Eric Clapton'],
+  [/\b(?:bibi\s+king|bb\s+king|b\s+b\s+king)\b/gi, 'B.B. King'],
+  [/\b(?:mail\s+deivis|miles\s+deivis|miles\s+davis)\b/gi, 'Miles Davis'],
+  [/\b(?:yon\s+coltrein|john\s+coltrane|coltrane)\b/gi, 'John Coltrane'],
+  [/\b(?:chet\s+beiker|chet\s+baker)\b/gi, 'Chet Baker'],
+  [/\b(?:frank\s+sinatra|sinatra)\b/gi, 'Frank Sinatra'],
+  [/\b(?:nina\s+simon|nina\s+simone)\b/gi, 'Nina Simone'],
+  [/\b(?:areta\s+franklin|aretha\s+franklin)\b/gi, 'Aretha Franklin'],
+  [/\b(?:stevie\s+wonder|estivi\s+wonder)\b/gi, 'Stevie Wonder'],
+  [/\b(?:marvin\s+gei|marvin\s+gaye)\b/gi, 'Marvin Gaye'],
+  [/\b(?:amy\s+wainhaus|amy\s+winehouse)\b/gi, 'Amy Winehouse'],
+  [/\b(?:adele|adel)\b/gi, 'Adele'],
+  // Comandos YOUAPP frecuentes deformados por STT
+  [/\b(?:atlas|atras|atla)\s+(?:voz|vos)\b/gi, 'ATLAS voz'],
+  [/\b(?:mi\s+se[ñn]al|mi\s+senal)\b/gi, 'mi señal'],
+  [/\b(?:boveda\s+diamante|diamantes)\b/gi, 'diamante'],
+  [/\b(?:rocola|rock\s+ola|rock\s+plo)\b/gi, 'rokola']
 ];
+
+const KNOWN_VOICE_DOMAIN_TERMS = [
+  'atlas', 'onda', 'ondas', 'senal', 'rokola', 'diamante', 'joyas', 'tango', 'rock',
+  'cumbia', 'jazz', 'blues', 'soul', 'salsa', 'folklore', 'bolero', 'bossa', 'clasica',
+  'spinetta', 'cerati', 'charly', 'gieco', 'piazzolla', 'goyeneche', 'pugliese', 'troilo',
+  'gardel', 'soda', 'beatles', 'queen', 'floyd', 'creedence', 'palmeras', 'sabina', 'serrat',
+  'noticias', 'clima', 'transito', 'trafico', 'ruta', 'dedicar', 'guardar', 'resonancia'
+];
+
+/**
+ * Evalúa hasta 5 hipótesis del Web Speech API y elige la más fiel al dominio YOUAPP
+ * (artistas, contactos guardados, géneros y confianza fonética), aplicando el corrector argentino.
+ */
+export function pickBestSpeechHypothesis(
+  alternatives: Array<{ transcript: string; confidence?: number }>,
+  extraKnownTerms: string[] = []
+): string {
+  const valid = alternatives
+    .map((a) => ({
+      raw: String(a?.transcript || '').trim(),
+      confidence: typeof a?.confidence === 'number' ? a.confidence : 0.7
+    }))
+    .filter((a) => a.raw.length > 0);
+  if (valid.length === 0) return '';
+  if (valid.length === 1) return normalizeArgentineVoiceTranscript(valid[0].raw);
+
+  const extraNorm = extraKnownTerms
+    .map((t) => normalizeEs(t))
+    .filter((t) => t.length >= 3);
+
+  let bestText = valid[0].raw;
+  let bestScore = -1;
+
+  for (let idx = 0; idx < valid.length; idx += 1) {
+    const cand = valid[idx];
+    const fixed = normalizeArgentineVoiceTranscript(cand.raw);
+    const norm = normalizeEs(fixed);
+
+    // Base: pequeña ventaja a la hipótesis #1 de Google + confianza reportada
+    let score = (valid.length - idx) * 0.45 + cand.confidence * 2.0;
+
+    // Bonus si la normalización fonética corrigió un artista/comando conocido
+    if (fixed.toLowerCase() !== cand.raw.toLowerCase()) score += 2.2;
+
+    // Bonus por coincidencia con vocabulario de YOUAPP / música
+    for (const term of KNOWN_VOICE_DOMAIN_TERMS) {
+      if (norm.includes(term)) score += 1.4;
+    }
+
+    // Bonus fuerte por coincidencia con contactos o artista activo en pantalla
+    for (const extra of extraNorm) {
+      if (norm.includes(extra)) score += 2.6;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestText = fixed;
+    }
+  }
+
+  return bestText;
+}
 
 const TASTE_PROFILE_KEY = 'youapp_atlas_taste_profile_v1';
 const PERSONAL_RULES_KEY = 'youapp_atlas_personal_rules_v1';

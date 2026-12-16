@@ -61,6 +61,7 @@ import {
   getTopTasteTopicsForCurrentHour,
   loadAtlasPersonalRules,
   normalizeArgentineVoiceTranscript,
+  pickBestSpeechHypothesis,
   recordAtlasTaste,
   resolveAtlasLocalIntent,
   searchAtlasSemanticVectors,
@@ -68,6 +69,11 @@ import {
   setPendingSleepTimerMinutes,
   splitCompoundVoiceOrder
 } from '../lib/audio/atlasSemanticBrain';
+import {
+  getAtlasVoiceContext,
+  resolveContextualVoiceOrder,
+  updateAtlasVoiceContext
+} from '../lib/audio/atlasVoiceContext';
 import { searchYouTubeVideos } from '../lib/youtubeChannelSearch';
 import {
   extractDailyTrackKeys,
@@ -780,6 +786,12 @@ export default function Home() {
         cleanRaw = contentParts.join(' ');
       }
     }
+
+    const resolvedCtx = resolveContextualVoiceOrder(cleanRaw);
+    if (resolvedCtx.wasContextual && resolvedCtx.text) {
+      cleanRaw = resolvedCtx.text;
+    }
+    updateAtlasVoiceContext({ lastOrder: cleanRaw });
 
     setAtlasTranscript(cleanFull);
     playAtlasChime('done');
@@ -1984,12 +1996,41 @@ export default function Home() {
       const rec = new SpeechRec();
       rec.lang = 'es-AR';
       rec.interimResults = true;
-      rec.maxAlternatives = 1;
-      rec.continuous = false;
+      rec.maxAlternatives = 5;
+      rec.continuous = true;
       voiceRecRef.current = rec;
+
+      const liveCtx = getAtlasVoiceContext();
+      const extraTerms = [
+        ...loadQuickContacts().map((c) => c.name),
+        liveCtx.activeArtist,
+        liveCtx.previousArtist,
+        liveCtx.lastTopic
+      ].filter(Boolean);
 
       let latestText = '';
       let handledFinal = false;
+      let silenceTimer: number | null = null;
+      const clearSilenceTimer = () => {
+        if (silenceTimer !== null) {
+          window.clearTimeout(silenceTimer);
+          silenceTimer = null;
+        }
+      };
+      const commitFinalTranscript = () => {
+        clearSilenceTimer();
+        if (latestText && !handledFinal) {
+          handledFinal = true;
+          try {
+            rec.stop();
+          } catch {
+            // ignore
+          }
+          setAtlasListening(false);
+          setVoiceLevel(0);
+          void handleAtlasVoiceOrder(latestText);
+        }
+      };
 
       rec.onstart = () => {
         setAtlasListening(true);
@@ -2003,23 +2044,29 @@ export default function Home() {
 
       rec.onresult = (event: any) => {
         setVoiceLevel(0.95);
-        let full = '';
-        let isFinal = false;
-        for (let i = event.resultIndex; i < event.results.length; i += 1) {
-          full += event.results[i][0]?.transcript || '';
-          if (event.results[i].isFinal) isFinal = true;
+        const parts: string[] = [];
+        for (let i = 0; i < event.results.length; i += 1) {
+          const resList = event.results[i];
+          const alts: Array<{ transcript: string; confidence?: number }> = [];
+          for (let j = 0; j < resList.length; j += 1) {
+            if (resList[j]?.transcript) {
+              alts.push({ transcript: resList[j].transcript, confidence: resList[j].confidence });
+            }
+          }
+          const best = pickBestSpeechHypothesis(alts, extraTerms);
+          if (best) parts.push(best);
         }
-        latestText = full.trim();
-        if (latestText) setAtlasTranscript(latestText);
-        if (isFinal && latestText && !handledFinal) {
-          handledFinal = true;
-          setAtlasListening(false);
-          setVoiceLevel(0);
-          void handleAtlasVoiceOrder(latestText);
+        latestText = parts.join(' ').replace(/\s+/g, ' ').trim();
+        if (latestText) {
+          setAtlasTranscript(latestText);
+          clearSilenceTimer();
+          // Espera inteligente de 1.35 s de silencio para no cortar frases con pausas naturales
+          silenceTimer = window.setTimeout(commitFinalTranscript, 1350);
         }
       };
 
       rec.onerror = (ev: any) => {
+        clearSilenceTimer();
         const errCode = String(ev?.error || '');
         setAtlasListening(false);
         setVoiceLevel(0);
@@ -2035,6 +2082,7 @@ export default function Home() {
       };
 
       rec.onend = () => {
+        clearSilenceTimer();
         setAtlasListening(false);
         setVoiceLevel(0);
         if (latestText && !handledFinal) {

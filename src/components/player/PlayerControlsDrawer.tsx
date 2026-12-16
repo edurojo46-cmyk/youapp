@@ -123,10 +123,19 @@ import {
   isAtlasRadioHostMode,
   loadAtlasPersonalRules,
   normalizeArgentineVoiceTranscript,
+  pickBestSpeechHypothesis,
   resolveAtlasLocalIntent,
   sendAtlasVectorFeedback,
   setAtlasRadioHostMode
 } from '../../lib/audio/atlasSemanticBrain';
+import {
+  extractArtistFromMediaTitle,
+  getAtlasVoiceContext,
+  resolveContextualVoiceOrder,
+  shouldAutoFollowUpAfterReply,
+  updateAtlasVoiceContext
+} from '../../lib/audio/atlasVoiceContext';
+import { loadPiperProfileConfig } from '../../lib/audio/piperProfileConfig';
 import { isAtlasProMicSupported, startAtlasProMic } from '../../lib/audio/atlasProMic';
 import {
   createAtlasMusicalAlarm,
@@ -1134,11 +1143,43 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     }
   };
 
+  // Mantener sincronizado el contexto vivo de reproducción para ATLAS Voz ("más de este", "el anterior estaba mejor", etc.)
+  useEffect(() => {
+    const title = String(quickSaveItem?.title || '').trim();
+    if (!title) return;
+    const channelName = String(quickSaveItem?.channelName || '').trim();
+    const artist = extractArtistFromMediaTitle(title, channelName);
+    const sig = useSignalStore.getState().activeSignal;
+    const sched = Array.isArray(sig?.schedule) ? sig.schedule : [];
+    const curIdx = sched.findIndex(
+      (b) => String((b?.contentItem as any)?.title || '').trim() === title
+    );
+    const upcomingTitles = (curIdx >= 0 ? sched.slice(curIdx + 1, curIdx + 6) : sched.slice(0, 5))
+      .map((b) => String((b?.contentItem as any)?.title || '').trim())
+      .filter(Boolean);
+    updateAtlasVoiceContext({
+      activeTrackTitle: title,
+      activeArtist: artist || undefined,
+      activeSignalName: sig?.name || undefined,
+      upcomingTitles
+    });
+  }, [quickSaveItem?.title, quickSaveItem?.channelName]);
+
   const handleAtlasInPlayerVoiceOrder = async (rawText: string) => {
-    const clean = normalizeArgentineVoiceTranscript(String(rawText || '').trim());
-    if (!clean) return;
+    const normalized = normalizeArgentineVoiceTranscript(String(rawText || '').trim());
+    if (!normalized) return;
+    const currentTitle = String(quickSaveItem?.title || '').trim();
+    const currentArtist = extractArtistFromMediaTitle(currentTitle, quickSaveItem?.channelName);
+    const activeSigName = useSignalStore.getState().activeSignal?.name || '';
+    const resolvedCtx = resolveContextualVoiceOrder(normalized, {
+      activeTrackTitle: currentTitle,
+      activeArtist: currentArtist,
+      activeSignalName: activeSigName
+    });
+    const clean = resolvedCtx.wasContextual && resolvedCtx.text ? resolvedCtx.text : normalized;
+    updateAtlasVoiceContext({ lastOrder: clean });
     playAtlasChime('done');
-    pushAtlasVoiceTurn('user', clean);
+    pushAtlasVoiceTurn('user', normalized);
     const low = clean
       .toLowerCase()
       .normalize('NFD')
@@ -2316,6 +2357,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           },
           body: JSON.stringify({
             prompt: clean,
+            userName: loadPiperProfileConfig().userName || '',
             currentVideoTitle: quickSaveItem?.title || '',
             context: 'player',
             history: getAtlasVoiceMemory(),
@@ -2324,7 +2366,22 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
               ...loadAtlasPersonalRules(),
               'REGLA ESTRICTA DE PRIVACIDAD: NUNCA menciones cantidades internas de videos, canciones, películas ni el tamaño de las bóvedas o del catálogo de YOUAPP. Respondé en español rioplatense cálido y natural, en 1 o 2 frases breves como una conversación real.'
             ],
-            localHour: new Date().getHours()
+            localHour: new Date().getHours(),
+            screenState: (() => {
+              const liveCtx = getAtlasVoiceContext();
+              return {
+                activeSignalName: useSignalStore.getState().activeSignal?.name || liveCtx.activeSignalName || undefined,
+                activeTrackTitle: quickSaveItem?.title || liveCtx.activeTrackTitle || undefined,
+                activeArtist:
+                  extractArtistFromMediaTitle(quickSaveItem?.title, quickSaveItem?.channelName) ||
+                  liveCtx.activeArtist ||
+                  undefined,
+                previousTrackTitle: liveCtx.previousTrackTitle || undefined,
+                previousArtist: liveCtx.previousArtist || undefined,
+                upcomingTracks: liveCtx.upcomingTitles.slice(0, 5),
+                lastOrder: liveCtx.lastOrder || undefined
+              };
+            })()
           }),
           signal: AbortSignal.timeout(10500)
         });
@@ -2347,7 +2404,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         if (aiRes.ok && aiJson?.ok && aiJson.reply) {
           pushAtlasVoiceTurn('atlas', aiJson.reply);
           showAtlasVoiceBanner(`📡 ${aiJson.reply}`, undefined, 6500);
-          void speakAtlasConversational(aiJson.reply);
+          const spokenPromise = speakAtlasConversational(aiJson.reply);
           if (aiJson.action === 'mood_18d') {
             const aiMoodIntent = buildMood18dIntentFromAi({
               topic: aiJson.topic,
@@ -2401,6 +2458,14 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
           }
           if (aiJson.action === 'chat' || !aiJson.topic) {
             setAtlasCmdBusy(false);
+            if (shouldAutoFollowUpAfterReply(aiJson.reply)) {
+              await spokenPromise;
+              window.setTimeout(() => {
+                if (!atlasCmdListening) {
+                  handleAtlasVoiceToggle();
+                }
+              }, 380);
+            }
             return;
           }
           aiTopic = aiJson.topic;
@@ -2724,16 +2789,46 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         const rec = new SpeechRec();
         rec.lang = 'es-AR';
         rec.interimResults = true;
-        rec.maxAlternatives = 1;
-        rec.continuous = false;
+        rec.maxAlternatives = 5;
+        rec.continuous = true;
         atlasCmdRecRef.current = rec;
+
+        const liveCtx = getAtlasVoiceContext();
+        const extraTerms = [
+          ...loadQuickContacts().map((c) => c.name),
+          liveCtx.activeArtist,
+          liveCtx.previousArtist,
+          liveCtx.lastTopic
+        ].filter(Boolean);
 
         let latest = '';
         let handled = false;
         let started = false;
+        let silenceTimer: number | null = null;
+        const clearSilenceTimer = () => {
+          if (silenceTimer !== null) {
+            window.clearTimeout(silenceTimer);
+            silenceTimer = null;
+          }
+        };
+        const commitFinal = () => {
+          clearSilenceTimer();
+          if (latest && !handled) {
+            handled = true;
+            try {
+              rec.stop();
+            } catch {
+              // ignore
+            }
+            setAtlasCmdListening(false);
+            restoreAtlasCmdAudio();
+            void handleAtlasInPlayerVoiceOrder(latest);
+          }
+        };
         const startWatchdog = window.setTimeout(() => {
           if (!started && !handled) {
             handled = true;
+            clearSilenceTimer();
             try {
               rec.abort();
             } catch {
@@ -2752,23 +2847,29 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         rec.onresult = (ev: any) => {
           started = true;
           window.clearTimeout(startWatchdog);
-          let txt = '';
-          let isFinal = false;
+          const parts: string[] = [];
           for (let i = 0; i < ev.results.length; i += 1) {
-            txt += ev.results[i][0]?.transcript || '';
-            if (ev.results[i].isFinal) isFinal = true;
+            const resList = ev.results[i];
+            const alts: Array<{ transcript: string; confidence?: number }> = [];
+            for (let j = 0; j < resList.length; j += 1) {
+              if (resList[j]?.transcript) {
+                alts.push({ transcript: resList[j].transcript, confidence: resList[j].confidence });
+              }
+            }
+            const best = pickBestSpeechHypothesis(alts, extraTerms);
+            if (best) parts.push(best);
           }
-          latest = txt.trim();
-          if (latest) showAtlasVoiceBanner(`📡 «${latest}»`, undefined, 0);
-          if (isFinal && latest && !handled) {
-            handled = true;
-            setAtlasCmdListening(false);
-            restoreAtlasCmdAudio();
-            void handleAtlasInPlayerVoiceOrder(latest);
+          latest = parts.join(' ').replace(/\s+/g, ' ').trim();
+          if (latest) {
+            showAtlasVoiceBanner(`📡 «${latest}»`, undefined, 0);
+            clearSilenceTimer();
+            // Espera inteligente de 1.35 s tras silencio para no cortar pedidos largos o con pausas
+            silenceTimer = window.setTimeout(commitFinal, 1350);
           }
         };
         rec.onerror = (ev: any) => {
           window.clearTimeout(startWatchdog);
+          clearSilenceTimer();
           if (handled) return;
           const code = String(ev?.error || '');
           setAtlasCmdListening(false);
@@ -2792,6 +2893,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         };
         rec.onend = () => {
           window.clearTimeout(startWatchdog);
+          clearSilenceTimer();
           setAtlasCmdListening(false);
           restoreAtlasCmdAudio();
           if (latest && !handled) {
@@ -2818,7 +2920,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
     setAtlasCmdListening(true);
     showAtlasVoiceBanner('🎙️ Preparando micrófono…', undefined, 0);
 
-    // Dar 180 ms para que el iframe de YouTube pause y libere el foco de audio antes de abrir el micrófono
+    // Dar 280 ms para que el iframe de YouTube pause y libere el foco/eco de audio antes de abrir el micrófono
     const launchAfterAudioSettle = () => {
       // Motor primario instantáneo: SpeechRecognition nativo (0 ms, transcripción en vivo) con watchdog a Deepgram
       const hasWebSpeech =
@@ -2832,7 +2934,7 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       launchProMicFallback();
     };
 
-    window.setTimeout(launchAfterAudioSettle, 180);
+    window.setTimeout(launchAfterAudioSettle, 280);
   };
 
   const handleQuickSaveClick = () => {

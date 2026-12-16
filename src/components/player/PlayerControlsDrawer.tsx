@@ -399,6 +399,30 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
   const [atlasCmdListening, setAtlasCmdListening] = useState<boolean>(false);
   const [atlasCmdBusy, setAtlasCmdBusy] = useState<boolean>(false);
   const [showFloatingAtlasMic, setShowFloatingAtlasMic] = useState<boolean>(false);
+  const [showAtlasHint, setShowAtlasHint] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem('youapp:atlas-voice-hint-seen:v1') !== '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const dismissAtlasHint = () => {
+    setShowAtlasHint(false);
+    try {
+      window.localStorage.setItem('youapp:atlas-voice-hint-seen:v1', '1');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    if (!showAtlasHint) return;
+    const t = window.setTimeout(() => {
+      dismissAtlasHint();
+    }, 5500);
+    return () => window.clearTimeout(t);
+  }, [showAtlasHint]);
 
   useEffect(() => {
     const onScroll = () => {
@@ -3453,19 +3477,36 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         )}
 
         <div className="yapp-pcd-right-group">
-          <button
-            type="button"
-            className={`yapp-pcd-atlas-voice-btn ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}
-            onClick={handleToggleAtlasInPlayerVoice}
-            disabled={atlasCmdBusy}
-            aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS Voz'}
-            title='Hablar con ATLAS (ej: "tirame 3 de Charly", "bajá un cambio", "¿qué suena?")'
-          >
-            <Mic size={13} strokeWidth={2.5} />
-            <span className="yapp-pcd-atlas-label">
-              {atlasCmdListening ? 'Escuchando' : atlasCmdBusy ? 'ATLAS…' : 'ATLAS'}
-            </span>
-          </button>
+          <div className="yapp-pcd-atlas-wrap">
+            {showAtlasHint && !atlasCmdListening && !atlasCmdBusy && (
+              <button
+                type="button"
+                className="yapp-pcd-atlas-hint"
+                onClick={() => {
+                  dismissAtlasHint();
+                  handleToggleAtlasInPlayerVoice();
+                }}
+              >
+                <span>🎙️ Tocá y pedile artistas, temas o cómo te sentís</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className={`yapp-pcd-atlas-voice-btn ${atlasCmdListening ? 'is-listening' : ''} ${atlasCmdBusy ? 'is-busy' : ''}`}
+              onClick={() => {
+                if (showAtlasHint) dismissAtlasHint();
+                handleToggleAtlasInPlayerVoice();
+              }}
+              disabled={atlasCmdBusy}
+              aria-label={atlasCmdListening ? 'Dejar de hablar con ATLAS' : 'Hablar con ATLAS Voz'}
+              title='Hablar con ATLAS (ej: "tirame 3 de Charly", "bajá un cambio", "¿qué suena?")'
+            >
+              <Mic size={13} strokeWidth={2.5} />
+              <span className="yapp-pcd-atlas-label">
+                {atlasCmdListening ? 'Escuchando' : atlasCmdBusy ? 'ATLAS…' : 'ATLAS'}
+              </span>
+            </button>
+          </div>
 
           {quickSaveItem && (
             <button
@@ -3972,6 +4013,39 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         .yapp-pcd-atlas-voice-btn.is-busy {
           border-color: rgba(56, 189, 248, 0.95);
           box-shadow: 0 0 16px rgba(56, 189, 248, 0.65);
+        }
+        .yapp-pcd-atlas-wrap {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+        }
+        .yapp-pcd-atlas-hint {
+          position: absolute;
+          bottom: calc(100% + 10px);
+          right: -6px;
+          z-index: 45;
+          padding: 6px 11px;
+          border-radius: 12px;
+          border: 1px solid rgba(125, 211, 252, 0.55);
+          background: rgba(10, 18, 36, 0.92);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: #e0f2fe;
+          font-size: 11px;
+          font-weight: 650;
+          white-space: nowrap;
+          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+          cursor: pointer;
+          animation: yappPcdRightTrayIn 0.24s ease;
+        }
+        .yapp-pcd-atlas-hint::after {
+          content: '';
+          position: absolute;
+          top: 100%;
+          right: 22px;
+          border-width: 5px;
+          border-style: solid;
+          border-color: rgba(10, 18, 36, 0.92) transparent transparent transparent;
         }
         .yapp-pcd-atlas-label {
           line-height: 1;

@@ -621,8 +621,10 @@ Deno.serve(async (req: Request) => {
         });
       }
       const deepgramKey = (Deno.env.get('DEEPGRAM_API_KEY') || '').trim();
-      if (!deepgramKey) {
-        return new Response(JSON.stringify({ ok: false, error: 'DEEPGRAM_API_KEY missing' }), {
+      const groqKey = (Deno.env.get('GROQ_API_KEY') || '').trim();
+      const forceGroqStt = new URL(req.url).searchParams.get('provider') === 'groq';
+      if (!deepgramKey && !groqKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'STT provider keys missing' }), {
           status: 503,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
@@ -642,47 +644,96 @@ Deno.serve(async (req: Request) => {
         .filter((k) => k.length >= 2)
         .slice(0, 12);
 
-      const dgParams = new URLSearchParams({
-        model: 'nova-2',
-        language: 'es-419',
-        smart_format: 'true',
-        punctuate: 'false'
-      });
-      const baseKeywords = ['ATLAS', 'YOUAPP', 'Joyas', 'Tango', 'Piazzolla', 'Goyeneche', 'Troilo', 'Pugliese'];
-      for (const kw of Array.from(new Set([...baseKeywords, ...extraKeywords]))) {
-        dgParams.append('keywords', `${kw}:2`);
+      const baseKeywords = [
+        'ATLAS',
+        'YOUAPP',
+        'Mi Señal',
+        'Joyas',
+        'Tango',
+        'Piazzolla',
+        'Goyeneche',
+        'Troilo',
+        'Pugliese',
+        'Spinetta',
+        'Charly García',
+        'León Gieco',
+        'Soda Stereo'
+      ];
+      const allKeywords = Array.from(new Set([...baseKeywords, ...extraKeywords]));
+
+      // 1) Motor primario: Deepgram Nova-2 (si está disponible y no se forzó Groq)
+      if (deepgramKey && !forceGroqStt) {
+        const dgParams = new URLSearchParams({
+          model: 'nova-2',
+          language: 'es-419',
+          smart_format: 'true',
+          punctuate: 'false'
+        });
+        for (const kw of allKeywords.slice(0, 16)) {
+          dgParams.append('keywords', `${kw}:2`);
+        }
+
+        try {
+          const dgRes = await fetch(`https://api.deepgram.com/v1/listen?${dgParams.toString()}`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Token ${deepgramKey}`,
+              'Content-Type': rawCt || 'audio/webm'
+            },
+            body: audioBytes,
+            signal: AbortSignal.timeout(9000)
+          });
+          if (dgRes.ok) {
+            const dgJson = await dgRes.json();
+            const alt = dgJson?.results?.channels?.[0]?.alternatives?.[0];
+            const transcript = String(alt?.transcript || '').trim();
+            const confidence = Number(alt?.confidence || 0);
+            if (transcript || !groqKey) {
+              return new Response(
+                JSON.stringify({ ok: true, transcript, confidence, engine: 'deepgram-nova-2' }),
+                { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+              );
+            }
+          }
+        } catch {
+          // Cascada automática a Groq Whisper Large V3 Turbo
+        }
       }
 
-      try {
-        const dgRes = await fetch(`https://api.deepgram.com/v1/listen?${dgParams.toString()}`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Token ${deepgramKey}`,
-            'Content-Type': rawCt || 'audio/webm'
-          },
-          body: audioBytes,
-          signal: AbortSignal.timeout(9000)
-        });
-        if (!dgRes.ok) {
-          return new Response(
-            JSON.stringify({ ok: false, error: `Deepgram STT ${dgRes.status}` }),
-            { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-          );
+      // 2) Respaldo gratuito automático: Groq Whisper Large V3 Turbo (es + diccionario YOUAPP)
+      if (groqKey) {
+        try {
+          const ext = rawCt.includes('mp4') ? 'm4a' : rawCt.includes('ogg') ? 'ogg' : rawCt.includes('wav') ? 'wav' : 'webm';
+          const form = new FormData();
+          form.append('file', new Blob([audioBytes], { type: rawCt || 'audio/webm' }), `atlas.${ext}`);
+          form.append('model', 'whisper-large-v3-turbo');
+          form.append('language', 'es');
+          form.append('response_format', 'json');
+          form.append('prompt', `Vocabulario español argentino YOUAPP: ${allKeywords.join(', ')}.`);
+
+          const gqRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${groqKey}` },
+            body: form,
+            signal: AbortSignal.timeout(9500)
+          });
+          if (gqRes.ok) {
+            const gqJson = await gqRes.json();
+            const transcript = String(gqJson?.text || '').trim();
+            return new Response(
+              JSON.stringify({ ok: true, transcript, confidence: 0.92, engine: 'groq-whisper-v3-turbo' }),
+              { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+            );
+          }
+        } catch {
+          // ignore
         }
-        const dgJson = await dgRes.json();
-        const alt = dgJson?.results?.channels?.[0]?.alternatives?.[0];
-        const transcript = String(alt?.transcript || '').trim();
-        const confidence = Number(alt?.confidence || 0);
-        return new Response(
-          JSON.stringify({ ok: true, transcript, confidence, engine: 'deepgram-nova-2' }),
-          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      } catch {
-        return new Response(JSON.stringify({ ok: false, error: 'stt_failed' }), {
-          status: 502,
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        });
       }
+
+      return new Response(JSON.stringify({ ok: false, error: 'stt_failed' }), {
+        status: 502,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      });
     }
 
     if (mode === 'shazam-audio') {
@@ -693,8 +744,10 @@ Deno.serve(async (req: Request) => {
         });
       }
       const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
-      if (!geminiKey) {
-        return new Response(JSON.stringify({ ok: false, error: 'GEMINI_API_KEY missing' }), {
+      const groqKey = (Deno.env.get('GROQ_API_KEY') || '').trim();
+      const forceGroqChat = new URL(req.url).searchParams.get('provider') === 'groq';
+      if (!geminiKey && !groqKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'AI provider keys missing' }), {
           status: 503,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
@@ -811,8 +864,10 @@ Deno.serve(async (req: Request) => {
         });
       }
       const geminiKey = (Deno.env.get('GEMINI_API_KEY') || '').trim();
-      if (!geminiKey) {
-        return new Response(JSON.stringify({ ok: false, error: 'GEMINI_API_KEY missing' }), {
+      const groqKey = (Deno.env.get('GROQ_API_KEY') || '').trim();
+      const forceGroqChat = new URL(req.url).searchParams.get('provider') === 'groq';
+      if (!geminiKey && !groqKey) {
+        return new Response(JSON.stringify({ ok: false, error: 'AI provider keys missing' }), {
           status: 503,
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
@@ -1062,7 +1117,9 @@ Deno.serve(async (req: Request) => {
           command?: string;
         } | null = null;
 
-        if (needsLiveWebSearch) {
+        let usedProvider = needsLiveWebSearch ? 'gemini-live' : 'gemini';
+
+        if (needsLiveWebSearch && geminiKey && !forceGroqChat) {
           try {
             const liveRes = await fetch(
               `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
@@ -1088,15 +1145,16 @@ Deno.serve(async (req: Request) => {
                 .join('\n')
                 .trim();
               parsed = parseChatPayload(rawTxt);
+              if (parsed) usedProvider = 'gemini-live';
             }
           } catch {
-            // fallback automático a flash-lite sin grounding
+            // fallback automático a flash-lite / Groq
           }
         }
 
-        if (!parsed) {
+        let lastStatus = 502;
+        if (!parsed && geminiKey && !forceGroqChat) {
           const fallbackModels = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-2.5-flash'];
-          let lastStatus = 502;
           for (const model of fallbackModels) {
             try {
               const gRes = await fetch(
@@ -1120,17 +1178,61 @@ Deno.serve(async (req: Request) => {
               const gJson = await gRes.json();
               const rawTxt = String(gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
               parsed = parseChatPayload(rawTxt);
-              if (parsed) break;
+              if (parsed) {
+                usedProvider = 'gemini';
+                break;
+              }
             } catch {
               // probar siguiente modelo gratis
             }
           }
-          if (!parsed) {
-            return new Response(
-              JSON.stringify({ ok: false, error: `Gemini ${lastStatus}` }),
-              { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-            );
+        }
+
+        // Cascada gratuita automática: Groq (openai/gpt-oss-120b -> llama-3.3-70b-versatile -> llama-3.1-8b-instant)
+        if (!parsed && groqKey) {
+          const groqModels = ['openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+          for (const gModel of groqModels) {
+            try {
+              const gqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${groqKey}`
+                },
+                body: JSON.stringify({
+                  model: gModel,
+                  temperature: 0.42,
+                  max_tokens: 420,
+                  messages: [
+                    {
+                      role: 'system',
+                      content: 'Respondé ÚNICAMENTE con un objeto JSON válido (sin markdown ni texto fuera del JSON) siguiendo exactamente el esquema indicado en el prompt.'
+                    },
+                    { role: 'user', content: sysPrompt }
+                  ]
+                }),
+                signal: AbortSignal.timeout(8500)
+              });
+              lastStatus = gqRes.status;
+              if (!gqRes.ok) continue;
+              const gqJson = await gqRes.json();
+              const rawTxt = String(gqJson?.choices?.[0]?.message?.content || '').trim();
+              parsed = parseChatPayload(rawTxt);
+              if (parsed) {
+                usedProvider = `groq:${gModel}`;
+                break;
+              }
+            } catch {
+              // probar siguiente modelo gratis de Groq
+            }
           }
+        }
+
+        if (!parsed) {
+          return new Response(
+            JSON.stringify({ ok: false, error: `AI cascade ${lastStatus}` }),
+            { status: 502, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
         }
 
         const allowedActions = new Set([
@@ -1227,7 +1329,7 @@ Deno.serve(async (req: Request) => {
         return new Response(
           JSON.stringify({
             ok: true,
-            source: needsLiveWebSearch ? 'gemini-live' : 'gemini',
+            source: usedProvider,
             learned_now: learnedNow,
             reply: finalReply,
             action: finalAction,

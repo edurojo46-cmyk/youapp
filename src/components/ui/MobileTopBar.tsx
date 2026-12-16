@@ -111,6 +111,12 @@ export function MobileTopBar() {
     return null;
   }
 
+  const isMiSenalRoute =
+    pathname.startsWith('/misenal') ||
+    pathname.startsWith('/mi-senal') ||
+    pathname.startsWith('/senal/') ||
+    pathname.startsWith('/s/');
+
   return (
     <>
       <header className="ymtb-bar" aria-label="Barra superior móvil">
@@ -124,7 +130,7 @@ export function MobileTopBar() {
           >
             {menuOpen ? <X size={19} strokeWidth={2.2} /> : <Menu size={20} strokeWidth={2.2} />}
           </button>
-          {pathname !== '/' && (
+          {pathname !== '/' && !isMiSenalRoute && (
             <button
               type="button"
               className={`ymtb-atlas-mic ${atlasVoiceState.listening ? 'is-listening' : ''} ${atlasVoiceState.busy ? 'is-busy' : ''}`}
@@ -191,7 +197,7 @@ export function MobileTopBar() {
         </div>
 
         <div className="ymtb-logo-btn">
-          <YouAppOfficialLogo size="sm" theme="dark" to="/" />
+          <YouAppOfficialLogo size="md" theme="dark" to="/" />
         </div>
 
         <div className="ymtb-right">

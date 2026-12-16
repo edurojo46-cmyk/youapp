@@ -34,8 +34,8 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
   };
 
   const isDark = theme === 'dark';
-  const iconPx = size === 'sm' ? 28 : size === 'lg' ? 42 : 34;
-  const fontSize = size === 'sm' ? '1.16rem' : size === 'lg' ? '1.58rem' : '1.36rem';
+  const iconPx = size === 'sm' ? 30 : size === 'lg' ? 46 : 38;
+  const fontSize = size === 'sm' ? '1.22rem' : size === 'lg' ? '1.68rem' : '1.46rem';
   const mainColor = isDark ? '#f8fafc' : '#0f172a';
   const tvGradient = isDark
     ? 'linear-gradient(135deg, #e0f2fe 0%, #93c5fd 52%, #60a5fa 100%)'
@@ -112,12 +112,12 @@ export const YouAppOfficialLogo: React.FC<YouAppOfficialLogoProps> = ({
       <style>{`
         @media (max-width: 480px) {
           .youapp-official-logo {
-            font-size: 1.15rem !important;
-            gap: 6px !important;
+            font-size: 1.36rem !important;
+            gap: 8px !important;
           }
           .youapp-official-logo-mark {
-            width: 28px !important;
-            height: 28px !important;
+            width: 34px !important;
+            height: 34px !important;
           }
         }
       `}</style>

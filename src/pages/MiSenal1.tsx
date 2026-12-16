@@ -4470,6 +4470,7 @@ export default function MiSenal1() {
         <div className="ms-player-section">
           <LiveSyncStationBar
             hideQuickAddBar
+            hideSharedArrivalBanner
             signalId={activeSignal?.id || activeSignalKey}
             stationName={activeSignal?.name || 'Mi Señal YOUAPP'}
             isSharedView={isSharedSignalView}
@@ -4771,6 +4772,318 @@ export default function MiSenal1() {
             }}
             onToast={(msg) => setCuratedToast(msg)}
           />
+          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio */}
+          {currentBlock && (
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 6,
+                margin: '6px auto 5px',
+                width: 'fit-content',
+                maxWidth: '100%',
+                padding: '5px',
+                borderRadius: 18,
+                background: 'rgba(15, 23, 42, 0.68)',
+                border: '1px solid rgba(148, 163, 184, 0.22)',
+                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 22px rgba(2, 6, 23, 0.34)',
+                backdropFilter: 'blur(18px)',
+                WebkitBackdropFilter: 'blur(18px)',
+                boxSizing: 'border-box'
+              }}
+            >
+              <div
+                role="toolbar"
+                aria-label="Accesos rápidos de tu Onda"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(4, 68px)',
+                  gap: 4,
+                  touchAction: 'manipulation'
+                }}
+              >
+                {/* 1. STUDIO */}
+                <button
+                  type="button"
+                  aria-expanded={studioModeOpen}
+                  aria-label="Modo Studio (Vinilo o TV Retro)"
+                  title={
+                    studioModeOpen
+                      ? 'Cerrar Modo Studio'
+                      : studioAutoKind === 'tv'
+                        ? 'Modo Studio · TV Retro y buscador'
+                        : 'Modo Studio · Vinilo y buscador'
+                  }
+                  onClick={() => {
+                    setMyListsPickerOpen(false);
+                    setStudioModeOpen((prev) => {
+                      const next = !prev;
+                      if (next && activeStudioKind === 'tv') {
+                        setRetroTvStaticPulse((p) => p + 1);
+                      }
+                      if (!next) setRetroTvPowerOff(false);
+                      return next;
+                    });
+                  }}
+                  onPointerDown={(e) => {
+                    studioSwipeStartYRef.current = e.clientY;
+                  }}
+                  onPointerUp={(e) => {
+                    const startY = studioSwipeStartYRef.current;
+                    studioSwipeStartYRef.current = null;
+                    if (startY === null) return;
+                    const dy = e.clientY - startY;
+                    if (dy < -18) {
+                      setMyListsPickerOpen(false);
+                      setStudioModeOpen(true);
+                      setRetroTvPowerOff(false);
+                      if (activeStudioKind === 'tv') setRetroTvStaticPulse((p) => p + 1);
+                    } else if (dy > 18) {
+                      setStudioModeOpen(false);
+                      setRetroTvPowerOff(false);
+                    }
+                  }}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    height: 50,
+                    padding: '5px 4px',
+                    borderRadius: 13,
+                    border: studioModeOpen
+                      ? '1px solid rgba(251, 191, 36, 0.72)'
+                      : '1px solid rgba(255, 255, 255, 0.12)',
+                    background: studioModeOpen
+                      ? 'linear-gradient(180deg, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.22) 100%)'
+                      : 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
+                    boxShadow: studioModeOpen
+                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(245, 158, 11, 0.24)'
+                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    color: studioModeOpen ? '#fef3c7' : '#e2e8f0',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    transition: 'all 160ms ease'
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: 22,
+                      height: 22,
+                      borderRadius: '50%',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      background:
+                        'repeating-radial-gradient(circle at center, #090b10 0px, #1e293b 2.5px, #090b10 5px)',
+                      border: studioModeOpen
+                        ? '1.5px solid #fbbf24'
+                        : '1px solid rgba(148, 163, 184, 0.45)'
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: 6,
+                        height: 6,
+                        borderRadius: '50%',
+                        background: studioModeOpen ? '#fbbf24' : '#cbd5e1'
+                      }}
+                    />
+                  </span>
+                  <span>Studio</span>
+                </button>
+
+                {/* 2. LISTAS */}
+                <button
+                  type="button"
+                  aria-expanded={myListsPickerOpen}
+                  onClick={() => {
+                    setStudioModeOpen(false);
+                    setRetroTvPowerOff(false);
+                    setMyListsPickerOpen((v) => !v);
+                    setMyListsPickerFilter('');
+                  }}
+                  title="Sumar temas de Mis Listas a continuación en tu onda"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    height: 50,
+                    padding: '5px 4px',
+                    borderRadius: 13,
+                    border: myListsPickerOpen
+                      ? '1px solid rgba(56, 189, 248, 0.78)'
+                      : '1px solid rgba(255, 255, 255, 0.12)',
+                    background: myListsPickerOpen
+                      ? 'linear-gradient(180deg, rgba(14, 165, 233, 0.36) 0%, rgba(37, 99, 235, 0.26) 100%)'
+                      : 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
+                    boxShadow: myListsPickerOpen
+                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(14, 165, 233, 0.28)'
+                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    color: myListsPickerOpen ? '#f0f9ff' : '#e2e8f0',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    transition: 'all 160ms ease'
+                  }}
+                >
+                  <BookmarkPlus size={19} color={myListsPickerOpen ? '#ffffff' : '#38bdf8'} strokeWidth={2.1} />
+                  <span>Listas</span>
+                </button>
+
+                {/* 3. FOTO / NOTA */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThoughtComposerMode('thought');
+                    setThoughtInsertAfterId(currentBlock?.id || null);
+                    setThoughtComposerOpen(true);
+                  }}
+                  title="Insertar foto o nota escrita en tu Onda"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    height: 50,
+                    padding: '5px 4px',
+                    borderRadius: 13,
+                    border: '1px solid rgba(255, 255, 255, 0.12)',
+                    background: 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    color: '#e2e8f0',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    transition: 'all 160ms ease'
+                  }}
+                >
+                  <Sparkles size={19} color="#7dd3fc" strokeWidth={2.1} />
+                  <span>Foto</span>
+                </button>
+
+                {/* 4. DEDICAR */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setThoughtComposerMode('dedicate');
+                    setThoughtInsertAfterId(null);
+                    setThoughtComposerOpen(true);
+                  }}
+                  title="Dedicar esta Onda con foto o mensaje por WhatsApp"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    height: 50,
+                    padding: '5px 4px',
+                    borderRadius: 13,
+                    border: '1px solid rgba(251, 191, 36, 0.28)',
+                    background: 'linear-gradient(180deg, rgba(120, 53, 15, 0.34) 0%, rgba(15, 23, 42, 0.84) 100%)',
+                    boxShadow: 'inset 0 1px 0 rgba(253, 230, 138, 0.18), 0 4px 12px rgba(0, 0, 0, 0.26)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    color: '#fef3c7',
+                    fontSize: 10.5,
+                    fontWeight: 700,
+                    letterSpacing: '-0.01em',
+                    cursor: 'pointer',
+                    transition: 'all 160ms ease'
+                  }}
+                >
+                  <Gift size={19} color="#fbbf24" strokeWidth={2.1} />
+                  <span>Dedicar</span>
+                </button>
+              </div>
+
+              {/* Selector segmentado iOS Vinilo | TV (solo visible cuando Studio está abierto) */}
+              {studioModeOpen && (
+                <div
+                  role="group"
+                  aria-label="Cambiar vista de Modo Studio"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 2,
+                    padding: 3,
+                    borderRadius: 12,
+                    background: 'rgba(15, 23, 42, 0.78)',
+                    border: '1px solid rgba(251, 191, 36, 0.3)',
+                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)'
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioManualKind('vinyl');
+                      setRetroTvPowerOff(false);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      height: 24,
+                      padding: '0 11px',
+                      borderRadius: 9,
+                      border: 'none',
+                      background: activeStudioKind === 'vinyl' ? 'rgba(251, 191, 36, 0.28)' : 'transparent',
+                      color: activeStudioKind === 'vinyl' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Disc3 size={12} />
+                    <span>Vinilo</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStudioManualKind('tv');
+                      setRetroTvPowerOff(false);
+                      setRetroTvStaticPulse((p) => p + 1);
+                    }}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      height: 24,
+                      padding: '0 11px',
+                      borderRadius: 9,
+                      border: 'none',
+                      background: activeStudioKind === 'tv' ? 'rgba(251, 191, 36, 0.28)' : 'transparent',
+                      color: activeStudioKind === 'tv' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
+                      fontSize: 11,
+                      fontWeight: 700,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <Tv size={12} />
+                    <span>TV</span>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Tarjeta unificada del reproductor (Video + Franja MiTV + SmartBar 3 puntos) */}
           <section className={`ms-player-card ${isStageExpanded ? 'is-expanded' : ''}`}>
           {liveGreetings.length > 0 && (
@@ -6118,318 +6431,6 @@ export default function MiSenal1() {
             </button>
           )}
           </section>
-
-          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio */}
-          {currentBlock && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 6,
-                margin: '6px auto 5px',
-                width: 'fit-content',
-                maxWidth: '100%',
-                padding: '5px',
-                borderRadius: 18,
-                background: 'rgba(15, 23, 42, 0.68)',
-                border: '1px solid rgba(148, 163, 184, 0.22)',
-                boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 8px 22px rgba(2, 6, 23, 0.34)',
-                backdropFilter: 'blur(18px)',
-                WebkitBackdropFilter: 'blur(18px)',
-                boxSizing: 'border-box'
-              }}
-            >
-              <div
-                role="toolbar"
-                aria-label="Accesos rápidos de tu Onda"
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 68px)',
-                  gap: 4,
-                  touchAction: 'manipulation'
-                }}
-              >
-                {/* 1. STUDIO */}
-                <button
-                  type="button"
-                  aria-expanded={studioModeOpen}
-                  aria-label="Modo Studio (Vinilo o TV Retro)"
-                  title={
-                    studioModeOpen
-                      ? 'Cerrar Modo Studio'
-                      : studioAutoKind === 'tv'
-                        ? 'Modo Studio · TV Retro y buscador'
-                        : 'Modo Studio · Vinilo y buscador'
-                  }
-                  onClick={() => {
-                    setMyListsPickerOpen(false);
-                    setStudioModeOpen((prev) => {
-                      const next = !prev;
-                      if (next && activeStudioKind === 'tv') {
-                        setRetroTvStaticPulse((p) => p + 1);
-                      }
-                      if (!next) setRetroTvPowerOff(false);
-                      return next;
-                    });
-                  }}
-                  onPointerDown={(e) => {
-                    studioSwipeStartYRef.current = e.clientY;
-                  }}
-                  onPointerUp={(e) => {
-                    const startY = studioSwipeStartYRef.current;
-                    studioSwipeStartYRef.current = null;
-                    if (startY === null) return;
-                    const dy = e.clientY - startY;
-                    if (dy < -18) {
-                      setMyListsPickerOpen(false);
-                      setStudioModeOpen(true);
-                      setRetroTvPowerOff(false);
-                      if (activeStudioKind === 'tv') setRetroTvStaticPulse((p) => p + 1);
-                    } else if (dy > 18) {
-                      setStudioModeOpen(false);
-                      setRetroTvPowerOff(false);
-                    }
-                  }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    height: 50,
-                    padding: '5px 4px',
-                    borderRadius: 13,
-                    border: studioModeOpen
-                      ? '1px solid rgba(251, 191, 36, 0.72)'
-                      : '1px solid rgba(255, 255, 255, 0.12)',
-                    background: studioModeOpen
-                      ? 'linear-gradient(180deg, rgba(245, 158, 11, 0.34) 0%, rgba(217, 119, 6, 0.22) 100%)'
-                      : 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
-                    boxShadow: studioModeOpen
-                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(245, 158, 11, 0.24)'
-                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    color: studioModeOpen ? '#fef3c7' : '#e2e8f0',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    transition: 'all 160ms ease'
-                  }}
-                >
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: '50%',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      background:
-                        'repeating-radial-gradient(circle at center, #090b10 0px, #1e293b 2.5px, #090b10 5px)',
-                      border: studioModeOpen
-                        ? '1.5px solid #fbbf24'
-                        : '1px solid rgba(148, 163, 184, 0.45)'
-                    }}
-                  >
-                    <span
-                      style={{
-                        width: 6,
-                        height: 6,
-                        borderRadius: '50%',
-                        background: studioModeOpen ? '#fbbf24' : '#cbd5e1'
-                      }}
-                    />
-                  </span>
-                  <span>Studio</span>
-                </button>
-
-                {/* 2. LISTAS */}
-                <button
-                  type="button"
-                  aria-expanded={myListsPickerOpen}
-                  onClick={() => {
-                    setStudioModeOpen(false);
-                    setRetroTvPowerOff(false);
-                    setMyListsPickerOpen((v) => !v);
-                    setMyListsPickerFilter('');
-                  }}
-                  title="Sumar temas de Mis Listas a continuación en tu onda"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    height: 50,
-                    padding: '5px 4px',
-                    borderRadius: 13,
-                    border: myListsPickerOpen
-                      ? '1px solid rgba(56, 189, 248, 0.78)'
-                      : '1px solid rgba(255, 255, 255, 0.12)',
-                    background: myListsPickerOpen
-                      ? 'linear-gradient(180deg, rgba(14, 165, 233, 0.36) 0%, rgba(37, 99, 235, 0.26) 100%)'
-                      : 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
-                    boxShadow: myListsPickerOpen
-                      ? 'inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 18px rgba(14, 165, 233, 0.28)'
-                      : 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    color: myListsPickerOpen ? '#f0f9ff' : '#e2e8f0',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    transition: 'all 160ms ease'
-                  }}
-                >
-                  <BookmarkPlus size={19} color={myListsPickerOpen ? '#ffffff' : '#38bdf8'} strokeWidth={2.1} />
-                  <span>Listas</span>
-                </button>
-
-                {/* 3. FOTO / NOTA */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThoughtComposerMode('thought');
-                    setThoughtInsertAfterId(currentBlock?.id || null);
-                    setThoughtComposerOpen(true);
-                  }}
-                  title="Insertar foto o nota escrita en tu Onda"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    height: 50,
-                    padding: '5px 4px',
-                    borderRadius: 13,
-                    border: '1px solid rgba(255, 255, 255, 0.12)',
-                    background: 'linear-gradient(180deg, rgba(30, 41, 59, 0.72) 0%, rgba(15, 23, 42, 0.82) 100%)',
-                    boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.26)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    color: '#e2e8f0',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    transition: 'all 160ms ease'
-                  }}
-                >
-                  <Sparkles size={19} color="#7dd3fc" strokeWidth={2.1} />
-                  <span>Foto</span>
-                </button>
-
-                {/* 4. DEDICAR */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setThoughtComposerMode('dedicate');
-                    setThoughtInsertAfterId(null);
-                    setThoughtComposerOpen(true);
-                  }}
-                  title="Dedicar esta Onda con foto o mensaje por WhatsApp"
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    gap: 3,
-                    height: 50,
-                    padding: '5px 4px',
-                    borderRadius: 13,
-                    border: '1px solid rgba(251, 191, 36, 0.28)',
-                    background: 'linear-gradient(180deg, rgba(120, 53, 15, 0.34) 0%, rgba(15, 23, 42, 0.84) 100%)',
-                    boxShadow: 'inset 0 1px 0 rgba(253, 230, 138, 0.18), 0 4px 12px rgba(0, 0, 0, 0.26)',
-                    backdropFilter: 'blur(16px)',
-                    WebkitBackdropFilter: 'blur(16px)',
-                    color: '#fef3c7',
-                    fontSize: 10.5,
-                    fontWeight: 700,
-                    letterSpacing: '-0.01em',
-                    cursor: 'pointer',
-                    transition: 'all 160ms ease'
-                  }}
-                >
-                  <Gift size={19} color="#fbbf24" strokeWidth={2.1} />
-                  <span>Dedicar</span>
-                </button>
-              </div>
-
-              {/* Selector segmentado iOS Vinilo | TV (solo visible cuando Studio está abierto) */}
-              {studioModeOpen && (
-                <div
-                  role="group"
-                  aria-label="Cambiar vista de Modo Studio"
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 2,
-                    padding: 3,
-                    borderRadius: 12,
-                    background: 'rgba(15, 23, 42, 0.78)',
-                    border: '1px solid rgba(251, 191, 36, 0.3)',
-                    boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)'
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStudioManualKind('vinyl');
-                      setRetroTvPowerOff(false);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      height: 24,
-                      padding: '0 11px',
-                      borderRadius: 9,
-                      border: 'none',
-                      background: activeStudioKind === 'vinyl' ? 'rgba(251, 191, 36, 0.28)' : 'transparent',
-                      color: activeStudioKind === 'vinyl' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Disc3 size={12} />
-                    <span>Vinilo</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStudioManualKind('tv');
-                      setRetroTvPowerOff(false);
-                      setRetroTvStaticPulse((p) => p + 1);
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      height: 24,
-                      padding: '0 11px',
-                      borderRadius: 9,
-                      border: 'none',
-                      background: activeStudioKind === 'tv' ? 'rgba(251, 191, 36, 0.28)' : 'transparent',
-                      color: activeStudioKind === 'tv' ? '#fde68a' : 'rgba(148, 163, 184, 0.85)',
-                      fontSize: 11,
-                      fontWeight: 700,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    <Tv size={12} />
-                    <span>TV</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* PANEL DESPLEGABLE DE MIS LISTAS (comparte lugar limpio con Studio, nunca se apilan) */}
           {myListsPickerOpen && (() => {

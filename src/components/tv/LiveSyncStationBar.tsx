@@ -33,6 +33,7 @@ interface LiveSyncStationBarProps {
   onToast?: (msg: string) => void;
   hideIdleButtons?: boolean;
   hideQuickAddBar?: boolean;
+  hideSharedArrivalBanner?: boolean;
 }
 
 function generateCleanRoomId(): string {
@@ -58,7 +59,8 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
   onAddVideoUrl,
   onToast,
   hideIdleButtons = false,
-  hideQuickAddBar = false
+  hideQuickAddBar = false,
+  hideSharedArrivalBanner = false
 }) => {
   const navigate = useNavigate();
   const [creating, setCreating] = useState(false);
@@ -220,7 +222,7 @@ export const LiveSyncStationBar: React.FC<LiveSyncStationBarProps> = ({
     }
   };
 
-  const showVisitorWaveStrip = Boolean((isSharedView || incomingWaveId) && !visitorStripDismissed);
+  const showVisitorWaveStrip = Boolean(!hideSharedArrivalBanner && (isSharedView || incomingWaveId) && !visitorStripDismissed);
 
   return (
     <>

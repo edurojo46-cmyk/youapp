@@ -179,14 +179,30 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
             <>
               <img
                 src={photoUrl}
-                alt="Foto de tu dedicatoria"
+                alt=""
+                aria-hidden="true"
                 style={{
                   position: 'absolute',
                   inset: 0,
                   width: '100%',
                   height: '100%',
                   objectFit: 'cover',
+                  transform: 'scale(1.14)',
+                  filter: 'blur(18px) brightness(0.45)',
                   zIndex: 0
+                }}
+              />
+              <img
+                src={photoUrl}
+                alt="Foto de tu dedicatoria"
+                style={{
+                  position: 'absolute',
+                  inset: 0,
+                  width: '100%',
+                  height: '100%',
+                  objectFit: 'contain',
+                  objectPosition: 'center center',
+                  zIndex: 1
                 }}
               />
               <div
@@ -194,8 +210,8 @@ export const WaveThoughtComposerModal: React.FC<WaveThoughtComposerModalProps> =
                   position: 'absolute',
                   inset: 0,
                   background: trimmed
-                    ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.45) 0%, rgba(2, 6, 23, 0.72) 60%, rgba(2, 6, 23, 0.85) 100%)'
-                    : 'linear-gradient(180deg, rgba(2, 6, 23, 0.14) 0%, rgba(2, 6, 23, 0.22) 60%, rgba(2, 6, 23, 0.56) 100%)',
+                    ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.25) 0%, rgba(2, 6, 23, 0.12) 40%, rgba(2, 6, 23, 0.78) 100%)'
+                    : 'linear-gradient(180deg, rgba(2, 6, 23, 0.18) 0%, rgba(2, 6, 23, 0) 35%, rgba(2, 6, 23, 0) 70%, rgba(2, 6, 23, 0.5) 100%)',
                   zIndex: 1
                 }}
               />

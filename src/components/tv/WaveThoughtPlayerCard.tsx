@@ -106,22 +106,40 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({
       <div
         style={{
           position: 'relative',
-          width: 'min(92%, 640px)',
-          minHeight: photoOnly ? '260px' : undefined,
+          width: photoUrl ? 'min(94%, 660px)' : 'min(92%, 640px)',
+          height: photoUrl ? 'min(84%, 380px)' : undefined,
+          minHeight: photoUrl ? '230px' : undefined,
           borderRadius: '22px',
-          background: template.background,
+          background: photoUrl ? '#050814' : template.background,
           border: `1px solid ${effectiveBorderColor}`,
           boxShadow: '0 22px 54px rgba(0, 0, 0, 0.58)',
-          padding: photoOnly ? '20px 20px 18px' : '26px 24px 24px',
+          padding: photoUrl ? '14px 18px 16px' : '26px 24px 24px',
           overflow: 'hidden',
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
-          justifyContent: photoOnly ? 'space-between' : 'center'
+          justifyContent: photoUrl ? 'space-between' : 'center'
         }}
       >
         {photoUrl && (
           <>
+            {/* Capa 1: Fondo ambiental suavemente desenfocado (rellena bordes sin franjas negras) */}
+            <img
+              src={photoUrl}
+              alt=""
+              aria-hidden="true"
+              style={{
+                position: 'absolute',
+                inset: 0,
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                transform: 'scale(1.14)',
+                filter: 'blur(22px) brightness(0.42) saturate(1.15)',
+                zIndex: 0
+              }}
+            />
+            {/* Capa 2: Foto protagonista 100 % entera y nítida (nunca recorta cabezas ni deforma) */}
             <img
               src={photoUrl}
               alt={dedicatedTo ? `Dedicatoria para ${dedicatedTo}` : 'Foto de Tu Onda en Escrita'}
@@ -130,19 +148,20 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({
                 inset: 0,
                 width: '100%',
                 height: '100%',
-                objectFit: 'cover',
-                transform: 'scale(1.03)',
-                zIndex: 0
+                objectFit: 'contain',
+                objectPosition: 'center center',
+                zIndex: 1
               }}
             />
+            {/* Velo suave solo en el tercio inferior para que el texto se lea sin tapar rostros */}
             <div
               style={{
                 position: 'absolute',
                 inset: 0,
                 background: photoOnly
-                  ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.16) 0%, rgba(2, 6, 23, 0.12) 55%, rgba(2, 6, 23, 0.54) 100%)'
-                  : 'linear-gradient(180deg, rgba(2, 6, 23, 0.42) 0%, rgba(2, 6, 23, 0.68) 55%, rgba(2, 6, 23, 0.84) 100%)',
-                zIndex: 1
+                  ? 'linear-gradient(180deg, rgba(2, 6, 23, 0.24) 0%, rgba(2, 6, 23, 0) 28%, rgba(2, 6, 23, 0) 72%, rgba(2, 6, 23, 0.52) 100%)'
+                  : 'linear-gradient(180deg, rgba(2, 6, 23, 0.28) 0%, rgba(2, 6, 23, 0.04) 36%, rgba(2, 6, 23, 0.56) 72%, rgba(2, 6, 23, 0.86) 100%)',
+                zIndex: 2
               }}
             />
           </>
@@ -151,61 +170,76 @@ export const WaveThoughtPlayerCard: React.FC<WaveThoughtPlayerCardProps> = ({
         <div
           style={{
             position: 'relative',
-            zIndex: 2,
+            zIndex: 3,
             display: 'inline-flex',
             alignItems: 'center',
             gap: 6,
             padding: '4px 12px',
             borderRadius: 999,
             border: `1px solid ${effectiveBorderColor}`,
-            background: photoUrl ? 'rgba(0, 0, 0, 0.42)' : 'rgba(0, 0, 0, 0.18)',
+            background: photoUrl ? 'rgba(2, 6, 23, 0.52)' : 'rgba(0, 0, 0, 0.18)',
+            backdropFilter: photoUrl ? 'blur(8px)' : undefined,
             color: effectiveAccentColor,
             fontSize: '11px',
             fontWeight: 800,
             letterSpacing: '0.08em',
-            marginBottom: photoOnly ? 0 : '14px'
+            marginBottom: photoUrl ? 0 : '14px'
           }}
         >
           {dedicatedTo ? <Gift size={13} /> : <Sparkles size={12} />}
           <span>{dedicatedTo ? `ONDA DEDICADA · PARA ${dedicatedTo.toUpperCase()}` : 'TU ONDA EN ESCRITA'}</span>
         </div>
 
-        {hasText && (
-          <blockquote
-            style={{
-              position: 'relative',
-              zIndex: 2,
-              margin: 0,
-              maxWidth: '580px',
-              color: effectiveTextColor,
-              fontFamily: template.fontFamily,
-              fontSize: text.length > 100 ? 'clamp(17px, 2.7vw, 24px)' : 'clamp(20px, 3.4vw, 30px)',
-              fontWeight: 700,
-              lineHeight: 1.32,
-              textShadow: photoUrl
-                ? '0 2px 20px rgba(0, 0, 0, 0.82)'
-                : template.id === 'papel'
-                  ? 'none'
-                  : '0 2px 18px rgba(0, 0, 0, 0.35)'
-            }}
-          >
-            «{text}»
-          </blockquote>
-        )}
-
         <div
           style={{
             position: 'relative',
-            zIndex: 2,
-            marginTop: photoOnly ? 0 : '14px',
-            fontSize: '13px',
-            fontWeight: 700,
-            color: effectiveAccentColor,
-            letterSpacing: '0.03em',
-            textShadow: photoUrl ? '0 1px 10px rgba(0, 0, 0, 0.78)' : 'none'
+            zIndex: 3,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: hasText ? '8px' : 0,
+            width: '100%'
           }}
         >
-          — {authorName}
+          {hasText && (
+            <blockquote
+              style={{
+                margin: 0,
+                maxWidth: '580px',
+                color: effectiveTextColor,
+                fontFamily: template.fontFamily,
+                fontSize: photoUrl
+                  ? text.length > 90
+                    ? 'clamp(14px, 2.2vw, 18px)'
+                    : 'clamp(16px, 2.6vw, 22px)'
+                  : text.length > 100
+                    ? 'clamp(17px, 2.7vw, 24px)'
+                    : 'clamp(20px, 3.4vw, 30px)',
+                fontWeight: 700,
+                lineHeight: 1.3,
+                textShadow: photoUrl
+                  ? '0 2px 16px rgba(0, 0, 0, 0.92)'
+                  : template.id === 'papel'
+                    ? 'none'
+                    : '0 2px 18px rgba(0, 0, 0, 0.35)'
+              }}
+            >
+              «{text}»
+            </blockquote>
+          )}
+
+          <div
+            style={{
+              marginTop: photoUrl ? 0 : '14px',
+              fontSize: '12.5px',
+              fontWeight: 700,
+              color: effectiveAccentColor,
+              letterSpacing: '0.03em',
+              textShadow: photoUrl ? '0 1px 10px rgba(0, 0, 0, 0.9)' : 'none'
+            }}
+          >
+            — {authorName}
+          </div>
         </div>
       </div>
 

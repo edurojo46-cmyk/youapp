@@ -165,7 +165,7 @@ export async function compressAndUploadWavePhoto(file: File): Promise<string> {
     const objUrl = URL.createObjectURL(file);
     img.onload = () => {
       try {
-        const maxDim = 960;
+        const maxDim = 1440;
         const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
         const w = Math.max(1, Math.round(img.width * scale));
         const h = Math.max(1, Math.round(img.height * scale));
@@ -174,6 +174,8 @@ export async function compressAndUploadWavePhoto(file: File): Promise<string> {
         canvas.height = h;
         const ctx = canvas.getContext('2d');
         if (!ctx) throw new Error('canvas_unavailable');
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
         ctx.drawImage(img, 0, 0, w, h);
         canvas.toBlob(
           (out) => {
@@ -182,7 +184,7 @@ export async function compressAndUploadWavePhoto(file: File): Promise<string> {
             else reject(new Error('compress_failed'));
           },
           'image/jpeg',
-          0.8
+          0.88
         );
       } catch (err) {
         URL.revokeObjectURL(objUrl);

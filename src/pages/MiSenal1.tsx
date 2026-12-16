@@ -519,6 +519,7 @@ export default function MiSenal1() {
   const authUser = useAtlasAuthStore((s) => s.user);
   const [myListsPickerOpen, setMyListsPickerOpen] = useState(false);
   const [myListsPickerFilter, setMyListsPickerFilter] = useState('');
+  const [launchingDiamanteDock, setLaunchingDiamanteDock] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedSignalParam = searchParams.get('signal') || '';
   const requestedChannelsParam = searchParams.get('channels') || '';
@@ -4772,7 +4773,7 @@ export default function MiSenal1() {
             }}
             onToast={(msg) => setCuratedToast(msg)}
           />
-          {/* DOCK ESTILO IPHONE CONTROL CENTER: 4 cuadraditos squircle dentro de su contenedor vidrio */}
+          {/* DOCK ESTILO IPHONE CONTROL CENTER: 5 cuadraditos squircle dentro de su contenedor vidrio */}
           {currentBlock && (
             <div
               style={{
@@ -4798,7 +4799,7 @@ export default function MiSenal1() {
                 aria-label="Accesos rápidos de tu Onda"
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(4, 68px)',
+                  gridTemplateColumns: 'repeat(5, minmax(56px, 66px))',
                   gap: 4,
                   touchAction: 'manipulation'
                 }}
@@ -4943,7 +4944,72 @@ export default function MiSenal1() {
                   <span>Listas</span>
                 </button>
 
-                {/* 3. FOTO / NOTA */}
+                {/* 3. CENTRO: ARMÁ TU ONDA (Bóveda Diamante con disco) */}
+                <button
+                  type="button"
+                  disabled={launchingDiamanteDock}
+                  onClick={async () => {
+                    if (launchingDiamanteDock) return;
+                    setLaunchingDiamanteDock(true);
+                    setCuratedToast('💎 Armando nueva Onda Diamante…');
+                    try {
+                      const sig = await buildCuratedVaultSignal({
+                        id: 'diamante',
+                        label: 'Música Diamante',
+                        tag: 'indice:diamante',
+                        maxOffset: 20200,
+                        isMusic: true
+                      });
+                      if (sig && sig.schedule.length > 0) {
+                        setSignal(sig as any, { saveToOwn: false, preservePlayback: false });
+                        setCuratedToast('💎 Nueva Onda Diamante al aire');
+                      } else {
+                        setCuratedToast('No se pudo armar la Onda Diamante ahora.');
+                      }
+                    } catch {
+                      setCuratedToast('No se pudo armar la Onda Diamante ahora.');
+                    } finally {
+                      setLaunchingDiamanteDock(false);
+                    }
+                  }}
+                  title="Armar una nueva Onda musical desde Bóveda Diamante"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 3,
+                    height: 50,
+                    padding: '4px 3px',
+                    borderRadius: 13,
+                    border: '1px solid rgba(56, 189, 248, 0.52)',
+                    background:
+                      'linear-gradient(180deg, rgba(14, 165, 233, 0.34) 0%, rgba(30, 64, 175, 0.32) 100%)',
+                    boxShadow:
+                      'inset 0 1px 0 rgba(186, 230, 253, 0.28), 0 4px 14px rgba(14, 165, 233, 0.28)',
+                    backdropFilter: 'blur(16px)',
+                    WebkitBackdropFilter: 'blur(16px)',
+                    color: '#f0f9ff',
+                    fontSize: 9.2,
+                    fontWeight: 800,
+                    letterSpacing: '-0.02em',
+                    lineHeight: 1.05,
+                    textAlign: 'center',
+                    cursor: launchingDiamanteDock ? 'wait' : 'pointer',
+                    opacity: launchingDiamanteDock ? 0.72 : 1,
+                    transition: 'all 160ms ease'
+                  }}
+                >
+                  <Disc3
+                    size={20}
+                    color="#7dd3fc"
+                    strokeWidth={2.2}
+                    style={launchingDiamanteDock ? { animation: 'spin 1s linear infinite' } : undefined}
+                  />
+                  <span>{launchingDiamanteDock ? 'Armando…' : 'Armá tu Onda'}</span>
+                </button>
+
+                {/* 4. FOTO / NOTA */}
                 <button
                   type="button"
                   onClick={() => {

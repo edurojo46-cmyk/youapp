@@ -2069,9 +2069,15 @@ export default function Home() {
         void speakPiperHostLine(replyDone, true);
         navigate(`/misenal1?signal=${encodeURIComponent(sig.id)}&autoplay=1`);
       } else {
-        const replyEmpty = `No encontré suficientes videos de ${finalTopic}. Probá decírmelo de otra forma.`;
-        setAtlasReplyText(replyEmpty);
-        void speakPiperHostLine(replyEmpty, true);
+        const replyEmpty = `No llegué a entender o encontrar videos de «${finalTopic}». ¿Me lo repetís o querés que te recomiende música?`;
+        setAtlasReplyText(`🎙️ ${replyEmpty}`);
+        pushAtlasVoiceTurn('atlas', replyEmpty);
+        await speakPiperHostLine(replyEmpty, true);
+        window.setTimeout(() => {
+          if (!atlasListening) {
+            toggleAtlasVoiceListener();
+          }
+        }, 360);
       }
     } catch {
       const replyErr = 'Hubo un problema buscando tu señal. Probá de nuevo.';

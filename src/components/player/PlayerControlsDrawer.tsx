@@ -2397,10 +2397,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
         }
 
         if (mergedVideos.length === 0) {
-          const msg = `No pude armar una onda nueva de ${normalizedTopic}. Probá con otro artista o tema.`;
+          const msg = `No llegué a encontrar «${normalizedTopic}». ¿Me lo repetís o querés que te recomiende música?`;
           pushAtlasVoiceTurn('atlas', msg);
-          showAtlasVoiceBanner(`⚠️ ${msg}`, undefined, 4500);
-          void speakPiperHostLine(msg, true);
+          showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 5500);
+          await speakPiperHostLine(msg, true);
+          window.setTimeout(() => {
+            if (!atlasCmdListening) {
+              handleAtlasVoiceToggle();
+            }
+          }, 380);
           return;
         }
         const effectiveDraft = draft
@@ -2782,9 +2787,15 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       }
 
       if (!picked || !sigState.activeSignal) {
-        const msg = `No encontré un video nuevo de ${finalTopic}.`;
-        showAtlasVoiceBanner(msg, undefined, 4000);
-        void speakPiperHostLine(msg, true);
+        const msg = `No llegué a encontrar «${finalTopic}». ¿Me lo repetís o querés que te recomiende algo?`;
+        pushAtlasVoiceTurn('atlas', msg);
+        showAtlasVoiceBanner(`🎙️ ${msg}`, undefined, 5500);
+        await speakPiperHostLine(msg, true);
+        window.setTimeout(() => {
+          if (!atlasCmdListening) {
+            handleAtlasVoiceToggle();
+          }
+        }, 380);
         return;
       }
 

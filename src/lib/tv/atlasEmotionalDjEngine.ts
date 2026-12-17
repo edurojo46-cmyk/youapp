@@ -22,14 +22,26 @@ import type { CustomSignal, ScheduleBlock } from './signalTypes';
 
 export type EmotionalIntentId = 'emocionar' | 'alegria' | 'descubrir' | 'recuerdos';
 export type CulturalScopeId = 'cercano' | 'latam' | 'mundo';
+export type EmotionalAgeBandId = '' | '16-20' | '21-30' | '31-40' | '41-50' | '51-60' | '61+';
 
 export interface EmotionalOndaDesign {
   emotion: EmotionalIntentId;
   /** 0..100 — mayor valor prioriza joyas ocultas / menor masividad y mayor autenticidad */
   discoveryRatio: number;
   scope: CulturalScopeId;
+  /** Opcional: afinación por generación/edad (también se guarda en perfil ATLAS) */
+  ageBand?: EmotionalAgeBandId;
   includeStoryCard?: boolean;
 }
+
+const AGE_BAND_GENERATION_TAGS: Record<Exclude<EmotionalAgeBandId, ''>, string[]> = {
+  '16-20': ['decada:2020s', 'decada:2010s', '2020s', '2010s', 'latam-urbano', 'urbano-oro', 'pop'],
+  '21-30': ['decada:2010s', 'decada:2020s', 'decada:2000s', '2010s', '2000s', 'indie', 'funk', 'cumbia'],
+  '31-40': ['decada:2000s', 'decada:1990s', 'decada:2010s', '2000s', '90s', 'oro-soul', 'brasil-culto'],
+  '41-50': ['decada:1990s', 'decada:1980s', 'decada:1970s', '90s', '80s', 'rioplatense-culto', 'blues-archivo'],
+  '51-60': ['decada:1980s', 'decada:1970s', 'decada:1990s', '80s', '70s', 'oro-maestros', 'oro-soul', 'blues-archivo'],
+  '61+': ['decada:1960s', 'decada:1970s', 'decada:1980s', '60s', '70s', 'tango', 'bolero', 'folklore', 'oro-maestros']
+};
 
 export interface EmotionalCandidate {
   videoId: string;
@@ -226,8 +238,14 @@ export function sequenceSixActEmotionalArc(
       if (isHiddenGem) val += actDiscoveryBoost * 7.5;
       if (!isHiddenGem && actDiscoveryBoost < 0.35 && c.views >= 1_500_000) val += 3.0;
 
-      // 5. Calidad editorial
+      // 5. Calidad editorial + afinación generacional opcional
       if (c.qualityGold) val += 2.8;
+      if (design.ageBand) {
+        const genTags = AGE_BAND_GENERATION_TAGS[design.ageBand];
+        if (genTags && genTags.some((gt) => c.tags.includes(gt))) {
+          val += 3.8;
+        }
+      }
 
       // 6. Contraste de canal (evitar repetir artista seguido)
       if (chUsed > 0) val -= chUsed * 8.0;

@@ -1,7 +1,13 @@
 import React, { useState } from 'react';
 import { Compass, Heart, Sparkles, Sun, Clock, X } from 'lucide-react';
+import {
+  loadPiperProfileConfig,
+  savePiperProfileConfig,
+  type PiperAgeRange
+} from '../../lib/audio/piperProfileConfig';
 import type {
   CulturalScopeId,
+  EmotionalAgeBandId,
   EmotionalIntentId,
   EmotionalOndaDesign
 } from '../../lib/tv/atlasEmotionalDjEngine';
@@ -31,6 +37,30 @@ const SCOPES: Array<{ id: CulturalScopeId; label: string }> = [
   { id: 'mundo', label: 'Todo el mundo' }
 ];
 
+const AGE_BANDS: Array<{ id: EmotionalAgeBandId; label: string; piperRange: PiperAgeRange }> = [
+  { id: '', label: 'Todas', piperRange: '' },
+  { id: '16-20', label: '16–20', piperRange: '13-17' },
+  { id: '21-30', label: '21–30', piperRange: '18-29' },
+  { id: '31-40', label: '31–40', piperRange: '30-44' },
+  { id: '41-50', label: '41–50', piperRange: '45-59' },
+  { id: '51-60', label: '51–60', piperRange: '45-59' },
+  { id: '61+', label: '61+', piperRange: '60+' }
+];
+
+function inferInitialAgeBand(): EmotionalAgeBandId {
+  try {
+    const saved = loadPiperProfileConfig().ageRange;
+    if (saved === '13-17') return '16-20';
+    if (saved === '18-29') return '21-30';
+    if (saved === '30-44') return '31-40';
+    if (saved === '45-59') return '51-60';
+    if (saved === '60+') return '61+';
+  } catch {
+    // silent
+  }
+  return '';
+}
+
 export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
   open,
   busy = false,
@@ -40,7 +70,20 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
   const [emotion, setEmotion] = useState<EmotionalIntentId>('emocionar');
   const [discoveryRatio, setDiscoveryRatio] = useState<number>(35);
   const [scope, setScope] = useState<CulturalScopeId>('latam');
+  const [ageBand, setAgeBand] = useState<EmotionalAgeBandId>(() => inferInitialAgeBand());
   const [includeStoryCard, setIncludeStoryCard] = useState<boolean>(true);
+
+  const handleSelectAgeBand = (band: (typeof AGE_BANDS)[number]) => {
+    setAgeBand(band.id);
+    if (band.piperRange) {
+      try {
+        const cfg = loadPiperProfileConfig();
+        savePiperProfileConfig({ ...cfg, ageRange: band.piperRange });
+      } catch {
+        // silent
+      }
+    }
+  };
 
   if (!open) return null;
 
@@ -121,6 +164,27 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
           </div>
         </div>
 
+        <div className="eom-section">
+          <div className="eom-row-between">
+            <span className="eom-label">Tu generación (opcional)</span>
+            <span className="eom-badge" style={{ opacity: 0.85 }}>
+              {ageBand ? 'ATLAS la recuerda' : 'Sin filtro de época'}
+            </span>
+          </div>
+          <div className="eom-pills">
+            {AGE_BANDS.map((b) => (
+              <button
+                key={b.id || 'all'}
+                type="button"
+                className={`eom-pill ${ageBand === b.id ? 'is-active' : ''}`}
+                onClick={() => handleSelectAgeBand(b)}
+              >
+                {b.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <label className="eom-toggle-row">
           <input
             type="checkbox"
@@ -139,6 +203,7 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
               emotion,
               discoveryRatio,
               scope,
+              ageBand,
               includeStoryCard
             })
           }

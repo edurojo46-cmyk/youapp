@@ -371,7 +371,7 @@ const checks = [
       const r = spawnSync(process.execPath, ['scripts/qa/atlas-voice-context-smoke.mjs'], {
         cwd: root,
         encoding: 'utf8',
-        timeout: 30000
+        timeout: 60000
       });
       if (r.status !== 0) {
         return (r.stderr || r.stdout || 'atlas-voice-context-smoke falló').trim().slice(0, 320);

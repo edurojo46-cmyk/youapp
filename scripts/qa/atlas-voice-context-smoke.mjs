@@ -29,7 +29,8 @@ globalThis.window = {
 };
 
 const vite = await createServer({
-  server: { middlewareMode: true },
+  configFile: false,
+  server: { middlewareMode: true, watch: null },
   appType: 'custom',
   logLevel: 'error'
 });

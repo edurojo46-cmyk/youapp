@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Mic, Play } from 'lucide-react';
 
 export interface HomeVinylHeroDeckProps {
@@ -25,37 +25,60 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
   onToggleMic,
   onLaunchWave
 }) => {
-  const isActiveSpin = listening || busy || launchingWave;
+  const [rippleKey, setRippleKey] = useState(0);
+  const [justTapped, setJustTapped] = useState(false);
+  const isActiveSpin = listening || busy || launchingWave || justTapped;
+
+  const triggerDiscTap = () => {
+    if (busy || launchingWave) return;
+    setRippleKey((k) => k + 1);
+    setJustTapped(true);
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate(16);
+      }
+    } catch {
+      // ignore haptic restrictions
+    }
+    window.setTimeout(() => setJustTapped(false), 700);
+    onLaunchWave();
+  };
 
   return (
     <div className="hvh-stage" aria-label="Disco interactivo YOUAPP y micrófono ATLAS">
       {/* Resplandor ambiental suave detrás del vinilo */}
       <div
-        className={`hvh-aura ${listening ? 'is-listening' : ''} ${busy || launchingWave ? 'is-busy' : ''}`}
+        className={`hvh-aura ${listening ? 'is-listening' : ''} ${busy || launchingWave || justTapped ? 'is-busy' : ''}`}
         aria-hidden="true"
       />
+
+      {/* Ondas expansivas circulares luminosas al tocar el disco (cero cuadrado azul) */}
+      {rippleKey > 0 && (
+        <div key={rippleKey} className="hvh-ripple-layer" aria-hidden="true">
+          <span className="hvh-ripple is-primary" />
+          <span className="hvh-ripple is-secondary" />
+        </div>
+      )}
 
       {/* Disco de vinilo grande interactivo (tocar el anillo negro lanza una Onda) */}
       <div
         role="button"
         tabIndex={0}
-        className={`hvh-vinyl-disc ${isActiveSpin ? 'is-active' : ''}`}
-        onClick={() => {
-          if (busy || launchingWave) return;
-          onLaunchWave();
-        }}
+        className={`hvh-vinyl-disc ${isActiveSpin ? 'is-active' : ''} ${justTapped ? 'is-tapped' : ''} ${launchingWave ? 'is-launching' : ''}`}
+        onClick={triggerDiscTap}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault();
-            if (!busy && !launchingWave) onLaunchWave();
+            triggerDiscTap();
           }
         }}
         aria-label="Tocá el disco de vinilo para lanzar una onda nueva"
         title="Tocá el disco para lanzar una Onda · Tocá el centro azul para hablar con ATLAS"
       >
-        {/* Surcos realistas + reflejo satinado giratorio */}
+        {/* Surcos realistas + reflejo satinado prismático giratorio */}
         <span className="hvh-grooves" aria-hidden="true" />
         <span className="hvh-sheen" aria-hidden="true" />
+        {launchingWave && <span className="hvh-launch-arc" aria-hidden="true" />}
 
         {/* Etiqueta sutil en el borde superior/inferior del disco */}
         <span className="hvh-rim-hint is-top" aria-hidden="true">
@@ -180,6 +203,9 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
           height: 256px;
           border-radius: 50%;
           cursor: pointer;
+          -webkit-tap-highlight-color: transparent;
+          outline: none;
+          touch-action: manipulation;
           display: flex;
           align-items: center;
           justify-content: center;
@@ -190,14 +216,76 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
             0 24px 48px rgba(0, 0, 0, 0.68),
             inset 0 0 0 6px rgba(255, 255, 255, 0.03),
             inset 0 2px 14px rgba(255, 255, 255, 0.12);
-          transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease;
+          transition:
+            transform 260ms cubic-bezier(0.34, 1.56, 0.64, 1),
+            border-color 240ms ease,
+            box-shadow 260ms ease;
+        }
+        .hvh-vinyl-disc:focus-visible {
+          box-shadow:
+            0 0 0 3px rgba(56, 189, 248, 0.72),
+            0 24px 48px rgba(0, 0, 0, 0.68);
         }
         .hvh-vinyl-disc:hover {
           transform: scale(1.024);
           border-color: rgba(125, 211, 252, 0.42);
         }
         .hvh-vinyl-disc:active {
-          transform: scale(0.985);
+          transform: scale(0.955);
+          border-color: rgba(125, 211, 252, 0.8);
+          box-shadow:
+            0 12px 30px rgba(0, 0, 0, 0.72),
+            0 0 30px rgba(56, 189, 248, 0.42),
+            inset 0 0 20px rgba(56, 189, 248, 0.18);
+        }
+        .hvh-vinyl-disc.is-tapped,
+        .hvh-vinyl-disc.is-launching {
+          border-color: rgba(125, 211, 252, 0.72);
+          box-shadow:
+            0 24px 52px rgba(0, 0, 0, 0.72),
+            0 0 34px rgba(56, 189, 248, 0.36),
+            inset 0 0 18px rgba(251, 191, 36, 0.14);
+        }
+        .hvh-ripple-layer {
+          position: absolute;
+          inset: 6px;
+          border-radius: 50%;
+          pointer-events: none;
+          z-index: 1;
+        }
+        .hvh-ripple {
+          position: absolute;
+          inset: 0;
+          border-radius: 50%;
+          opacity: 0;
+          will-change: transform, opacity;
+        }
+        .hvh-ripple.is-primary {
+          border: 2.5px solid rgba(56, 189, 248, 0.85);
+          box-shadow: 0 0 22px rgba(56, 189, 248, 0.6);
+          animation: hvhWaveOut 680ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        .hvh-ripple.is-secondary {
+          border: 1.8px solid rgba(251, 191, 36, 0.7);
+          box-shadow: 0 0 18px rgba(251, 191, 36, 0.45);
+          animation: hvhWaveOut 860ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
+        }
+        .hvh-launch-arc {
+          position: absolute;
+          inset: -2px;
+          border-radius: 50%;
+          pointer-events: none;
+          background: conic-gradient(
+            from 0deg,
+            transparent 0deg,
+            rgba(56, 189, 248, 0.92) 48deg,
+            rgba(253, 224, 71, 0.85) 86deg,
+            transparent 128deg,
+            transparent 360deg
+          );
+          -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+          animation: hvhSpin 1.15s linear infinite;
         }
         .hvh-grooves {
           position: absolute;
@@ -269,6 +357,9 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
           width: 100px;
           height: 100px;
           border-radius: 50%;
+          -webkit-tap-highlight-color: transparent;
+          outline: none;
+          touch-action: manipulation;
           border: 2px solid rgba(125, 211, 252, 0.72);
           background: radial-gradient(
             circle at 32% 28%,
@@ -385,6 +476,16 @@ export const HomeVinylHeroDeck: React.FC<HomeVinylHeroDeckProps> = ({
         @keyframes hvhPulse {
           0%, 100% { transform: scale(1); }
           50% { transform: scale(1.05); }
+        }
+        @keyframes hvhWaveOut {
+          0% {
+            transform: scale(0.94);
+            opacity: 0.92;
+          }
+          100% {
+            transform: scale(1.34);
+            opacity: 0;
+          }
         }
         @media (max-width: 480px) {
           .hvh-stage {

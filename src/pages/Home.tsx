@@ -129,7 +129,7 @@ import {
   type EmotionalOndaDesign
 } from '../lib/tv/atlasEmotionalDjEngine';
 import { HomeRokolaDrawer, type RokolaItemOption } from '../components/tv/HomeRokolaDrawer';
-import { AgeDjModal, type AgeDjBandOption } from '../components/tv/AgeDjModal';
+import { AgeDjModal, AGE_DJ_BANDS, type AgeDjBandOption } from '../components/tv/AgeDjModal';
 import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
 import {
@@ -1448,7 +1448,67 @@ export default function Home() {
         await handleAcceptSurpriseSignal();
         return;
       }
-      if (/\b(dj|dj general|puente de generaciones|decadas|poneme musica para mi edad)\b/.test(low)) {
+      // Edad hablada puntual ("tengo 52 años", "música para alguien de 35 años", "para 65 años")
+      const spokenAgeMatch = low.match(
+        /\b(?:tengo|cumplo|para(?:\s+alguien\s+de|\s+gente\s+de|\s+una?\s+persona\s+de)?|de)\s+(\d{2})\s+a[nñ]os\b/
+      );
+      if (spokenAgeMatch) {
+        const ageNum = Number(spokenAgeMatch[1]);
+        if (ageNum >= 13 && ageNum <= 99) {
+          const band =
+            ageNum <= 20
+              ? AGE_DJ_BANDS[0]
+              : ageNum <= 30
+                ? AGE_DJ_BANDS[1]
+                : ageNum <= 40
+                  ? AGE_DJ_BANDS[2]
+                  : ageNum <= 50
+                    ? AGE_DJ_BANDS[3]
+                    : ageNum <= 60
+                      ? AGE_DJ_BANDS[4]
+                      : AGE_DJ_BANDS[5];
+          const isOwnAge = /\b(tengo|cumplo|mi\s+edad)\b/.test(low);
+          if (isOwnAge) {
+            try {
+              const cfg = loadPiperProfileConfig();
+              savePiperProfileConfig({ ...cfg, ageRange: band.ageRange });
+            } catch {
+              // silent
+            }
+          }
+          const msg = `Dale, armando tu Onda DJ para ${ageNum} años (${band.label}).`;
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          await handleLaunchHiddenGems(band.themeKey);
+          return;
+        }
+      }
+
+      // "poneme música para mi edad" / "onda para mi edad" -> prioriza edad real guardada en perfil
+      if (/\b((?:musica|onda|temas|canciones|algo)\s+(?:para|de)\s+mi\s+edad|mi\s+edad|por\s+edad)\b/.test(low)) {
+        const piperCfg = loadPiperProfileConfig();
+        const { ageRange } = inferUserDemographics(
+          piperCfg,
+          (user?.user_metadata as Record<string, unknown> | undefined) || null
+        );
+        if (ageRange) {
+          const matchedBand =
+            AGE_DJ_BANDS.find((b) => b.ageRange === ageRange) || AGE_DJ_BANDS[3];
+          const msg = `Armando tu Onda DJ para tu generación (${matchedBand.label}).`;
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          await handleLaunchHiddenGems(matchedBand.themeKey);
+        } else {
+          const msg = 'Elegí tu franja de edad acá y te armo tu Onda al instante.';
+          setAtlasReplyText(msg);
+          pushAtlasVoiceTurn('atlas', msg);
+          void speakAtlasConversational(msg);
+          setAgeDjModalOpen(true);
+        }
+        return;
+      }
+
+      if (/\b(dj|dj general|puente de generaciones|decadas)\b/.test(low)) {
         const msg = 'Prendiendo ATLAS DJ · Puente de Generaciones para vos.';
         setAtlasReplyText(msg);
         pushAtlasVoiceTurn('atlas', msg);

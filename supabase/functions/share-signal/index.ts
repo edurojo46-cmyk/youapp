@@ -64,7 +64,7 @@ function sanitizeImageUrl(raw: string | null, ytId: string | null, fallbackOrigi
   if (ytId && /^[A-Za-z0-9_-]{11}$/.test(ytId)) {
     return `https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`;
   }
-  return `${fallbackOrigin}/home-tech-hud-bg.jpg`;
+  return `${fallbackOrigin}/youapp-og-share.jpg`;
 }
 
 Deno.serve(async (req: Request) => {
@@ -83,10 +83,10 @@ Deno.serve(async (req: Request) => {
       ? `${appOrigin}/misenal1?signal=${encodeURIComponent(signalId)}&sharedSignal=1`
       : `${appOrigin}/search`);
 
-  let title = explicitTitle || 'YOUAPP TV · Mi Señal';
+  let title = explicitTitle || '🎧 Te compartieron una Onda · youapptv';
   let description =
     explicitDesc ||
-    'Mirá este video y armá tu propia señal de TV en YOUAPP. Todo lo que te gusta, organizado por vos.';
+    'Tocá para escuchar esta Onda ahora — gratis y sin instalar nada.';
   let image = sanitizeImageUrl(explicitImg, explicitYtId, appOrigin);
 
   // Si se compartió una señal por ID y faltan datos explícitos, enriquecer desde Supabase
@@ -106,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
         if (sig) {
           if (!explicitTitle) {
-            title = `${sig.name || 'Mi Señal'} · YOUAPP TV`;
+            title = `🎧 ${sig.name || 'Te compartieron una Onda'} · youapptv`;
           }
           const { data: items, count } = await supabase
             .from('signal_schedule_items')
@@ -120,8 +120,8 @@ Deno.serve(async (req: Request) => {
             const promptPart = sig.prompt ? `${String(sig.prompt).trim().slice(0, 110)} · ` : '';
             description =
               totalCount > 0
-                ? `${promptPart}${totalCount} videos seleccionados. Abrí y seguí esta señal gratis en YOUAPP TV.`
-                : `${promptPart}Abrí y seguí esta señal gratis en YOUAPP TV.`;
+                ? `${promptPart}Tocá para escuchar esta Onda ahora (${totalCount} temas) — gratis y sin instalar nada.`
+                : `${promptPart}Tocá para escuchar esta Onda ahora — gratis y sin instalar nada.`;
           }
 
           if (!explicitImg && !explicitYtId) {

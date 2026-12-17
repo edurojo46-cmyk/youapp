@@ -175,8 +175,21 @@ try {
   }
   const score = emo.evaluateOndaScore(sequenced, emoDesign, true);
   assert.ok(score.total >= 80, `Score emocional demasiado bajo: ${JSON.stringify(score)}`);
+  // Bloqueo estricto anti-películas / anti-documentales en Ondas musicales emocionales
+  assert.equal(
+    emo.isPureEmotionalMusicRow({ title: 'El Secreto de sus Ojos Película Completa', duration_seconds: 7600, tags: ['indice:diamante', 'cine-oro'] }),
+    false
+  );
+  assert.equal(
+    emo.isPureEmotionalMusicRow({ title: 'Concierto Largo Documental', duration_seconds: 3600, tags: ['indice:diamante', 'musica-oro'] }),
+    false
+  );
+  assert.equal(
+    emo.isPureEmotionalMusicRow({ title: 'Charly García - Seminare', duration_seconds: 265, tags: ['indice:diamante', 'musica-oro'] }),
+    true
+  );
 
-  console.log(`OK: 40/40 casos reales (ATLAS Voice Context + Emotional DJ 6-Actos score=${score.total}/100) PASS`);
+  console.log(`OK: 43/43 casos reales (ATLAS Voice Context + Emotional DJ 6-Actos + Anti-Cine score=${score.total}/100) PASS`);
 } finally {
   await vite.close();
 }

@@ -316,24 +316,72 @@ export function evaluateOndaScore(
   };
 }
 
+const NON_MUSIC_TAGS = new Set([
+  'cine',
+  'cine-oro',
+  'cine-diamante',
+  'pelicula',
+  'pelicula-espanol',
+  'pelicula-verificada',
+  'documental',
+  'charla-musica',
+  'modo:charla',
+  'formato:charla',
+  'formato:entrevista',
+  'formato:documental',
+  'formato:noticia',
+  'formato:pelicula',
+  'gemini-rechazado-v1',
+  'hablado-excluido',
+  'yt-unplayable'
+]);
+
+const NON_MUSIC_TITLE_RE =
+  /\b(pel[ií]cula\s+completa|full\s+movie|cine\s+completo|cine\s+oro|documental(?:es)?|entrevista|interview|reportaje|charla|conversatorio|podcast|noticiero|noticias\s+en\s+vivo|tr[aá]iler|masterclass|biograf[ií]a\s+completa)\b/i;
+
+/**
+ * Guardia estricta 100 % música para ATLAS Emotional DJ:
+ * bloquea películas, Cine Oro, documentales, charlas, noticias y videos > 12 min.
+ */
+export function isPureEmotionalMusicRow(row: {
+  title?: string;
+  duration_seconds?: number | null;
+  tags?: string[] | null;
+}): boolean {
+  const tags = Array.isArray(row.tags) ? row.tags.map((t) => String(t).toLowerCase()) : [];
+  if (tags.some((t) => NON_MUSIC_TAGS.has(t))) return false;
+  if (
+    !tags.includes('musica-oro') &&
+    !tags.includes('joya-oculta') &&
+    !tags.includes('musica-platino')
+  ) {
+    return false;
+  }
+  const dur = Number(row.duration_seconds || 0);
+  if (dur > 0 && (dur < 75 || dur > 720)) return false;
+  const title = String(row.title || '');
+  if (NON_MUSIC_TITLE_RE.test(title)) return false;
+  return true;
+}
+
 /**
  * Construye una Onda Emocional completa de 12 temas (+ 1 Onda Escrita breve opcional)
- * usando los 22.051 Diamantes 18D ya curados en `youapp_index` (US$ 0).
+ * usando los Diamantes musicales 18D ya curados en `youapp_index` (US$ 0).
  */
 export async function buildAtlasEmotionalOnda(
   design: EmotionalOndaDesign,
   targetCount = 12
-): Promise<{ signal: CustomSignal; score: EmotionalOndaScore } | null> {
+): Promise<{ signal: CustomSignal; score: EmotionalOndaScore; voiceIntro: string } | null> {
   if (!supabaseUrl || !supabaseAnonKey) return null;
   const base = String(supabaseUrl).trim().replace(/\/+$/, '');
   const spec = EMOTIONAL_INTENT_SPECS[design.emotion];
 
   try {
-    const randomOffset = Math.floor(Math.random() * 6000);
+    const randomOffset = Math.floor(Math.random() * 4000);
     const qs = new URLSearchParams({
       select: 'video_id,title,creator_name,description,thumbnail_url,duration_seconds,views,tags',
-      tags: 'cs.{"indice:diamante"}',
-      limit: '160',
+      tags: 'cs.{"indice:diamante","musica-oro"}',
+      limit: '180',
       offset: String(randomOffset)
     });
 
@@ -345,12 +393,36 @@ export async function buildAtlasEmotionalOnda(
       signal: AbortSignal.timeout(7500)
     });
     if (!res.ok) return null;
-    const rows = (await res.json()) as any[];
+    let rows = (await res.json()) as any[];
+    if (!Array.isArray(rows) || rows.length < targetCount) {
+      const qsFallback = new URLSearchParams({
+        select: 'video_id,title,creator_name,description,thumbnail_url,duration_seconds,views,tags',
+        tags: 'cs.{"indice:diamante","musica-oro"}',
+        limit: '180',
+        offset: '0'
+      });
+      const resFb = await fetch(`${base}/rest/v1/youapp_index?${qsFallback.toString()}`, {
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`
+        },
+        signal: AbortSignal.timeout(7500)
+      });
+      if (resFb.ok) {
+        const fbRows = (await resFb.json()) as any[];
+        if (Array.isArray(fbRows) && fbRows.length > 0) rows = fbRows;
+      }
+    }
     if (!Array.isArray(rows) || rows.length === 0) return null;
 
     const scopeAllow = SCOPE_COUNTRIES[design.scope];
     const allCandidates: EmotionalCandidate[] = rows
-      .filter((r) => r?.video_id && /^[A-Za-z0-9_-]{11}$/.test(String(r.video_id)))
+      .filter(
+        (r) =>
+          r?.video_id &&
+          /^[A-Za-z0-9_-]{11}$/.test(String(r.video_id)) &&
+          isPureEmotionalMusicRow(r)
+      )
       .map((r) => {
         const tags: string[] = Array.isArray(r.tags) ? r.tags.map(String) : [];
         return {
@@ -482,7 +554,11 @@ export async function buildAtlasEmotionalOnda(
       updated_at: nowIso
     } as CustomSignal;
 
-    return { signal, score };
+    const voiceIntro = countriesText
+      ? `Listo, armé ${spec.title} con joyas de ${countriesText}, pensada en seis actos para vos.`
+      : `Listo, armé ${spec.title}, un viaje musical en seis actos pensado para vos.`;
+
+    return { signal, score, voiceIntro };
   } catch {
     return null;
   }

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Compass, Heart, Sparkles, Sun, Clock, X } from 'lucide-react';
 import {
   loadPiperProfileConfig,
@@ -87,7 +88,7 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
 
   if (!open) return null;
 
-  return (
+  const modalContent = (
     <div
       className="eom-backdrop"
       role="dialog"
@@ -214,50 +215,63 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
       </div>
 
       <style>{`
+        @keyframes eomFadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes eomPopIn {
+          from { opacity: 0; transform: translateY(-10px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
         .eom-backdrop {
           position: fixed;
           inset: 0;
-          z-index: 9990;
-          background: rgba(3, 6, 14, 0.72);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
+          z-index: 99999;
+          background: rgba(2, 6, 16, 0.78);
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
           display: flex;
-          align-items: center;
+          align-items: flex-start;
           justify-content: center;
-          padding: 16px;
+          padding: max(18px, env(safe-area-inset-top)) 14px 18px;
+          overflow-y: auto;
+          animation: eomFadeIn 160ms ease-out;
         }
         .eom-sheet {
           width: 100%;
-          max-width: 440px;
-          border-radius: 24px;
-          padding: 20px;
-          background: linear-gradient(160deg, rgba(16, 23, 40, 0.96) 0%, rgba(9, 13, 24, 0.98) 100%);
-          border: 1px solid rgba(125, 211, 252, 0.24);
-          box-shadow: 0 28px 64px rgba(0, 0, 0, 0.72);
+          max-width: 430px;
+          max-height: calc(100dvh - 36px);
+          overflow-y: auto;
+          border-radius: 22px;
+          padding: 16px;
+          background: linear-gradient(160deg, rgba(22, 34, 62, 0.98) 0%, rgba(11, 17, 32, 0.99) 100%);
+          border: 1.5px solid rgba(56, 189, 248, 0.52);
+          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78), 0 0 36px rgba(56, 189, 248, 0.22);
           color: #f8fafc;
           display: flex;
           flex-direction: column;
-          gap: 16px;
+          gap: 11px;
+          animation: eomPopIn 220ms cubic-bezier(0.22, 1, 0.36, 1);
         }
         .eom-head {
           display: flex;
           align-items: flex-start;
           justify-content: space-between;
-          gap: 12px;
+          gap: 10px;
         }
         .eom-kicker {
           display: inline-flex;
           align-items: center;
           gap: 5px;
-          font-size: 10.5px;
+          font-size: 10px;
           font-weight: 800;
           letter-spacing: 0.1em;
           color: #7dd3fc;
-          margin-bottom: 4px;
+          margin-bottom: 2px;
         }
         .eom-title {
           margin: 0;
-          font-size: 18px;
+          font-size: 16.5px;
           font-weight: 800;
           line-height: 1.25;
         }
@@ -399,4 +413,6 @@ export const EmotionalOndaModal: React.FC<EmotionalOndaModalProps> = ({
       `}</style>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 };

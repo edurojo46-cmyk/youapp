@@ -3027,7 +3027,17 @@ export default function Home() {
                       setEmotionalModalOpen(true);
                     }}
                   >
-                    <Sparkles size={14} /><span>Onda Emocional</span>
+                    <Sparkles size={14} /><span>Tu Onda Emocional</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      setAgeDjModalOpen(true);
+                    }}
+                  >
+                    <Headphones size={14} /><span>Por Edad</span>
                   </button>
                   <button
                     type="button"
@@ -3780,43 +3790,18 @@ export default function Home() {
               <button
                 type="button"
                 className="home-crystal-tile"
-                disabled={buildingGems || buildingDiamante || buildingDj || buildingSurprise}
-                onClick={() => setAgeDjModalOpen(true)}
-                title="Elegí tu franja de edad y ATLAS arma una Onda hecha para tu generación"
+                disabled={buildingEmotional || buildingGems || buildingDj}
+                onClick={() => setEmotionalModalOpen(true)}
+                title="Diseñá Tu Onda emocional en 6 actos (emoción, exploración, cultura y tu generación)"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Headphones size={18} strokeWidth={1.6} />
+                  <Sparkles size={18} strokeWidth={1.6} />
                 </span>
-                <span className="home-crystal-label">Por Edad</span>
+                <span className="home-crystal-label">
+                  {buildingEmotional ? 'Armando…' : 'Tu Onda'}
+                </span>
               </button>
             </div>
-
-            <button
-              type="button"
-              disabled={buildingEmotional || buildingGems || buildingDj}
-              onClick={() => setEmotionalModalOpen(true)}
-              title="ATLAS Emotional DJ · Diseñá un viaje musical en 6 actos"
-              style={{
-                marginTop: '10px',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '7px',
-                padding: '7px 15px',
-                borderRadius: '999px',
-                border: '1px solid rgba(56, 189, 248, 0.34)',
-                background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 58, 138, 0.42))',
-                color: '#e0f2fe',
-                fontSize: '12px',
-                fontWeight: 600,
-                letterSpacing: '0.01em',
-                cursor: 'pointer',
-                backdropFilter: 'blur(12px)',
-                boxShadow: '0 6px 20px rgba(2, 132, 199, 0.16)'
-              }}
-            >
-              <Sparkles size={13} style={{ color: '#7dd3fc' }} />
-              <span>{buildingEmotional ? 'Diseñando tus 6 actos…' : 'Diseñá tu Onda emocional'}</span>
-            </button>
           </div>
 
           {showTextBuilder && (

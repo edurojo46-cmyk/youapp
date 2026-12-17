@@ -70,7 +70,8 @@ import {
 import {
   buildAtlasDraftSignal,
   buildShareableSignalUrl,
-  convertAtlasDraftToCustomSignal
+  convertAtlasDraftToCustomSignal,
+  extractRequestedMultiArtists
 } from '../../lib/tv/atlasSignalBuilder';
 import { interleaveRepeaterPodcasts12x1 } from '../../lib/tv/podcastRepeaterBridge';
 import {
@@ -1799,6 +1800,31 @@ export const PlayerControlsDrawer: React.FC<PlayerControlsDrawerProps> = ({
       if (mixSig) {
         activateVoiceWaveSignal(mixSig as any);
         const okMsg = `Listo, ya está al aire tu mezcla: ${spokenList}.`;
+        pushAtlasVoiceTurn('atlas', okMsg);
+        showAtlasVoiceBanner(`🎛️ ${okMsg}`, undefined, 4500);
+        void speakAtlasConversational(okMsg);
+        return;
+      }
+    }
+
+    // MEZCLA DIRECTA DE 2 A 5 ARTISTAS POR VOZ (CON O SIN COMAS / SIN "Y": "Fito Páez Charly García Rolling Stone")
+    const directMultiArtists = extractRequestedMultiArtists(clean);
+    if (directMultiArtists.length >= 2) {
+      const prettyList = directMultiArtists.join(', ');
+      showAtlasVoiceBanner(`🎛️ Armando tu mezcla equilibrada de ${prettyList}…`, undefined, 3500);
+      const multiDraft = await buildAtlasDraftSignal({
+        topic: prettyList,
+        style: 'musica',
+        count: Math.max(12, directMultiArtists.length * 4),
+        bypassCache: true
+      });
+      if (multiDraft && multiDraft.videos?.length) {
+        const multiSig = convertAtlasDraftToCustomSignal(multiDraft, multiDraft.title || `🎛️ ${prettyList}`, {
+          subtitle: `Mezcla equilibrada ATLAS · ${prettyList}`,
+          visibility: 'public'
+        });
+        activateVoiceWaveSignal(multiSig as any);
+        const okMsg = `Listo, ya está al aire tu mezcla de ${prettyList}.`;
         pushAtlasVoiceTurn('atlas', okMsg);
         showAtlasVoiceBanner(`🎛️ ${okMsg}`, undefined, 4500);
         void speakAtlasConversational(okMsg);

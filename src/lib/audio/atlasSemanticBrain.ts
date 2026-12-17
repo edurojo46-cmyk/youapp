@@ -176,7 +176,7 @@ const VOICE_PHONETIC_FIXES: Array<[RegExp, string]> = [
   [/\b(?:chico\s+buarque)\b/gi, 'Chico Buarque'],
   // Rock internacional, jazz, soul y blues (deformados por STT en español)
   [/\b(?:los\s+bitles|the\s+bitles|bitels|beatles)\b/gi, 'The Beatles'],
-  [/\b(?:rolin\s+estons|roling\s+stones|rolling\s+ston)\b/gi, 'Rolling Stones'],
+  [/\b(?:rolin\s+estons|roling\s+stones|rolling\s+ston|rolling\s+stone)\b(?!\s*(?:revista|magazine))/gi, 'Rolling Stones'],
   [/\b(?:pin\s+floid|pink\s+floid|pinkfloyd)\b/gi, 'Pink Floyd'],
   [/\b(?:cuin|kwin|fredi\s+mercuri|freddie\s+mercury)\b/gi, 'Queen'],
   [/\b(?:led\s+sepelin|led\s+zepelin|zepelin)\b/gi, 'Led Zeppelin'],

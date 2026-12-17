@@ -215,8 +215,14 @@ try {
     builder.extractRequestedMultiArtists("poneme Guns N' Roses"),
     []
   );
+  // Caso real sin coma NI "y" + singular "Rolling Stone" (dictado directo por micrófono)
+  const normEduardo = brain.normalizeArgentineVoiceTranscript('FITO PAEZ CHARLY GARCIA ROLLING STONE');
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists(normEduardo),
+    ['Fito Páez', 'Charly García', 'Rolling Stones']
+  );
 
-  console.log(`OK: 49/49 casos reales (ATLAS Voice Context + Emotional DJ + 3-Artistas sin comas score=${score.total}/100) PASS`);
+  console.log(`OK: 50/50 casos reales (ATLAS Voice Context + Emotional DJ + 3-Artistas sin comas ni Y score=${score.total}/100) PASS`);
 } finally {
   await vite.close();
 }

@@ -1737,25 +1737,78 @@ const KNOWN_MULTI_ARTISTS_FOR_VOICE: string[] = [
   'Sui Generis',
   'Pescado Rabioso',
   'Elis Regina',
-  'The Beatles',
+  'The Rolling Stones',
+  'Los Rolling Stones',
   'Rolling Stones',
+  'Rolling Stone',
+  'The Beatles',
+  'Los Beatles',
   'Pink Floyd',
   'Led Zeppelin',
+  'Deep Purple',
+  'Dire Straits',
+  'Red Hot Chili Peppers',
+  'Guns N Roses',
+  'Foo Fighters',
+  'Depeche Mode',
   'David Bowie',
   'Bob Dylan',
   'Bob Marley',
   'Frank Sinatra',
+  'Elvis Presley',
   'Miles Davis',
   'Nina Simone',
   'Stevie Wonder',
   'Michael Jackson',
+  'Whitney Houston',
+  'Amy Winehouse',
   'Elton John',
   'Billy Joel',
   'Fleetwood Mac',
   'The Police',
+  'The Cure',
+  'Bon Jovi',
+  'Aerosmith',
+  'Radiohead',
+  'Luis Miguel',
+  'Ricardo Arjona',
+  'Los Enanitos Verdes',
+  'Enanitos Verdes',
+  'Los Abuelos de la Nada',
+  'Los Nocheros',
+  'Chaqueño Palavecino',
+  'Luciano Pereyra',
+  'Los Chalchaleros',
+  'No Te Va Gustar',
+  'Cuarteto de Nos',
+  'La Vela Puerca',
+  'Natalia Lafourcade',
+  'Mon Laferte',
+  'Alejandro Sanz',
+  'Julio Iglesias',
+  'Roberto Carlos',
+  'Andrea Bocelli',
   'Babasónicos',
   'Divididos',
   'La Renga',
+  'Los Piojos',
+  'Las Pelotas',
+  'Rata Blanca',
+  'Fabiana Cantilo',
+  'Pedro Aznar',
+  'David Lebón',
+  'Miguel Mateos',
+  'La Konga',
+  'Ke Personajes',
+  'Chayanne',
+  'Vicentico',
+  'Sandro',
+  'Arjona',
+  'Oasis',
+  'Adele',
+  'Shakira',
+  'Juanes',
+  'Maná',
   'Spinetta',
   'Piazzolla',
   'Pugliese',
@@ -1869,12 +1922,23 @@ export function extractRequestedMultiArtists(rawInput: string): string[] {
     .replace(/^(?:de|con)\s+/i, '')
     .replace(/[.!?]+$/g, '')
     .trim();
-  if (!cleaned || !/(?:,|\s+\by\b\s+|\s+\be\b\s+|\s+\bcon\b\s+|\s+\bm[aá]s\b\s+|\s+\btambi[eé]n\b\s+|\s*[&+/]\s*)/i.test(cleaned)) {
+  const hasExplicitSep = /(?:,|\s+\by\b\s+|\s+\be\b\s+|\s+\bcon\b\s+|\s+\bm[aá]s\b\s+|\s+\btambi[eé]n\b\s+|\s*[&+/]\s*)/i.test(
+    cleaned
+  );
+  // No activar en noticias, cine, deportes o recetas
+  if (
+    !cleaned ||
+    /\b(noticias|diario|resumen|clima|d[oó]lar|econom[ií]a|pel[ií]cula|documental|receta|tutorial|partido|f[uú]tbol)\b/i.test(
+      cleaned
+    )
+  ) {
     return [];
   }
-  // No activar en noticias, cine, deportes o recetas
-  if (/\b(noticias|diario|resumen|clima|d[oó]lar|econom[ií]a|pel[ií]cula|documental|receta|tutorial|partido|f[uú]tbol)\b/i.test(cleaned)) {
-    return [];
+  // Si no tiene coma ni "y" (ej: "Fito Páez Charly García Rolling Stone"),
+  // intentar separar artistas conocidos pegados; solo activar si resultan >= 2 artistas reconocidos.
+  if (!hasExplicitSep) {
+    const noSepParts = splitUnpunctuatedArtistsChunk(cleaned);
+    if (noSepParts.length < 2) return [];
   }
   // Proteger dúos/bandas con "y" o "&" en su nombre
   const protectedPairs: Array<[RegExp, string]> = [
@@ -2327,8 +2391,8 @@ export async function buildAtlasDraftSignal(opts: {
         const cleanQueryTerm = artist.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
         const cleanNoAccent = artistNoAccent.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
 
-        // 1. Buscar en bóveda ATLAS (Supabase youapp_index) sin restringir a tag literal `musica`
-        // (para incluir joyas `musica-oro`, `joya-oculta`, `indice:diamante` y bloquear cine/documentales)
+        // 1. Buscar en bóveda ATLAS (Supabase youapp_index) priorizando joyas musicales curadas por vistas
+        // (evita clips de radio hablada como Urbana Play / Rolling Stone Magazine)
         if (supabaseUrl && supabaseAnonKey && cleanQueryTerm.length >= 2) {
           try {
             const orParts = [
@@ -2342,7 +2406,9 @@ export async function buildAtlasDraftSignal(opts: {
               select: 'video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags',
               provider: 'eq.youtube',
               embeddable: 'eq.true',
+              tags: 'ov.{musica-oro,joya-oculta,musica-platino}',
               or: `(${orParts.join(',')})`,
+              order: 'views.desc.nullslast',
               limit: String(perArtistTarget * 5)
             });
             const r = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
@@ -2365,7 +2431,7 @@ export async function buildAtlasDraftSignal(opts: {
                 const dur = Number(row?.duration_seconds || 240);
                 if (!vid || localSeen.has(vid)) continue;
                 if (rowTags.some((t) => NON_MUSIC_MULTI_TAGS.has(t))) continue;
-                if (dur > 720 || (dur > 0 && dur < 60)) continue;
+                if (dur > 1000 || (dur > 0 && dur < 60)) continue;
                 if (!isCleanCandidate(vid, title)) continue;
                 if (MUSIC_TV_STUDIO_TALK_RE.test(`${title} ${ch}`) || NEWS_NOTE_NOISE_RE.test(`${title} ${ch}`)) {
                   continue;

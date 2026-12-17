@@ -7890,7 +7890,31 @@ export default function MiSenal1() {
 
                         const thoughtData = getWaveThoughtData(block);
                         if (thoughtData) {
-                          const hasPhoto = Boolean(thoughtData.photoUrl);
+                          const fallbackNeighborThumb = (() => {
+                            if (thoughtData.photoUrl) return '';
+                            const pickThumb = (b?: typeof rawSchedule[number]) => {
+                              if (!b || isWaveThoughtBlock(b)) return '';
+                              const ci = b.contentItem as any;
+                              const direct = ci?.thumbnail || ci?.thumbnailUrl || '';
+                              if (direct) return String(direct);
+                              const pid = String(ci?.providerId || ci?.id || '').trim();
+                              return /^[A-Za-z0-9_-]{11}$/.test(pid)
+                                ? `https://i.ytimg.com/vi/${pid}/hqdefault.jpg`
+                                : '';
+                            };
+                            for (let i = idx + 1; i < rawSchedule.length; i += 1) {
+                              const t = pickThumb(rawSchedule[i]);
+                              if (t) return t;
+                            }
+                            for (let i = idx - 1; i >= 0; i -= 1) {
+                              const t = pickThumb(rawSchedule[i]);
+                              if (t) return t;
+                            }
+                            return '';
+                          })();
+                          const displayThumb = thoughtData.photoUrl || fallbackNeighborThumb;
+                          const hasPhoto = Boolean(displayThumb);
+                          const isAutoNeighborArt = !thoughtData.photoUrl && Boolean(fallbackNeighborThumb);
                           const hasText = Boolean(thoughtData.text && thoughtData.text.trim().length > 0);
                           return (
                             <div
@@ -7910,7 +7934,7 @@ export default function MiSenal1() {
                               }}
                               className={`ms-program-card ${isCurrent ? 'active' : isPast ? 'past' : ''}`}
                             >
-                              {/* Miniatura del MISMO tamaño exacto que los videos (foto en blanco y negro + desenfoque suave) */}
+                              {/* Miniatura del MISMO tamaño exacto que los videos (foto propia o arte del tema siguiente en B&N desenfocado) */}
                               <div
                                 className={`ms-program-thumb-wrap ${isCurrent ? 'ring-live' : ''}`}
                                 style={{
@@ -7923,8 +7947,8 @@ export default function MiSenal1() {
                                 {hasPhoto ? (
                                   <>
                                     <img
-                                      src={thoughtData.photoUrl}
-                                      alt={thoughtData.dedicatedTo ? `Para ${thoughtData.dedicatedTo}` : 'Foto'}
+                                      src={displayThumb}
+                                      alt={thoughtData.dedicatedTo ? `Para ${thoughtData.dedicatedTo}` : 'Onda Escrita'}
                                       loading="lazy"
                                       style={{
                                         width: '100%',
@@ -7945,6 +7969,26 @@ export default function MiSenal1() {
                                         pointerEvents: 'none'
                                       }}
                                     />
+                                    {isAutoNeighborArt && (
+                                      <span
+                                        aria-hidden="true"
+                                        style={{
+                                          position: 'absolute',
+                                          inset: 0,
+                                          display: 'flex',
+                                          alignItems: 'center',
+                                          justifyContent: 'center',
+                                          fontFamily: 'Georgia, serif',
+                                          fontSize: '28px',
+                                          lineHeight: 1,
+                                          color: 'rgba(248, 250, 252, 0.86)',
+                                          textShadow: '0 2px 10px rgba(2, 6, 23, 0.72)',
+                                          pointerEvents: 'none'
+                                        }}
+                                      >
+                                        {thoughtData.dedicatedTo ? <Gift size={18} color="#fde68a" /> : '“'}
+                                      </span>
+                                    )}
                                   </>
                                 ) : thoughtData.dedicatedTo ? (
                                   <Gift size={22} color={thoughtData.template.accentColor} />

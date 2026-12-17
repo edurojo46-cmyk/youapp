@@ -454,10 +454,16 @@ export async function buildAtlasEmotionalOnda(
 
     // Insertar 1 única pausa poética breve entre el tema 4 y el 5 (Acto 2 -> Acto 3)
     if (includeStory) {
+      const nextTrackThumb =
+        orderedTracks[4]?.thumbnailUrl ||
+        orderedTracks[3]?.thumbnailUrl ||
+        orderedTracks[0]?.thumbnailUrl ||
+        '';
       const thoughtBlock = buildWaveThoughtBlock({
         text: spec.storyLine(countriesText),
         templateId: spec.templateId,
         authorName: 'ATLAS DJ',
+        photoUrl: nextTrackThumb || undefined,
         position: 4
       });
       blocks.splice(4, 0, thoughtBlock);

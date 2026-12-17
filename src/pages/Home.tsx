@@ -123,6 +123,11 @@ import {
   MusicTimeMachineModal,
   type TimeMachineSelection
 } from '../components/tv/MusicTimeMachineModal';
+import { EmotionalOndaModal } from '../components/tv/EmotionalOndaModal';
+import {
+  buildAtlasEmotionalOnda,
+  type EmotionalOndaDesign
+} from '../lib/tv/atlasEmotionalDjEngine';
 import { HomeRokolaDrawer, type RokolaItemOption } from '../components/tv/HomeRokolaDrawer';
 import { AgeDjModal, type AgeDjBandOption } from '../components/tv/AgeDjModal';
 import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
@@ -421,6 +426,8 @@ export default function Home() {
   };
   const [timeMachineOpen, setTimeMachineOpen] = useState(false);
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
+  const [emotionalModalOpen, setEmotionalModalOpen] = useState(false);
+  const [buildingEmotional, setBuildingEmotional] = useState(false);
   const [buildingCineOro, setBuildingCineOro] = useState(false);
   const [buildingLatestNews, setBuildingLatestNews] = useState(false);
 
@@ -612,6 +619,30 @@ export default function Home() {
       // silent
     } finally {
       setBuildingTimeMachine(false);
+    }
+  };
+
+  const handleLaunchEmotionalOnda = async (design: EmotionalOndaDesign) => {
+    if (buildingEmotional) return;
+    setBuildingEmotional(true);
+    stopHomeDailyBriefing(setBriefing);
+    stopPiperHostLine();
+    playAtlasChime('start');
+    setAtlasReplyText('✨ ATLAS Emotional DJ está diseñando tu viaje en 6 actos…');
+    try {
+      const res = await buildAtlasEmotionalOnda(design, 12);
+      if (res && res.signal && res.signal.schedule.length > 0) {
+        useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
+        setEmotionalModalOpen(false);
+        void speakAtlasConversational(res.voiceIntro);
+        navigate(`/misenal1?signal=${encodeURIComponent(res.signal.id)}&autoplay=1`);
+        return;
+      }
+      setAtlasReplyText('No encontré suficientes joyas para esa combinación. Probá ampliando el alcance cultural.');
+    } catch {
+      setAtlasReplyText('Hubo un problema armando tu Onda emocional. Intentá de nuevo.');
+    } finally {
+      setBuildingEmotional(false);
     }
   };
 
@@ -2902,6 +2933,16 @@ export default function Home() {
                   </button>
                   <button
                     type="button"
+                    disabled={buildingEmotional}
+                    onClick={() => {
+                      setExploreMenuOpen(false);
+                      setEmotionalModalOpen(true);
+                    }}
+                  >
+                    <Sparkles size={14} /><span>Onda Emocional</span>
+                  </button>
+                  <button
+                    type="button"
                     disabled={buildingTimeMachine}
                     onClick={() => {
                       setExploreMenuOpen(false);
@@ -3661,6 +3702,33 @@ export default function Home() {
                 <span className="home-crystal-label">Por Edad</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={buildingEmotional || buildingGems || buildingDj}
+              onClick={() => setEmotionalModalOpen(true)}
+              title="ATLAS Emotional DJ · Diseñá un viaje musical en 6 actos"
+              style={{
+                marginTop: '10px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '7px 15px',
+                borderRadius: '999px',
+                border: '1px solid rgba(56, 189, 248, 0.34)',
+                background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.72), rgba(30, 58, 138, 0.42))',
+                color: '#e0f2fe',
+                fontSize: '12px',
+                fontWeight: 600,
+                letterSpacing: '0.01em',
+                cursor: 'pointer',
+                backdropFilter: 'blur(12px)',
+                boxShadow: '0 6px 20px rgba(2, 132, 199, 0.16)'
+              }}
+            >
+              <Sparkles size={13} style={{ color: '#7dd3fc' }} />
+              <span>{buildingEmotional ? 'Diseñando tus 6 actos…' : 'Diseñá tu Onda emocional'}</span>
+            </button>
           </div>
 
           {showTextBuilder && (
@@ -4323,6 +4391,13 @@ export default function Home() {
         loading={buildingTimeMachine}
         onClose={() => setTimeMachineOpen(false)}
         onLaunch={(sel) => void handleLaunchTimeMachine(sel)}
+      />
+
+      <EmotionalOndaModal
+        open={emotionalModalOpen}
+        busy={buildingEmotional}
+        onClose={() => setEmotionalModalOpen(false)}
+        onLaunch={(design) => void handleLaunchEmotionalOnda(design)}
       />
 
       <HomeRokolaDrawer

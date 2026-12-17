@@ -149,7 +149,34 @@ try {
   assert.equal(brain.resolveAtlasLocalIntent('poneme algo bueno', 'player')?.theme, 'diamante');
   assert.equal(brain.resolveAtlasLocalIntent('recomendame algo de jazz', 'home'), null);
 
-  console.log('OK: 35/35 casos reales de ATLAS Voice Context + Fonética + Memoria + Recomendación PASS');
+  // 6. ATLAS Emotional DJ 3.0 — Secuenciador de 6 Actos + fórmula ONDA = 25E+20Q+20S+15D+10C+10H (5 casos)
+  const emo = await vite.ssrLoadModule('/src/lib/tv/atlasEmotionalDjEngine.ts');
+  const mockPool = [
+    { videoId: 'v01', title: 'Apertura AR', channelName: 'Charly', durationSeconds: 240, tags: ['mood:melancolico', 'energia:3', 'rol:apertura', 'pais:ar', 'calidad:oro', 'autenticidad:5'], energy: 3, country: 'ar', authenticity: 5, qualityGold: true, role: 'apertura', views: 5000000 },
+    { videoId: 'v02', title: 'Conectar UY', channelName: 'Drexler', durationSeconds: 230, tags: ['mood:intimo', 'energia:2', 'rol:corazon', 'pais:uy', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'uy', authenticity: 5, qualityGold: true, role: 'corazon', views: 900000 },
+    { videoId: 'v03', title: 'Puente CO', channelName: 'Lido Pimienta', durationSeconds: 215, tags: ['mood:contemplativo', 'energia:3', 'rol:puente', 'pais:co', 'calidad:oro', 'autenticidad:5'], energy: 3, country: 'co', authenticity: 5, qualityGold: true, role: 'puente', views: 350000 },
+    { videoId: 'v04', title: 'Emoción MX', channelName: 'Lafourcade', durationSeconds: 250, tags: ['mood:nostalgico', 'energia:2', 'rol:corazon', 'pais:mx', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'mx', authenticity: 5, qualityGold: true, role: 'corazon', views: 1200000 },
+    { videoId: 'v05', title: 'Elevar BR', channelName: 'Caetano', durationSeconds: 260, tags: ['mood:esperanzador', 'energia:4', 'rol:corazon', 'pais:br', 'calidad:oro', 'autenticidad:5'], energy: 4, country: 'br', authenticity: 5, qualityGold: true, role: 'corazon', views: 800000 },
+    { videoId: 'v06', title: 'Cierre PE', channelName: 'Susana Baca', durationSeconds: 245, tags: ['mood:calido', 'energia:2', 'rol:cierre', 'pais:pe', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'pe', authenticity: 5, qualityGold: true, role: 'cierre', views: 400000 },
+    { videoId: 'v07', title: 'Tema AR 2', channelName: 'Spinetta', durationSeconds: 240, tags: ['mood:intimo', 'energia:3', 'rol:corazon', 'pais:ar', 'calidad:oro', 'autenticidad:5'], energy: 3, country: 'ar', authenticity: 5, qualityGold: true, role: 'corazon', views: 700000 },
+    { videoId: 'v08', title: 'Tema CL', channelName: 'Mon Laferte', durationSeconds: 235, tags: ['mood:nostalgico', 'energia:3', 'rol:corazon', 'pais:cl', 'calidad:oro', 'autenticidad:4'], energy: 3, country: 'cl', authenticity: 4, qualityGold: true, role: 'corazon', views: 1400000 },
+    { videoId: 'v09', title: 'Tema CU', channelName: 'Silvio', durationSeconds: 255, tags: ['mood:melancolico', 'energia:2', 'rol:corazon', 'pais:cu', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'cu', authenticity: 5, qualityGold: true, role: 'corazon', views: 600000 },
+    { videoId: 'v10', title: 'Tema ES', channelName: 'Silvia Perez Cruz', durationSeconds: 225, tags: ['mood:intimo', 'energia:2', 'rol:puente', 'pais:es', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'es', authenticity: 5, qualityGold: true, role: 'puente', views: 290000 },
+    { videoId: 'v11', title: 'Tema BR 2', channelName: 'Chico Buarque', durationSeconds: 240, tags: ['mood:calido', 'energia:4', 'rol:corazon', 'pais:br', 'calidad:oro', 'autenticidad:5'], energy: 4, country: 'br', authenticity: 5, qualityGold: true, role: 'corazon', views: 1100000 },
+    { videoId: 'v12', title: 'Tema AR 3', channelName: 'Mercedes Sosa', durationSeconds: 270, tags: ['mood:esperanzador', 'energia:2', 'rol:cierre', 'pais:ar', 'calidad:oro', 'autenticidad:5'], energy: 2, country: 'ar', authenticity: 5, qualityGold: true, role: 'cierre', views: 1300000 }
+  ];
+  const emoDesign = { emotion: 'emocionar', discoveryRatio: 40, scope: 'latam', includeStoryCard: true };
+  const sequenced = emo.sequenceSixActEmotionalArc(mockPool, emoDesign, 12);
+  assert.equal(sequenced.length, 12);
+  assert.equal(sequenced[0].role, 'apertura');
+  assert.equal(sequenced[sequenced.length - 1].role, 'cierre');
+  for (let i = 1; i < sequenced.length; i += 1) {
+    assert.notEqual(sequenced[i].channelName, sequenced[i - 1].channelName);
+  }
+  const score = emo.evaluateOndaScore(sequenced, emoDesign, true);
+  assert.ok(score.total >= 80, `Score emocional demasiado bajo: ${JSON.stringify(score)}`);
+
+  console.log(`OK: 40/40 casos reales (ATLAS Voice Context + Emotional DJ 6-Actos score=${score.total}/100) PASS`);
 } finally {
   await vite.close();
 }

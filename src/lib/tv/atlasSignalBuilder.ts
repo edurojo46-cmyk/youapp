@@ -1702,6 +1702,243 @@ function scoreStyleFit(video: AtlasDraftVideo, style: AtlasSignalStyle, topic: s
   return popBonus;
 }
 
+const KNOWN_MULTI_ARTISTS_FOR_VOICE: string[] = [
+  'Luis Alberto Spinetta',
+  'Los Fabulosos Cadillacs',
+  'Los Auténticos Decadentes',
+  'Patricio Rey y sus Redonditos de Ricota',
+  'Joan Manuel Serrat',
+  'Atahualpa Yupanqui',
+  'Soledad Pastorutti',
+  'La Mona Jiménez',
+  'Mercedes Sosa',
+  'Charly García',
+  'Gustavo Cerati',
+  'Andrés Calamaro',
+  'Joaquín Sabina',
+  'Astor Piazzolla',
+  'Osvaldo Pugliese',
+  'Aníbal Troilo',
+  'Horacio Guarany',
+  'Silvio Rodríguez',
+  'Caetano Veloso',
+  'Chico Buarque',
+  'Jorge Drexler',
+  'Carlos Gardel',
+  'Indio Solari',
+  'Los Redondos',
+  'Los Palmeras',
+  'Damas Gratis',
+  'Soda Stereo',
+  'León Gieco',
+  'Fito Páez',
+  'Abel Pintos',
+  'Serú Girán',
+  'Sui Generis',
+  'Pescado Rabioso',
+  'Elis Regina',
+  'The Beatles',
+  'Rolling Stones',
+  'Pink Floyd',
+  'Led Zeppelin',
+  'David Bowie',
+  'Bob Dylan',
+  'Bob Marley',
+  'Frank Sinatra',
+  'Miles Davis',
+  'Nina Simone',
+  'Stevie Wonder',
+  'Michael Jackson',
+  'Elton John',
+  'Billy Joel',
+  'Fleetwood Mac',
+  'The Police',
+  'Babasónicos',
+  'Divididos',
+  'La Renga',
+  'Spinetta',
+  'Piazzolla',
+  'Pugliese',
+  'Calamaro',
+  'Cerati',
+  'Charly',
+  'Sabina',
+  'Serrat',
+  'Drexler',
+  'Gardel',
+  'Troilo',
+  'Gieco',
+  'Soda',
+  'Fito',
+  'Sumo',
+  'Virus',
+  'Almendra',
+  'Rodrigo',
+  'Gilda',
+  'Beatles',
+  'Queen',
+  'Madonna',
+  'Coldplay',
+  'Nirvana',
+  'Metallica',
+  'Eagles',
+  'Sting',
+  'AC/DC',
+  'U2',
+  'bossa nova',
+  'rock nacional',
+  'folklore',
+  'folclore',
+  'cuarteto',
+  'chamamé',
+  'bolero',
+  'cumbia',
+  'reggae',
+  'tango',
+  'salsa',
+  'blues',
+  'jazz',
+  'rock',
+  'soul',
+  'funk',
+  'pop'
+];
+
+const NON_MUSIC_MULTI_TAGS = new Set([
+  'cine',
+  'cine-oro',
+  'cine-diamante',
+  'pelicula',
+  'pelicula-espanol',
+  'pelicula-verificada',
+  'documental',
+  'charla-musica',
+  'formato:pelicula',
+  'formato:documental',
+  'formato:noticia',
+  'formato:charla',
+  'formato:entrevista',
+  'yt-unplayable',
+  'gemini-rechazado-v1',
+  'hablado-excluido'
+]);
+
+function splitUnpunctuatedArtistsChunk(chunk: string): string[] {
+  const words = chunk.trim().split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [chunk.trim()];
+
+  const normChunk = chunk
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  // Buscar coincidencia de artista/género conocido al inicio del fragmento sin coma
+  // (ej: "Charly García Spinetta" -> ["Charly García", "Spinetta"], "Soda Stereo Fito Páez" -> ["Soda Stereo", "Fito Páez"])
+  for (const known of KNOWN_MULTI_ARTISTS_FOR_VOICE) {
+    const normKnown = known
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    if (normChunk === normKnown) return [chunk.trim()];
+    if (normChunk.startsWith(`${normKnown} `)) {
+      const knownWordCount = known.trim().split(/\s+/).length;
+      const head = words.slice(0, knownWordCount).join(' ');
+      const tail = words.slice(knownWordCount).join(' ').trim();
+      if (tail.length >= 2) {
+        return [head, ...splitUnpunctuatedArtistsChunk(tail)];
+      }
+    }
+  }
+  return [chunk.trim()];
+}
+
+/**
+ * Extrae 2 a 5 artistas/géneros pedidos juntos por voz o texto,
+ * incluso cuando SpeechRecognition omite comas (ej. "poneme Charly García Spinetta y León Gieco").
+ */
+export function extractRequestedMultiArtists(rawInput: string): string[] {
+  const cleaned = String(rawInput || '')
+    .replace(
+      /^(?:hola\s+atlas\s+|che\s+atlas\s+|atlas\s+)?(?:por\s+favor\s+)?(?:haceme|hazme|armame|arm[aá]|creame|cre[aá]|tirame|poneme|ponme|pon[eé]|quiero|dame|buscame|busc[aá]|traeme|pasame|mandame|pon)\s+/i,
+      ''
+    )
+    .replace(
+      /^(?:(?:una?|unos?|unas?|\d+|dos|tres|cuatro|cinco|seis|diez)\s+)?(?:onda|se[ñn]al|lista|playlist|mezcla|mix|m[uú]sica|temas?|canciones?|videos?)\s+(?:de|con|sobre)\s+/i,
+      ''
+    )
+    .replace(/^(?:de|con)\s+/i, '')
+    .replace(/[.!?]+$/g, '')
+    .trim();
+  if (!cleaned || !/(?:,|\s+\by\b\s+|\s+\be\b\s+|\s+\bcon\b\s+|\s+\bm[aá]s\b\s+|\s+\btambi[eé]n\b\s+|\s*[&+/]\s*)/i.test(cleaned)) {
+    return [];
+  }
+  // No activar en noticias, cine, deportes o recetas
+  if (/\b(noticias|diario|resumen|clima|d[oó]lar|econom[ií]a|pel[ií]cula|documental|receta|tutorial|partido|f[uú]tbol)\b/i.test(cleaned)) {
+    return [];
+  }
+  // Proteger dúos/bandas con "y" o "&" en su nombre
+  const protectedPairs: Array<[RegExp, string]> = [
+    [/\bGuns\s+N['’]?\s*Roses\b/gi, '__GUNSNROSES__'],
+    [/\bSimon\s*(?:&|y|and)\s*Garfunkel\b/gi, '__SIMONGARFUNKEL__'],
+    [/\bEarth[\s,]+Wind\s*(?:&|y|and)\s*Fire\b/gi, '__EWF__'],
+    [/\bWisin\s+y\s+Yandel\b/gi, '__WISINYANDEL__'],
+    [/\bChino\s+y\s+Nacho\b/gi, '__CHINONACHO__'],
+    [/\bMau\s+y\s+Ricky\b/gi, '__MAURICKY__'],
+    [/\bCali\s+y\s+El\s+Dandee\b/gi, '__CALIDANDEE__'],
+    [/\bRock\s*(?:&|and|y)\s*Roll\b/gi, '__ROCKROLL__'],
+    [/\bR\s*&\s*B\b/gi, '__RNB__']
+  ];
+  let safe = cleaned;
+  for (const [re, tok] of protectedPairs) safe = safe.replace(re, tok);
+
+  const restore = (s: string) =>
+    s
+      .replace(/__GUNSNROSES__/g, "Guns N' Roses")
+      .replace(/__SIMONGARFUNKEL__/g, 'Simon & Garfunkel')
+      .replace(/__EWF__/g, 'Earth Wind & Fire')
+      .replace(/__WISINYANDEL__/g, 'Wisin y Yandel')
+      .replace(/__CHINONACHO__/g, 'Chino y Nacho')
+      .replace(/__MAURICKY__/g, 'Mau y Ricky')
+      .replace(/__CALIDANDEE__/g, 'Cali y El Dandee')
+      .replace(/__ROCKROLL__/g, 'Rock and Roll')
+      .replace(/__RNB__/g, 'R&B');
+
+  const rawParts = safe
+    .split(/(?:\s*,\s*(?:y\s+|e\s+|con\s+|tambi[eé]n\s+)?|\s+\by\b\s+(?:tambi[eé]n\s+)?|\s+\be\b\s+|\s+\bcon\b\s+|\s+\bm[aá]s\b\s+|\s+\btambi[eé]n\b\s+|\s*[&+/]\s*)/i)
+    .map((p) => restore(p).trim())
+    .filter(Boolean);
+
+  // Si SpeechRecognition omitió comas antes de la "y", separar artistas conocidos pegados
+  const expandedParts = rawParts.flatMap((part) => splitUnpunctuatedArtistsChunk(part));
+
+  const parts = expandedParts
+    .map((p) =>
+      p
+        .replace(/^(?:de|con|a|los|las|el|la)\s+(?=[a-záéíóúñ]{3,}\s+[a-záéíóúñ]{3,})/i, '')
+        .replace(/^(?:algo\s+de|temas\s+de|canciones\s+de|m[uú]sica\s+de)\s+/i, '')
+        .trim()
+    )
+    .filter((p) => {
+      if (p.length < 2 || p.length > 42) return false;
+      const wc = p.split(/\s+/).filter(Boolean).length;
+      if (wc < 1 || wc > 4) return false;
+      if (/^(?:en\s+vivo|oficial|musica|m[uú]sica|canciones|temas|artistas|bandas|tambien|tambi[eé]n|mas|m[aá]s|por\s+favor|gracias)$/i.test(p)) {
+        return false;
+      }
+      return true;
+    });
+
+  const unique: string[] = [];
+  const seenArt = new Set<string>();
+  for (const p of parts) {
+    const k = normSemantic(p);
+    if (!k || seenArt.has(k)) continue;
+    seenArt.add(k);
+    unique.push(p);
+  }
+  return unique.length >= 2 && unique.length <= 5 ? unique : [];
+}
+
 export async function buildAtlasDraftSignal(opts: {
   topic: string;
   style: AtlasSignalStyle;
@@ -2064,75 +2301,9 @@ export async function buildAtlasDraftSignal(opts: {
     }
   }
 
-  // 0B. Detección multi-artista (ej. "hazme una onda de leon gieco, mercedes sosa y fito paez"):
+  // 0B. Detección multi-artista (ej. "hazme una onda de leon gieco, mercedes sosa y fito paez"
+  // o sin comas por voz: "poneme charly garcia spinetta y leon gieco"):
   // buscar cada artista por separado (bóveda ATLAS + YouTube) e intercalarlos en round-robin equilibrado.
-  const extractRequestedMultiArtists = (rawInput: string): string[] => {
-    const cleaned = String(rawInput || '')
-      .replace(/^(?:atlas\s+)?(?:por\s+favor\s+)?(?:haceme|hazme|armame|arm[aá]|creame|cre[aá]|tirame|poneme|pon[eé]|quiero|dame|buscame|busc[aá]|pon)\s+/i, '')
-      .replace(/^(?:una?\s+)?(?:onda|se[ñn]al|lista|playlist|mix|m[uú]sica|temas|canciones|videos)\s+(?:de|con|sobre)\s+/i, '')
-      .replace(/^(?:de|con)\s+/i, '')
-      .replace(/[.!?]+$/g, '')
-      .trim();
-    if (!cleaned || !/(?:,|\s+\by\b\s+|\s+\be\b\s+|\s*&\s*)/i.test(cleaned)) return [];
-    // No activar en noticias, cine, deportes o recetas
-    if (/\b(noticias|diario|resumen|clima|d[oó]lar|econom[ií]a|pel[ií]cula|documental|receta|tutorial|partido|f[uú]tbol)\b/i.test(cleaned)) {
-      return [];
-    }
-    // Proteger dúos/bandas con "y" o "&" en su nombre
-    const protectedPairs: Array<[RegExp, string]> = [
-      [/\bGuns\s+N['’]?\s*Roses\b/gi, '__GUNSNROSES__'],
-      [/\bSimon\s*(?:&|y|and)\s*Garfunkel\b/gi, '__SIMONGARFUNKEL__'],
-      [/\bEarth[\s,]+Wind\s*(?:&|y|and)\s*Fire\b/gi, '__EWF__'],
-      [/\bWisin\s+y\s+Yandel\b/gi, '__WISINYANDEL__'],
-      [/\bChino\s+y\s+Nacho\b/gi, '__CHINONACHO__'],
-      [/\bMau\s+y\s+Ricky\b/gi, '__MAURICKY__'],
-      [/\bCali\s+y\s+El\s+Dandee\b/gi, '__CALIDANDEE__'],
-      [/\bRock\s*(?:&|and|y)\s*Roll\b/gi, '__ROCKROLL__'],
-      [/\bR\s*&\s*B\b/gi, '__RNB__']
-    ];
-    let safe = cleaned;
-    for (const [re, tok] of protectedPairs) safe = safe.replace(re, tok);
-
-    const restore = (s: string) =>
-      s
-        .replace(/__GUNSNROSES__/g, "Guns N' Roses")
-        .replace(/__SIMONGARFUNKEL__/g, 'Simon & Garfunkel')
-        .replace(/__EWF__/g, 'Earth Wind & Fire')
-        .replace(/__WISINYANDEL__/g, 'Wisin y Yandel')
-        .replace(/__CHINONACHO__/g, 'Chino y Nacho')
-        .replace(/__MAURICKY__/g, 'Mau y Ricky')
-        .replace(/__CALIDANDEE__/g, 'Cali y El Dandee')
-        .replace(/__ROCKROLL__/g, 'Rock and Roll')
-        .replace(/__RNB__/g, 'R&B');
-
-    const parts = safe
-      .split(/(?:\s*,\s*(?:y\s+|e\s+)?|\s+\by\b\s+|\s+\be\b\s+|\s*&\s*)/i)
-      .map((p) =>
-        restore(p)
-          .replace(/^(?:de|con|a|los|las|el|la)\s+(?=[a-záéíóúñ]{3,}\s+[a-záéíóúñ]{3,})/i, '')
-          .trim()
-      )
-      .filter((p) => {
-        if (p.length < 3 || p.length > 38) return false;
-        const wc = p.split(/\s+/).filter(Boolean).length;
-        if (wc < 1 || wc > 4) return false;
-        if (/^(?:en\s+vivo|oficial|musica|m[uú]sica|canciones|temas|artistas|bandas|tambien|tambi[eé]n|mas|m[aá]s)$/i.test(p)) {
-          return false;
-        }
-        return true;
-      });
-
-    const unique: string[] = [];
-    const seenArt = new Set<string>();
-    for (const p of parts) {
-      const k = normSemantic(p);
-      if (!k || seenArt.has(k)) continue;
-      seenArt.add(k);
-      unique.push(p);
-    }
-    return unique.length >= 2 && unique.length <= 5 ? unique : [];
-  };
-
   const requestedMultiArtists =
     effectiveStyle !== 'noticias' && effectiveStyle !== 'documental' && effectiveStyle !== 'pelicula'
       ? extractRequestedMultiArtists(rawClean)
@@ -2156,8 +2327,9 @@ export async function buildAtlasDraftSignal(opts: {
         const cleanQueryTerm = artist.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
         const cleanNoAccent = artistNoAccent.replace(/[(),*]/g, ' ').replace(/\s+/g, ' ').trim();
 
-        // 1. Buscar en bóveda ATLAS (Supabase youapp_index) primero
-        if (supabaseUrl && supabaseAnonKey && cleanQueryTerm.length >= 3) {
+        // 1. Buscar en bóveda ATLAS (Supabase youapp_index) sin restringir a tag literal `musica`
+        // (para incluir joyas `musica-oro`, `joya-oculta`, `indice:diamante` y bloquear cine/documentales)
+        if (supabaseUrl && supabaseAnonKey && cleanQueryTerm.length >= 2) {
           try {
             const orParts = [
               `title.ilike.*${cleanQueryTerm}*`,
@@ -2170,9 +2342,8 @@ export async function buildAtlasDraftSignal(opts: {
               select: 'video_id,title,creator_name,thumbnail_url,duration_seconds,views,likes,tags',
               provider: 'eq.youtube',
               embeddable: 'eq.true',
-              tags: 'cs.{musica}',
               or: `(${orParts.join(',')})`,
-              limit: String(perArtistTarget * 4)
+              limit: String(perArtistTarget * 5)
             });
             const r = await fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
               headers: {
@@ -2180,7 +2351,7 @@ export async function buildAtlasDraftSignal(opts: {
                 Authorization: `Bearer ${supabaseAnonKey}`,
                 Accept: 'application/json'
               },
-              signal: AbortSignal.timeout(3500)
+              signal: AbortSignal.timeout(5500)
             });
             if (r.ok) {
               const rows = (await r.json().catch(() => [])) as any[];
@@ -2188,7 +2359,13 @@ export async function buildAtlasDraftSignal(opts: {
                 const vid = String(row?.video_id || '').trim();
                 const title = String(row?.title || '').trim();
                 const ch = String(row?.creator_name || artist).trim();
+                const rowTags: string[] = Array.isArray(row?.tags)
+                  ? row.tags.map((t: unknown) => String(t).toLowerCase())
+                  : [];
+                const dur = Number(row?.duration_seconds || 240);
                 if (!vid || localSeen.has(vid)) continue;
+                if (rowTags.some((t) => NON_MUSIC_MULTI_TAGS.has(t))) continue;
+                if (dur > 720 || (dur > 0 && dur < 60)) continue;
                 if (!isCleanCandidate(vid, title)) continue;
                 if (MUSIC_TV_STUDIO_TALK_RE.test(`${title} ${ch}`) || NEWS_NOTE_NOISE_RE.test(`${title} ${ch}`)) {
                   continue;
@@ -2199,7 +2376,7 @@ export async function buildAtlasDraftSignal(opts: {
                   title: title.slice(0, 115),
                   channelName: ch.slice(0, 60),
                   thumbnailUrl: row?.thumbnail_url || `https://i.ytimg.com/vi/${vid}/hqdefault.jpg`,
-                  durationSec: Number(row?.duration_seconds || 240),
+                  durationSec: dur,
                   viewsCount: Number(row?.views || 0),
                   likesCount: Number(row?.likes || 0),
                   tags: Array.isArray(row?.tags) ? row.tags : [],
@@ -2213,10 +2390,14 @@ export async function buildAtlasDraftSignal(opts: {
           }
         }
 
-        // 2. Completar con YouTube gratis si faltan temas de este artista
+        // 2. Completar con YouTube gratis si faltan temas de este artista (con 2do intento limpio si hizo falta)
         if (artistOut.length < perArtistTarget + 2) {
           try {
-            const ytRows = await searchYouTubeVideos(`${cleanQueryTerm} canciones oficial`, perArtistTarget + 6);
+            let ytRows = await searchYouTubeVideos(`${cleanQueryTerm} canciones oficial`, perArtistTarget + 6);
+            if (ytRows.length < 3) {
+              const ytBackup = await searchYouTubeVideos(`${cleanQueryTerm} musica`, perArtistTarget + 6).catch(() => []);
+              ytRows = [...ytRows, ...ytBackup];
+            }
             for (const v of ytRows) {
               if (!v.videoId || localSeen.has(v.videoId)) continue;
               if (!isCleanCandidate(v.videoId, v.title)) continue;

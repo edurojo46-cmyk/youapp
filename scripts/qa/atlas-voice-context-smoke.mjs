@@ -189,7 +189,34 @@ try {
     true
   );
 
-  console.log(`OK: 43/43 casos reales (ATLAS Voice Context + Emotional DJ 6-Actos + Anti-Cine score=${score.total}/100) PASS`);
+  // 7. Mezcla de 3 artistas por voz (CON y SIN comas como transcribe SpeechRecognition) (6 casos)
+  const builder = await vite.ssrLoadModule('/src/lib/tv/atlasSignalBuilder.ts');
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists('poneme Charly García, Spinetta y León Gieco'),
+    ['Charly García', 'Spinetta', 'León Gieco']
+  );
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists('poneme Charly García Spinetta y León Gieco'),
+    ['Charly García', 'Spinetta', 'León Gieco']
+  );
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists('armame una onda de Soda Stereo Fito Páez y Cerati'),
+    ['Soda Stereo', 'Fito Páez', 'Cerati']
+  );
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists('poneme Sabina con Serrat y Drexler'),
+    ['Sabina', 'Serrat', 'Drexler']
+  );
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists('poneme 3 temas de Tango, Rock y Folklore'),
+    ['Tango', 'Rock', 'Folklore']
+  );
+  assert.deepEqual(
+    builder.extractRequestedMultiArtists("poneme Guns N' Roses"),
+    []
+  );
+
+  console.log(`OK: 49/49 casos reales (ATLAS Voice Context + Emotional DJ + 3-Artistas sin comas score=${score.total}/100) PASS`);
 } finally {
   await vite.close();
 }

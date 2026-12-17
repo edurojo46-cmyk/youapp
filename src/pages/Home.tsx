@@ -111,7 +111,8 @@ import {
 import { loadQuickContacts } from '../lib/tv/quickContactsStore';
 import {
   buildAtlasDraftSignal,
-  convertAtlasDraftToCustomSignal
+  convertAtlasDraftToCustomSignal,
+  extractRequestedMultiArtists
 } from '../lib/tv/atlasSignalBuilder';
 import {
   buildAgeDjMusicSignal,
@@ -1058,6 +1059,33 @@ export default function Home() {
           void speakAtlasConversational(okMsg);
           useSignalStore.getState().setSignal(mixSig as any, { saveToOwn: false });
           navigate(`/misenal1?signal=${encodeURIComponent(mixSig.id)}&autoplay=1`);
+          return;
+        }
+      }
+
+      // MEZCLA DIRECTA DE 2 A 5 ARTISTAS POR VOZ (CON O SIN COMAS: "poneme Charly García Spinetta y León Gieco")
+      // Se ejecuta antes de quickCountOrder / atlas-chat / matchVaultFromSpokenText para que nadie reescriba ni secuestre los 3 artistas.
+      const directMultiArtists = extractRequestedMultiArtists(cleanRaw);
+      if (directMultiArtists.length >= 2) {
+        const prettyList = directMultiArtists.join(', ');
+        setAtlasReplyText(`🎛️ Armando tu mezcla equilibrada de ${prettyList}…`);
+        const multiDraft = await buildAtlasDraftSignal({
+          topic: prettyList,
+          style: 'musica',
+          count: Math.max(12, directMultiArtists.length * 4),
+          bypassCache: true
+        });
+        if (multiDraft && multiDraft.videos?.length) {
+          const multiSig = convertAtlasDraftToCustomSignal(multiDraft, multiDraft.title || `🎛️ ${prettyList}`, {
+            subtitle: `Mezcla equilibrada ATLAS · ${prettyList}`,
+            visibility: 'public'
+          });
+          const okMsg = `Listo, armé tu mezcla de ${prettyList}. ¡Al aire!`;
+          setAtlasReplyText(`🎛️ ${okMsg}`);
+          pushAtlasVoiceTurn('atlas', okMsg);
+          void speakAtlasConversational(okMsg);
+          useSignalStore.getState().setSignal(multiSig as any, { saveToOwn: false });
+          navigate(`/misenal1?signal=${encodeURIComponent(multiSig.id)}&autoplay=1`);
           return;
         }
       }

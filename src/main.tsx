@@ -4,6 +4,10 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App.tsx';
 import './index.css';
 import { checkAndApplyAutomaticUpdate } from './lib/forceUpdate';
+import { installAndroidNativeSpeechPolyfill } from './lib/audio/androidNativeSpeechPolyfill';
+
+// Habilitar reconocimiento de voz nativo Google en la App Android instalada
+installAndroidNativeSpeechPolyfill();
 
 // Ejecutar detector forzoso de actualización de versión
 checkAndApplyAutomaticUpdate();

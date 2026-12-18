@@ -27,12 +27,16 @@ const requiredPermissions = isPlayStoreRelease
       'android.permission.WAKE_LOCK',
       'android.permission.POST_NOTIFICATIONS',
       'android.permission.ACCESS_NETWORK_STATE',
-      'android.permission.ACCESS_WIFI_STATE'
+      'android.permission.ACCESS_WIFI_STATE',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.MODIFY_AUDIO_SETTINGS'
     ]
   : [
       'android.permission.WAKE_LOCK',
       'android.permission.ACCESS_NETWORK_STATE',
       'android.permission.ACCESS_WIFI_STATE',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.MODIFY_AUDIO_SETTINGS',
       'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.USE_EXACT_ALARM',
       'android.permission.POST_NOTIFICATIONS',
@@ -60,7 +64,12 @@ if (!manifest.includes('android.software.leanback')) {
 if (!manifest.includes('android:banner=')) {
   manifest = manifest.replace(
     '<application',
-    '<application\n        android:banner="@mipmap/ic_launcher"'
+    '<application\n        android:banner="@mipmap/ic_launcher"\n        android:hardwareAccelerated="true"'
+  );
+} else if (!manifest.includes('android:hardwareAccelerated=')) {
+  manifest = manifest.replace(
+    '<application',
+    '<application\n        android:hardwareAccelerated="true"'
   );
 }
 if (!manifest.includes('android.intent.category.LEANBACK_LAUNCHER')) {
@@ -276,13 +285,17 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Rational;
+import android.view.View;
 import android.view.WindowManager;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import java.util.ArrayList;
 import androidx.mediarouter.app.MediaRouteChooserDialog;
 import androidx.mediarouter.app.MediaRouteControllerDialog;
 import androidx.mediarouter.media.MediaRouteSelector;
@@ -298,6 +311,7 @@ import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int ALARM_REQ_CODE = 7700;
+    private static final int SPEECH_REQ_CODE = 7710;
     private static final String CAST_NAMESPACE = "urn:x-cast:com.youapptv.wave";
     private String pendingTargetUrl = null;
     private boolean jsBridgeRegistered = false;
@@ -451,6 +465,16 @@ public class MainActivity extends BridgeActivity {
                     }
                 }
             });
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeSpeechRecognition() {
+            return true;
+        }
+
+        @JavascriptInterface
+        public void startSpeechRecognition(String langTag) {
+            runOnUiThread(() -> launchNativeSpeechRecognizer(langTag));
         }
 
         @JavascriptInterface
@@ -696,12 +720,94 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void launchNativeSpeechRecognizer(String langTag) {
+        try {
+            suppressNextPiP = true;
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            String lang = (langTag != null && !langTag.trim().isEmpty()) ? langTag.trim() : "es-AR";
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
+            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Decile a ATLAS qué querés ver o escuchar");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
+            startActivityForResult(intent, SPEECH_REQ_CODE);
+        } catch (Exception e) {
+            dispatchNativeSpeechError("not-allowed");
+        }
+    }
+
+    private void dispatchNativeSpeechResult(String text) {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        final String safe = text != null
+            ? text.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'").replace("\\n", " ").replace("\\r", " ")
+            : "";
+        final String js = "window.dispatchEvent(new CustomEvent('youapp-native-speech-result', { detail: { text: '" + safe + "' } }));";
+        runOnUiThread(() -> {
+            try {
+                if (this.bridge != null && this.bridge.getWebView() != null) {
+                    this.bridge.getWebView().evaluateJavascript(js, null);
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+        });
+    }
+
+    private void dispatchNativeSpeechError(String errorCode) {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        final String safe = errorCode != null ? errorCode.replace("'", "") : "unknown";
+        final String js = "window.dispatchEvent(new CustomEvent('youapp-native-speech-error', { detail: { error: '" + safe + "' } }));";
+        runOnUiThread(() -> {
+            try {
+                if (this.bridge != null && this.bridge.getWebView() != null) {
+                    this.bridge.getWebView().evaluateJavascript(js, null);
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SPEECH_REQ_CODE) {
+            suppressNextPiP = false;
+            if (resultCode == RESULT_OK && data != null) {
+                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (matches != null && !matches.isEmpty() && matches.get(0) != null && !matches.get(0).trim().isEmpty()) {
+                    dispatchNativeSpeechResult(matches.get(0).trim());
+                    return;
+                }
+            }
+            dispatchNativeSpeechError("no-speech");
+        }
+    }
+
     private void setupWebViewBridge() {
         if (jsBridgeRegistered || this.bridge == null || this.bridge.getWebView() == null) return;
         WebView webView = this.bridge.getWebView();
         WebSettings settings = webView.getSettings();
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setSupportMultipleWindows(false);
+        settings.setDomStorageEnabled(true);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
+        // Quitar "; wv)" del User-Agent y habilitar cookies de terceros para evitar pantalla negra en YouTube embed
+        try {
+            String ua = settings.getUserAgentString();
+            if (ua != null && ua.contains("; wv)")) {
+                settings.setUserAgentString(ua.replace("; wv)", ")"));
+            }
+            CookieManager cm = CookieManager.getInstance();
+            cm.setAcceptCookie(true);
+            cm.setAcceptThirdPartyCookies(webView, true);
+        } catch (Exception ignored) {
+            // ignore
+        }
+        try {
+            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null);
+        } catch (Exception ignored) {
+            // ignore
+        }
         webView.addJavascriptInterface(new YouAppNativeBridge(), "YouAppAndroidPiP");
         jsBridgeRegistered = true;
     }

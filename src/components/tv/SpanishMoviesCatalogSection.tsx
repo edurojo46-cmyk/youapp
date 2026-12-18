@@ -137,9 +137,11 @@ export function SpanishMoviesCatalogSection({ onSelectMovie }: SpanishMoviesCata
       const data = await res.json();
       if (signal?.aborted) return;
 
-      const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter(
-        (row) => !isVideoMarkedUnplayable(row.video_id) && isSpanishOrSubtitledFilm(row)
-      );
+      const cleanRows = (Array.isArray(data) ? (data as SpanishMovieRow[]) : []).filter((row) => {
+        const tags = Array.isArray(row.tags) ? row.tags : [];
+        if (tags.includes('cine-spam') || tags.includes('indice:spam')) return false;
+        return !isVideoMarkedUnplayable(row.video_id) && isSpanishOrSubtitledFilm(row);
+      });
       setMovies((prev) => {
         if (!append) return cleanRows;
         const seen = new Set(prev.map((p) => p.video_id));

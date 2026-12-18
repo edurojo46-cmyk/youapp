@@ -2762,11 +2762,11 @@ export default function Home() {
     if (!belowFoldReady) return;
     let cancelled = false;
     const qs = new URLSearchParams({
-      select: 'video_id,provider_content_id,title,creator_name,thumbnail_url,thumbnail,url,duration_text',
+      select: 'video_id,provider_content_id,title,creator_name,thumbnail_url,thumbnail,url,duration_text,tags',
       tags: 'cs.{pelicula-verificada}',
       embeddable: 'eq.true',
       order: 'views.desc.nullslast',
-      limit: '24'
+      limit: '48'
     });
     fetch(`${supabaseUrl}/rest/v1/youapp_index?${qs.toString()}`, {
       headers: {
@@ -2778,6 +2778,11 @@ export default function Home() {
       .then((rows: any[]) => {
         if (cancelled || !Array.isArray(rows)) return;
         const mapped = rows
+          .filter((row) => {
+            const tags = Array.isArray(row.tags) ? row.tags : [];
+            return !tags.includes('cine-spam') && !tags.includes('indice:spam');
+          })
+          .slice(0, 24)
           .map((row) => {
             const vid = String(row.provider_content_id || row.video_id || '').trim();
             if (!vid) return null;

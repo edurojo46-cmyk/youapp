@@ -22,6 +22,21 @@ export interface CastWavePayload {
 let senderLoadPromise: Promise<boolean> | null = null;
 let senderInitialized = false;
 
+export function hasNativeAndroidGoogleCast(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return Boolean((window as any).YouAppAndroidPiP?.hasNativeGoogleCast?.());
+  } catch {
+    return false;
+  }
+}
+
+export function isMobileWebBrowser(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  if (hasNativeAndroidGoogleCast()) return false;
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+}
+
 export function loadGoogleCastSenderSdk(): Promise<boolean> {
   if (typeof window === 'undefined') return Promise.resolve(false);
   const win = window as any;
@@ -93,12 +108,49 @@ export function getActiveGoogleCastSession(): any | null {
   }
 }
 
-export async function requestGoogleCastSession(): Promise<{ ok: boolean; deviceName?: string; error?: string }> {
+export async function requestGoogleCastSession(
+  initialActionPayload?: { action: string; payload: Record<string, unknown> }
+): Promise<{ ok: boolean; deviceName?: string; pendingPicker?: boolean; error?: string }> {
+  // 1) App Android nativa (Google Cast SDK oficial integrado en MainActivity · App ID 05278D52)
+  if (hasNativeAndroidGoogleCast()) {
+    try {
+      const bridge = (window as any).YouAppAndroidPiP;
+      const jsonStr = initialActionPayload
+        ? JSON.stringify({
+            action: initialActionPayload.action,
+            payload: initialActionPayload.payload,
+            ts: Date.now()
+          })
+        : '';
+      const opened = Boolean(bridge.openGoogleCastPicker(jsonStr));
+      if (opened) {
+        const existingDev = String(bridge.getGoogleCastDeviceName?.() || '').trim();
+        return {
+          ok: true,
+          pendingPicker: !existingDev,
+          deviceName: existingDev || undefined
+        };
+      }
+    } catch {
+      // continuar a fallback
+    }
+  }
+
+  // 2) En Chrome del celular (web móvil), Google desactivó el Web Sender SDK (cast_sender.js)
+  if (isMobileWebBrowser()) {
+    return {
+      ok: false,
+      error:
+        'En Chrome del celular Google bloquea Chromecast web. Usá el código de 4 dígitos de youapptv.com/tele o abrí la app Android youapptv para Cast en 1 toque.'
+    };
+  }
+
+  // 3) Chrome / Edge de escritorio (Web Sender SDK oficial · App ID 05278D52)
   const loaded = await loadGoogleCastSenderSdk();
   if (!loaded) {
     return {
       ok: false,
-      error: 'Google Cast requiere Google Chrome o Edge en el mismo Wi-Fi que tu Chromecast / Android TV.'
+      error: 'Google Cast web requiere Google Chrome o Edge en el mismo Wi-Fi que tu Chromecast / Android TV.'
     };
   }
   try {
@@ -120,6 +172,22 @@ export async function requestGoogleCastSession(): Promise<{ ok: boolean; deviceN
 }
 
 export async function sendGoogleCastMessage(action: string, payload: Record<string, unknown> = {}): Promise<boolean> {
+  if (hasNativeAndroidGoogleCast()) {
+    try {
+      const bridge = (window as any).YouAppAndroidPiP;
+      return Boolean(
+        bridge.sendGoogleCastMessage(
+          JSON.stringify({
+            action,
+            payload,
+            ts: Date.now()
+          })
+        )
+      );
+    } catch {
+      return false;
+    }
+  }
   const session = getActiveGoogleCastSession();
   if (!session) return false;
   try {
@@ -135,6 +203,14 @@ export async function sendGoogleCastMessage(action: string, payload: Record<stri
 }
 
 export function endGoogleCastSession(): void {
+  if (hasNativeAndroidGoogleCast()) {
+    try {
+      (window as any).YouAppAndroidPiP.endGoogleCastSession();
+    } catch {
+      // ignore
+    }
+    return;
+  }
   try {
     const session = getActiveGoogleCastSession();
     if (session) session.endSession(true);

@@ -1314,13 +1314,22 @@ export default function MiSenal1() {
   }, []);
 
   useEffect(() => {
-    if (isCastOpen) {
-      void loadGoogleCastSenderSdk();
-    }
-  }, [isCastOpen]);
+    // Precargar Google Cast Web Sender SDK en PC para apertura instantánea en 0 ms al tocar Cast
+    void loadGoogleCastSenderSdk();
+    const onNativeCastState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ connected?: boolean; deviceName?: string }>).detail;
+      if (detail?.connected) {
+        const name = detail.deviceName || 'Tu TV Chromecast';
+        setGoogleCastDeviceName(name);
+        setCuratedToast(`📺 Transmitiendo tu Onda en ${name}`);
+      } else {
+        setGoogleCastDeviceName(null);
+      }
+    };
+    window.addEventListener('youapp-native-cast-state', onNativeCastState);
+    return () => window.removeEventListener('youapp-native-cast-state', onNativeCastState);
+  }, []);
 
-  const isChromePresentationSupported =
-    typeof window !== 'undefined' && 'PresentationRequest' in window;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -1352,26 +1361,42 @@ export default function MiSenal1() {
 
   const handleChromeNativeCast = async () => {
     setIsCastOpen(false);
-    // 1. Intentar Google Cast SDK oficial (App ID 05278D52 -> abre youapptv.com/tele directo en Chromecast / Google TV)
-    const castRes = await requestGoogleCastSession();
+    const waveTracks = (activeSignal?.schedule || [])
+      .filter((b) => !isWaveThoughtBlock(b))
+      .map((b) => {
+        const ci = b.contentItem as any;
+        return {
+          videoId: ci?.providerId || ci?.id || '',
+          title: b.contentItem?.title || 'Video',
+          channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
+        };
+      })
+      .filter((t) => Boolean(t.videoId));
+    const currentVid = currentBlock
+      ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
+      : '';
+    const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+    const initialWavePayload =
+      waveTracks.length > 0
+        ? {
+            action: 'LOAD_WAVE',
+            payload: {
+              signalName: activeSignal?.name || 'Mi Señal',
+              tracks: waveTracks,
+              startIndex
+            }
+          }
+        : undefined;
+
+    // 1. Google Cast SDK oficial (Android nativo o Chrome/Edge escritorio · App ID 05278D52 -> youapptv.com/tele)
+    const castRes = await requestGoogleCastSession(initialWavePayload);
     if (castRes.ok) {
+      if (castRes.pendingPicker) {
+        // El selector nativo de Android ya se abrió y enviará LOAD_WAVE al elegir la TV
+        return;
+      }
       setGoogleCastDeviceName(castRes.deviceName || 'Chromecast TV');
       setCuratedToast(`📺 Transmitiendo tu Onda en ${castRes.deviceName || 'Chromecast TV'}`);
-      const waveTracks = (activeSignal?.schedule || [])
-        .filter((b) => !isWaveThoughtBlock(b))
-        .map((b) => {
-          const ci = b.contentItem as any;
-          return {
-            videoId: ci?.providerId || ci?.id || '',
-            title: b.contentItem?.title || 'Video',
-            channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
-          };
-        })
-        .filter((t) => Boolean(t.videoId));
-      const currentVid = currentBlock
-        ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
-        : '';
-      const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
       if (waveTracks.length > 0) {
         window.setTimeout(() => {
           void sendGoogleCastMessage('LOAD_WAVE', {
@@ -1385,25 +1410,10 @@ export default function MiSenal1() {
     }
     if (castRes.error === 'cancelled') return;
 
-    // 2. Respaldo PresentationRequest nativo de Chrome si no cargó el SDK de Cast
-    if (!isChromePresentationSupported) {
-      setCuratedToast(castRes.error || 'El selector Google Cast requiere Google Chrome o Edge en el mismo Wi-Fi.');
-      return;
-    }
-    try {
-      const PresentationReq = (window as unknown as {
-        PresentationRequest: new (urls: string[]) => { start: () => Promise<unknown> };
-      }).PresentationRequest;
-      const targetUrl =
-        typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com/misenal1';
-      const request = new PresentationReq([targetUrl]);
-      await request.start();
-      setCuratedToast('Conectado al dispositivo desde Chrome.');
-    } catch (err: any) {
-      const name = err?.name || '';
-      if (name === 'NotAllowedError' || name === 'AbortError') return;
-      setCuratedToast(castRes.error || 'No se encontraron Chromecast o Smart TVs activos en tu Wi-Fi.');
-    }
+    // 2. En móvil web no disparar PresentationRequest genérico (Chrome abre página de ayuda de Google)
+    setCuratedToast(
+      castRes.error || 'No se encontraron Chromecast o Smart TVs activos en tu Wi-Fi.'
+    );
   };
 
   const connectCastToCode = (rawCode: string) => {

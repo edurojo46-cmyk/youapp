@@ -12,6 +12,7 @@ import path from 'node:path';
 const manifestPath = path.resolve('android/app/src/main/AndroidManifest.xml');
 const mainActivityPath = path.resolve('android/app/src/main/java/com/youapptv/app/MainActivity.java');
 const alarmReceiverPath = path.resolve('android/app/src/main/java/com/youapptv/app/YouAppAlarmReceiver.java');
+const castOptionsProviderPath = path.resolve('android/app/src/main/java/com/youapptv/app/YouAppCastOptionsProvider.java');
 
 if (!fs.existsSync(manifestPath)) {
   throw new Error(`No se encontró ${manifestPath}`);
@@ -22,9 +23,16 @@ let manifest = fs.readFileSync(manifestPath, 'utf8');
 // 0. Permisos nativos para Despertador (en build Play Store omitimos permisos restringidos USE_EXACT_ALARM / USE_FULL_SCREEN_INTENT)
 const isPlayStoreRelease = process.env.PLAY_STORE_RELEASE === '1';
 const requiredPermissions = isPlayStoreRelease
-  ? ['android.permission.WAKE_LOCK', 'android.permission.POST_NOTIFICATIONS']
+  ? [
+      'android.permission.WAKE_LOCK',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.ACCESS_WIFI_STATE'
+    ]
   : [
       'android.permission.WAKE_LOCK',
+      'android.permission.ACCESS_NETWORK_STATE',
+      'android.permission.ACCESS_WIFI_STATE',
       'android.permission.SCHEDULE_EXACT_ALARM',
       'android.permission.USE_EXACT_ALARM',
       'android.permission.POST_NOTIFICATIONS',
@@ -102,13 +110,22 @@ if (!manifest.includes('android.intent.action.SEND')) {
   manifest = manifest.replace('</activity>', shareFilter);
 }
 
-// 4. Registrar YouAppAlarmReceiver para despertar el dispositivo cuando suena la alarma
+// 4. Registrar YouAppAlarmReceiver y Google Cast OptionsProvider (App ID 05278D52)
 if (!manifest.includes('YouAppAlarmReceiver')) {
   manifest = manifest.replace(
     '</application>',
     `        <receiver
             android:name=".YouAppAlarmReceiver"
             android:exported="false" />
+    </application>`
+  );
+}
+if (!manifest.includes('OPTIONS_PROVIDER_CLASS_NAME')) {
+  manifest = manifest.replace(
+    '</application>',
+    `        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.youapptv.app.YouAppCastOptionsProvider" />
     </application>`
   );
 }
@@ -216,6 +233,34 @@ fs.mkdirSync(path.dirname(alarmReceiverPath), { recursive: true });
 fs.writeFileSync(alarmReceiverPath, alarmReceiverJava, 'utf8');
 console.log('[patch-android-pip] YouAppAlarmReceiver.java creado.');
 
+// 5B. Escribir YouAppCastOptionsProvider.java (Google Cast SDK oficial · App ID 05278D52 -> https://youapptv.com/tele)
+const castOptionsProviderJava = `package com.youapptv.app;
+
+import android.content.Context;
+import com.google.android.gms.cast.framework.CastOptions;
+import com.google.android.gms.cast.framework.OptionsProvider;
+import com.google.android.gms.cast.framework.SessionProvider;
+import java.util.List;
+
+public class YouAppCastOptionsProvider implements OptionsProvider {
+    public static final String RECEIVER_APP_ID = "05278D52";
+
+    @Override
+    public CastOptions getCastOptions(Context context) {
+        return new CastOptions.Builder()
+            .setReceiverApplicationId(RECEIVER_APP_ID)
+            .build();
+    }
+
+    @Override
+    public List<SessionProvider> getAdditionalSessionProviders(Context context) {
+        return null;
+    }
+}
+`;
+fs.writeFileSync(castOptionsProviderPath, castOptionsProviderJava, 'utf8');
+console.log('[patch-android-pip] YouAppCastOptionsProvider.java creado (App ID 05278D52).');
+
 // 6. Escribir MainActivity.java con PiP 16:9, Share, Cast, TextToSpeech nativo HD y AlarmManager
 const mainActivityJava = `package com.youapptv.app;
 
@@ -238,18 +283,73 @@ import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
+import androidx.mediarouter.app.MediaRouteChooserDialog;
+import androidx.mediarouter.app.MediaRouteControllerDialog;
+import androidx.mediarouter.media.MediaRouteSelector;
 import com.getcapacitor.BridgeActivity;
+import com.google.android.gms.cast.CastDevice;
+import com.google.android.gms.cast.framework.CastContext;
+import com.google.android.gms.cast.framework.CastSession;
+import com.google.android.gms.cast.framework.SessionManager;
+import com.google.android.gms.cast.framework.SessionManagerListener;
 import java.util.Calendar;
 import java.util.Locale;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int ALARM_REQ_CODE = 7700;
+    private static final String CAST_NAMESPACE = "urn:x-cast:com.youapptv.wave";
     private String pendingTargetUrl = null;
     private boolean jsBridgeRegistered = false;
     private boolean suppressNextPiP = false;
     private TextToSpeech nativeTts = null;
     private boolean ttsReady = false;
+    private CastContext castContext = null;
+    private CastSession activeCastSession = null;
+    private String pendingCastPayloadJson = null;
+
+    private final SessionManagerListener<CastSession> castSessionListener = new SessionManagerListener<CastSession>() {
+        @Override
+        public void onSessionStarting(CastSession session) {}
+
+        @Override
+        public void onSessionStarted(CastSession session, String sessionId) {
+            activeCastSession = session;
+            notifyCastStateToWeb(true, getCastDeviceName(session));
+            flushPendingCastPayload(session);
+        }
+
+        @Override
+        public void onSessionStartFailed(CastSession session, int error) {
+            activeCastSession = null;
+            notifyCastStateToWeb(false, "");
+        }
+
+        @Override
+        public void onSessionEnding(CastSession session) {}
+
+        @Override
+        public void onSessionEnded(CastSession session, int error) {
+            activeCastSession = null;
+            notifyCastStateToWeb(false, "");
+        }
+
+        @Override
+        public void onSessionResuming(CastSession session, String sessionId) {}
+
+        @Override
+        public void onSessionResumed(CastSession session, boolean wasSuspended) {
+            activeCastSession = session;
+            notifyCastStateToWeb(true, getCastDeviceName(session));
+            flushPendingCastPayload(session);
+        }
+
+        @Override
+        public void onSessionResumeFailed(CastSession session, int error) {}
+
+        @Override
+        public void onSessionSuspended(CastSession session, int reason) {}
+    };
 
     public class YouAppNativeBridge {
         @JavascriptInterface
@@ -281,6 +381,59 @@ public class MainActivity extends BridgeActivity {
                 Intent chooser = Intent.createChooser(sendIntent, title != null && !title.trim().isEmpty() ? title : "Compartir");
                 suppressNextPiP = true;
                 startActivity(chooser);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean hasNativeGoogleCast() {
+            return castContext != null;
+        }
+
+        @JavascriptInterface
+        public String getGoogleCastDeviceName() {
+            return getCastDeviceName(activeCastSession);
+        }
+
+        @JavascriptInterface
+        public boolean openGoogleCastPicker(String pendingPayloadJson) {
+            if (castContext == null) return false;
+            if (pendingPayloadJson != null && !pendingPayloadJson.trim().isEmpty()) {
+                pendingCastPayloadJson = pendingPayloadJson;
+            }
+            runOnUiThread(() -> showNativeCastDialog());
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean sendGoogleCastMessage(String jsonMessage) {
+            if (jsonMessage == null || jsonMessage.trim().isEmpty()) return false;
+            if (activeCastSession == null || !activeCastSession.isConnected()) {
+                pendingCastPayloadJson = jsonMessage;
+                return false;
+            }
+            runOnUiThread(() -> {
+                try {
+                    if (activeCastSession != null && activeCastSession.isConnected()) {
+                        activeCastSession.sendMessage(CAST_NAMESPACE, jsonMessage);
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            });
+            return true;
+        }
+
+        @JavascriptInterface
+        public void endGoogleCastSession() {
+            runOnUiThread(() -> {
+                try {
+                    if (castContext != null) {
+                        SessionManager sm = castContext.getSessionManager();
+                        if (sm != null) sm.endCurrentSession(true);
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
             });
         }
 
@@ -335,6 +488,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        initNativeGoogleCast();
         initNativeTts();
         setupWebViewBridge();
         captureIncomingIntent(getIntent());
@@ -564,10 +718,124 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    private void initNativeGoogleCast() {
+        try {
+            castContext = CastContext.getSharedInstance(this);
+            if (castContext != null) {
+                activeCastSession = castContext.getSessionManager().getCurrentCastSession();
+            }
+        } catch (Exception ignored) {
+            castContext = null;
+        }
+    }
+
+    private String getCastDeviceName(CastSession session) {
+        try {
+            if (session != null && session.isConnected()) {
+                CastDevice dev = session.getCastDevice();
+                if (dev != null && dev.getFriendlyName() != null) {
+                    return dev.getFriendlyName();
+                }
+                return "Tu TV Chromecast";
+            }
+        } catch (Exception ignored) {
+            // ignore
+        }
+        return "";
+    }
+
+    private void showNativeCastDialog() {
+        try {
+            if (castContext == null) return;
+            CastSession current = castContext.getSessionManager().getCurrentCastSession();
+            if (current != null && current.isConnected()) {
+                activeCastSession = current;
+                if (pendingCastPayloadJson != null) {
+                    flushPendingCastPayload(current);
+                }
+                MediaRouteControllerDialog controllerDialog = new MediaRouteControllerDialog(this);
+                controllerDialog.show();
+                return;
+            }
+            MediaRouteSelector selector = castContext.getMergedSelector();
+            if (selector == null) return;
+            MediaRouteChooserDialog chooserDialog = new MediaRouteChooserDialog(this);
+            chooserDialog.setRouteSelector(selector);
+            chooserDialog.show();
+        } catch (Exception ignored) {
+            // Fallback a ajustes de Cast del sistema si el diálogo falla
+            try {
+                startActivity(new Intent(Settings.ACTION_CAST_SETTINGS));
+            } catch (Exception ignored2) {
+                // ignore
+            }
+        }
+    }
+
+    private void flushPendingCastPayload(CastSession session) {
+        if (session == null || !session.isConnected() || pendingCastPayloadJson == null) return;
+        final String payload = pendingCastPayloadJson;
+        pendingCastPayloadJson = null;
+        if (this.bridge != null && this.bridge.getWebView() != null) {
+            this.bridge.getWebView().postDelayed(() -> {
+                try {
+                    if (session.isConnected()) {
+                        session.sendMessage(CAST_NAMESPACE, payload);
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            }, 1400);
+        } else {
+            try {
+                session.sendMessage(CAST_NAMESPACE, payload);
+            } catch (Exception ignored) {
+                // ignore
+            }
+        }
+    }
+
+    private void notifyCastStateToWeb(boolean connected, String deviceName) {
+        if (this.bridge == null || this.bridge.getWebView() == null) return;
+        final String safeName = deviceName != null ? deviceName.replace("\\\\", "\\\\\\\\").replace("'", "\\\\'") : "";
+        final String js = "window.dispatchEvent(new CustomEvent('youapp-native-cast-state', { detail: { connected: "
+            + (connected ? "true" : "false")
+            + ", deviceName: '" + safeName + "' } }));";
+        runOnUiThread(() -> {
+            try {
+                if (this.bridge != null && this.bridge.getWebView() != null) {
+                    this.bridge.getWebView().evaluateJavascript(js, null);
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+        });
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         suppressNextPiP = false;
+        try {
+            if (castContext != null) {
+                castContext.getSessionManager().addSessionManagerListener(castSessionListener, CastSession.class);
+                activeCastSession = castContext.getSessionManager().getCurrentCastSession();
+            }
+        } catch (Exception ignored) {
+            // ignore
+        }
+    }
+
+    @Override
+    public void onPause() {
+        try {
+            if (castContext != null) {
+                castContext.getSessionManager().removeSessionManagerListener(castSessionListener, CastSession.class);
+            }
+        } catch (Exception ignored) {
+            // ignore
+        }
+        super.onPause();
     }
 
     @Override
@@ -676,5 +944,14 @@ if (fs.existsSync(appBuildGradlePath)) {
     gradle = gradle.replace(/    buildTypes\s*\{\s*release\s*\{/, signingBlock);
     console.log(`[patch-android-pip] Firma Release (.aab) configurada (versionCode=${vCode}, versionName=${vName}).`);
   }
+  // Inyectar Google Cast SDK oficial + MediaRouter en dependencies de android/app/build.gradle
+  if (!gradle.includes('play-services-cast-framework')) {
+    gradle = gradle.replace(
+      /dependencies\s*\{/,
+      `dependencies {\n    implementation 'com.google.android.gms:play-services-cast-framework:21.5.0'\n    implementation 'androidx.mediarouter:mediarouter:1.7.0'`
+    );
+    console.log('[patch-android-pip] Dependencias Google Cast SDK + MediaRouter agregadas a app/build.gradle.');
+  }
+
   fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');
 }

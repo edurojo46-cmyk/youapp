@@ -659,12 +659,10 @@ if (fs.existsSync(appBuildGradlePath)) {
             keyPassword System.getenv("ANDROID_KEY_PASSWORD")
         }
     }
-    buildTypes {`;
-    gradle = gradle.replace('    buildTypes {', signingBlock);
-    gradle = gradle.replace(
-      /release\s*\{/,
-      `release {\n            signingConfig signingConfigs.release`
-    );
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release`;
+    gradle = gradle.replace(/    buildTypes\s*\{\s*release\s*\{/, signingBlock);
     console.log(`[patch-android-pip] Firma Release (.aab) configurada (versionCode=${vCode}, versionName=${vName}).`);
   }
   fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');

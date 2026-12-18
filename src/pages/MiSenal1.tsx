@@ -1334,53 +1334,6 @@ export default function MiSenal1() {
     return () => window.removeEventListener('youapp-native-cast-state', onNativeCastState);
   }, []);
 
-  // Sincronización automática estilo YouTube: si el celular cambia de video o señal estando conectado a la TV,
-  // actualiza la TV al instante y pausa el audio local en el teléfono para no duplicar sonido.
-  useEffect(() => {
-    if (!googleCastDeviceName && !connectedCastCode) {
-      lastSyncedCastKeyRef.current = '';
-      return;
-    }
-    const waveTracks = (activeSignal?.schedule || [])
-      .filter((b) => !isWaveThoughtBlock(b))
-      .map((b) => {
-        const ci = b.contentItem as any;
-        return {
-          videoId: ci?.providerId || ci?.id || '',
-          title: b.contentItem?.title || 'Video',
-          channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
-        };
-      })
-      .filter((t) => Boolean(t.videoId));
-    if (waveTracks.length === 0) return;
-
-    const currentVid = currentBlock
-      ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
-      : '';
-    const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
-    const syncKey = `${googleCastDeviceName || connectedCastCode}|${activeSignal?.id || ''}|${currentVid}|${waveTracks.length}`;
-    if (lastSyncedCastKeyRef.current === syncKey) return;
-    lastSyncedCastKeyRef.current = syncKey;
-
-    try {
-      void playerRef.current?.pause();
-    } catch {
-      // ignore
-    }
-
-    const payload = {
-      signalName: activeSignal?.name || 'Mi Señal',
-      tracks: waveTracks,
-      startIndex
-    };
-    if (googleCastDeviceName) {
-      void sendGoogleCastMessage('LOAD_WAVE', payload);
-    } else if (connectedCastCode && castSenderBridgeRef.current) {
-      castSenderBridgeRef.current.sendAction('LOAD_WAVE', payload);
-    }
-  }, [googleCastDeviceName, connectedCastCode, activeSignal?.id, activeSignal?.name, activeSignal?.schedule, currentBlock]);
-
-
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isStageExpanded) {
@@ -1972,6 +1925,52 @@ export default function MiSenal1() {
   const [extendingInfiniteRadio, setExtendingInfiniteRadio] = useState<boolean>(false);
   const infiniteExtendingRef = useRef<boolean>(false);
   const currentBlock = activeSignal?.schedule[currentBlockIndex] || null;
+
+  // Sincronización automática estilo YouTube: si el celular cambia de video o señal estando conectado a la TV,
+  // actualiza la TV al instante y pausa el audio local en el teléfono para no duplicar sonido.
+  useEffect(() => {
+    if (!googleCastDeviceName && !connectedCastCode) {
+      lastSyncedCastKeyRef.current = '';
+      return;
+    }
+    const waveTracks = (activeSignal?.schedule || [])
+      .filter((b) => !isWaveThoughtBlock(b))
+      .map((b) => {
+        const ci = b.contentItem as any;
+        return {
+          videoId: ci?.providerId || ci?.id || '',
+          title: b.contentItem?.title || 'Video',
+          channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
+        };
+      })
+      .filter((t) => Boolean(t.videoId));
+    if (waveTracks.length === 0) return;
+
+    const currentVid = currentBlock
+      ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
+      : '';
+    const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+    const syncKey = `${googleCastDeviceName || connectedCastCode}|${activeSignal?.id || ''}|${currentVid}|${waveTracks.length}`;
+    if (lastSyncedCastKeyRef.current === syncKey) return;
+    lastSyncedCastKeyRef.current = syncKey;
+
+    try {
+      void playerRef.current?.pause();
+    } catch {
+      // ignore
+    }
+
+    const payload = {
+      signalName: activeSignal?.name || 'Mi Señal',
+      tracks: waveTracks,
+      startIndex
+    };
+    if (googleCastDeviceName) {
+      void sendGoogleCastMessage('LOAD_WAVE', payload);
+    } else if (connectedCastCode && castSenderBridgeRef.current) {
+      castSenderBridgeRef.current.sendAction('LOAD_WAVE', payload);
+    }
+  }, [googleCastDeviceName, connectedCastCode, activeSignal?.id, activeSignal?.name, activeSignal?.schedule, currentBlock]);
 
   // Modo Studio unificado (0 IA): detecta automáticamente Vinilo (música) o TV Retro (cine/documental/noticias/TV)
   const studioAutoKind: 'vinyl' | 'tv' = useMemo(() => {

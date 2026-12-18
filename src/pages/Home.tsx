@@ -402,7 +402,7 @@ export default function Home() {
     try {
       const route = resolveAtlasUnifiedRoute('música diamante', { context: 'home' });
       if (route.kind === 'exact_vault') {
-        const vaultSignal = await buildCuratedVaultSignal(route.vault);
+        const vaultSignal = await buildCuratedVaultSignal(route.vault).catch(() => null);
         if (vaultSignal && vaultSignal.schedule?.length) {
           useSignalStore.getState().setSignal(vaultSignal, { saveToOwn: false });
           void speakPiperHostLine(
@@ -418,7 +418,27 @@ export default function Home() {
           return;
         }
       }
-      await handleLaunchHiddenGems('diamante');
+      const gemRes = await buildExquisiteHiddenGemsSignal(12, 'diamante').catch(() => null);
+      if (gemRes && gemRes.signal && gemRes.signal.schedule?.length) {
+        useSignalStore.getState().setSignal(gemRes.signal, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(gemRes.signal.id)}&autoplay=1`);
+        return;
+      }
+      // Respaldo anti-caídas si Supabase está reiniciando o lento: arranca igual vía YouTube/catálogo local
+      const fallbackDraft = await buildAtlasDraftSignal({
+        topic: 'grandes clasicos musica rock pop tango',
+        style: 'musica',
+        count: 12,
+        bypassCache: true
+      }).catch(() => null);
+      if (fallbackDraft && fallbackDraft.videos?.length) {
+        const fallbackSig = convertAtlasDraftToCustomSignal(fallbackDraft, '💎 Onda Diamante ATLAS', {
+          subtitle: 'Selección musical en vivo · ATLAS DJ',
+          visibility: 'public'
+        });
+        useSignalStore.getState().setSignal(fallbackSig, { saveToOwn: false });
+        navigate(`/misenal1?signal=${encodeURIComponent(fallbackSig.id)}&autoplay=1`);
+      }
     } catch {
       // silent
     } finally {

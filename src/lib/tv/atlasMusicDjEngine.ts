@@ -1903,7 +1903,8 @@ async function fetchPublicVaultRows(params: {
         Accept: 'application/json',
         Range: `${params.rangeFrom}-${params.rangeTo}`,
         'Range-Unit': 'items'
-      }
+      },
+      signal: AbortSignal.timeout(5500)
     });
     if (!res.ok) return [];
     const data = await res.json();

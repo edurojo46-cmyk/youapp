@@ -94,13 +94,29 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/youapptv-upload.jks"
-            keytool -list -keystore "$RUNNER_TEMP/youapptv-upload.jks" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null
+            RAW_P12="$RUNNER_TEMP/raw.p12"
+            FINAL_JKS="$RUNNER_TEMP/youapptv-upload.jks"
+            CLEAN_PASS="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+            CLEAN_ALIAS="$(printf '%s' "$ANDROID_KEY_ALIAS" | tr -d '\r\n ')"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RAW_P12"
+            if keytool -list -keystore "$RAW_P12" -storetype PKCS12 -storepass "$CLEAN_PASS" >/dev/null 2>&1; then
+              cp "$RAW_P12" "$FINAL_JKS"
+              echo "✅ Keystore PKCS12 leído directo por Java 21."
+            else
+              echo "🔄 Re-empaquetando PKCS12 OpenSSL 3 -> formato compatible Java 21..."
+              openssl pkcs12 -in "$RAW_P12" -nodes -passin "pass:$CLEAN_PASS" -out "$RUNNER_TEMP/key_cert.pem"
+              openssl pkcs12 -export -in "$RUNNER_TEMP/key_cert.pem" -inkey "$RUNNER_TEMP/key_cert.pem" \
+                -name "$CLEAN_ALIAS" -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 \
+                -passout "pass:$CLEAN_PASS" -out "$FINAL_JKS"
+              rm -f "$RUNNER_TEMP/key_cert.pem"
+              keytool -list -keystore "$FINAL_JKS" -storetype PKCS12 -storepass "$CLEAN_PASS" | head -n 5
+              echo "✅ Keystore re-empaquetado y verificado con Java 21."
+            fi
             echo "has_keystore=true" >> "$GITHUB_OUTPUT"
-            echo "keystore_path=$RUNNER_TEMP/youapptv-upload.jks" >> "$GITHUB_OUTPUT"
-            echo "✅ Keystore PKCS12 verificado con Java 21 keytool."
+            echo "keystore_path=$FINAL_JKS" >> "$GITHUB_OUTPUT"
           else
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
             echo "ℹ️ Falta secret ANDROID_KEYSTORE_BASE64; se omite firma Release hasta cargar Secrets."

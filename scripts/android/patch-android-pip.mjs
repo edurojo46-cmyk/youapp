@@ -636,11 +636,22 @@ if (fs.existsSync(officialIconSrc) && fs.existsSync(resDir)) {
   console.log(`[patch-android-pip] Ícono oficial aplicado en ${replaced} recursos mipmap.`);
 }
 
-// 8. Configurar versionCode/versionName y firma Release (.aab para Google Play Store) si existe keystore
+// 8. Actualizar SDKs en android/variables.gradle (Google Play exige minSdkVersion >= 24 y targetSdkVersion >= 35)
+const variablesGradlePath = path.resolve('android/variables.gradle');
+if (fs.existsSync(variablesGradlePath)) {
+  let vars = fs.readFileSync(variablesGradlePath, 'utf8');
+  vars = vars.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 24');
+  vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 35');
+  vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 35');
+  fs.writeFileSync(variablesGradlePath, vars, 'utf8');
+  console.log('[patch-android-pip] android/variables.gradle actualizado: minSdk=24, compileSdk=35, targetSdk=35.');
+}
+
+// 9. Configurar versionCode/versionName y firma Release (.aab para Google Play Store) si existe keystore
 const appBuildGradlePath = path.resolve('android/app/build.gradle');
 if (fs.existsSync(appBuildGradlePath)) {
   let gradle = fs.readFileSync(appBuildGradlePath, 'utf8');
-  const vCode = Number(process.env.ANDROID_VERSION_CODE || 10);
+  const vCode = Number(process.env.ANDROID_VERSION_CODE || 11);
   const vName = String(process.env.ANDROID_VERSION_NAME || '1.0.0').replace(/"/g, '');
   gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${vCode}`);
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${vName}"`);

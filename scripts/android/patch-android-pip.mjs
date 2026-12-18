@@ -636,15 +636,15 @@ if (fs.existsSync(officialIconSrc) && fs.existsSync(resDir)) {
   console.log(`[patch-android-pip] Ícono oficial aplicado en ${replaced} recursos mipmap.`);
 }
 
-// 8. Actualizar SDKs en android/variables.gradle (Google Play exige minSdkVersion >= 24 y targetSdkVersion >= 35)
+// 8. Actualizar SDKs en android/variables.gradle (Google Play exige minSdkVersion >= 24 y targetSdkVersion >= 36)
 const variablesGradlePath = path.resolve('android/variables.gradle');
 if (fs.existsSync(variablesGradlePath)) {
   let vars = fs.readFileSync(variablesGradlePath, 'utf8');
   vars = vars.replace(/minSdkVersion\s*=\s*\d+/, 'minSdkVersion = 24');
-  vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 35');
-  vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 35');
+  vars = vars.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 36');
+  vars = vars.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 36');
   fs.writeFileSync(variablesGradlePath, vars, 'utf8');
-  console.log('[patch-android-pip] android/variables.gradle actualizado: minSdk=24, compileSdk=35, targetSdk=35.');
+  console.log('[patch-android-pip] android/variables.gradle actualizado: minSdk=24, compileSdk=36, targetSdk=36.');
 }
 
 // 9. Configurar versionCode/versionName y firma Release (.aab para Google Play Store) si existe keystore

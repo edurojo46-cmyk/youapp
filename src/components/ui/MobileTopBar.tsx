@@ -30,6 +30,7 @@ const HIDDEN_PREFIXES = [
   '/pip-frame',
   '/antena/',
   '/remote',
+  '/tele',
   '/tools/',
   '/timeline-pilot',
   '/motion-voice'
@@ -37,6 +38,8 @@ const HIDDEN_PREFIXES = [
 
 const DRAWER_LINKS = [
   { label: 'Inicio', path: '/', icon: Home },
+  { label: 'Modo TV Living', path: '/tele', icon: Tv },
+  { label: 'YOU Remote', path: '/remote', icon: Smartphone },
   { label: 'Señales', path: '/senales', icon: Radio },
   { label: 'MiTV', path: '/mitv', icon: Tv },
   { label: 'Cine', path: '/cine', icon: Clapperboard },
@@ -47,7 +50,6 @@ const DRAWER_LINKS = [
   { label: 'Mis Listas', path: '/my-lists', icon: Bookmark },
   { label: 'Mi Algoritmo', path: '/my-algorithm', icon: Sparkles },
   ...(SHOW_CREATOR_REPEATERS_UI ? [{ label: 'Repetidoras', path: '/repetidoras', icon: Share2 }] : []),
-  { label: 'YOU Remote', path: '/remote', icon: Smartphone },
   { label: 'Mi Perfil', path: '/perfil', icon: User }
 ];
 

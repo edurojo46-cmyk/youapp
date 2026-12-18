@@ -42,7 +42,8 @@ export type CineGeneroId =
   | 'western'
   | 'ciencia-ficcion'
   | 'accion'
-  | 'documental';
+  | 'documental'
+  | 'cortos';
 
 export const CINE_EPOCAS: Array<{ id: CineEpocaId; label: string; years: string; emoji: string }> = [
   { id: 'all', label: 'Todas las épocas', years: 'Mix curado', emoji: '🎬' },
@@ -62,7 +63,8 @@ export const CINE_GENEROS: Array<{ id: CineGeneroId; label: string; emoji: strin
   { id: 'terror', label: 'Terror', emoji: '👻' },
   { id: 'ciencia-ficcion', label: 'Ciencia Ficción', emoji: '🚀' },
   { id: 'accion', label: 'Acción', emoji: '🔥' },
-  { id: 'documental', label: 'Documental', emoji: '🌍' }
+  { id: 'documental', label: 'Documental', emoji: '🌍' },
+  { id: 'cortos', label: 'Cortometrajes', emoji: '⏱️' }
 ];
 
 export interface CineOroFilterOptions {
@@ -147,6 +149,8 @@ export function parseCineVoiceIntent(rawText: string): CineOroFilterOptions | nu
     genero = 'accion';
   } else if (/\b(documental|documentales)\b/.test(low)) {
     genero = 'documental';
+  } else if (/\b(corto|cortos|cortometraje|cortometrajes|omeleto)\b/.test(low)) {
+    genero = 'cortos';
   } else if (/\b(drama|dramatica|dramaticas|emotiva)\b/.test(low)) {
     genero = 'drama';
   }
@@ -162,7 +166,7 @@ export function parseCineVoiceIntent(rawText: string): CineOroFilterOptions | nu
     'vieja', 'viejas', 'viejo', 'viejos', 'antigua', 'antiguas', 'blanco', 'y', 'negro', 'noir',
     'suspenso', 'thriller', 'misterio', 'intriga', 'policial', 'comedia', 'comica', 'humor', 'divertida',
     'terror', 'miedo', 'horror', 'western', 'vaqueros', 'oeste', 'ciencia', 'ficcion', 'scifi', 'sci', 'fi',
-    'accion', 'aventura', 'guerra', 'documental', 'documentales', 'drama', 'dramatica', 'anos', '40', '50', '60', '70', '80', '90', '2000', '2024', '2025', '2026'
+    'accion', 'aventura', 'guerra', 'documental', 'documentales', 'drama', 'dramatica', 'corto', 'cortos', 'cortometraje', 'cortometrajes', 'omeleto', 'anos', '40', '50', '60', '70', '80', '90', '2000', '2024', '2025', '2026'
   ]);
   const tokens = low.split(' ').filter(Boolean);
   const nonGenericTokens = tokens.filter((t) => !genericWords.has(t));
@@ -241,7 +245,9 @@ function extractReleaseYearFromTags(tags: string[]): string | null {
   return null;
 }
 
-function isValidCine18dRow(r: CineIndexRow, allowModernShorts: boolean): boolean {
+const SHORT_FILM_CHANNEL_RE = /\b(omeleto|alter|dust|short\s+of\s+the\s+week|cgmeetup|gobelins)\b/i;
+
+function isValidCine18dRow(r: CineIndexRow, mode: 'feature' | 'short'): boolean {
   const tags = Array.isArray(r.tags) ? r.tags : [];
   // 1) Escudo anti-spam 18D (excluye resúmenes, trailers y clickbait detectados por IA)
   if (tags.includes('cine-spam') || tags.includes('indice:spam')) return false;
@@ -252,17 +258,17 @@ function isValidCine18dRow(r: CineIndexRow, allowModernShorts: boolean): boolean
   if (tags.includes('cine-idioma:otro') && !has18dLangOk) return false;
   if (!has18dLangOk && !isSpanishOrSubtitledFilm(r)) return false;
 
-  // 3) Duración real de obra completa
+  // 3) Duración real: largometraje completo (>= 50 min) vs cortometraje (3–49 min)
   const dur = Number(r.duration_seconds || 0);
-  if (r.provider === 'vimeo') return dur >= 180;
-  if (
-    allowModernShorts ||
-    tags.includes('cine-actual-2024-2026') ||
-    tags.includes('cine-epoca:estreno')
-  ) {
-    return dur >= 420;
+  const creator = String(r.creator_name || '');
+  if (mode === 'short') {
+    return dur >= 180 && dur < 3000;
   }
-  return dur >= 2400;
+
+  // En modo película completa: bloquear cortos y canales de cortometrajes (Omeleto, Alter, Dust...)
+  if (SHORT_FILM_CHANNEL_RE.test(creator)) return false;
+  if (r.provider === 'vimeo') return dur >= 2400;
+  return dur >= 3000;
 }
 
 async function fetchCinePool(opts: {
@@ -270,7 +276,12 @@ async function fetchCinePool(opts: {
   epoca?: CineEpocaId;
   genero?: CineGeneroId;
 }): Promise<CineIndexRow[]> {
-  const buildQuery = (baseTag: 'cine-oro' | 'cine-diamante', maxRows: number) => {
+  const isShortMode = opts.genero === 'cortos' || opts.cycleFilter === 'cine-vimeo-autor';
+
+  const buildQuery = (
+    baseTag: 'cine-oro' | 'cine-diamante' | 'pelicula-espanol',
+    maxRows: number
+  ) => {
     let q = supabase
       .from('youapp_index')
       .select(
@@ -286,8 +297,11 @@ async function fetchCinePool(opts: {
     if (opts.epoca && opts.epoca !== 'all') {
       q = q.contains('tags', [`cine-epoca:${opts.epoca}`]);
     }
-    if (opts.genero && opts.genero !== 'all') {
+    if (opts.genero && opts.genero !== 'all' && opts.genero !== 'cortos') {
       q = q.contains('tags', [`cine-genero:${opts.genero}`]);
+    }
+    if (baseTag === 'pelicula-espanol') {
+      q = q.contains('tags', ['cine-18d:v1']);
     }
     return q;
   };
@@ -295,13 +309,13 @@ async function fetchCinePool(opts: {
   const hasFilters = Boolean(
     (opts.cycleFilter && opts.cycleFilter !== 'all') ||
       (opts.epoca && opts.epoca !== 'all') ||
-      (opts.genero && opts.genero !== 'all')
+      (opts.genero && opts.genero !== 'all' && opts.genero !== 'cortos')
   );
 
-  // Siempre consultamos cine-oro (contrato canónico) y sumamos cine-diamante (100% curado 18D)
-  const [oroRes, diaRes] = await Promise.all([
+  // Consultamos en paralelo: cine-oro (contrato canónico) + cine-diamante + pelicula-espanol (18D limpio)
+  const [oroRes, diaRes, espRes] = await Promise.all([
     hasFilters
-      ? buildQuery('cine-oro', 300)
+      ? buildQuery('cine-oro', 280)
       : supabase
           .from('youapp_index')
           .select(
@@ -309,13 +323,14 @@ async function fetchCinePool(opts: {
           )
           .contains('tags', ['cine-oro'])
           .eq('embeddable', true)
-          .limit(400),
-    buildQuery('cine-diamante', 250)
+          .limit(320),
+    buildQuery('cine-diamante', 220),
+    isShortMode ? Promise.resolve({ data: [], error: null }) : buildQuery('pelicula-espanol', 320)
   ]);
 
   const combined: CineIndexRow[] = [];
   const seenIds = new Set<string>();
-  for (const res of [diaRes, oroRes]) {
+  for (const res of [diaRes, espRes, oroRes]) {
     if (!res.error && Array.isArray(res.data)) {
       for (const row of res.data as CineIndexRow[]) {
         const vid = String(row.video_id || '').trim();
@@ -327,8 +342,7 @@ async function fetchCinePool(opts: {
     }
   }
 
-  const allowModernShorts = opts.epoca === 'estreno' || opts.epoca === 'moderna';
-  return combined.filter((r) => isValidCine18dRow(r, allowModernShorts));
+  return combined.filter((r) => isValidCine18dRow(r, isShortMode ? 'short' : 'feature'));
 }
 
 export async function buildCineOroSignal(
@@ -419,7 +433,26 @@ export async function buildCineOroSignal(
           ]
         : basePool;
 
-    const picked = ordered.slice(0, targetCount);
+    // Diversidad por canal (máx. 2 películas del mismo canal en la grilla)
+    const picked: CineIndexRow[] = [];
+    const chCount = new Map<string, number>();
+    for (const row of ordered) {
+      if (picked.length >= targetCount) break;
+      const chKey = String(row.creator_name || 'unknown').toLowerCase().trim();
+      const used = chCount.get(chKey) || 0;
+      if (used >= 2) continue;
+      chCount.set(chKey, used + 1);
+      picked.push(row);
+    }
+    if (picked.length < targetCount) {
+      const pickedIds = new Set(picked.map((p) => String(p.video_id)));
+      for (const row of ordered) {
+        if (picked.length >= targetCount) break;
+        if (!pickedIds.has(String(row.video_id))) {
+          picked.push(row);
+        }
+      }
+    }
     const finalVideos: AtlasDraftSignal['videos'] = picked.map((row, idx) => {
       const vid = String(row.video_id).trim();
       const prov: 'youtube' | 'vimeo' = row.provider === 'vimeo' ? 'vimeo' : 'youtube';

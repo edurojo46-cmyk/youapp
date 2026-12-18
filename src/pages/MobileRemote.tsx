@@ -39,6 +39,7 @@ import {
   type MiTvItem
 } from '../lib/tv/miTvStore';
 import { useStore } from '../store/useStore';
+import { useSignalStore } from '../lib/tv/signalStore';
 
 const QUICK_EMOJIS = ['🔥', '❤️', '👏', '😂', '🍿', '🚀'];
 
@@ -373,22 +374,70 @@ export default function MobileRemote() {
   };
 
   const handleQuickCastCurrent = async () => {
-    if (!isTvConnected && !googleCastDeviceName) {
-      const castRes = await requestGoogleCastSession();
-      if (castRes.ok) {
-        if (castRes.deviceName) {
-          setGoogleCastDeviceName(castRes.deviceName);
-          setIsTvConnected(true);
-          setCastBanner(`📺 Conectado por Google Cast a ${castRes.deviceName}`);
-        }
-        return;
+    // Construir payload inicial igual que MiSenal1 (Onda activa o video actual de YOU Remote)
+    const activeSig = useSignalStore.getState().activeSignal;
+    const waveTracks = (activeSig?.schedule || [])
+      .map((b) => {
+        const ci = b.contentItem as any;
+        return {
+          videoId: ci?.providerId || ci?.id || '',
+          title: b.contentItem?.title || 'Video',
+          channelName: ci?.channelTitle || ci?.channelName || activeSig?.name || 'youapptv'
+        };
+      })
+      .filter((t) => Boolean(t.videoId));
+
+    const ch = syncedChannel || channels[channelIdx];
+    const ytFallbackId =
+      ch?.youtubeVideoId ||
+      ch?.videoId ||
+      extractYouTubeId(ch?.videoUrl || ch?.sourceUrl || '') ||
+      '';
+
+    const initialPayload =
+      waveTracks.length > 0
+        ? {
+            action: 'LOAD_WAVE',
+            payload: {
+              signalName: activeSig?.name || 'Mi Señal',
+              tracks: waveTracks,
+              startIndex: 0
+            }
+          }
+        : ytFallbackId
+          ? {
+              action: 'PLAY_VIDEO',
+              payload: {
+                videoId: ytFallbackId,
+                title: ch?.currentVideoTitle || ch?.title || ch?.name || 'youapptv',
+                channelName: ch?.name || 'youapptv'
+              }
+            }
+          : undefined;
+
+    // Siempre abrir selector Google Cast nativo igual que Mi Señal (App Android / PC Chrome)
+    const castRes = await requestGoogleCastSession(initialPayload);
+    if (castRes.ok) {
+      if (castRes.pendingPicker) return;
+      if (castRes.deviceName) {
+        setGoogleCastDeviceName(castRes.deviceName);
+        setIsTvConnected(true);
+        setCastBanner(`📺 Transmitiendo en ${castRes.deviceName}`);
       }
-      if (castRes.error === 'cancelled') return;
-      // Si no hay Google Cast disponible (ej. navegador móvil), abre el modal de PIN / QR
+      if (initialPayload) {
+        window.setTimeout(() => {
+          void sendGoogleCastMessage(initialPayload.action, initialPayload.payload);
+        }, 700);
+      }
+      return;
+    }
+    if (castRes.error === 'cancelled') return;
+
+    // Respaldo PIN / QR si no hay Google Cast disponible
+    if (!isTvConnected) {
       setShowCastModal(true);
       return;
     }
-    const ch = syncedChannel || channels[channelIdx];
     if (ch?.mitvItem) {
       castItemToTv(ch.mitvItem as MiTvItem);
       return;

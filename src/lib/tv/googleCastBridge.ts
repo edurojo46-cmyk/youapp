@@ -237,34 +237,42 @@ export function endGoogleCastSession(): void {
   }
 }
 
+let castReceiverStarted = false;
+let latestCastReceiverHandler: ((action: string, payload: any) => void) | null = null;
+
 /**
  * Inicializa el Custom Web Receiver de Google Cast dentro de https://youapptv.com/tele
  * cuando la página es lanzada por un Chromecast / Google TV / Android TV.
+ * Usa un handler singleton para que context.start() se ejecute una sola vez y nunca pierda mensajes.
  */
 export function initGoogleCastReceiver(
   onMessage: (action: string, payload: any) => void
 ): () => void {
   if (typeof window === 'undefined') return () => {};
+  latestCastReceiverHandler = onMessage;
+
   const ua = navigator.userAgent || '';
   const isCastEnv =
-    /CrKey|Cast|GoogleTV/i.test(ua) ||
+    /CrKey|Cast|GoogleTV|Android TV|BRAVIA|AFT/i.test(ua) ||
     Boolean((window as any).cast?.framework?.CastReceiverContext) ||
     new URLSearchParams(window.location.search).get('cast') === '1';
 
   if (!isCastEnv) return () => {};
 
-  let stopped = false;
-
   const startContext = () => {
-    if (stopped) return;
+    if (castReceiverStarted) return;
     try {
       const cast = (window as any).cast;
       if (!cast?.framework?.CastReceiverContext) return;
       const context = cast.framework.CastReceiverContext.getInstance();
       context.addCustomMessageListener(YOUAPP_CAST_NAMESPACE, (event: any) => {
-        const data = typeof event?.data === 'string' ? JSON.parse(event.data) : event?.data;
-        if (data?.action) {
-          onMessage(String(data.action), data.payload || data);
+        try {
+          const data = typeof event?.data === 'string' ? JSON.parse(event.data) : event?.data;
+          if (data?.action && latestCastReceiverHandler) {
+            latestCastReceiverHandler(String(data.action), data.payload || data);
+          }
+        } catch {
+          // ignore malformed cast payload
         }
       });
       const options = new cast.framework.CastReceiverOptions();
@@ -273,6 +281,7 @@ export function initGoogleCastReceiver(
         [YOUAPP_CAST_NAMESPACE]: cast.framework.system.MessageType.JSON
       };
       context.start(options);
+      castReceiverStarted = true;
     } catch {
       // ignore if not inside a Cast runtime
     }
@@ -290,6 +299,8 @@ export function initGoogleCastReceiver(
   }
 
   return () => {
-    stopped = true;
+    if (latestCastReceiverHandler === onMessage) {
+      latestCastReceiverHandler = null;
+    }
   };
 }

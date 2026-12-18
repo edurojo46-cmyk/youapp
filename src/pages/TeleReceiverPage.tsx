@@ -252,22 +252,36 @@ export default function TeleReceiverPage() {
         return;
       }
       if (action === 'NEXT' || action === 'NEXT_VIDEO' || action === 'CHANNEL_UP' || action === 'NEXT_CHANNEL') {
-        setCurrentIdx((idx) => (tracksLenRef.current > 0 ? (idx + 1) % tracksLenRef.current : 0));
-        setIsPlaying(true);
+        if (tracksLenRef.current > 1) {
+          setCurrentIdx((idx) => (idx + 1) % tracksLenRef.current);
+          setIsPlaying(true);
+          showToast('⏭ Siguiente video');
+        } else {
+          void launchStarter('diamante');
+        }
         return;
       }
       if (action === 'PREV' || action === 'PREV_VIDEO' || action === 'CHANNEL_DOWN' || action === 'PREV_CHANNEL') {
-        setCurrentIdx((idx) =>
-          tracksLenRef.current > 0 ? (idx - 1 + tracksLenRef.current) % tracksLenRef.current : 0
-        );
-        setIsPlaying(true);
+        if (tracksLenRef.current > 1) {
+          setCurrentIdx((idx) => (idx - 1 + tracksLenRef.current) % tracksLenRef.current);
+          setIsPlaying(true);
+          showToast('⏮ Video anterior');
+        } else {
+          void launchStarter('joyas');
+        }
         return;
       }
-      if (action === 'JUMP_INDEX' && typeof payload?.index === 'number') {
+      if ((action === 'JUMP_INDEX' || action === 'SET_CHANNEL_INDEX') && typeof payload?.index === 'number') {
         setCurrentIdx((prev) =>
           tracksLenRef.current > 0 ? Math.max(0, Math.min(tracksLenRef.current - 1, payload.index)) : prev
         );
         setIsPlaying(true);
+        return;
+      }
+      if (action === 'SEEK_BACK' || action === 'SEEK_FORWARD') {
+        const delta = action === 'SEEK_BACK' ? -Math.abs(Number(payload?.seconds || 10)) : Math.abs(Number(payload?.seconds || 10));
+        postYtCommand('seekTo', [Math.max(0, delta), true]);
+        showToast(delta < 0 ? `⏪ ${delta}s` : `⏩ +${delta}s`);
         return;
       }
       if (action === 'MUTE' || action === 'TOGGLE_MUTE') {
@@ -296,7 +310,7 @@ export default function TeleReceiverPage() {
         });
         return;
       }
-      if (action === 'VOICE_ORDER' && typeof payload?.query === 'string' && payload.query.trim()) {
+      if ((action === 'VOICE_ORDER' || action === 'SEARCH_QUERY') && typeof payload?.query === 'string' && payload.query.trim()) {
         const q = payload.query.trim();
         showToast(`🎙️ ATLAS en TV: «${q}»…`);
         void buildAtlasDraftSignal({ topic: q, style: 'musica', count: 12, bypassCache: true }).then((draft) => {
@@ -318,7 +332,7 @@ export default function TeleReceiverPage() {
         });
       }
     },
-    [postYtCommand, revealHud, showToast]
+    [launchStarter, postYtCommand, revealHud, showToast]
   );
 
   // Google Cast Custom Web Receiver oficial (App ID: 05278D52)

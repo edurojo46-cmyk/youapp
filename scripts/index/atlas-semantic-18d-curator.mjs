@@ -40,9 +40,10 @@ const ENV = loadEnv();
 const SUPABASE_URL = (ENV.VITE_SUPABASE_URL || ENV.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = ENV.SUPABASE_SERVICE_ROLE_KEY || ENV.SUPABASE_SERVICE_KEY;
 const GEMINI_KEY = ENV.GEMINI_API_KEY;
+const GROQ_KEY = ENV.GROQ_API_KEY || '';
 
-if (!SUPABASE_URL || !SUPABASE_KEY || !GEMINI_KEY) {
-  console.error('❌ Faltan SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY o GEMINI_API_KEY en .env.local');
+if (!SUPABASE_URL || !SUPABASE_KEY || (!GEMINI_KEY && !GROQ_KEY)) {
+  console.error('❌ Faltan SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY o GEMINI_API_KEY/GROQ_API_KEY en .env.local');
   process.exit(1);
 }
 
@@ -50,6 +51,9 @@ const LIMIT = Number(process.argv.find((a) => a.startsWith('--limit='))?.split('
 const BATCH_SIZE = Number(process.argv.find((a) => a.startsWith('--batchSize='))?.split('=')[1] || 30);
 const PAUSE_MS = Number(process.argv.find((a) => a.startsWith('--pauseMs='))?.split('=')[1] || 4200);
 const ONLY_TAG = process.argv.find((a) => a.startsWith('--tag='))?.split('=')[1] || '';
+const MODE = process.argv.find((a) => a.startsWith('--mode='))?.split('=')[1] || 'general';
+const IS_CINE_MODE = MODE === 'cine';
+const TARGET_PROVENANCE = IS_CINE_MODE ? 'atlas-cine-18d-v1' : 'atlas-semantic-18d-v1';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -63,6 +67,36 @@ function slugify(raw, maxLen = 36) {
     .slice(0, maxLen);
 }
 
+function extractExplicitYear(title, description) {
+  const hay = `${String(title || '')} ${String(description || '').slice(0, 260)}`;
+  const parens = hay.match(/[\(\[\|]\s*(19[1-9]\d|20[0-2]\d)\s*[\)\]\|]/);
+  if (parens) {
+    const y = Number(parens[1]);
+    if (y >= 1915 && y <= 2026) return y;
+  }
+  const bare = hay.match(/\b(19[2-9]\d|20[0-2]\d)\b/);
+  if (bare) {
+    const y = Number(bare[1]);
+    if (y >= 1915 && y <= 2026) return y;
+  }
+  return null;
+}
+
+function classifyCineEra(year, decada) {
+  if (Number.isFinite(year) && year >= 1915 && year <= 2026) {
+    if (year >= 2023) return 'estreno';
+    if (year >= 2000) return 'moderna';
+    if (year >= 1975) return 'retro';
+    return 'clasico-oro';
+  }
+  const dec = String(decada || '');
+  if (dec === '2020s') return 'estreno';
+  if (dec === '2000s' || dec === '2010s') return 'moderna';
+  if (dec === '1980s' || dec === '1990s') return 'retro';
+  if (/^19[2-7]0s$/.test(dec)) return 'clasico-oro';
+  return null;
+}
+
 async function fetchCandidatesByTag(tag, count) {
   const encodedTag = encodeURIComponent(`{"${tag}"}`);
   const url =
@@ -71,7 +105,7 @@ async function fetchCandidatesByTag(tag, count) {
     `&provider=eq.youtube` +
     `&embeddable=eq.true` +
     `&tags=cs.${encodedTag}` +
-    `&metadata_provenance=neq.atlas-semantic-18d-v1` +
+    `&metadata_provenance=neq.${encodeURIComponent(TARGET_PROVENANCE)}` +
     `&order=views.desc.nullslast` +
     `&limit=${count}`;
   const res = await fetch(url, {
@@ -80,6 +114,42 @@ async function fetchCandidatesByTag(tag, count) {
   if (!res.ok) return [];
   const rows = await res.json();
   return Array.isArray(rows) ? rows : [];
+}
+
+function buildCinePrompt(batch) {
+  const items = batch.map((v, i) => ({
+    i,
+    id: v.video_id,
+    t: String(v.title || '').slice(0, 150),
+    c: String(v.creator_name || '').slice(0, 60),
+    min: Math.round(Number(v.duration_seconds || 0) / 60),
+    year_hint: extractExplicitYear(v.title, v.description),
+    lang: v.language || 'unknown'
+  }));
+
+  return `Sos el Programador Cinéfilo Senior de YOUAPP TV (criterio de cinemateca, cero relleno, NUNCA inventar datos).
+Analizá cada película/documental y devolvé SOLO un array JSON válido (sin markdown ni texto extra) con exactamente un objeto por video, en el mismo orden:
+- id: video_id exacto
+- es_pelicula_completa: boolean (false si es resumen tipo "te la resumo", clickbait con números tipo "4SESINO", tráiler, crítica o clip corto)
+- genero_cine: 1 slug ("suspenso"|"thriller"|"drama"|"comedia"|"ciencia-ficcion"|"cine-negro"|"romance"|"western"|"belico"|"terror"|"documental"|"animacion"|"historico"|"aventura"|"familiar")
+- anio_estreno: entero exacto de estreno (1915..2026) SOLO si tenés certeza real o viene en year_hint; si NO estás seguro devolvé null
+- decada: "1920s".."2020s" o "desconocida"
+- idioma_cine: "espanol-original"|"doblada-espanol"|"subtitulada-espanol"|"extranjera-sin-sub"
+- ritmo: "lento-contemplativo"|"equilibrado"|"tenso"|"dinamico"
+- mood: 1 palabra (calma|alegre|melancolico|epico|intimo|oscuro|luminoso|energetico|curioso|nostalgico)
+- pais: país de producción en español (ej: "Argentina", "Estados Unidos", "Italia", "Francia", "España", "Rusia", "Irán", "Japón", "México", "Reino Unido", "Global")
+- calidad: "oro"|"plata"|"estandar"|"spam" (marcar "spam" si es resumen/clickbait/granja/dudoso)
+- formato: "pelicula"|"documental"|"relleno"
+- entidad: director o estudio real limpio (máx 45 chars, o "" si desconocido)
+- obra: título limpio oficial en español sin "PELÍCULA COMPLETA HD GRATIS" (máx 75 chars)
+- energia: entero 1..5
+- autenticidad: entero 1..5 (5=película real verificable, 1-2=clickbait/resumen/spam)
+- familia: boolean (apto para toda la familia)
+- puentes: array de 3 directores o movimientos afines cortos
+- ficha: 1 frase humana honesta en español (máx 125 chars) con sinopsis breve o por qué vale la pena verla, sin inventar trama
+
+Películas:
+${JSON.stringify(items)}`;
 }
 
 function buildPrompt(batch) {
@@ -170,9 +240,30 @@ async function callGemini(prompt, model = 'gemini-3.1-flash-lite') {
   }
 }
 
-function buildStructuredTags(existingTags, s) {
+function buildStructuredTags(existingTags, s, row) {
   const tags = new Set(Array.isArray(existingTags) ? existingTags : []);
   tags.add('sem:v1');
+  if (IS_CINE_MODE) {
+    tags.add('cine-18d:v1');
+    if (s.genero_cine) tags.add(`cine-genero:${slugify(s.genero_cine, 24)}`);
+    if (s.idioma_cine) tags.add(`cine-idioma:${slugify(s.idioma_cine, 24)}`);
+    if (s.ritmo) tags.add(`cine-ritmo:${slugify(s.ritmo, 24)}`);
+    const explicitY = row ? extractExplicitYear(row.title, row.description) : null;
+    const rawYear = Number(s.anio_estreno);
+    const finalYear =
+      Number.isFinite(rawYear) && rawYear >= 1915 && rawYear <= 2026 ? Math.round(rawYear) : explicitY;
+    if (finalYear) {
+      tags.add(`anio:${finalYear}`);
+      tags.add(`decade-${Math.floor(finalYear / 10) * 10}s`);
+    }
+    const era = classifyCineEra(finalYear, s.decada);
+    if (era) tags.add(`cine-epoca:${era}`);
+    if (s.es_pelicula_completa === false || s.calidad === 'spam') {
+      tags.add('cine-spam');
+    } else {
+      tags.delete('cine-spam');
+    }
+  }
   if (s.tema) tags.add(`tema:${slugify(s.tema, 28)}`);
   if (s.mood) tags.add(`mood:${slugify(s.mood, 20)}`);
   if (s.efecto) tags.add(`efecto:${slugify(s.efecto, 20)}`);
@@ -221,13 +312,13 @@ async function persistSemanticBatch(batchRows, semItems) {
     const slice = validPairs.slice(i, i + 10);
     await Promise.all(
       slice.map(async ({ row, s }) => {
-        const nextTags = buildStructuredTags(row.tags, s);
+        const nextTags = buildStructuredTags(row.tags, s, row);
         const cleanFicha = typeof s.ficha === 'string' ? s.ficha.trim().slice(0, 180) : '';
         const patchBody = {
           tags: nextTags,
           metadata_completeness: 100,
           metadata_readiness: 100,
-          metadata_provenance: 'atlas-semantic-18d-v1',
+          metadata_provenance: TARGET_PROVENANCE,
           updated_at: new Date().toISOString()
         };
         if (cleanFicha.length >= 18) {
@@ -283,7 +374,7 @@ async function persistSemanticBatch(batchRows, semItems) {
       evidence: {
         video_id: row.video_id,
         slot_role: s.rol || 'corazon',
-        classifier: 'atlas-semantic-18d-v1',
+        classifier: TARGET_PROVENANCE,
         ...s
       }
     });
@@ -291,13 +382,13 @@ async function persistSemanticBatch(batchRows, semItems) {
 
   let savedAnnotations = 0;
   if (annotationsToInsert.length > 0) {
-    const ins = await fetch(`${SUPABASE_URL}/rest/v1/asset_semantic_annotations`, {
+    const ins = await fetch(`${SUPABASE_URL}/rest/v1/asset_semantic_annotations?on_conflict=asset_id`, {
       method: 'POST',
       headers: {
         apikey: SUPABASE_KEY,
         Authorization: `Bearer ${SUPABASE_KEY}`,
         'Content-Type': 'application/json',
-        Prefer: 'return=minimal,resolution=ignore-duplicates'
+        Prefer: 'return=minimal,resolution=merge-duplicates'
       },
       body: JSON.stringify(annotationsToInsert)
     });
@@ -349,7 +440,7 @@ async function main() {
 
   for (let i = 0; i < queue.length; i += BATCH_SIZE) {
     const batch = queue.slice(i, i + BATCH_SIZE);
-    const prompt = buildPrompt(batch);
+    const prompt = IS_CINE_MODE ? buildCinePrompt(batch) : buildPrompt(batch);
     calls++;
 
     let res = await callGemini(prompt, 'gemini-3.1-flash-lite');

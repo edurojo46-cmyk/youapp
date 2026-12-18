@@ -95,10 +95,11 @@ export default function TeleReceiverPage() {
 
   const postYtCommand = useCallback((func: string, args: unknown[] = []) => {
     try {
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({ event: 'command', func, args }),
-        '*'
-      );
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      // Handshake obligatorio para que el iframe raw de YouTube acepte playVideo/pauseVideo/mute/setVolume
+      win.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
+      win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
     } catch {
       // ignore
     }
@@ -452,6 +453,16 @@ export default function TeleReceiverPage() {
             allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
             allowFullScreen
             className="tele-iframe"
+            onLoad={() => {
+              try {
+                iframeRef.current?.contentWindow?.postMessage(
+                  JSON.stringify({ event: 'listening', id: 1 }),
+                  '*'
+                );
+              } catch {
+                // ignore
+              }
+            }}
           />
 
           <div className={`tele-hud-top ${hudVisible ? 'is-visible' : ''}`}>

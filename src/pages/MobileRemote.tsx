@@ -214,9 +214,7 @@ export default function MobileRemote() {
     if (bridgeRef.current) {
       bridgeRef.current.sendAction(action, payload);
     }
-    if (googleCastDeviceName || getActiveGoogleCastDeviceName()) {
-      void sendGoogleCastMessage(action, payload);
-    }
+    void sendGoogleCastMessage(action, payload);
 
     const total = Math.max(1, channels.length);
     const loadDirectIntoChromecast = (ch: any) => {
@@ -290,9 +288,7 @@ export default function MobileRemote() {
     if (bridgeRef.current) {
       bridgeRef.current.sendAction('MITV_PLAY_ITEM', { item });
     }
-    if (googleCastDeviceName || getActiveGoogleCastDeviceName()) {
-      void sendGoogleCastMessage('MITV_PLAY_ITEM', { item });
-    }
+    void sendGoogleCastMessage('MITV_PLAY_ITEM', { item });
     setSyncedChannel({
       name: item.author || 'YOUAPP TV',
       currentVideoTitle: item.title,

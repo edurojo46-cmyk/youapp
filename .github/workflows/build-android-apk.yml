@@ -99,9 +99,11 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             RAW_P12="$RUNNER_TEMP/raw.p12"
             FINAL_JKS="$RUNNER_TEMP/youapptv-upload.jks"
-            CLEAN_PASS="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '\r\n')"
+            CLEAN_PASS="$(printf '%s' "$ANDROID_KEYSTORE_PASSWORD" | tr -d '\r\n ')"
             CLEAN_ALIAS="$(printf '%s' "$ANDROID_KEY_ALIAS" | tr -d '\r\n ')"
-            printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RAW_P12"
+            CLEAN_B64="$(printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ')"
+            printf '%s' "$CLEAN_B64" | base64 -d > "$RAW_P12"
+            echo "DIAG: B64_LEN=${#CLEAN_B64} P12_BYTES=$(wc -c < "$RAW_P12") PASS_LEN=${#CLEAN_PASS} ALIAS_LEN=${#CLEAN_ALIAS}"
             if keytool -list -keystore "$RAW_P12" -storetype PKCS12 -storepass "$CLEAN_PASS" >/dev/null 2>&1; then
               cp "$RAW_P12" "$FINAL_JKS"
               echo "✅ Keystore PKCS12 leído directo por Java 21."
@@ -144,10 +146,13 @@ jobs:
         if: steps.keystore.outputs.has_keystore == 'true'
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          RAW_KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RAW_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RAW_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          export ANDROID_KEYSTORE_PASSWORD="$(printf '%s' "$RAW_KS_PASS" | tr -d '\r\n ')"
+          export ANDROID_KEY_ALIAS="$(printf '%s' "$RAW_KEY_ALIAS" | tr -d '\r\n ')"
+          export ANDROID_KEY_PASSWORD="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n ')"
           cd android
           chmod +x gradlew
           ./gradlew bundleRelease

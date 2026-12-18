@@ -19,14 +19,17 @@ if (!fs.existsSync(manifestPath)) {
 
 let manifest = fs.readFileSync(manifestPath, 'utf8');
 
-// 0. Permisos nativos para Despertador con pantalla apagada (WakeLock + Exact Alarm + Full-Screen Intent)
-const requiredPermissions = [
-  'android.permission.WAKE_LOCK',
-  'android.permission.SCHEDULE_EXACT_ALARM',
-  'android.permission.USE_EXACT_ALARM',
-  'android.permission.POST_NOTIFICATIONS',
-  'android.permission.USE_FULL_SCREEN_INTENT'
-];
+// 0. Permisos nativos para Despertador (en build Play Store omitimos permisos restringidos USE_EXACT_ALARM / USE_FULL_SCREEN_INTENT)
+const isPlayStoreRelease = process.env.PLAY_STORE_RELEASE === '1';
+const requiredPermissions = isPlayStoreRelease
+  ? ['android.permission.WAKE_LOCK', 'android.permission.POST_NOTIFICATIONS']
+  : [
+      'android.permission.WAKE_LOCK',
+      'android.permission.SCHEDULE_EXACT_ALARM',
+      'android.permission.USE_EXACT_ALARM',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.USE_FULL_SCREEN_INTENT'
+    ];
 for (const perm of requiredPermissions) {
   if (!manifest.includes(perm)) {
     manifest = manifest.replace(
@@ -611,3 +614,53 @@ public class MainActivity extends BridgeActivity {
 fs.mkdirSync(path.dirname(mainActivityPath), { recursive: true });
 fs.writeFileSync(mainActivityPath, mainActivityJava, 'utf8');
 console.log('[patch-android-pip] MainActivity.java actualizado con PiP, Share, Cast, TTS nativo HD y AlarmManager.');
+
+// 7. Copiar ícono oficial 512x512 (Esfera Azul YOUAPP TV) a todos los mipmap de Android
+const officialIconSrc = path.resolve('docs/play-store/icon-512x512.png');
+const resDir = path.resolve('android/app/src/main/res');
+if (fs.existsSync(officialIconSrc) && fs.existsSync(resDir)) {
+  const mipmapDirs = fs
+    .readdirSync(resDir, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && d.name.startsWith('mipmap-'));
+  let replaced = 0;
+  for (const dir of mipmapDirs) {
+    const dirPath = path.join(resDir, dir.name);
+    for (const fileName of ['ic_launcher.png', 'ic_launcher_round.png', 'ic_launcher_foreground.png']) {
+      const target = path.join(dirPath, fileName);
+      if (fs.existsSync(target)) {
+        fs.copyFileSync(officialIconSrc, target);
+        replaced += 1;
+      }
+    }
+  }
+  console.log(`[patch-android-pip] Ícono oficial aplicado en ${replaced} recursos mipmap.`);
+}
+
+// 8. Configurar versionCode/versionName y firma Release (.aab para Google Play Store) si existe keystore
+const appBuildGradlePath = path.resolve('android/app/build.gradle');
+if (fs.existsSync(appBuildGradlePath)) {
+  let gradle = fs.readFileSync(appBuildGradlePath, 'utf8');
+  const vCode = Number(process.env.ANDROID_VERSION_CODE || 10);
+  const vName = String(process.env.ANDROID_VERSION_NAME || '1.0.0').replace(/"/g, '');
+  gradle = gradle.replace(/versionCode\s+\d+/, `versionCode ${vCode}`);
+  gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${vName}"`);
+
+  if (process.env.ANDROID_KEYSTORE_PATH && !gradle.includes('signingConfigs {')) {
+    const signingBlock = `    signingConfigs {
+        release {
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+        }
+    }
+    buildTypes {`;
+    gradle = gradle.replace('    buildTypes {', signingBlock);
+    gradle = gradle.replace(
+      /release\s*\{/,
+      `release {\n            signingConfig signingConfigs.release`
+    );
+    console.log(`[patch-android-pip] Firma Release (.aab) configurada (versionCode=${vCode}, versionName=${vName}).`);
+  }
+  fs.writeFileSync(appBuildGradlePath, gradle, 'utf8');
+}

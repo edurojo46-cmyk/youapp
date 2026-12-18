@@ -72,6 +72,9 @@ export default function TeleReceiverPage() {
 
   const bridgeRef = useRef<RemoteBridge | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const ytPlayerContainerRef = useRef<HTMLDivElement | null>(null);
+  const ytPlayerRef = useRef<any>(null);
+  const lastHandledActionRef = useRef<{ key: string; at: number }>({ key: '', at: 0 });
   const hudTimerRef = useRef<number | null>(null);
   const tracksLenRef = useRef(0);
   tracksLenRef.current = tracks.length;
@@ -95,10 +98,19 @@ export default function TeleReceiverPage() {
 
   const postYtCommand = useCallback((func: string, args: unknown[] = []) => {
     try {
+      const player = ytPlayerRef.current;
+      if (player && typeof player[func] === 'function') {
+        if (func === 'seekTo' && typeof args[0] === 'number' && args[1] === true) {
+          const cur = typeof player.getCurrentTime === 'function' ? Number(player.getCurrentTime() || 0) : 0;
+          player.seekTo(Math.max(0, cur + Number(args[0])), true);
+        } else {
+          player[func](...args);
+        }
+        return;
+      }
       const win = iframeRef.current?.contentWindow;
       if (!win) return;
-      // Handshake obligatorio para que el iframe raw de YouTube acepte playVideo/pauseVideo/mute/setVolume
-      win.postMessage(JSON.stringify({ event: 'listening', id: 1 }), '*');
+      win.postMessage(JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }), '*');
       win.postMessage(JSON.stringify({ event: 'command', func, args }), '*');
     } catch {
       // ignore
@@ -188,6 +200,17 @@ export default function TeleReceiverPage() {
 
   const handleIncomingTvAction = useCallback(
     (action: string, payload: any) => {
+      // Deduplicar comandos idénticos recibidos por doble canal (Google Cast + Supabase Realtime) dentro de 450 ms
+      const dedupKey = `${action}|${payload?.videoId || payload?.index || payload?.query || ''}`;
+      const now = Date.now();
+      if (
+        lastHandledActionRef.current.key === dedupKey &&
+        now - lastHandledActionRef.current.at < 450
+      ) {
+        return;
+      }
+      lastHandledActionRef.current = { key: dedupKey, at: now };
+
       setPhoneConnected(true);
       revealHud();
 
@@ -431,6 +454,105 @@ export default function TeleReceiverPage() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentTrack, focusedStarterIdx, launchStarter, postYtCommand, revealHud, tracks.length]);
 
+  // Cargar YouTube IFrame Player API oficial en la TV para control 100% confiable (Play/Pausa/Volumen/Mute/Seek/Auto-Next)
+  useEffect(() => {
+    const vid = currentTrack?.videoId;
+    if (!vid) {
+      try {
+        ytPlayerRef.current?.destroy?.();
+      } catch {
+        // ignore
+      }
+      ytPlayerRef.current = null;
+      return;
+    }
+
+    let cancelled = false;
+    const mountPlayer = () => {
+      if (cancelled || !ytPlayerContainerRef.current) return;
+      const YT = (window as any).YT;
+      if (!YT?.Player) return;
+
+      if (ytPlayerRef.current && typeof ytPlayerRef.current.loadVideoById === 'function') {
+        try {
+          ytPlayerRef.current.loadVideoById(vid);
+          return;
+        } catch {
+          // recreate below
+        }
+      }
+
+      try {
+        ytPlayerRef.current?.destroy?.();
+      } catch {
+        // ignore
+      }
+      ytPlayerContainerRef.current.innerHTML = '';
+      const hostEl = document.createElement('div');
+      hostEl.style.width = '100%';
+      hostEl.style.height = '100%';
+      ytPlayerContainerRef.current.appendChild(hostEl);
+
+      ytPlayerRef.current = new YT.Player(hostEl, {
+        videoId: vid,
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          autoplay: 1,
+          playsinline: 1,
+          rel: 0,
+          modestbranding: 1,
+          enablejsapi: 1,
+          origin: typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com'
+        },
+        events: {
+          onReady: (ev: any) => {
+            try {
+              ev.target.playVideo();
+            } catch {
+              // ignore
+            }
+          },
+          onStateChange: (ev: any) => {
+            if (ev?.data === 0) {
+              setCurrentIdx((idx) => (tracksLenRef.current > 0 ? (idx + 1) % tracksLenRef.current : 0));
+              setIsPlaying(true);
+            } else if (ev?.data === 1) {
+              setIsPlaying(true);
+            } else if (ev?.data === 2) {
+              setIsPlaying(false);
+            }
+          }
+        }
+      });
+    };
+
+    if ((window as any).YT?.Player) {
+      mountPlayer();
+    } else {
+      const prevReady = (window as any).onYouTubeIframeAPIReady;
+      (window as any).onYouTubeIframeAPIReady = () => {
+        try {
+          if (typeof prevReady === 'function') prevReady();
+        } catch {
+          // ignore
+        }
+        mountPlayer();
+      };
+      if (!document.getElementById('youapp-tele-yt-api')) {
+        const s = document.createElement('script');
+        s.id = 'youapp-tele-yt-api';
+        s.src = 'https://www.youtube.com/iframe_api';
+        s.async = true;
+        document.head.appendChild(s);
+      }
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentTrack?.videoId]);
+
   const remoteUrl = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://youapptv.com';
     return `${origin}/remote/${encodeURIComponent(tvPin)}`;
@@ -440,12 +562,6 @@ export default function TeleReceiverPage() {
     ? `https://quickchart.io/qr?size=220&margin=2&text=${encodeURIComponent(remoteUrl)}`
     : `https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=${encodeURIComponent(remoteUrl)}&color=0f172a&bgcolor=ffffff`;
 
-  const embedSrc = useMemo(() => {
-    if (!currentTrack) return '';
-    const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
-    return `https://www.youtube.com/embed/${currentTrack.videoId}?autoplay=1&enablejsapi=1&playsinline=1&rel=0&modestbranding=1&origin=${origin}`;
-  }, [currentTrack]);
-
   return (
     <div
       className="tele-root"
@@ -454,30 +570,7 @@ export default function TeleReceiverPage() {
     >
       {currentTrack ? (
         <div className="tele-stage">
-          <iframe
-            ref={iframeRef}
-            key={currentTrack.videoId}
-            src={embedSrc}
-            title={currentTrack.title}
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            allowFullScreen
-            className="tele-iframe"
-            onLoad={() => {
-              const sendHandshake = () => {
-                try {
-                  iframeRef.current?.contentWindow?.postMessage(
-                    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
-                    '*'
-                  );
-                } catch {
-                  // ignore
-                }
-              };
-              sendHandshake();
-              window.setTimeout(sendHandshake, 500);
-              window.setTimeout(sendHandshake, 1500);
-            }}
-          />
+          <div ref={ytPlayerContainerRef} className="tele-iframe" />
 
           <div className={`tele-hud-top ${hudVisible ? 'is-visible' : ''}`}>
             <div className="tele-hud-brand">

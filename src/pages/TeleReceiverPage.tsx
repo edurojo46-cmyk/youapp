@@ -14,6 +14,7 @@ import {
   VolumeX
 } from 'lucide-react';
 import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
+import { initGoogleCastReceiver } from '../lib/tv/googleCastBridge';
 import { YouAppOfficialLogo } from '../components/ui/YouAppOfficialLogo';
 import { buildExquisiteHiddenGemsSignal } from '../lib/tv/atlasMusicDjEngine';
 import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
@@ -184,19 +185,8 @@ export default function TeleReceiverPage() {
     [loadingStarter, revealHud, showToast]
   );
 
-  // Conectar RemoteBridge como receptor TV en el PIN actual
-  useEffect(() => {
-    if (!tvPin) return;
-    bridgeRef.current?.destroy();
-    const bridge = new RemoteBridge(tvPin, 'tv');
-    bridgeRef.current = bridge;
-
-    bridge.onConnected(() => {
-      setPhoneConnected(true);
-      showToast('📱 Celular vinculado a esta TV');
-    });
-
-    bridge.onAction((action, payload) => {
+  const handleIncomingTvAction = useCallback(
+    (action: string, payload: any) => {
       setPhoneConnected(true);
       revealHud();
 
@@ -327,13 +317,34 @@ export default function TeleReceiverPage() {
           }
         });
       }
+    },
+    [postYtCommand, revealHud, showToast]
+  );
+
+  // Google Cast Custom Web Receiver oficial (App ID: 05278D52)
+  useEffect(() => {
+    return initGoogleCastReceiver(handleIncomingTvAction);
+  }, [handleIncomingTvAction]);
+
+  // Conectar RemoteBridge como receptor TV en el PIN actual
+  useEffect(() => {
+    if (!tvPin) return;
+    bridgeRef.current?.destroy();
+    const bridge = new RemoteBridge(tvPin, 'tv');
+    bridgeRef.current = bridge;
+
+    bridge.onConnected(() => {
+      setPhoneConnected(true);
+      showToast('📱 Celular vinculado a esta TV');
     });
+
+    bridge.onAction(handleIncomingTvAction);
 
     return () => {
       bridge.destroy();
       bridgeRef.current = null;
     };
-  }, [postYtCommand, revealHud, showToast, tvPin]);
+  }, [handleIncomingTvAction, showToast, tvPin]);
 
   // Escuchar fin de video de YouTube iframe (auto-avance continuo de la Onda en la TV)
   useEffect(() => {

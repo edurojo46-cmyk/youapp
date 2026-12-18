@@ -51,6 +51,12 @@ import {
   Film
 } from 'lucide-react';
 import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
+import {
+  endGoogleCastSession,
+  loadGoogleCastSenderSdk,
+  requestGoogleCastSession,
+  sendGoogleCastMessage
+} from '../lib/tv/googleCastBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { generateSurpriseBlock } from '../lib/tv/surpriseGenerator';
 import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouAppPlayer';
@@ -1295,6 +1301,7 @@ export default function MiSenal1() {
   const castSenderBridgeRef = useRef<RemoteBridge | null>(null);
   const castBoxRef = useRef<HTMLDivElement | null>(null);
   const [accountTvPin, setAccountTvPin] = useState<string | null>(null);
+  const [googleCastDeviceName, setGoogleCastDeviceName] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -1305,6 +1312,12 @@ export default function MiSenal1() {
       alive = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (isCastOpen) {
+      void loadGoogleCastSenderSdk();
+    }
+  }, [isCastOpen]);
 
   const isChromePresentationSupported =
     typeof window !== 'undefined' && 'PresentationRequest' in window;
@@ -1338,28 +1351,58 @@ export default function MiSenal1() {
   }, []);
 
   const handleChromeNativeCast = async () => {
-    if (!isChromePresentationSupported) {
-      setCuratedToast('El selector nativo requiere Google Chrome o Edge.');
+    setIsCastOpen(false);
+    // 1. Intentar Google Cast SDK oficial (App ID 05278D52 -> abre youapptv.com/tele directo en Chromecast / Google TV)
+    const castRes = await requestGoogleCastSession();
+    if (castRes.ok) {
+      setGoogleCastDeviceName(castRes.deviceName || 'Chromecast TV');
+      setCuratedToast(`📺 Transmitiendo tu Onda en ${castRes.deviceName || 'Chromecast TV'}`);
+      const waveTracks = (activeSignal?.schedule || [])
+        .filter((b) => !isWaveThoughtBlock(b))
+        .map((b) => {
+          const ci = b.contentItem as any;
+          return {
+            videoId: ci?.providerId || ci?.id || '',
+            title: b.contentItem?.title || 'Video',
+            channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
+          };
+        })
+        .filter((t) => Boolean(t.videoId));
+      const currentVid = currentBlock
+        ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
+        : '';
+      const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+      if (waveTracks.length > 0) {
+        window.setTimeout(() => {
+          void sendGoogleCastMessage('LOAD_WAVE', {
+            signalName: activeSignal?.name || 'Mi Señal',
+            tracks: waveTracks,
+            startIndex
+          });
+        }, 700);
+      }
       return;
     }
-    setIsCastOpen(false);
+    if (castRes.error === 'cancelled') return;
+
+    // 2. Respaldo PresentationRequest nativo de Chrome si no cargó el SDK de Cast
+    if (!isChromePresentationSupported) {
+      setCuratedToast(castRes.error || 'El selector Google Cast requiere Google Chrome o Edge en el mismo Wi-Fi.');
+      return;
+    }
     try {
       const PresentationReq = (window as unknown as {
         PresentationRequest: new (urls: string[]) => { start: () => Promise<unknown> };
       }).PresentationRequest;
       const targetUrl =
-        typeof window !== 'undefined' ? window.location.href : 'https://youapp.tv/misenal1';
+        typeof window !== 'undefined' ? window.location.href : 'https://youapptv.com/misenal1';
       const request = new PresentationReq([targetUrl]);
       await request.start();
       setCuratedToast('Conectado al dispositivo desde Chrome.');
     } catch (err: any) {
       const name = err?.name || '';
       if (name === 'NotAllowedError' || name === 'AbortError') return;
-      if (name === 'NotFoundError') {
-        setCuratedToast('No se encontraron Chromecast o Smart TVs disponibles en tu Wi-Fi.');
-        return;
-      }
-      setCuratedToast('Usá el menú de Chrome (⋮ → Transmitir) o vinculá con el código de 4 dígitos.');
+      setCuratedToast(castRes.error || 'No se encontraron Chromecast o Smart TVs activos en tu Wi-Fi.');
     }
   };
 
@@ -1424,6 +1467,10 @@ export default function MiSenal1() {
   };
 
   const handleDisconnectCast = () => {
+    if (googleCastDeviceName) {
+      endGoogleCastSession();
+      setGoogleCastDeviceName(null);
+    }
     castSenderBridgeRef.current?.destroy();
     castSenderBridgeRef.current = null;
     setConnectedCastCode(null);
@@ -6039,27 +6086,23 @@ export default function MiSenal1() {
                   </>
                 )}
 
-                {isChromePresentationSupported && (
-                  <>
-                    <button
-                      type="button"
-                      className="ms-hero-switcher-item"
-                      onClick={() => void handleChromeNativeCast()}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
-                        <Cast size={14} color="#64d2ff" />
-                        <span>Buscar TV / Chromecast (Chrome)</span>
-                      </span>
-                    </button>
-                    <div className="ms-cast-divider" />
-                  </>
-                )}
+                <button
+                  type="button"
+                  className="ms-hero-switcher-item"
+                  onClick={() => void handleChromeNativeCast()}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                    <Cast size={14} color="#38bdf8" />
+                    <span>Transmitir a Chromecast / Google TV</span>
+                  </span>
+                </button>
+                <div className="ms-cast-divider" />
 
-                {connectedCastCode ? (
+                {googleCastDeviceName || connectedCastCode ? (
                   <div className="ms-cast-connected" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
                       <span>
-                        📺 En TV <strong>{connectedCastCode}</strong>
+                        📺 En <strong>{googleCastDeviceName || `TV ${connectedCastCode}`}</strong>
                       </span>
                       <button
                         type="button"
@@ -6074,7 +6117,10 @@ export default function MiSenal1() {
                         type="button"
                         className="ms-cast-connect-btn"
                         style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
-                        onClick={() => castSenderBridgeRef.current?.sendAction('PREV', {})}
+                        onClick={() => {
+                          if (googleCastDeviceName) void sendGoogleCastMessage('PREV');
+                          else castSenderBridgeRef.current?.sendAction('PREV', {});
+                        }}
                       >
                         ⏮ Ant
                       </button>
@@ -6082,7 +6128,10 @@ export default function MiSenal1() {
                         type="button"
                         className="ms-cast-connect-btn"
                         style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
-                        onClick={() => castSenderBridgeRef.current?.sendAction('PLAY_PAUSE', {})}
+                        onClick={() => {
+                          if (googleCastDeviceName) void sendGoogleCastMessage('PLAY_PAUSE');
+                          else castSenderBridgeRef.current?.sendAction('PLAY_PAUSE', {});
+                        }}
                       >
                         ⏯ Pausa
                       </button>
@@ -6090,7 +6139,10 @@ export default function MiSenal1() {
                         type="button"
                         className="ms-cast-connect-btn"
                         style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
-                        onClick={() => castSenderBridgeRef.current?.sendAction('NEXT', {})}
+                        onClick={() => {
+                          if (googleCastDeviceName) void sendGoogleCastMessage('NEXT');
+                          else castSenderBridgeRef.current?.sendAction('NEXT', {});
+                        }}
                       >
                         Sig ⏭
                       </button>

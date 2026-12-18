@@ -1,0 +1,201 @@
+/**
+ * Google Cast Official Sender + Custom Web Receiver Bridge for youapptv
+ * Application ID: 05278D52 -> Receiver URL: https://youapptv.com/tele
+ * Custom Namespace: urn:x-cast:com.youapptv.wave
+ */
+
+export const YOUAPP_CAST_APP_ID = '05278D52';
+export const YOUAPP_CAST_NAMESPACE = 'urn:x-cast:com.youapptv.wave';
+
+export interface CastWaveTrack {
+  videoId: string;
+  title: string;
+  channelName: string;
+}
+
+export interface CastWavePayload {
+  signalName: string;
+  tracks: CastWaveTrack[];
+  startIndex: number;
+}
+
+let senderLoadPromise: Promise<boolean> | null = null;
+let senderInitialized = false;
+
+export function loadGoogleCastSenderSdk(): Promise<boolean> {
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  const win = window as any;
+  if (senderInitialized && win.cast?.framework?.CastContext) {
+    return Promise.resolve(true);
+  }
+  if (senderLoadPromise) return senderLoadPromise;
+
+  senderLoadPromise = new Promise<boolean>((resolve) => {
+    const finishInit = () => {
+      try {
+        const cast = (window as any).cast;
+        const chrome = (window as any).chrome;
+        if (!cast?.framework?.CastContext) {
+          resolve(false);
+          return;
+        }
+        if (!senderInitialized) {
+          cast.framework.CastContext.getInstance().setOptions({
+            receiverApplicationId: YOUAPP_CAST_APP_ID,
+            autoJoinPolicy: chrome?.cast?.AutoJoinPolicy?.ORIGIN_SCOPED || 'origin_scoped'
+          });
+          senderInitialized = true;
+        }
+        resolve(true);
+      } catch {
+        resolve(false);
+      }
+    };
+
+    if (win.cast?.framework?.CastContext) {
+      finishInit();
+      return;
+    }
+
+    const prevHandler = win.__onGCastApiAvailable;
+    win.__onGCastApiAvailable = (isAvailable: boolean) => {
+      try {
+        if (typeof prevHandler === 'function') prevHandler(isAvailable);
+      } catch {}
+      if (isAvailable) finishInit();
+      else resolve(false);
+    };
+
+    if (!document.getElementById('youapp-google-cast-sender-sdk')) {
+      const script = document.createElement('script');
+      script.id = 'youapp-google-cast-sender-sdk';
+      script.src = 'https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1';
+      script.async = true;
+      script.onerror = () => resolve(false);
+      document.head.appendChild(script);
+    }
+
+    // Timeout de cortesía si el navegador no soporta Google Cast (ej. Safari/Firefox)
+    window.setTimeout(() => {
+      if (!senderInitialized) resolve(Boolean((window as any).cast?.framework?.CastContext));
+    }, 4000);
+  });
+
+  return senderLoadPromise;
+}
+
+export function getActiveGoogleCastSession(): any | null {
+  try {
+    const cast = (window as any).cast;
+    return cast?.framework?.CastContext?.getInstance?.()?.getCurrentSession?.() || null;
+  } catch {
+    return null;
+  }
+}
+
+export async function requestGoogleCastSession(): Promise<{ ok: boolean; deviceName?: string; error?: string }> {
+  const loaded = await loadGoogleCastSenderSdk();
+  if (!loaded) {
+    return {
+      ok: false,
+      error: 'Google Cast requiere Google Chrome o Edge en el mismo Wi-Fi que tu Chromecast / Android TV.'
+    };
+  }
+  try {
+    const ctx = (window as any).cast.framework.CastContext.getInstance();
+    await ctx.requestSession();
+    const session = ctx.getCurrentSession();
+    const deviceName = session?.getCastDevice?.()?.friendlyName || 'Tu TV Chromecast';
+    return { ok: true, deviceName };
+  } catch (err: any) {
+    const code = String(err || err?.code || '').toLowerCase();
+    if (code.includes('cancel')) {
+      return { ok: false, error: 'cancelled' };
+    }
+    if (code.includes('no_devices') || code.includes('receiver_unavailable')) {
+      return { ok: false, error: 'No encontramos Chromecast o Google TV activos en tu Wi-Fi.' };
+    }
+    return { ok: false, error: 'No se pudo iniciar la sesión de Google Cast.' };
+  }
+}
+
+export async function sendGoogleCastMessage(action: string, payload: Record<string, unknown> = {}): Promise<boolean> {
+  const session = getActiveGoogleCastSession();
+  if (!session) return false;
+  try {
+    await session.sendMessage(YOUAPP_CAST_NAMESPACE, {
+      action,
+      payload,
+      ts: Date.now()
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function endGoogleCastSession(): void {
+  try {
+    const session = getActiveGoogleCastSession();
+    if (session) session.endSession(true);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Inicializa el Custom Web Receiver de Google Cast dentro de https://youapptv.com/tele
+ * cuando la página es lanzada por un Chromecast / Google TV / Android TV.
+ */
+export function initGoogleCastReceiver(
+  onMessage: (action: string, payload: any) => void
+): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const ua = navigator.userAgent || '';
+  const isCastEnv =
+    /CrKey|Cast|GoogleTV/i.test(ua) ||
+    Boolean((window as any).cast?.framework?.CastReceiverContext) ||
+    new URLSearchParams(window.location.search).get('cast') === '1';
+
+  if (!isCastEnv) return () => {};
+
+  let stopped = false;
+
+  const startContext = () => {
+    if (stopped) return;
+    try {
+      const cast = (window as any).cast;
+      if (!cast?.framework?.CastReceiverContext) return;
+      const context = cast.framework.CastReceiverContext.getInstance();
+      context.addCustomMessageListener(YOUAPP_CAST_NAMESPACE, (event: any) => {
+        const data = typeof event?.data === 'string' ? JSON.parse(event.data) : event?.data;
+        if (data?.action) {
+          onMessage(String(data.action), data.payload || data);
+        }
+      });
+      const options = new cast.framework.CastReceiverOptions();
+      options.disableIdleTimeout = true;
+      options.customNamespaces = {
+        [YOUAPP_CAST_NAMESPACE]: cast.framework.system.MessageType.JSON
+      };
+      context.start(options);
+    } catch {
+      // ignore if not inside a Cast runtime
+    }
+  };
+
+  if ((window as any).cast?.framework?.CastReceiverContext) {
+    startContext();
+  } else if (!document.getElementById('youapp-google-cast-receiver-sdk')) {
+    const script = document.createElement('script');
+    script.id = 'youapp-google-cast-receiver-sdk';
+    script.src = 'https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js';
+    script.async = true;
+    script.onload = startContext;
+    document.head.appendChild(script);
+  }
+
+  return () => {
+    stopped = true;
+  };
+}

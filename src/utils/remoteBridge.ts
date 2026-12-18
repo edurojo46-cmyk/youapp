@@ -35,6 +35,8 @@ export class RemoteBridge {
   private localBc: BroadcastChannel | null = null;
   private processedMessageIds: Set<string> = new Set();
   private pingInterval: any = null;
+  private isSupabaseSubscribed = false;
+  private pendingMessages: any[] = [];
 
   constructor(sessionId: string, mode: 'tv' | 'remote' = 'tv') {
     this.sessionId = sessionId.trim().toLowerCase();
@@ -118,8 +120,12 @@ export class RemoteBridge {
         })
         .subscribe((status: string) => {
           console.log('[Supabase Realtime] Room status:', status);
-          if (status === 'SUBSCRIBED' && this.mode === 'remote') {
-            this.notifyConnected();
+          if (status === 'SUBSCRIBED') {
+            this.isSupabaseSubscribed = true;
+            if (this.mode === 'remote') {
+              this.notifyConnected();
+            }
+            this.flushPendingMessages();
           }
         });
     } catch (err) {
@@ -155,6 +161,7 @@ export class RemoteBridge {
       connection.on('open', () => {
         console.log('[Phone WebRTC] DataChannel open to TV!');
         if (this.onConnectedCallback) this.onConnectedCallback();
+        this.flushPendingMessages();
       });
 
       connection.on('data', (data: any) => {
@@ -212,16 +219,43 @@ export class RemoteBridge {
     this.onConnectedCallback = callback;
   }
 
+  private flushPendingMessages() {
+    if (this.pendingMessages.length === 0) return;
+    const queued = [...this.pendingMessages];
+    if (this.isSupabaseSubscribed || (this.conn && this.conn.open)) {
+      this.pendingMessages = [];
+    }
+    for (const messageData of queued) {
+      if (this.conn && this.conn.open) {
+        try {
+          this.conn.send(messageData);
+        } catch {}
+      }
+      if (this.supabaseRoom && this.isSupabaseSubscribed) {
+        try {
+          this.supabaseRoom.send({
+            type: 'broadcast',
+            event: 'REMOTE_ACTION',
+            payload: messageData
+          });
+        } catch {}
+      }
+    }
+  }
+
   public sendAction(action: string, payload: any = {}) {
     const messageId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     const messageData = { action, payload, messageId, ...payload };
 
     console.log('[RemoteBridge Sending Action]:', action, messageData);
 
+    let sentRealtime = false;
+
     // 1. Enviar vía WebRTC Direct DataChannel (Instantáneo si está abierto)
     if (this.conn && this.conn.open) {
       try {
         this.conn.send(messageData);
+        sentRealtime = true;
       } catch (err) {
         console.warn('WebRTC send error:', err);
       }
@@ -230,16 +264,24 @@ export class RemoteBridge {
       this.connectToPeer(peerId);
     }
 
-    // 2. Enviar vía Supabase Broadcast (Respaldo en tiempo real 100% garantizado)
-    if (this.supabaseRoom) {
+    // 2. Enviar vía Supabase Broadcast (solo cuando SUBSCRIBED; si aún conecta, encolar para no perderlo)
+    if (this.supabaseRoom && this.isSupabaseSubscribed) {
       try {
         this.supabaseRoom.send({
           type: 'broadcast',
           event: 'REMOTE_ACTION',
           payload: messageData
         });
+        sentRealtime = true;
       } catch (err) {
         console.warn('Supabase broadcast send error:', err);
+      }
+    }
+
+    if (!sentRealtime) {
+      this.pendingMessages.push(messageData);
+      if (this.pendingMessages.length > 10) {
+        this.pendingMessages.shift();
       }
     }
 

@@ -1394,30 +1394,28 @@ export default function MiSenal1() {
       : '';
     const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
 
-    window.setTimeout(() => {
-      if (waveTracks.length > 0) {
-        bridge.sendAction('LOAD_WAVE', {
-          signalName: activeSignal?.name || 'Mi Señal',
-          tracks: waveTracks,
-          startIndex
-        });
-      } else if (currentBlock) {
-        const itemAny = currentBlock.contentItem as any;
-        bridge.sendAction('MITV_PLAY_ITEM', {
-          item: {
-            id: currentBlock.id,
-            provider: itemAny.provider || 'youtube',
-            providerId: itemAny.providerId || itemAny.id,
-            title: currentBlock.contentItem.title,
-            author: itemAny.channelTitle || itemAny.channelName || activeSignal?.name || 'Mi Señal',
-            thumbnailUrl: activeBlockThumb,
-            sourceUrl:
-              itemAny.videoUrl ||
-              `https://www.youtube.com/watch?v=${itemAny.providerId || itemAny.id}`
-          }
-        });
-      }
-    }, 650);
+    if (waveTracks.length > 0) {
+      bridge.sendAction('LOAD_WAVE', {
+        signalName: activeSignal?.name || 'Mi Señal',
+        tracks: waveTracks,
+        startIndex
+      });
+    } else if (currentBlock) {
+      const itemAny = currentBlock.contentItem as any;
+      bridge.sendAction('MITV_PLAY_ITEM', {
+        item: {
+          id: currentBlock.id,
+          provider: itemAny.provider || 'youtube',
+          providerId: itemAny.providerId || itemAny.id,
+          title: currentBlock.contentItem.title,
+          author: itemAny.channelTitle || itemAny.channelName || activeSignal?.name || 'Mi Señal',
+          thumbnailUrl: activeBlockThumb,
+          sourceUrl:
+            itemAny.videoUrl ||
+            `https://www.youtube.com/watch?v=${itemAny.providerId || itemAny.id}`
+        }
+      });
+    }
   };
 
   const handleConnectCastCode = (e: React.FormEvent) => {

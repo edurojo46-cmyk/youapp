@@ -72,6 +72,8 @@ export default function TeleReceiverPage() {
   const bridgeRef = useRef<RemoteBridge | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const hudTimerRef = useRef<number | null>(null);
+  const tracksLenRef = useRef(0);
+  tracksLenRef.current = tracks.length;
 
   const currentTrack = tracks[currentIdx] || null;
 
@@ -260,18 +262,20 @@ export default function TeleReceiverPage() {
         return;
       }
       if (action === 'NEXT' || action === 'NEXT_VIDEO' || action === 'CHANNEL_UP') {
-        setCurrentIdx((idx) => (tracks.length > 0 ? (idx + 1) % tracks.length : 0));
+        setCurrentIdx((idx) => (tracksLenRef.current > 0 ? (idx + 1) % tracksLenRef.current : 0));
         setIsPlaying(true);
         return;
       }
       if (action === 'PREV' || action === 'PREV_VIDEO' || action === 'CHANNEL_DOWN') {
-        setCurrentIdx((idx) => (tracks.length > 0 ? (idx - 1 + tracks.length) % tracks.length : 0));
+        setCurrentIdx((idx) =>
+          tracksLenRef.current > 0 ? (idx - 1 + tracksLenRef.current) % tracksLenRef.current : 0
+        );
         setIsPlaying(true);
         return;
       }
       if (action === 'JUMP_INDEX' && typeof payload?.index === 'number') {
         setCurrentIdx((prev) =>
-          tracks.length > 0 ? Math.max(0, Math.min(tracks.length - 1, payload.index)) : prev
+          tracksLenRef.current > 0 ? Math.max(0, Math.min(tracksLenRef.current - 1, payload.index)) : prev
         );
         setIsPlaying(true);
         return;
@@ -329,7 +333,7 @@ export default function TeleReceiverPage() {
       bridge.destroy();
       bridgeRef.current = null;
     };
-  }, [postYtCommand, revealHud, showToast, tracks.length, tvPin]);
+  }, [postYtCommand, revealHud, showToast, tvPin]);
 
   // Escuchar fin de video de YouTube iframe (auto-avance continuo de la Onda en la TV)
   useEffect(() => {

@@ -55,22 +55,12 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload YOUAPP-TV-Android-PiP.apk
+      - name: Upload YOUAPP-TV-Android-PiP-Debug.apk
         uses: actions/upload-artifact@v4
         with:
-          name: YOUAPP-TV-Android-PiP
+          name: YOUAPP-TV-Android-PiP-Debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 30
-
-      - name: Publish direct APK download (GitHub Release)
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk YOUAPP-TV-Android-PiP.apk
-          gh release delete android-pip-latest --yes 2>/dev/null || true
-          gh release create android-pip-latest YOUAPP-TV-Android-PiP.apk \
-            --title "YOUAPP TV Android (PiP nativo)" \
-            --notes "Descarga directa del APK Android con Picture-in-Picture nativo y Share Target."
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          retention-days: 14
 
   build-play-store-aab:
     runs-on: ubuntu-latest
@@ -132,9 +122,15 @@ jobs:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          ANDROID_VERSION_CODE: ${{ github.event.inputs.version_code || '14' }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
           ANDROID_VERSION_NAME: ${{ github.event.inputs.version_name || '1.0.0' }}
         run: |
+          if [ -n "$INPUT_VERSION_CODE" ]; then
+            export ANDROID_VERSION_CODE="$INPUT_VERSION_CODE"
+          else
+            export ANDROID_VERSION_CODE="$((GITHUB_RUN_NUMBER + 20))"
+          fi
+          echo "📦 Using ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE"
           mkdir -p dist
           echo '<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=https://youapptv.com"></head><body style="background:#05070c"></body></html>' > dist/index.html
           npm install --no-save @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
@@ -142,7 +138,7 @@ jobs:
           node scripts/android/patch-android-pip.mjs
           npx cap sync android
 
-      - name: Build Signed Play Store Bundle (.aab)
+      - name: Build Signed Play Store Bundle (.aab) & Direct Signed APK (.apk)
         if: steps.keystore.outputs.has_keystore == 'true'
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
@@ -155,7 +151,7 @@ jobs:
           export ANDROID_KEY_PASSWORD="$(printf '%s' "$RAW_KEY_PASS" | tr -d '\r\n ')"
           cd android
           chmod +x gradlew
-          ./gradlew bundleRelease
+          ./gradlew bundleRelease assembleRelease
 
       - name: Upload YOUAPP-TV-PlayStore-Release.aab
         if: steps.keystore.outputs.has_keystore == 'true'
@@ -164,3 +160,14 @@ jobs:
           name: YOUAPP-TV-PlayStore-Release-AAB
           path: android/app/build/outputs/bundle/release/app-release.aab
           retention-days: 30
+
+      - name: Publish Signed Direct APK (Update-in-Place, zero uninstall)
+        if: steps.keystore.outputs.has_keystore == 'true'
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk YOUAPP-TV-Android-PiP.apk
+          gh release delete android-pip-latest --yes 2>/dev/null || true
+          gh release create android-pip-latest YOUAPP-TV-Android-PiP.apk \
+            --title "YOUAPP TV Android (Firmado · Actualiza encima)" \
+            --notes "APK oficial firmado con clave permanente + versionCode creciente: se actualiza encima sin desinstalar."
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

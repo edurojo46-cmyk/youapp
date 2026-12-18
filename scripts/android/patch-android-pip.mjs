@@ -273,6 +273,7 @@ console.log('[patch-android-pip] YouAppCastOptionsProvider.java creado (App ID 0
 // 6. Escribir MainActivity.java con PiP 16:9, Share, Cast, TextToSpeech nativo HD y AlarmManager
 const mainActivityJava = `package com.youapptv.app;
 
+import android.Manifest;
 import android.app.AlarmManager;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
@@ -285,7 +286,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
 import android.util.Rational;
@@ -295,7 +298,8 @@ import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
-import java.util.ArrayList;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.mediarouter.app.MediaRouteChooserDialog;
 import androidx.mediarouter.app.MediaRouteControllerDialog;
 import androidx.mediarouter.media.MediaRouteSelector;
@@ -305,19 +309,23 @@ import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
 import com.google.android.gms.cast.framework.SessionManager;
 import com.google.android.gms.cast.framework.SessionManagerListener;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Locale;
+import java.util.concurrent.Executors;
 import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {
     private static final int ALARM_REQ_CODE = 7700;
-    private static final int SPEECH_REQ_CODE = 7710;
+    private static final int MIC_PERM_REQ_CODE = 7711;
     private static final String CAST_NAMESPACE = "urn:x-cast:com.youapptv.wave";
     private String pendingTargetUrl = null;
     private boolean jsBridgeRegistered = false;
     private boolean suppressNextPiP = false;
     private TextToSpeech nativeTts = null;
     private boolean ttsReady = false;
+    private SpeechRecognizer silentSpeechRecognizer = null;
+    private String pendingSpeechLang = "es-AR";
     private CastContext castContext = null;
     private CastSession activeCastSession = null;
     private String pendingCastPayloadJson = null;
@@ -475,6 +483,19 @@ public class MainActivity extends BridgeActivity {
         @JavascriptInterface
         public void startSpeechRecognition(String langTag) {
             runOnUiThread(() -> launchNativeSpeechRecognizer(langTag));
+        }
+
+        @JavascriptInterface
+        public void stopSpeechRecognition() {
+            runOnUiThread(() -> {
+                try {
+                    if (silentSpeechRecognizer != null) {
+                        silentSpeechRecognizer.stopListening();
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            });
         }
 
         @JavascriptInterface
@@ -721,17 +742,83 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void launchNativeSpeechRecognizer(String langTag) {
-        try {
+        pendingSpeechLang = (langTag != null && !langTag.trim().isEmpty()) ? langTag.trim() : "es-AR";
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             suppressNextPiP = true;
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERM_REQ_CODE);
+            return;
+        }
+        startSilentSpeechListening(pendingSpeechLang);
+    }
+
+    private void startSilentSpeechListening(String lang) {
+        try {
+            if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+                dispatchNativeSpeechError("not-allowed");
+                return;
+            }
+            if (silentSpeechRecognizer != null) {
+                try {
+                    silentSpeechRecognizer.destroy();
+                } catch (Exception ignored) {}
+                silentSpeechRecognizer = null;
+            }
+            silentSpeechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            silentSpeechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) {}
+                @Override public void onBeginningOfSpeech() {}
+                @Override public void onRmsChanged(float rmsdB) {}
+                @Override public void onBufferReceived(byte[] buffer) {}
+                @Override public void onEndOfSpeech() {}
+                @Override public void onEvent(int eventType, Bundle params) {}
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    // Opcional: mantenemos limpio hasta el resultado final
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    ArrayList<String> matches = results != null
+                        ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        : null;
+                    if (matches != null && !matches.isEmpty() && matches.get(0) != null && !matches.get(0).trim().isEmpty()) {
+                        dispatchNativeSpeechResult(matches.get(0).trim());
+                    } else {
+                        dispatchNativeSpeechError("no-speech");
+                    }
+                }
+
+                @Override
+                public void onError(int error) {
+                    String code = "no-speech";
+                    if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) code = "not-allowed";
+                    else if (error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT) code = "network";
+                    dispatchNativeSpeechError(code);
+                }
+            });
+
             Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            String lang = (langTag != null && !langTag.trim().isEmpty()) ? langTag.trim() : "es-AR";
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang);
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "Decile a ATLAS qué querés ver o escuchar");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
-            startActivityForResult(intent, SPEECH_REQ_CODE);
+            silentSpeechRecognizer.startListening(intent);
         } catch (Exception e) {
             dispatchNativeSpeechError("not-allowed");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == MIC_PERM_REQ_CODE) {
+            suppressNextPiP = false;
+            if (grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> startSilentSpeechListening(pendingSpeechLang));
+            } else {
+                dispatchNativeSpeechError("not-allowed");
+            }
         }
     }
 
@@ -765,22 +852,6 @@ public class MainActivity extends BridgeActivity {
                 // ignore
             }
         });
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == SPEECH_REQ_CODE) {
-            suppressNextPiP = false;
-            if (resultCode == RESULT_OK && data != null) {
-                ArrayList<String> matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-                if (matches != null && !matches.isEmpty() && matches.get(0) != null && !matches.get(0).trim().isEmpty()) {
-                    dispatchNativeSpeechResult(matches.get(0).trim());
-                    return;
-                }
-            }
-            dispatchNativeSpeechError("no-speech");
-        }
     }
 
     private void setupWebViewBridge() {
@@ -826,12 +897,30 @@ public class MainActivity extends BridgeActivity {
 
     private void initNativeGoogleCast() {
         try {
-            castContext = CastContext.getSharedInstance(this);
-            if (castContext != null) {
-                activeCastSession = castContext.getSessionManager().getCurrentCastSession();
-            }
+            CastContext.getSharedInstance(this, Executors.newSingleThreadExecutor())
+                .addOnSuccessListener(ctx -> {
+                    castContext = ctx;
+                    runOnUiThread(() -> {
+                        try {
+                            if (castContext != null) {
+                                castContext.getSessionManager().addSessionManagerListener(castSessionListener, CastSession.class);
+                                activeCastSession = castContext.getSessionManager().getCurrentCastSession();
+                                if (activeCastSession != null && activeCastSession.isConnected()) {
+                                    notifyCastStateToWeb(true, getCastDeviceName(activeCastSession));
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    });
+                });
         } catch (Exception ignored) {
-            castContext = null;
+            try {
+                castContext = CastContext.getSharedInstance(this);
+                if (castContext != null) {
+                    activeCastSession = castContext.getSessionManager().getCurrentCastSession();
+                }
+            } catch (Exception ignored2) {
+                castContext = null;
+            }
         }
     }
 

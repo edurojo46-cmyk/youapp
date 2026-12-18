@@ -93,7 +93,7 @@ export default function CastModal({ isOpen, onClose, currentChannel }: CastModal
         try {
           const context = window.cast.framework.CastContext.getInstance();
           context.setOptions({
-            receiverApplicationId: 'CC1AD845',
+            receiverApplicationId: '05278D52',
             autoJoinPolicy: window.chrome?.cast?.AutoJoinPolicy?.ORIGIN_SCOPED || 'origin_scoped'
           });
           context.addEventListener(

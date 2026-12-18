@@ -102,6 +102,11 @@ export function installAndroidNativeSpeechPolyfill(): void {
     stop() {
       if (!this.active) return;
       this.cleanup();
+      try {
+        win.YouAppAndroidPiP?.stopSpeechRecognition?.();
+      } catch {
+        // ignore
+      }
       if (typeof this.onend === 'function') {
         this.onend();
       }

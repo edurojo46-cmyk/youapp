@@ -67,6 +67,9 @@ export default function TeleReceiverPage() {
   const [volume, setVolume] = useState(85);
   const [loadingStarter, setLoadingStarter] = useState<string | null>(null);
   const [hudVisible, setHudVisible] = useState(true);
+  const [isQuadMode, setIsQuadMode] = useState(false);
+  const [isZenMode, setIsZenMode] = useState(false);
+  const [isSleepMode, setIsSleepMode] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [focusedStarterIdx, setFocusedStarterIdx] = useState(0);
 
@@ -343,6 +346,38 @@ export default function TeleReceiverPage() {
         });
         return;
       }
+      if (action === 'TOGGLE_QUAD') {
+        setIsQuadMode((prev) => {
+          const next = !prev;
+          showToast(next ? '⊞ YOU4 · 4 pantallas activado' : '📺 Pantalla completa');
+          return next;
+        });
+        return;
+      }
+      if (action === 'TOGGLE_ZEN') {
+        setIsZenMode((prev) => {
+          const next = !prev;
+          setHudVisible(!next);
+          showToast(next ? '🎬 Modo Cine' : '📺 Controles visibles');
+          return next;
+        });
+        return;
+      }
+      if (action === 'TOGGLE_SLEEP') {
+        setIsSleepMode((prev) => {
+          const next = !prev;
+          if (next) {
+            postYtCommand('pauseVideo');
+            setIsPlaying(false);
+          } else {
+            postYtCommand('playVideo');
+            setIsPlaying(true);
+          }
+          showToast(next ? '🌙 Modo Reposo' : '☀️ TV activa');
+          return next;
+        });
+        return;
+      }
       if ((action === 'VOICE_ORDER' || action === 'SEARCH_QUERY') && typeof payload?.query === 'string' && payload.query.trim()) {
         const q = payload.query.trim();
         showToast(`🎙️ ATLAS en TV: «${q}»…`);
@@ -570,9 +605,79 @@ export default function TeleReceiverPage() {
     >
       {currentTrack ? (
         <div className="tele-stage">
-          <div ref={ytPlayerContainerRef} className="tele-iframe" />
+          {isQuadMode ? (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gridTemplateRows: '1fr 1fr',
+                gap: 4,
+                background: '#05070c'
+              }}
+            >
+              <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', border: '2px solid rgba(56,189,248,0.75)' }}>
+                <div ref={ytPlayerContainerRef} style={{ width: '100%', height: '100%' }} />
+              </div>
+              {[1, 2, 3].map((offset) => {
+                const t = tracks.length > 1 ? tracks[(currentIdx + offset) % tracks.length] : currentTrack;
+                const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+                return (
+                  <div key={`${t.videoId}-${offset}`} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#0b1020' }}>
+                    <iframe
+                      src={`https://www.youtube.com/embed/${t.videoId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&origin=${origin}`}
+                      title={t.title}
+                      allow="autoplay; encrypted-media"
+                      style={{ width: '100%', height: '100%', border: 0 }}
+                    />
+                    <div
+                      style={{
+                        position: 'absolute',
+                        left: 10,
+                        bottom: 8,
+                        right: 10,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: '#f8fafc',
+                        textShadow: '0 1px 6px rgba(0,0,0,0.9)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        pointerEvents: 'none'
+                      }}
+                    >
+                      {t.title}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div ref={ytPlayerContainerRef} className="tele-iframe" />
+          )}
 
-          <div className={`tele-hud-top ${hudVisible ? 'is-visible' : ''}`}>
+          {isSleepMode && (
+            <div
+              style={{
+                position: 'absolute',
+                inset: 0,
+                zIndex: 50,
+                background: 'rgba(2, 4, 10, 0.96)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                color: 'rgba(226,232,240,0.6)'
+              }}
+            >
+              <YouAppOfficialLogo variant="full" height={42} />
+              <div style={{ fontSize: 14, fontWeight: 700 }}>🌙 Modo Reposo · Tocá Reposo en YOU Remote para volver</div>
+            </div>
+          )}
+
+          <div className={`tele-hud-top ${hudVisible && !isZenMode ? 'is-visible' : ''}`}>
             <div className="tele-hud-brand">
               <YouAppOfficialLogo variant="full" height={34} />
               <span className="tele-signal-pill">
@@ -586,7 +691,7 @@ export default function TeleReceiverPage() {
             </div>
           </div>
 
-          <div className={`tele-hud-bottom ${hudVisible ? 'is-visible' : ''}`}>
+          <div className={`tele-hud-bottom ${hudVisible && !isZenMode ? 'is-visible' : ''}`}>
             <div className="tele-now-info">
               <div className="tele-now-title">{currentTrack.title}</div>
               <div className="tele-now-sub">

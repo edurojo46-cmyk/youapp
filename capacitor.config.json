@@ -1,6 +1,6 @@
 {
   "appId": "com.youapptv.app",
-  "appName": "YOUAPP TV",
+  "appName": "youapptv",
   "webDir": "dist",
   "server": {
     "url": "https://youapptv.com",

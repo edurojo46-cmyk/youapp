@@ -132,7 +132,12 @@ import {
 import { HomeRokolaDrawer, type RokolaItemOption } from '../components/tv/HomeRokolaDrawer';
 import { AgeDjModal, AGE_DJ_BANDS, type AgeDjBandOption } from '../components/tv/AgeDjModal';
 import { finalizeMusicWave } from '../lib/tv/atlasMusicWaveFinalizer';
-import { buildCineOroSignal } from '../lib/tv/atlasCineOroEngine';
+import {
+  buildCineOroSignal,
+  parseCineVoiceIntent,
+  type CineOroFilterOptions
+} from '../lib/tv/atlasCineOroEngine';
+import { CineOroSelectorModal } from '../components/tv/CineOroSelectorModal';
 import {
   buildAtlasMood18dSignal,
   buildMood18dIntentFromAi,
@@ -449,6 +454,7 @@ export default function Home() {
   const [buildingTimeMachine, setBuildingTimeMachine] = useState(false);
   const [emotionalModalOpen, setEmotionalModalOpen] = useState(false);
   const [buildingEmotional, setBuildingEmotional] = useState(false);
+  const [cineOroModalOpen, setCineOroModalOpen] = useState(false);
   const [buildingCineOro, setBuildingCineOro] = useState(false);
   const [buildingLatestNews, setBuildingLatestNews] = useState(false);
 
@@ -567,15 +573,16 @@ export default function Home() {
     }
   };
 
-  const handleLaunchCineOro = async () => {
+  const handleLaunchCineOro = async (opts?: CineOroFilterOptions) => {
     if (buildingCineOro || buildingGems || buildingDj) return;
     setBuildingCineOro(true);
+    setCineOroModalOpen(false);
     stopHomeDailyBriefing(setBriefing);
     stopPiperHostLine();
     playAtlasChime('start');
     void speakPiperHostLine('Abriendo la Cinemateca ATLAS con películas y documentales completos.', true);
     try {
-      const res = await buildCineOroSignal(10);
+      const res = await buildCineOroSignal(opts || 10);
       if (res && res.signal) {
         useSignalStore.getState().setSignal(res.signal, { saveToOwn: false });
         void speakPiperHostLine(res.curatorIntro, true);
@@ -2009,6 +2016,25 @@ export default function Home() {
           pushAtlasVoiceTurn('atlas', mood18dIntent.spokenIntro);
           if (!aiSpokeAlready) void speakPiperHostLine(mood18dIntent.spokenIntro, true);
           navigate(`/misenal1?signal=${encodeURIComponent(moodSig.id)}&autoplay=1`);
+          return;
+        }
+      }
+
+      // Cerebro Cine 18D por Voz (época real + género cinéfilo + anti-spam, US$ 0)
+      const cineVoiceIntent = parseCineVoiceIntent(cleanRaw);
+      if (cineVoiceIntent) {
+        setAtlasReplyText('🎬 ATLAS seleccionando tu función en Cine Oro 18D…');
+        const cineRes = await buildCineOroSignal({
+          targetCount: 10,
+          epoca: cineVoiceIntent.epoca,
+          genero: cineVoiceIntent.genero
+        }).catch(() => null);
+        if (cineRes && cineRes.signal.schedule?.length) {
+          useSignalStore.getState().setSignal(cineRes.signal, { saveToOwn: false });
+          setAtlasReplyText(`🎬 ${cineRes.curatorIntro}`);
+          pushAtlasVoiceTurn('atlas', cineRes.curatorIntro);
+          if (!aiSpokeAlready) void speakPiperHostLine(cineRes.curatorIntro, true);
+          navigate(`/misenal1?signal=${encodeURIComponent(cineRes.signal.id)}&autoplay=1`);
           return;
         }
       }
@@ -3786,8 +3812,8 @@ export default function Home() {
                 type="button"
                 className="home-crystal-tile"
                 disabled={buildingCineOro || buildingGems || buildingDj}
-                onClick={() => void handleLaunchCineOro()}
-                title="ATLAS Cinéfilo · Películas y documentales completos verificados (sin tráilers)"
+                onClick={() => setCineOroModalOpen(true)}
+                title="ATLAS Cinéfilo 18D · Elegí época (Estrenos, Modernas, Retro, Clásicos) y género"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
                   <Film size={18} strokeWidth={1.6} />
@@ -4494,6 +4520,13 @@ export default function Home() {
         busy={buildingEmotional}
         onClose={() => setEmotionalModalOpen(false)}
         onLaunch={(design) => void handleLaunchEmotionalOnda(design)}
+      />
+
+      <CineOroSelectorModal
+        open={cineOroModalOpen}
+        busy={buildingCineOro}
+        onClose={() => setCineOroModalOpen(false)}
+        onLaunch={(opts) => void handleLaunchCineOro(opts)}
       />
 
       <HomeRokolaDrawer

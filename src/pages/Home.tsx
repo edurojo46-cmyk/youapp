@@ -3006,6 +3006,9 @@ export default function Home() {
                   <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/senales'); }}>
                     <Radio size={15} /><span>Señales</span>
                   </button>
+                  <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/tele'); }}>
+                    <Tv size={15} /><span>Modo TV Living</span>
+                  </button>
                   <button type="button" onClick={() => { setExploreMenuOpen(false); navigate('/mitv'); }}>
                     <Tv size={15} /><span>MiTV</span>
                   </button>

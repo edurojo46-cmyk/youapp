@@ -5982,6 +5982,21 @@ export default function MiSenal1() {
                     <button
                       type="button"
                       className="ms-top-icon-btn"
+                      onClick={() => setIsCastOpen((v) => !v)}
+                      title="Transmitir a tu TV"
+                      aria-label="Transmitir a tu TV"
+                      style={
+                        connectedCastCode || isCastOpen
+                          ? { color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.55)' }
+                          : undefined
+                      }
+                    >
+                      <Cast size={14} />
+                    </button>
+
+                    <button
+                      type="button"
+                      className="ms-top-icon-btn"
                       onClick={() => setIsStageExpanded((v) => !v)}
                       title={isStageExpanded ? 'Salir de pantalla ampliada' : 'Agrandar pantalla'}
                       aria-label={isStageExpanded ? 'Salir de pantalla ampliada' : 'Agrandar pantalla'}

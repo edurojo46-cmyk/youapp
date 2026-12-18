@@ -397,7 +397,8 @@ export default function MobileRemote() {
             payload: {
               signalName: activeSig?.name || 'Mi Señal',
               tracks: waveTracks,
-              startIndex: 0
+              startIndex: 0,
+              remotePin: activeSessionId
             }
           }
         : ytFallbackId
@@ -406,10 +407,14 @@ export default function MobileRemote() {
               payload: {
                 videoId: ytFallbackId,
                 title: ch?.currentVideoTitle || ch?.title || ch?.name || 'youapptv',
-                channelName: ch?.name || 'youapptv'
+                channelName: ch?.name || 'youapptv',
+                remotePin: activeSessionId
               }
             }
-          : undefined;
+          : {
+              action: 'SYNC_PIN',
+              payload: { remotePin: activeSessionId }
+            };
 
     // Siempre abrir selector Google Cast nativo igual que Mi Señal (App Android / PC Chrome)
     const castRes = await requestGoogleCastSession(initialPayload);

@@ -191,6 +191,12 @@ export default function TeleReceiverPage() {
       setPhoneConnected(true);
       revealHud();
 
+      // Auto-sincronizar PIN de Supabase Realtime (RemoteBridge) si vino dentro del primer mensaje de Google Cast
+      const incomingPin = String(payload?.remotePin || '').replace(/\D/g, '').slice(0, 6);
+      if (incomingPin.length >= 4) {
+        setTvPin((prev) => (prev === incomingPin ? prev : incomingPin));
+      }
+
       if (action === 'LOAD_WAVE' && Array.isArray(payload?.tracks) && payload.tracks.length > 0) {
         const clean: TeleTrackItem[] = payload.tracks
           .map((t: any) => ({
@@ -238,6 +244,7 @@ export default function TeleReceiverPage() {
         setIsPlaying((prev) => {
           const next = !prev;
           postYtCommand(next ? 'playVideo' : 'pauseVideo');
+          showToast(next ? '▶️ Reproduciendo' : '⏸ Pausado');
           return next;
         });
         return;
@@ -245,11 +252,13 @@ export default function TeleReceiverPage() {
       if (action === 'PLAY') {
         setIsPlaying(true);
         postYtCommand('playVideo');
+        showToast('▶️ Reproduciendo');
         return;
       }
       if (action === 'PAUSE') {
         setIsPlaying(false);
         postYtCommand('pauseVideo');
+        showToast('⏸ Pausado');
         return;
       }
       if (action === 'NEXT' || action === 'NEXT_VIDEO' || action === 'CHANNEL_UP' || action === 'NEXT_CHANNEL') {
@@ -454,14 +463,19 @@ export default function TeleReceiverPage() {
             allowFullScreen
             className="tele-iframe"
             onLoad={() => {
-              try {
-                iframeRef.current?.contentWindow?.postMessage(
-                  JSON.stringify({ event: 'listening', id: 1 }),
-                  '*'
-                );
-              } catch {
-                // ignore
-              }
+              const sendHandshake = () => {
+                try {
+                  iframeRef.current?.contentWindow?.postMessage(
+                    JSON.stringify({ event: 'listening', id: 1, channel: 'widget' }),
+                    '*'
+                  );
+                } catch {
+                  // ignore
+                }
+              };
+              sendHandshake();
+              window.setTimeout(sendHandshake, 500);
+              window.setTimeout(sendHandshake, 1500);
             }}
           />
 

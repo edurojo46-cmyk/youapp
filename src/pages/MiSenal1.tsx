@@ -1379,6 +1379,15 @@ export default function MiSenal1() {
       ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
       : '';
     const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+    const remoteSyncPin =
+      accountTvPin ||
+      (() => {
+        try {
+          return localStorage.getItem('youapp_remote_last_pin') || '1234';
+        } catch {
+          return '1234';
+        }
+      })();
     const initialWavePayload =
       waveTracks.length > 0
         ? {
@@ -1386,7 +1395,8 @@ export default function MiSenal1() {
             payload: {
               signalName: activeSignal?.name || 'Mi Señal',
               tracks: waveTracks,
-              startIndex
+              startIndex,
+              remotePin: remoteSyncPin
             }
           }
         : undefined;

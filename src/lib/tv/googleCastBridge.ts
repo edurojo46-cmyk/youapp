@@ -108,6 +108,24 @@ export function getActiveGoogleCastSession(): any | null {
   }
 }
 
+export function getActiveGoogleCastDeviceName(): string | null {
+  if (hasNativeAndroidGoogleCast()) {
+    try {
+      const name = String((window as any).YouAppAndroidPiP?.getGoogleCastDeviceName?.() || '').trim();
+      return name || null;
+    } catch {
+      return null;
+    }
+  }
+  const session = getActiveGoogleCastSession();
+  if (!session) return null;
+  try {
+    return String(session?.getCastDevice?.()?.friendlyName || 'Tu TV Chromecast');
+  } catch {
+    return 'Tu TV Chromecast';
+  }
+}
+
 export async function requestGoogleCastSession(
   initialActionPayload?: { action: string; payload: Record<string, unknown> }
 ): Promise<{ ok: boolean; deviceName?: string; pendingPicker?: boolean; error?: string }> {

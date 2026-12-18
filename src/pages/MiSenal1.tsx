@@ -53,6 +53,7 @@ import {
 import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
 import {
   endGoogleCastSession,
+  getActiveGoogleCastDeviceName,
   loadGoogleCastSenderSdk,
   requestGoogleCastSession,
   sendGoogleCastMessage
@@ -1301,7 +1302,10 @@ export default function MiSenal1() {
   const castSenderBridgeRef = useRef<RemoteBridge | null>(null);
   const castBoxRef = useRef<HTMLDivElement | null>(null);
   const [accountTvPin, setAccountTvPin] = useState<string | null>(null);
-  const [googleCastDeviceName, setGoogleCastDeviceName] = useState<string | null>(null);
+  const [googleCastDeviceName, setGoogleCastDeviceName] = useState<string | null>(() =>
+    getActiveGoogleCastDeviceName()
+  );
+  const lastSyncedCastKeyRef = useRef<string>('');
 
   useEffect(() => {
     let alive = true;
@@ -1329,6 +1333,52 @@ export default function MiSenal1() {
     window.addEventListener('youapp-native-cast-state', onNativeCastState);
     return () => window.removeEventListener('youapp-native-cast-state', onNativeCastState);
   }, []);
+
+  // Sincronización automática estilo YouTube: si el celular cambia de video o señal estando conectado a la TV,
+  // actualiza la TV al instante y pausa el audio local en el teléfono para no duplicar sonido.
+  useEffect(() => {
+    if (!googleCastDeviceName && !connectedCastCode) {
+      lastSyncedCastKeyRef.current = '';
+      return;
+    }
+    const waveTracks = (activeSignal?.schedule || [])
+      .filter((b) => !isWaveThoughtBlock(b))
+      .map((b) => {
+        const ci = b.contentItem as any;
+        return {
+          videoId: ci?.providerId || ci?.id || '',
+          title: b.contentItem?.title || 'Video',
+          channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
+        };
+      })
+      .filter((t) => Boolean(t.videoId));
+    if (waveTracks.length === 0) return;
+
+    const currentVid = currentBlock
+      ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
+      : '';
+    const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+    const syncKey = `${googleCastDeviceName || connectedCastCode}|${activeSignal?.id || ''}|${currentVid}|${waveTracks.length}`;
+    if (lastSyncedCastKeyRef.current === syncKey) return;
+    lastSyncedCastKeyRef.current = syncKey;
+
+    try {
+      void playerRef.current?.pause();
+    } catch {
+      // ignore
+    }
+
+    const payload = {
+      signalName: activeSignal?.name || 'Mi Señal',
+      tracks: waveTracks,
+      startIndex
+    };
+    if (googleCastDeviceName) {
+      void sendGoogleCastMessage('LOAD_WAVE', payload);
+    } else if (connectedCastCode && castSenderBridgeRef.current) {
+      castSenderBridgeRef.current.sendAction('LOAD_WAVE', payload);
+    }
+  }, [googleCastDeviceName, connectedCastCode, activeSignal?.id, activeSignal?.name, activeSignal?.schedule, currentBlock]);
 
 
   useEffect(() => {
@@ -6041,7 +6091,7 @@ export default function MiSenal1() {
                       title="Transmitir a tu TV"
                       aria-label="Transmitir a tu TV"
                       style={
-                        connectedCastCode || isCastOpen
+                        googleCastDeviceName || connectedCastCode || isCastOpen
                           ? { color: '#38bdf8', borderColor: 'rgba(56, 189, 248, 0.55)' }
                           : undefined
                       }
@@ -6246,7 +6296,7 @@ export default function MiSenal1() {
                   return nextMode;
                 });
               }}
-              isCasting={Boolean(isCastOpen || connectedCastCode || isReceivingCast)}
+              isCasting={Boolean(isCastOpen || googleCastDeviceName || connectedCastCode || isReceivingCast)}
               onToggleCast={() => setIsCastOpen((v) => !v)}
               isMutedExternal={isMuted}
               onToggleMuteExternal={() => {
@@ -8976,6 +9026,122 @@ export default function MiSenal1() {
         onClose={() => setThoughtComposerOpen(false)}
         onSubmit={handleInsertWaveThought}
       />
+
+      {(googleCastDeviceName || connectedCastCode) && (
+        <div
+          role="region"
+          aria-label="Control remoto de TV"
+          style={{
+            position: 'fixed',
+            left: '50%',
+            bottom: 'max(14px, env(safe-area-inset-bottom))',
+            transform: 'translateX(-50%)',
+            zIndex: 9500,
+            width: 'min(94vw, 460px)',
+            background: 'linear-gradient(135deg, rgba(10, 16, 30, 0.96), rgba(15, 23, 42, 0.97))',
+            border: '1px solid rgba(56, 189, 248, 0.5)',
+            boxShadow: '0 14px 36px rgba(0, 0, 0, 0.55), 0 0 24px rgba(56, 189, 248, 0.18)',
+            borderRadius: 18,
+            padding: '10px 12px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 8,
+            color: '#f8fafc',
+            backdropFilter: 'blur(14px)',
+            WebkitBackdropFilter: 'blur(14px)'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+              <span style={{ fontSize: 15 }}>📺</span>
+              <div style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12, fontWeight: 800, color: '#7dd3fc', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  Controlando {googleCastDeviceName || `TV ${connectedCastCode}`}
+                </div>
+                <div style={{ fontSize: 11, color: 'rgba(226,232,240,0.72)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  Tocá otro video o hablá con ATLAS para cambiar en la TV
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleDisconnectCast}
+              style={{
+                border: '1px solid rgba(248,113,113,0.45)',
+                background: 'rgba(239,68,68,0.16)',
+                color: '#fecaca',
+                borderRadius: 999,
+                padding: '4px 10px',
+                fontSize: 11,
+                fontWeight: 800,
+                cursor: 'pointer',
+                flexShrink: 0
+              }}
+            >
+              Salir
+            </button>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 8 }}>
+            <button
+              type="button"
+              onClick={() => {
+                if (googleCastDeviceName) void sendGoogleCastMessage('PREV');
+                else castSenderBridgeRef.current?.sendAction('PREV', {});
+              }}
+              style={{
+                padding: '9px 10px',
+                borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#ffffff',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              ⏮ Anterior
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (googleCastDeviceName) void sendGoogleCastMessage('PLAY_PAUSE');
+                else castSenderBridgeRef.current?.sendAction('PLAY_PAUSE', {});
+              }}
+              style={{
+                padding: '9px 10px',
+                borderRadius: 12,
+                border: 'none',
+                background: 'linear-gradient(135deg, #38bdf8, #2563eb)',
+                color: '#ffffff',
+                fontSize: 13,
+                fontWeight: 900,
+                cursor: 'pointer'
+              }}
+            >
+              ⏯ Play / Pausa
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (googleCastDeviceName) void sendGoogleCastMessage('NEXT');
+                else castSenderBridgeRef.current?.sendAction('NEXT', {});
+              }}
+              style={{
+                padding: '9px 10px',
+                borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.14)',
+                background: 'rgba(255,255,255,0.08)',
+                color: '#ffffff',
+                fontSize: 13,
+                fontWeight: 800,
+                cursor: 'pointer'
+              }}
+            >
+              Siguiente ⏭
+            </button>
+          </div>
+        </div>
+      )}
 
       <style>{`
         .ms-container {

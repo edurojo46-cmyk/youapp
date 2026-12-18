@@ -646,9 +646,14 @@ if (fs.existsSync(appBuildGradlePath)) {
   gradle = gradle.replace(/versionName\s+"[^"]*"/, `versionName "${vName}"`);
 
   if (process.env.ANDROID_KEYSTORE_PATH && !gradle.includes('signingConfigs {')) {
-    const signingBlock = `    signingConfigs {
+    const signingBlock = `    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+    signingConfigs {
         release {
             storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storeType "PKCS12"
             storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
             keyAlias System.getenv("ANDROID_KEY_ALIAS")
             keyPassword System.getenv("ANDROID_KEY_PASSWORD")

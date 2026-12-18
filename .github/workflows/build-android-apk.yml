@@ -93,11 +93,14 @@ jobs:
         id: keystore
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/youapptv-upload.jks"
+            echo "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/youapptv-upload.jks"
+            keytool -list -keystore "$RUNNER_TEMP/youapptv-upload.jks" -storetype PKCS12 -storepass "$ANDROID_KEYSTORE_PASSWORD" >/dev/null
             echo "has_keystore=true" >> "$GITHUB_OUTPUT"
             echo "keystore_path=$RUNNER_TEMP/youapptv-upload.jks" >> "$GITHUB_OUTPUT"
+            echo "✅ Keystore PKCS12 verificado con Java 21 keytool."
           else
             echo "has_keystore=false" >> "$GITHUB_OUTPUT"
             echo "ℹ️ Falta secret ANDROID_KEYSTORE_BASE64; se omite firma Release hasta cargar Secrets."

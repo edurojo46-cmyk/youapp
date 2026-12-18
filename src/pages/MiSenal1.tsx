@@ -9063,23 +9063,40 @@ export default function MiSenal1() {
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleDisconnectCast}
-              style={{
-                border: '1px solid rgba(248,113,113,0.45)',
-                background: 'rgba(239,68,68,0.16)',
-                color: '#fecaca',
-                borderRadius: 999,
-                padding: '4px 10px',
-                fontSize: 11,
-                fontWeight: 800,
-                cursor: 'pointer',
-                flexShrink: 0
-              }}
-            >
-              Salir
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => navigate('/remote')}
+                style={{
+                  border: '1px solid rgba(56,189,248,0.55)',
+                  background: 'rgba(56,189,248,0.18)',
+                  color: '#bae6fd',
+                  borderRadius: 999,
+                  padding: '4px 10px',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                YOU Remote
+              </button>
+              <button
+                type="button"
+                onClick={handleDisconnectCast}
+                style={{
+                  border: '1px solid rgba(248,113,113,0.45)',
+                  background: 'rgba(239,68,68,0.16)',
+                  color: '#fecaca',
+                  borderRadius: 999,
+                  padding: '4px 10px',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                Salir
+              </button>
+            </div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: 8 }}>
             <button

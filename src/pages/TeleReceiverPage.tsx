@@ -251,12 +251,12 @@ export default function TeleReceiverPage() {
         postYtCommand('pauseVideo');
         return;
       }
-      if (action === 'NEXT' || action === 'NEXT_VIDEO' || action === 'CHANNEL_UP') {
+      if (action === 'NEXT' || action === 'NEXT_VIDEO' || action === 'CHANNEL_UP' || action === 'NEXT_CHANNEL') {
         setCurrentIdx((idx) => (tracksLenRef.current > 0 ? (idx + 1) % tracksLenRef.current : 0));
         setIsPlaying(true);
         return;
       }
-      if (action === 'PREV' || action === 'PREV_VIDEO' || action === 'CHANNEL_DOWN') {
+      if (action === 'PREV' || action === 'PREV_VIDEO' || action === 'CHANNEL_DOWN' || action === 'PREV_CHANNEL') {
         setCurrentIdx((idx) =>
           tracksLenRef.current > 0 ? (idx - 1 + tracksLenRef.current) % tracksLenRef.current : 0
         );

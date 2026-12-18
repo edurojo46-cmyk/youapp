@@ -26,6 +26,11 @@ import {
 } from 'lucide-react';
 import CastModal from '../components/CastModal';
 import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
+import {
+  getActiveGoogleCastDeviceName,
+  requestGoogleCastSession,
+  sendGoogleCastMessage
+} from '../lib/tv/googleCastBridge';
 import { VERIFIED_24_7_LIVE_CHANNELS, fetchTopViewedVideosByMood } from '../lib/youtube';
 import {
   loadMiTvWorkspace,
@@ -62,7 +67,12 @@ export default function MobileRemote() {
   const [showExtras, setShowExtras] = useState(false);
 
   const [lastAction, setLastAction] = useState<string>('Listo');
-  const [isTvConnected, setIsTvConnected] = useState(false);
+  const [googleCastDeviceName, setGoogleCastDeviceName] = useState<string | null>(() =>
+    getActiveGoogleCastDeviceName()
+  );
+  const [isTvConnected, setIsTvConnected] = useState<boolean>(() =>
+    Boolean(getActiveGoogleCastDeviceName())
+  );
   const [castBanner, setCastBanner] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
@@ -113,6 +123,22 @@ export default function MobileRemote() {
   }, [routeSessionId]);
 
   useEffect(() => {
+    const onNativeCastState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ connected?: boolean; deviceName?: string }>).detail;
+      if (detail?.connected) {
+        const name = detail.deviceName || 'Tu TV Chromecast';
+        setGoogleCastDeviceName(name);
+        setIsTvConnected(true);
+        setCastBanner(`📺 Conectado por Google Cast a ${name}`);
+      } else {
+        setGoogleCastDeviceName(null);
+      }
+    };
+    window.addEventListener('youapp-native-cast-state', onNativeCastState);
+    return () => window.removeEventListener('youapp-native-cast-state', onNativeCastState);
+  }, []);
+
+  useEffect(() => {
     if (!activeSessionId) return;
     try {
       localStorage.setItem('youapp_remote_last_pin', activeSessionId);
@@ -121,7 +147,7 @@ export default function MobileRemote() {
     }
 
     const bridge = new RemoteBridge(activeSessionId, 'remote');
-    setIsTvConnected(false);
+    setIsTvConnected(Boolean(getActiveGoogleCastDeviceName()));
     bridge.notifyConnected();
     bridgeRef.current = bridge;
 
@@ -186,6 +212,9 @@ export default function MobileRemote() {
 
     if (bridgeRef.current) {
       bridgeRef.current.sendAction(action, payload);
+    }
+    if (googleCastDeviceName || getActiveGoogleCastDeviceName()) {
+      void sendGoogleCastMessage(action, payload);
     }
 
     const total = Math.max(1, channels.length);
@@ -259,6 +288,9 @@ export default function MobileRemote() {
   const castItemToTv = (item: MiTvItem) => {
     if (bridgeRef.current) {
       bridgeRef.current.sendAction('MITV_PLAY_ITEM', { item });
+    }
+    if (googleCastDeviceName || getActiveGoogleCastDeviceName()) {
+      void sendGoogleCastMessage('MITV_PLAY_ITEM', { item });
     }
     setSyncedChannel({
       name: item.author || 'YOUAPP TV',
@@ -340,9 +372,19 @@ export default function MobileRemote() {
     }
   };
 
-  const handleQuickCastCurrent = () => {
-    if (!isTvConnected) {
-      // Si todavía no hay una TV/PC vinculada a este PIN, abre el modal de Transmitir / Chromecast / QR
+  const handleQuickCastCurrent = async () => {
+    if (!isTvConnected && !googleCastDeviceName) {
+      const castRes = await requestGoogleCastSession();
+      if (castRes.ok) {
+        if (castRes.deviceName) {
+          setGoogleCastDeviceName(castRes.deviceName);
+          setIsTvConnected(true);
+          setCastBanner(`📺 Conectado por Google Cast a ${castRes.deviceName}`);
+        }
+        return;
+      }
+      if (castRes.error === 'cancelled') return;
+      // Si no hay Google Cast disponible (ej. navegador móvil), abre el modal de PIN / QR
       setShowCastModal(true);
       return;
     }
@@ -430,9 +472,9 @@ export default function MobileRemote() {
             >
               <span
                 className="yr-live-dot"
-                style={{ background: isTvConnected ? '#34d399' : '#f59e0b' }}
+                style={{ background: isTvConnected || googleCastDeviceName ? '#34d399' : '#f59e0b' }}
               />
-              PIN #{activeSessionId}
+              {googleCastDeviceName ? `📺 ${googleCastDeviceName}` : `PIN #${activeSessionId}`}
             </button>
             <button
               type="button"

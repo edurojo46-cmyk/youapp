@@ -50,7 +50,7 @@ import {
   Gem,
   Film
 } from 'lucide-react';
-import { RemoteBridge } from '../utils/remoteBridge';
+import { RemoteBridge, resolveAccountTvPin } from '../utils/remoteBridge';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { generateSurpriseBlock } from '../lib/tv/surpriseGenerator';
 import { YouAppPlayer, type YouAppPlayerHandle } from '../components/player/YouAppPlayer';
@@ -1294,6 +1294,17 @@ export default function MiSenal1() {
   const [myTvCode] = useState(() => String(Math.floor(1000 + Math.random() * 9000)));
   const castSenderBridgeRef = useRef<RemoteBridge | null>(null);
   const castBoxRef = useRef<HTMLDivElement | null>(null);
+  const [accountTvPin, setAccountTvPin] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void resolveAccountTvPin().then((pin) => {
+      if (alive && pin) setAccountTvPin(pin);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const isChromePresentationSupported =
     typeof window !== 'undefined' && 'PresentationRequest' in window;
@@ -1352,11 +1363,10 @@ export default function MiSenal1() {
     }
   };
 
-  const handleConnectCastCode = (e: React.FormEvent) => {
-    e.preventDefault();
-    const code = castTargetCodeInput.replace(/\D/g, '').slice(0, 6);
+  const connectCastToCode = (rawCode: string) => {
+    const code = rawCode.replace(/\D/g, '').slice(0, 6);
     if (code.length < 4) {
-      setCuratedToast('Ingresá el código de 4 dígitos que aparece en la otra pantalla.');
+      setCuratedToast('Ingresá el código de 4 dígitos que aparece en youapptv.com/tele.');
       return;
     }
     castSenderBridgeRef.current?.destroy();
@@ -1364,24 +1374,55 @@ export default function MiSenal1() {
     castSenderBridgeRef.current = bridge;
     setConnectedCastCode(code);
     setIsCastOpen(false);
-    setCuratedToast(`Transmitiendo a TV ${code}.`);
-    if (currentBlock) {
-      const itemAny = currentBlock.contentItem as any;
-      const payloadItem = {
-        id: currentBlock.id,
-        provider: itemAny.provider || 'youtube',
-        providerId: itemAny.providerId || itemAny.id,
-        title: currentBlock.contentItem.title,
-        author: itemAny.channelTitle || itemAny.channelName || activeSignal?.name || 'Mi Señal',
-        thumbnailUrl: activeBlockThumb,
-        sourceUrl:
-          itemAny.videoUrl ||
-          `https://www.youtube.com/watch?v=${itemAny.providerId || itemAny.id}`
-      };
-      window.setTimeout(() => {
-        bridge.sendAction('MITV_PLAY_ITEM', { item: payloadItem });
-      }, 650);
-    }
+    setCuratedToast(`📺 Transmitiendo tu Onda completa a TV ${code}.`);
+
+    // Enviar la Onda completa (todos los videos de la señal + índice actual) + fallback single item
+    const waveTracks = (activeSignal?.schedule || [])
+      .filter((b) => !isWaveThoughtBlock(b))
+      .map((b) => {
+        const ci = b.contentItem as any;
+        return {
+          videoId: ci?.providerId || ci?.id || '',
+          title: b.contentItem?.title || 'Video',
+          channelName: ci?.channelTitle || ci?.channelName || activeSignal?.name || 'youapptv'
+        };
+      })
+      .filter((t) => Boolean(t.videoId));
+
+    const currentVid = currentBlock
+      ? String((currentBlock.contentItem as any)?.providerId || currentBlock.contentItem?.id || '')
+      : '';
+    const startIndex = Math.max(0, waveTracks.findIndex((t) => t.videoId === currentVid));
+
+    window.setTimeout(() => {
+      if (waveTracks.length > 0) {
+        bridge.sendAction('LOAD_WAVE', {
+          signalName: activeSignal?.name || 'Mi Señal',
+          tracks: waveTracks,
+          startIndex
+        });
+      } else if (currentBlock) {
+        const itemAny = currentBlock.contentItem as any;
+        bridge.sendAction('MITV_PLAY_ITEM', {
+          item: {
+            id: currentBlock.id,
+            provider: itemAny.provider || 'youtube',
+            providerId: itemAny.providerId || itemAny.id,
+            title: currentBlock.contentItem.title,
+            author: itemAny.channelTitle || itemAny.channelName || activeSignal?.name || 'Mi Señal',
+            thumbnailUrl: activeBlockThumb,
+            sourceUrl:
+              itemAny.videoUrl ||
+              `https://www.youtube.com/watch?v=${itemAny.providerId || itemAny.id}`
+          }
+        });
+      }
+    }, 650);
+  };
+
+  const handleConnectCastCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    connectCastToCode(castTargetCodeInput);
   };
 
   const handleDisconnectCast = () => {
@@ -6002,33 +6043,81 @@ export default function MiSenal1() {
                 )}
 
                 {connectedCastCode ? (
-                  <div className="ms-cast-connected">
-                    <span>
-                      Transmitiendo a <strong>TV {connectedCastCode}</strong>
-                    </span>
-                    <button
-                      type="button"
-                      className="ms-cast-stop-btn"
-                      onClick={handleDisconnectCast}
-                    >
-                      Desconectar
-                    </button>
+                  <div className="ms-cast-connected" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                      <span>
+                        📺 En TV <strong>{connectedCastCode}</strong>
+                      </span>
+                      <button
+                        type="button"
+                        className="ms-cast-stop-btn"
+                        onClick={handleDisconnectCast}
+                      >
+                        Desconectar
+                      </button>
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        className="ms-cast-connect-btn"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
+                        onClick={() => castSenderBridgeRef.current?.sendAction('PREV', {})}
+                      >
+                        ⏮ Ant
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-cast-connect-btn"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
+                        onClick={() => castSenderBridgeRef.current?.sendAction('PLAY_PAUSE', {})}
+                      >
+                        ⏯ Pausa
+                      </button>
+                      <button
+                        type="button"
+                        className="ms-cast-connect-btn"
+                        style={{ flex: 1, padding: '6px 8px', fontSize: '12px' }}
+                        onClick={() => castSenderBridgeRef.current?.sendAction('NEXT', {})}
+                      >
+                        Sig ⏭
+                      </button>
+                    </div>
                   </div>
                 ) : (
-                  <form className="ms-cast-code-form" onSubmit={handleConnectCastCode}>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={castTargetCodeInput}
-                      onChange={(e) => setCastTargetCodeInput(e.target.value)}
-                      placeholder="Código de TV (ej. 4829)"
-                      aria-label="Código de TV"
-                    />
-                    <button type="submit" className="ms-cast-connect-btn">
-                      Conectar
-                    </button>
-                  </form>
+                  <>
+                    {accountTvPin && (
+                      <>
+                        <button
+                          type="button"
+                          className="ms-hero-switcher-item"
+                          onClick={() => connectCastToCode(accountTvPin)}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '7px' }}>
+                            <Cast size={14} color="#38bdf8" />
+                            <span>Enviar a mi TV (PIN {accountTvPin})</span>
+                          </span>
+                        </button>
+                        <div className="ms-cast-divider" />
+                      </>
+                    )}
+                    <form className="ms-cast-code-form" onSubmit={handleConnectCastCode}>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={castTargetCodeInput}
+                        onChange={(e) => setCastTargetCodeInput(e.target.value)}
+                        placeholder="Código de TV (ej. 4829)"
+                        aria-label="Código de TV"
+                      />
+                      <button type="submit" className="ms-cast-connect-btn">
+                        Conectar
+                      </button>
+                    </form>
+                    <div style={{ fontSize: '11px', color: 'rgba(203, 213, 225, 0.72)', padding: '4px 2px 0' }}>
+                      Abrí <strong>youapptv.com/tele</strong> en tu TV para ver el código.
+                    </div>
+                  </>
                 )}
 
                 <div className="ms-cast-divider" />

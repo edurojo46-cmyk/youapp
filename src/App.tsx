@@ -32,6 +32,7 @@ const SearchLab = lazy(() => import('./pages/SearchLab'));
 const PublicChannel = lazy(() => import('./pages/PublicChannel'));
 const EmbedChannel = lazy(() => import('./pages/EmbedChannel'));
 const MobileRemote = lazy(() => import('./pages/MobileRemote'));
+const TeleReceiverPage = lazy(() => import('./pages/TeleReceiverPage'));
 const MyAlgorithm = lazy(() => import('./pages/MyAlgorithm'));
 const CreateSignal = lazy(() => import('./pages/CreateSignal'));
 const OndaViva = lazy(() => import('./pages/OndaViva'));
@@ -245,6 +246,7 @@ function App() {
         <Route path="/remote/:sessionId" element={<MobileRemote />} />
         <Route path="/r" element={<MobileRemote />} />
         <Route path="/r/:sessionId" element={<MobileRemote />} />
+        <Route path="/tele" element={<TeleReceiverPage />} />
 
         <Route path="/" element={<HomeOrSharedRoute />} />
         <Route path="/you4" element={<ProtectedRoute><LiveZapping forceQuad={true} /></ProtectedRoute>} />

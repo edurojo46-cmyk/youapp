@@ -28,6 +28,7 @@ export interface RokolaItemOption {
 }
 
 export const ROKOLA_GENRES: RokolaItemOption[] = [
+  { id: 'g-joyas', kind: 'genre', code: 'A0', themeKey: 'joyas ocultas', label: 'Joyas Ocultas', subtitle: 'Tesoro curado sin repeticiones', accent: 'cyan', tone: '#facc15', glow: 'rgba(250, 204, 21, 0.30)', thumbVideoId: 'kHPja5eLZdU' },
   { id: 'g-rock', kind: 'genre', code: 'A1', themeKey: 'rock nacional', label: 'Rock Nacional', subtitle: 'Clásicos & en español', tone: '#38bdf8', glow: 'rgba(56, 189, 248, 0.24)', thumbVideoId: 'kHPja5eLZdU' },
   { id: 'g-tango', kind: 'genre', code: 'A2', themeKey: 'tango', label: 'Tango', subtitle: 'Orquestas, voces & Piazzolla', tone: '#f43f5e', glow: 'rgba(244, 63, 94, 0.24)', thumbVideoId: '4CVPiNorbMo' },
   { id: 'g-folklore', kind: 'genre', code: 'A3', themeKey: 'folklore', label: 'Folklore', subtitle: 'Raíz argentina & latam', tone: '#f59e0b', glow: 'rgba(245, 158, 11, 0.22)', thumbVideoId: 'ed9n6WjB_Es' },

@@ -260,6 +260,10 @@ export default function Home() {
     if (buildingGems || buildingDj || items.length === 0) return;
     if (items.length === 1) {
       const single = items[0];
+      if (single.themeKey === 'joyas ocultas') {
+        await handleLaunchHiddenGems();
+        return;
+      }
       if (single.kind === 'artist') {
         setAtlasReplyText(`🎵 Rokola: armando tu Onda de ${single.label}…`);
         await handleAtlasVoiceOrder(`poneme música de ${single.themeKey}`);
@@ -3803,14 +3807,13 @@ export default function Home() {
               <button
                 type="button"
                 className="home-crystal-tile"
-                disabled={buildingGems || buildingDj || buildingSurprise}
-                onClick={() => void handleLaunchHiddenGems()}
-                title="Bóveda de joyas ocultas en vinilo"
+                onClick={() => navigate('/lecturas')}
+                title="Diarios en vivo, noticias escritas y lectura en voz alta"
               >
                 <span className="home-crystal-dot-ring" aria-hidden="true">
-                  <Star size={18} strokeWidth={1.6} />
+                  <BookOpen size={18} strokeWidth={1.6} />
                 </span>
-                <span className="home-crystal-label">{buildingGems ? 'Abriendo…' : 'Joyas'}</span>
+                <span className="home-crystal-label">Lecturas</span>
               </button>
 
               <button

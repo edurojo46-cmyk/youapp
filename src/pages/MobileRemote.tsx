@@ -43,6 +43,8 @@ import {
 import { useStore } from '../store/useStore';
 import { useSignalStore } from '../lib/tv/signalStore';
 import { buildCineOroSignal, parseCineVoiceIntent } from '../lib/tv/atlasCineOroEngine';
+import { buildExquisiteHiddenGemsSignal } from '../lib/tv/atlasMusicDjEngine';
+import { buildAtlasDraftSignal } from '../lib/tv/atlasSignalBuilder';
 
 const QUICK_EMOJIS = ['🔥', '❤️', '👏', '😂', '🍿', '🚀'];
 
@@ -488,6 +490,95 @@ export default function MobileRemote() {
     setShowCastModal(true);
   };
 
+  const [loadingLivingKind, setLoadingLivingKind] = useState<string | null>(null);
+
+  const handleLaunchLivingStarter = async (kind: 'diamante' | 'cine' | 'noticias' | 'joyas') => {
+    if (loadingLivingKind) return;
+    setLoadingLivingKind(kind);
+    const labels: Record<string, string> = {
+      diamante: '💎 Música Diamante',
+      cine: '🎬 Cine Oro',
+      noticias: '📰 Noticias',
+      joyas: '⭐ Joyas Ocultas'
+    };
+    flashAction(`Armando ${labels[kind]}…`);
+    try {
+      let signalName = labels[kind];
+      let tracks: Array<{ videoId: string; title: string; channelName: string }> = [];
+
+      if (kind === 'cine') {
+        const res = await buildCineOroSignal(10).catch(() => null);
+        if (res?.signal?.schedule?.length) {
+          signalName = res.signal.name || '🎬 Cine Oro';
+          tracks = res.signal.schedule
+            .map((b) => {
+              const ci = b.contentItem as any;
+              return {
+                videoId: extractYouTubeId(ci?.providerId || ci?.id || ''),
+                title: String(b.contentItem?.title || 'Película'),
+                channelName: String(ci?.channelTitle || ci?.channelName || 'Cine Oro')
+              };
+            })
+            .filter((t) => Boolean(t.videoId));
+        }
+      } else if (kind === 'noticias') {
+        const draft = await buildAtlasDraftSignal({
+          topic: 'ultimas noticias argentina hoy',
+          style: 'noticias',
+          count: 12,
+          bypassCache: true
+        }).catch(() => null);
+        if (draft?.videos?.length) {
+          signalName = draft.title || '📰 Últimas Noticias';
+          tracks = draft.videos
+            .map((v) => ({
+              videoId: extractYouTubeId(v.videoId || ''),
+              title: String(v.title || 'Noticia'),
+              channelName: String(v.channelName || 'Noticias')
+            }))
+            .filter((t) => Boolean(t.videoId));
+        }
+      } else {
+        const gem = await buildExquisiteHiddenGemsSignal(
+          12,
+          kind === 'diamante' ? 'diamante' : undefined
+        ).catch(() => null);
+        if (gem?.signal?.schedule?.length) {
+          signalName = gem.signal.name || labels[kind];
+          tracks = gem.signal.schedule
+            .map((b) => {
+              const ci = b.contentItem as any;
+              return {
+                videoId: extractYouTubeId(ci?.providerId || ci?.id || ''),
+                title: String(b.contentItem?.title || 'Joya ATLAS'),
+                channelName: String(ci?.channelTitle || ci?.channelName || 'ATLAS DJ')
+              };
+            })
+            .filter((t) => Boolean(t.videoId));
+        }
+      }
+
+      if (tracks.length > 0) {
+        setTvQueueTracks(tracks);
+        setTvCurrentIdx(0);
+        setTvSignalTitle(signalName);
+        await sendAction('LOAD_WAVE', {
+          signalName,
+          tracks,
+          startIndex: 0,
+          remotePin: activeSessionId
+        });
+        flashAction(`📺 ${signalName}`);
+        setCastBanner(`📺 Al aire en tu TV: ${signalName} (${tracks.length})`);
+      } else {
+        // Respaldo: pedirle a /tele que lo arme
+        await sendAction('LAUNCH_STARTER', { kind, remotePin: activeSessionId });
+      }
+    } finally {
+      setLoadingLivingKind(null);
+    }
+  };
+
   const handleRemoteAtlasVoiceCommand = async (rawTranscript: string) => {
     const clean = String(rawTranscript || '').trim();
     if (!clean) return;
@@ -915,32 +1006,37 @@ export default function MobileRemote() {
             marginBottom: 6
           }}
         >
-          {[
+          {([
             { kind: 'diamante', label: '💎 Música' },
             { kind: 'cine', label: '🎬 Cine Oro' },
             { kind: 'noticias', label: '📰 Noticias' },
             { kind: 'joyas', label: '⭐ Joyas' }
-          ].map((item) => (
+          ] as const).map((item) => (
             <button
               key={item.kind}
               type="button"
-              onClick={() => {
-                void sendAction('LAUNCH_STARTER', { kind: item.kind, remotePin: activeSessionId });
-                setCastBanner(`📺 Enviando ${item.label} a tu TV…`);
-              }}
+              disabled={Boolean(loadingLivingKind)}
+              onClick={() => void handleLaunchLivingStarter(item.kind)}
               style={{
                 padding: '8px 4px',
                 borderRadius: 12,
-                border: '1px solid rgba(255,255,255,0.12)',
-                background: 'rgba(255,255,255,0.05)',
+                border:
+                  loadingLivingKind === item.kind
+                    ? '1px solid rgba(56,189,248,0.8)'
+                    : '1px solid rgba(255,255,255,0.12)',
+                background:
+                  loadingLivingKind === item.kind
+                    ? 'rgba(56,189,248,0.22)'
+                    : 'rgba(255,255,255,0.05)',
                 color: '#f1f5f9',
                 fontSize: 11.5,
                 fontWeight: 800,
-                cursor: 'pointer',
-                whiteSpace: 'nowrap'
+                cursor: loadingLivingKind ? 'wait' : 'pointer',
+                whiteSpace: 'nowrap',
+                opacity: loadingLivingKind && loadingLivingKind !== item.kind ? 0.6 : 1
               }}
             >
-              {item.label}
+              {loadingLivingKind === item.kind ? 'Armando…' : item.label}
             </button>
           ))}
         </div>

@@ -11,6 +11,8 @@ import {
   EyeOff,
   Grid,
   List,
+  Mic,
+  MicOff,
   Pause,
   Play,
   Power,
@@ -40,6 +42,7 @@ import {
 } from '../lib/tv/miTvStore';
 import { useStore } from '../store/useStore';
 import { useSignalStore } from '../lib/tv/signalStore';
+import { buildCineOroSignal, parseCineVoiceIntent } from '../lib/tv/atlasCineOroEngine';
 
 const QUICK_EMOJIS = ['🔥', '❤️', '👏', '😂', '🍿', '🚀'];
 
@@ -83,6 +86,9 @@ export default function MobileRemote() {
   const [isCastingUrl, setIsCastingUrl] = useState(false);
   const [castSearchResults, setCastSearchResults] = useState<MiTvItem[]>([]);
   const [chatMessage, setChatMessage] = useState('');
+  const [voiceListening, setVoiceListening] = useState(false);
+  const [voiceStatusText, setVoiceStatusText] = useState<string | null>(null);
+  const voiceRecRef = useRef<any>(null);
   const savedContent = useStore((s) => s.savedContent);
 
   const [channels, setChannels] = useState<any[]>(() => {
@@ -466,6 +472,143 @@ export default function MobileRemote() {
     setShowCastModal(true);
   };
 
+  const handleRemoteAtlasVoiceCommand = async (rawTranscript: string) => {
+    const clean = String(rawTranscript || '').trim();
+    if (!clean) return;
+    const low = clean
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+    setVoiceStatusText(`🎙️ «${clean}»`);
+
+    // 1. Comandos rápidos de control de TV por voz
+    if (/^(pausa|pausar|para|detene|detener|play|reproducir|segui|seguir|reanuda|reanudar)$/.test(low)) {
+      await sendAction('TOGGLE_PLAY');
+      return;
+    }
+    if (/^(siguiente|proximo|otro|pasa|cambiar|cambia|adelante|skip)$/.test(low)) {
+      await sendAction('NEXT_CHANNEL');
+      return;
+    }
+    if (/^(anterior|atras|volve|volver)$/.test(low)) {
+      await sendAction('PREV_CHANNEL');
+      return;
+    }
+    if (/\b(subi|subir|mas fuerte|mas volumen|volumen arriba)\b/.test(low)) {
+      await sendAction('VOLUME_UP');
+      return;
+    }
+    if (/\b(baja|bajar|mas bajo|menos volumen|volumen abajo)\b/.test(low)) {
+      await sendAction('VOLUME_DOWN');
+      return;
+    }
+    if (/\b(silencio|silenciar|mute|mutear|sin sonido|activar sonido)\b/.test(low)) {
+      await sendAction('TOGGLE_MUTE');
+      return;
+    }
+    if (/\b(you\s*4|cuatro pantallas|4 pantallas|mosaico)\b/.test(low)) {
+      await sendAction('TOGGLE_QUAD');
+      return;
+    }
+    if (/\b(modo cine|zen|ocultar controles)\b/.test(low)) {
+      await sendAction('TOGGLE_ZEN');
+      return;
+    }
+    if (/\b(reposo|apagar|descanso|dormir)\b/.test(low)) {
+      await sendAction('TOGGLE_SLEEP');
+      return;
+    }
+
+    // 2. Pedidos de Cine 18D por voz directo a la TV
+    const cineIntent = parseCineVoiceIntent(clean);
+    if (cineIntent) {
+      flashAction('🎬 Armando Cine…');
+      const cineRes = await buildCineOroSignal({
+        targetCount: 10,
+        epoca: cineIntent.epoca,
+        genero: cineIntent.genero
+      }).catch(() => null);
+      if (cineRes?.signal?.schedule?.length) {
+        const tracks = cineRes.signal.schedule
+          .map((b) => {
+            const ci = b.contentItem as any;
+            return {
+              videoId: ci?.providerId || ci?.id || '',
+              title: b.contentItem?.title || 'Película',
+              channelName: ci?.channelTitle || ci?.channelName || 'Cine Oro'
+            };
+          })
+          .filter((t) => Boolean(t.videoId));
+        if (tracks.length > 0) {
+          await sendAction('LOAD_WAVE', {
+            signalName: cineRes.signal.name,
+            tracks,
+            startIndex: 0,
+            remotePin: activeSessionId
+          });
+          setCastBanner(`🎬 En TV: ${cineRes.signal.name}`);
+          return;
+        }
+      }
+    }
+
+    // 3. Cualquier pedido musical, artista o tema -> ATLAS arma la Onda directo en la TV
+    flashAction('🎙️ Enviando a TV…');
+    await sendAction('VOICE_ORDER', { query: clean, remotePin: activeSessionId });
+    setCastBanner(`🎙️ ATLAS en TV: «${clean}»`);
+  };
+
+  const handleToggleRemoteVoice = () => {
+    if (voiceListening) {
+      try {
+        voiceRecRef.current?.stop?.();
+      } catch {
+        // ignore
+      }
+      setVoiceListening(false);
+      return;
+    }
+    const SpeechRec =
+      typeof window !== 'undefined'
+        ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+        : null;
+    if (!SpeechRec) {
+      flashAction('Usá el buscador abajo');
+      setVoiceStatusText('Micrófono no disponible en este navegador.');
+      return;
+    }
+    try {
+      const rec = new SpeechRec();
+      rec.lang = 'es-AR';
+      rec.continuous = false;
+      rec.interimResults = false;
+      rec.onstart = () => {
+        setVoiceListening(true);
+        setVoiceStatusText('Escuchando… decile a ATLAS qué poner en tu TV');
+      };
+      rec.onresult = (ev: any) => {
+        const transcript = String(ev?.results?.[0]?.[0]?.transcript || '').trim();
+        setVoiceListening(false);
+        if (transcript) {
+          void handleRemoteAtlasVoiceCommand(transcript);
+        }
+      };
+      rec.onerror = () => {
+        setVoiceListening(false);
+        setVoiceStatusText('No te escuché bien, tocá de nuevo para hablar.');
+      };
+      rec.onend = () => {
+        setVoiceListening(false);
+      };
+      voiceRecRef.current = rec;
+      rec.start();
+    } catch {
+      setVoiceListening(false);
+      setVoiceStatusText('No se pudo activar el micrófono.');
+    }
+  };
+
   const handleCommitPin = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pinDraft.replace(/\D/g, '').slice(0, 6);
@@ -586,6 +729,46 @@ export default function MobileRemote() {
             {isQuadActive ? ' · YOU4 activo' : ''}
           </p>
         </section>
+
+        {/* MICRÓFONO ATLAS VOZ DIRECTO PARA LA TV */}
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, margin: '4px 0 8px' }}>
+          <button
+            type="button"
+            onClick={handleToggleRemoteVoice}
+            aria-label={voiceListening ? 'Detener micrófono ATLAS' : 'Hablar con ATLAS para tu TV'}
+            style={{
+              width: '100%',
+              padding: '11px 14px',
+              borderRadius: 999,
+              border: voiceListening
+                ? '1px solid rgba(56, 189, 248, 0.9)'
+                : '1px solid rgba(56, 189, 248, 0.38)',
+              background: voiceListening
+                ? 'linear-gradient(135deg, rgba(14, 165, 233, 0.38), rgba(37, 99, 235, 0.42))'
+                : 'linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(37, 99, 235, 0.14))',
+              boxShadow: voiceListening
+                ? '0 0 22px rgba(56, 189, 248, 0.45)'
+                : '0 6px 18px rgba(0, 0, 0, 0.28)',
+              color: '#f0f9ff',
+              fontSize: 13,
+              fontWeight: 800,
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              transition: 'all 0.18s ease'
+            }}
+          >
+            {voiceListening ? <MicOff size={16} color="#7dd3fc" /> : <Mic size={16} color="#38bdf8" />}
+            <span>{voiceListening ? 'Escuchando… hablá ahora' : 'ATLAS Voz · Pedí música, cine o controlá la TV'}</span>
+          </button>
+          {voiceStatusText && (
+            <div style={{ fontSize: 11.5, color: '#93c5fd', textAlign: 'center', maxWidth: '100%' }}>
+              {voiceStatusText}
+            </div>
+          )}
+        </div>
 
         {/* RUEDA TÁCTIL ESTILO APPLE TV SIRI REMOTE */}
         <section className="yr-wheel-wrap" aria-label="Control direccional y reproducción">

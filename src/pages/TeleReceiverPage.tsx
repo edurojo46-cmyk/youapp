@@ -417,7 +417,6 @@ export default function TeleReceiverPage() {
 
     bridge.onConnected(() => {
       setPhoneConnected(true);
-      showToast('📱 Celular vinculado a esta TV');
     });
 
     bridge.onAction(handleIncomingTvAction);

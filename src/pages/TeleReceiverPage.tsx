@@ -135,7 +135,7 @@ export default function TeleReceiverPage() {
   }, []);
 
   const launchStarter = useCallback(
-    async (kind: 'diamante' | 'joyas' | 'cine') => {
+    async (kind: 'diamante' | 'joyas' | 'cine' | 'noticias') => {
       if (loadingStarter) return;
       setLoadingStarter(kind);
       try {
@@ -143,13 +143,31 @@ export default function TeleReceiverPage() {
         let title = 'youapptv Living';
         if (kind === 'cine') {
           const cine = await buildCineOroSignal(10).catch(() => null);
-          if (cine?.schedule?.length) {
-            title = cine.name || '🎬 Cine Oro';
-            list = cine.schedule
+          const cineSchedule = cine?.signal?.schedule || [];
+          if (cineSchedule.length) {
+            title = cine?.signal?.name || '🎬 Cine Oro';
+            list = cineSchedule
               .map((b) => ({
                 videoId: extractYoutubeId((b.contentItem as any)?.providerId || b.contentItem?.id),
                 title: String(b.contentItem?.title || 'Película'),
                 channelName: String((b.contentItem as any)?.channelTitle || (b.contentItem as any)?.channelName || 'Cine Oro')
+              }))
+              .filter((t) => Boolean(t.videoId));
+          }
+        } else if (kind === 'noticias') {
+          const draft = await buildAtlasDraftSignal({
+            topic: 'ultimas noticias argentina hoy',
+            style: 'noticias',
+            count: 12,
+            bypassCache: true
+          }).catch(() => null);
+          if (draft?.videos?.length) {
+            title = draft.title || '📰 Últimas Noticias';
+            list = draft.videos
+              .map((v) => ({
+                videoId: extractYoutubeId(v.videoId),
+                title: String(v.title || 'Noticia'),
+                channelName: String(v.channelName || 'Noticias')
               }))
               .filter((t) => Boolean(t.videoId));
           }
@@ -346,6 +364,37 @@ export default function TeleReceiverPage() {
         });
         return;
       }
+      if (action === 'LAUNCH_STARTER') {
+        const k = String(payload?.kind || 'diamante');
+        if (k === 'cine' || k === 'joyas' || k === 'noticias' || k === 'diamante') {
+          showToast(
+            k === 'cine'
+              ? '🎬 Cargando Cine Oro…'
+              : k === 'noticias'
+                ? '📰 Cargando Últimas Noticias…'
+                : k === 'joyas'
+                  ? '⭐ Cargando Joyas Ocultas…'
+                  : '💎 Cargando Música Diamante…'
+          );
+          void launchStarter(k);
+        }
+        return;
+      }
+      if (action === 'QUAD_FOCUS_SLOT') {
+        const slot = Math.max(0, Math.min(3, Number(payload?.slot || 0)));
+        const fullscreen = Boolean(payload?.fullscreen);
+        if (tracksLenRef.current > 1 && slot > 0) {
+          setCurrentIdx((idx) => (idx + slot) % tracksLenRef.current);
+          setIsPlaying(true);
+        }
+        if (fullscreen) {
+          setIsQuadMode(false);
+          showToast(`📺 Pantalla ${slot + 1} en pantalla completa`);
+        } else {
+          showToast(`🔊 Audio en pantalla ${slot + 1}`);
+        }
+        return;
+      }
       if (action === 'TOGGLE_QUAD') {
         setIsQuadMode((prev) => {
           const next = !prev;
@@ -417,6 +466,15 @@ export default function TeleReceiverPage() {
 
     bridge.onConnected(() => {
       setPhoneConnected(true);
+      if (tracksLenRef.current > 0) {
+        bridge.sendAction('SYNC_TELE_STATE', {
+          signalTitle,
+          currentIdx,
+          isPlaying,
+          isQuadMode,
+          tracks: tracks.slice(0, 30)
+        });
+      }
     });
 
     bridge.onAction(handleIncomingTvAction);
@@ -426,6 +484,18 @@ export default function TeleReceiverPage() {
       bridgeRef.current = null;
     };
   }, [handleIncomingTvAction, showToast, tvPin]);
+
+  // Espejo en vivo hacia YOU Remote: cada vez que cambia el video, la señal o YOU4, sincronizar el celular
+  useEffect(() => {
+    if (!bridgeRef.current || tracks.length === 0) return;
+    bridgeRef.current.sendAction('SYNC_TELE_STATE', {
+      signalTitle,
+      currentIdx,
+      isPlaying,
+      isQuadMode,
+      tracks: tracks.slice(0, 30)
+    });
+  }, [tracks, currentIdx, signalTitle, isPlaying, isQuadMode]);
 
   // Escuchar fin de video de YouTube iframe (auto-avance continuo de la Onda en la TV)
   useEffect(() => {

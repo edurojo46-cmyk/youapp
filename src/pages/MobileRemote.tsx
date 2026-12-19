@@ -89,6 +89,10 @@ export default function MobileRemote() {
   const [voiceListening, setVoiceListening] = useState(false);
   const [voiceStatusText, setVoiceStatusText] = useState<string | null>(null);
   const voiceRecRef = useRef<any>(null);
+  const [tvQueueTracks, setTvQueueTracks] = useState<Array<{ videoId: string; title: string; channelName: string }>>([]);
+  const [tvCurrentIdx, setTvCurrentIdx] = useState(0);
+  const [tvSignalTitle, setTvSignalTitle] = useState<string | null>(null);
+  const [showTvQueue, setShowTvQueue] = useState(false);
   const savedContent = useStore((s) => s.savedContent);
 
   const [channels, setChannels] = useState<any[]>(() => {
@@ -163,6 +167,15 @@ export default function MobileRemote() {
     });
 
     bridge.onAction((action, payload) => {
+      if (action === 'SYNC_TELE_STATE' && Array.isArray(payload?.tracks)) {
+        setIsTvConnected(true);
+        setTvQueueTracks(payload.tracks);
+        if (typeof payload.currentIdx === 'number') setTvCurrentIdx(payload.currentIdx);
+        if (typeof payload.signalTitle === 'string') setTvSignalTitle(payload.signalTitle);
+        if (typeof payload.isPlaying === 'boolean') setIsPlaying(payload.isPlaying);
+        if (typeof payload.isQuadMode === 'boolean') setIsQuadActive(payload.isQuadMode);
+        return;
+      }
       if (action === 'SYNC_STATE' && payload?.channel) {
         setIsTvConnected(true);
         setSyncedChannel(payload.channel);
@@ -718,17 +731,197 @@ export default function MobileRemote() {
         )}
         <section className="yr-display">
           <div className="yr-display-top">
-            <span className="yr-display-kicker">EN TU TELEVISOR</span>
-            <span className="yr-action-pill">{lastAction}</span>
+            <span className="yr-display-kicker">
+              {tvSignalTitle ? `📺 ${tvSignalTitle}` : 'EN TU TELEVISOR'}
+            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {tvQueueTracks.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setShowTvQueue((v) => !v)}
+                  style={{
+                    border: '1px solid rgba(56,189,248,0.45)',
+                    background: showTvQueue ? 'rgba(56,189,248,0.28)' : 'rgba(56,189,248,0.12)',
+                    color: '#bae6fd',
+                    borderRadius: 999,
+                    padding: '2px 8px',
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    cursor: 'pointer'
+                  }}
+                >
+                  Cola ({tvQueueTracks.length})
+                </button>
+              )}
+              <span className="yr-action-pill">{lastAction}</span>
+            </div>
           </div>
           <h2 className="yr-display-title">
-            {syncedChannel?.currentVideoTitle || syncedChannel?.name || `Sesión #${activeSessionId}`}
+            {tvQueueTracks[tvCurrentIdx]?.title ||
+              syncedChannel?.currentVideoTitle ||
+              syncedChannel?.name ||
+              `Sesión #${activeSessionId}`}
           </h2>
           <p className="yr-display-sub">
-            CH {String(channelIdx + 1).padStart(2, '0')} · {syncedChannel?.name || 'YOUAPP TV'}
+            {tvQueueTracks[tvCurrentIdx]
+              ? `${tvQueueTracks[tvCurrentIdx].channelName} · ${tvCurrentIdx + 1} / ${tvQueueTracks.length}`
+              : `CH ${String(channelIdx + 1).padStart(2, '0')} · ${syncedChannel?.name || 'YOUAPP TV'}`}
             {isQuadActive ? ' · YOU4 activo' : ''}
           </p>
         </section>
+
+        {/* COLA EN VIVO DE LA TV (SALTAR CON 1 TOQUE) */}
+        {showTvQueue && tvQueueTracks.length > 0 && (
+          <div
+            style={{
+              maxHeight: 190,
+              overflowY: 'auto',
+              borderRadius: 14,
+              border: '1px solid rgba(255,255,255,0.12)',
+              background: 'rgba(10, 15, 28, 0.92)',
+              padding: 6,
+              marginBottom: 8,
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4
+            }}
+          >
+            {tvQueueTracks.map((t, idx) => {
+              const active = idx === tvCurrentIdx;
+              return (
+                <button
+                  key={`${t.videoId}-${idx}`}
+                  type="button"
+                  onClick={() => {
+                    setTvCurrentIdx(idx);
+                    void sendAction('JUMP_INDEX', { index: idx });
+                  }}
+                  style={{
+                    textAlign: 'left',
+                    padding: '7px 10px',
+                    borderRadius: 10,
+                    border: active ? '1px solid rgba(56,189,248,0.65)' : '1px solid transparent',
+                    background: active ? 'rgba(56,189,248,0.18)' : 'rgba(255,255,255,0.03)',
+                    color: active ? '#e0f2fe' : '#cbd5e1',
+                    fontSize: 12,
+                    fontWeight: active ? 800 : 600,
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8
+                  }}
+                >
+                  <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {active ? '▶ ' : `${idx + 1}. `}
+                    {t.title}
+                  </span>
+                  <small style={{ opacity: 0.65, flexShrink: 0, fontSize: 10.5 }}>
+                    {t.channelName.slice(0, 14)}
+                  </small>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* 4 ACCESOS 1-TOQUE LIVING DIRECTO A LA TV */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+            gap: 6,
+            marginBottom: 6
+          }}
+        >
+          {[
+            { kind: 'diamante', label: '💎 Música' },
+            { kind: 'cine', label: '🎬 Cine Oro' },
+            { kind: 'noticias', label: '📰 Noticias' },
+            { kind: 'joyas', label: '⭐ Joyas' }
+          ].map((item) => (
+            <button
+              key={item.kind}
+              type="button"
+              onClick={() => {
+                void sendAction('LAUNCH_STARTER', { kind: item.kind, remotePin: activeSessionId });
+                setCastBanner(`📺 Enviando ${item.label} a tu TV…`);
+              }}
+              style={{
+                padding: '8px 4px',
+                borderRadius: 12,
+                border: '1px solid rgba(255,255,255,0.12)',
+                background: 'rgba(255,255,255,0.05)',
+                color: '#f1f5f9',
+                fontSize: 11.5,
+                fontWeight: 800,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+
+        {/* SELECTOR DE AUDIO / PANTALLA PARA YOU4 */}
+        {isQuadActive && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 6,
+              padding: '7px 10px',
+              marginBottom: 8,
+              borderRadius: 12,
+              border: '1px solid rgba(236, 72, 153, 0.45)',
+              background: 'rgba(236, 72, 153, 0.12)'
+            }}
+          >
+            <span style={{ fontSize: 11, fontWeight: 800, color: '#fbcfe8' }}>YOU4 Audio:</span>
+            <div style={{ display: 'flex', gap: 5 }}>
+              {[0, 1, 2, 3].map((slot) => (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => void sendAction('QUAD_FOCUS_SLOT', { slot, fullscreen: false })}
+                  style={{
+                    width: 30,
+                    height: 28,
+                    borderRadius: 8,
+                    border: '1px solid rgba(255,255,255,0.22)',
+                    background: slot === 0 ? 'rgba(56,189,248,0.35)' : 'rgba(255,255,255,0.08)',
+                    color: '#ffffff',
+                    fontSize: 12,
+                    fontWeight: 900,
+                    cursor: 'pointer'
+                  }}
+                  title={`Escuchar pantalla ${slot + 1}`}
+                >
+                  {slot + 1}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => void sendAction('QUAD_FOCUS_SLOT', { slot: 0, fullscreen: true })}
+                style={{
+                  padding: '0 8px',
+                  height: 28,
+                  borderRadius: 8,
+                  border: '1px solid rgba(56,189,248,0.5)',
+                  background: 'rgba(56,189,248,0.2)',
+                  color: '#bae6fd',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                Full
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* MICRÓFONO ATLAS VOZ DIRECTO PARA LA TV */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, margin: '4px 0 8px' }}>

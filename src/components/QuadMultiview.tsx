@@ -67,20 +67,21 @@ function extractYouTubeId(urlOrId?: string): string {
 function buildQuadEmbedUrl(videoUrl: string, isMuted: boolean): string {
   if (!videoUrl) return 'https://www.youtube.com/embed/hw4uHyct4vg?autoplay=1&mute=1&controls=1&rel=0&playsinline=1';
 
+  const qParam = isMuted ? '&vq=small' : '';
   // 1. Si es lista de reproducción de canal
   if (videoUrl.includes('videoseries') || videoUrl.includes('list=')) {
     const listMatch = videoUrl.match(/list=([^&#?]+)/);
     const listId = listMatch ? listMatch[1] : '';
-    return `https://www.youtube.com/embed/videoseries?list=${listId}&autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&loop=1&playsinline=1`;
+    return `https://www.youtube.com/embed/videoseries?list=${listId}&autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&loop=1&playsinline=1${qParam}`;
   }
 
   // 2. Si es video normal
   const vid = extractYouTubeId(videoUrl);
   if (!vid) {
-    return `https://www.youtube.com/embed/hw4uHyct4vg?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&playsinline=1`;
+    return `https://www.youtube.com/embed/hw4uHyct4vg?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&playsinline=1${qParam}`;
   }
 
-  return `https://www.youtube.com/embed/${vid}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&playsinline=1`;
+  return `https://www.youtube.com/embed/${vid}?autoplay=1&mute=${isMuted ? 1 : 0}&controls=1&rel=0&playsinline=1${qParam}`;
 }
 
 export default function QuadMultiview({
@@ -151,7 +152,7 @@ export default function QuadMultiview({
 
       {/* Cuadrícula 2x2 */}
       <div className="quad-grid">
-        {quadIndices.map((channelIdx, quadPos) => {
+        {quadIndices.slice(0, 4).map((channelIdx, quadPos) => {
           const ch = channelPool[channelIdx % channelPool.length] || PERMANENT_24_7_STREAMS[quadPos % 4];
           const isAudioActive = activeAudioQuad === quadPos;
           const isDirect = ch?.videoUrl && (ch.videoUrl.includes('.mp4') || ch.videoUrl.includes('.m3u8') || ch.videoUrl.includes('.webm'));

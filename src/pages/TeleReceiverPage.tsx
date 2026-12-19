@@ -603,58 +603,80 @@ export default function TeleReceiverPage() {
       onClick={revealHud}
     >
       {currentTrack ? (
-        <div className="tele-stage">
-          {isQuadMode ? (
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gridTemplateRows: '1fr 1fr',
-                gap: 4,
-                background: '#05070c'
-              }}
-            >
-              <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', border: '2px solid rgba(56,189,248,0.75)' }}>
-                <div ref={ytPlayerContainerRef} style={{ width: '100%', height: '100%' }} />
-              </div>
-              {[1, 2, 3].map((offset) => {
-                const t = tracks.length > 1 ? tracks[(currentIdx + offset) % tracks.length] : currentTrack;
-                const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
-                return (
-                  <div key={`${t.videoId}-${offset}`} style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden', background: '#0b1020' }}>
-                    <iframe
-                      src={`https://www.youtube.com/embed/${t.videoId}?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1&origin=${origin}`}
-                      title={t.title}
-                      allow="autoplay; encrypted-media"
-                      style={{ width: '100%', height: '100%', border: 0 }}
-                    />
-                    <div
-                      style={{
-                        position: 'absolute',
-                        left: 10,
-                        bottom: 8,
-                        right: 10,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        color: '#f8fafc',
-                        textShadow: '0 1px 6px rgba(0,0,0,0.9)',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        pointerEvents: 'none'
-                      }}
-                    >
-                      {t.title}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
+        <div
+          className="tele-stage"
+          style={
+            isQuadMode
+              ? {
+                  display: 'grid',
+                  gridTemplateColumns: '1fr 1fr',
+                  gridTemplateRows: '1fr 1fr',
+                  gap: 4,
+                  background: '#05070c'
+                }
+              : undefined
+          }
+        >
+          {/* Celda 1 (o pantalla completa): NUNCA se desmonta al activar YOU4 -> 0 ms de recarga y cero reproductor duplicado */}
+          <div
+            style={
+              isQuadMode
+                ? {
+                    position: 'relative',
+                    width: '100%',
+                    height: '100%',
+                    overflow: 'hidden',
+                    border: '2px solid rgba(56,189,248,0.75)'
+                  }
+                : { position: 'absolute', inset: 0 }
+            }
+          >
             <div ref={ytPlayerContainerRef} className="tele-iframe" />
-          )}
+          </div>
+
+          {isQuadMode &&
+            [1, 2, 3].map((offset) => {
+              const t = tracks.length > 1 ? tracks[(currentIdx + offset) % tracks.length] : currentTrack;
+              const origin = typeof window !== 'undefined' ? encodeURIComponent(window.location.origin) : '';
+              return (
+                <div
+                  key={`quad-slot-${offset}`}
+                  style={{
+                    position: 'relative',
+                    width: '100%',
+                    height: '100%',
+                    overflow: 'hidden',
+                    background: '#0b1020'
+                  }}
+                >
+                  <iframe
+                    src={`https://www.youtube.com/embed/${t.videoId}?autoplay=1&mute=1&controls=0&playsinline=1&rel=0&modestbranding=1&vq=small&origin=${origin}`}
+                    title={t.title}
+                    allow="autoplay; encrypted-media"
+                    loading="eager"
+                    style={{ width: '100%', height: '100%', border: 0 }}
+                  />
+                  <div
+                    style={{
+                      position: 'absolute',
+                      left: 10,
+                      bottom: 8,
+                      right: 10,
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: '#f8fafc',
+                      textShadow: '0 1px 6px rgba(0,0,0,0.9)',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      pointerEvents: 'none'
+                    }}
+                  >
+                    {t.title}
+                  </div>
+                </div>
+              );
+            })}
 
           {isSleepMode && (
             <div

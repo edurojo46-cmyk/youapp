@@ -93,7 +93,10 @@ export default function MobileRemote() {
   const [tvCurrentIdx, setTvCurrentIdx] = useState(0);
   const [tvSignalTitle, setTvSignalTitle] = useState<string | null>(null);
   const [showTvQueue, setShowTvQueue] = useState(false);
+  const [sleepRemainingMin, setSleepRemainingMin] = useState<number | null>(null);
+  const sleepTargetTsRef = useRef<number | null>(null);
   const savedContent = useStore((s) => s.savedContent);
+  const saveContent = useStore((s) => s.saveContent);
 
   const [channels, setChannels] = useState<any[]>(() => {
     const mitv = loadMiTvWorkspace();
@@ -622,6 +625,84 @@ export default function MobileRemote() {
     }
   };
 
+  // Temporizador de apagado automático para el sillón (15 / 30 / 60 min -> envía TOGGLE_SLEEP a la TV)
+  useEffect(() => {
+    if (sleepRemainingMin === null) return;
+    const id = window.setInterval(() => {
+      const target = sleepTargetTsRef.current;
+      if (!target) return;
+      const leftMs = target - Date.now();
+      if (leftMs <= 0) {
+        sleepTargetTsRef.current = null;
+        setSleepRemainingMin(null);
+        void sendAction('TOGGLE_SLEEP');
+        setCastBanner('🌙 Apagado automático: TV en modo reposo');
+      } else {
+        setSleepRemainingMin(Math.max(1, Math.ceil(leftMs / 60000)));
+      }
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, [sleepRemainingMin]);
+
+  const handleSetSleepTimer = (minutes: number | null) => {
+    if (!minutes) {
+      sleepTargetTsRef.current = null;
+      setSleepRemainingMin(null);
+      flashAction('Timer cancelado');
+      return;
+    }
+    sleepTargetTsRef.current = Date.now() + minutes * 60_000;
+    setSleepRemainingMin(minutes);
+    flashAction(`🌙 Apaga en ${minutes}m`);
+  };
+
+  const activeTvTrackForSave = (() => {
+    const t = tvQueueTracks[tvCurrentIdx];
+    if (t?.videoId) {
+      return {
+        id: t.videoId,
+        title: t.title || 'Video en TV',
+        channelName: t.channelName || tvSignalTitle || 'youapptv'
+      };
+    }
+    const ch = syncedChannel || channels[channelIdx];
+    const vid =
+      ch?.youtubeVideoId ||
+      ch?.videoId ||
+      extractYouTubeId(ch?.videoUrl || ch?.sourceUrl || '') ||
+      '';
+    if (!vid) return null;
+    return {
+      id: vid,
+      title: ch?.currentVideoTitle || ch?.title || ch?.name || 'Video en TV',
+      channelName: ch?.name || 'youapptv'
+    };
+  })();
+
+  const isCurrentTvTrackSaved = Boolean(
+    activeTvTrackForSave &&
+      savedContent.some((s) => s.id === activeTvTrackForSave.id || s.url?.includes(activeTvTrackForSave.id))
+  );
+
+  const handleSaveCurrentTvItem = () => {
+    if (!activeTvTrackForSave) {
+      flashAction('Sin video activo');
+      return;
+    }
+    saveContent({
+      id: activeTvTrackForSave.id,
+      title: activeTvTrackForSave.title,
+      platform: 'YouTube',
+      creator: activeTvTrackForSave.channelName,
+      category: 'Guardado desde TV',
+      thumbnail: `https://i.ytimg.com/vi/${activeTvTrackForSave.id}/hqdefault.jpg`,
+      url: `https://www.youtube.com/watch?v=${activeTvTrackForSave.id}`,
+      savedAt: new Date().toISOString()
+    });
+    flashAction('❤️ Guardado');
+    setCastBanner(`❤️ «${activeTvTrackForSave.title.slice(0, 34)}» guardado en Mis Listas`);
+  };
+
   const handleCommitPin = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = pinDraft.replace(/\D/g, '').slice(0, 6);
@@ -922,6 +1003,85 @@ export default function MobileRemote() {
             </div>
           </div>
         )}
+
+        {/* BARRA SILLÓN: GUARDAR EN MIS LISTAS + TEMPORIZADOR DE APAGADO */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 6,
+            marginBottom: 8
+          }}
+        >
+          <button
+            type="button"
+            onClick={handleSaveCurrentTvItem}
+            style={{
+              padding: '7px 11px',
+              borderRadius: 12,
+              border: isCurrentTvTrackSaved
+                ? '1px solid rgba(52, 211, 153, 0.6)'
+                : '1px solid rgba(251, 113, 133, 0.45)',
+              background: isCurrentTvTrackSaved
+                ? 'rgba(52, 211, 153, 0.16)'
+                : 'rgba(251, 113, 133, 0.14)',
+              color: isCurrentTvTrackSaved ? '#a7f3d0' : '#fecdd3',
+              fontSize: 11.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {isCurrentTvTrackSaved ? '✓ En Mis Listas' : '❤️ Guardar'}
+          </button>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            {sleepRemainingMin !== null ? (
+              <button
+                type="button"
+                onClick={() => handleSetSleepTimer(null)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: 12,
+                  border: '1px solid rgba(250, 204, 21, 0.55)',
+                  background: 'rgba(250, 204, 21, 0.16)',
+                  color: '#fef08a',
+                  fontSize: 11,
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                🌙 {sleepRemainingMin}m · Cancelar
+              </button>
+            ) : (
+              <>
+                <span style={{ fontSize: 11, color: 'rgba(226,232,240,0.65)', fontWeight: 700 }}>🌙</span>
+                {[15, 30, 60].map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handleSetSleepTimer(m)}
+                    style={{
+                      padding: '6px 8px',
+                      borderRadius: 10,
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      background: 'rgba(255,255,255,0.05)',
+                      color: '#cbd5e1',
+                      fontSize: 11,
+                      fontWeight: 800,
+                      cursor: 'pointer'
+                    }}
+                    title={`Apagar TV automáticamente en ${m} minutos`}
+                  >
+                    {m}m
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        </div>
 
         {/* MICRÓFONO ATLAS VOZ DIRECTO PARA LA TV */}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, margin: '4px 0 8px' }}>

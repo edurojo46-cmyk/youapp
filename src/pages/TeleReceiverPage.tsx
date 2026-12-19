@@ -332,6 +332,22 @@ export default function TeleReceiverPage() {
         setIsPlaying(true);
         return;
       }
+      if (action === 'SEEK_TO' && typeof payload?.seconds === 'number' && Number.isFinite(payload.seconds)) {
+        const targetSec = Math.max(0, Math.floor(payload.seconds));
+        try {
+          if (ytPlayerRef.current && typeof ytPlayerRef.current.seekTo === 'function') {
+            ytPlayerRef.current.seekTo(targetSec, true);
+          } else {
+            iframeRef.current?.contentWindow?.postMessage(
+              JSON.stringify({ event: 'command', func: 'seekTo', args: [targetSec, true] }),
+              '*'
+            );
+          }
+        } catch {
+          // ignore
+        }
+        return;
+      }
       if (action === 'SEEK_BACK' || action === 'SEEK_FORWARD') {
         const delta = action === 'SEEK_BACK' ? -Math.abs(Number(payload?.seconds || 10)) : Math.abs(Number(payload?.seconds || 10));
         postYtCommand('seekTo', [Math.max(0, delta), true]);
@@ -496,6 +512,30 @@ export default function TeleReceiverPage() {
       tracks: tracks.slice(0, 30)
     });
   }, [tracks, currentIdx, signalTitle, isPlaying, isQuadMode]);
+
+  // Enviar progreso (currentTime / duration) cada 1.5s hacia YOU Remote para la barra suave de progreso
+  useEffect(() => {
+    if (!currentTrack?.videoId) return;
+    const id = window.setInterval(() => {
+      if (!bridgeRef.current) return;
+      const p = ytPlayerRef.current;
+      if (!p || typeof p.getCurrentTime !== 'function' || typeof p.getDuration !== 'function') return;
+      try {
+        const cur = Number(p.getCurrentTime() || 0);
+        const dur = Number(p.getDuration() || 0);
+        if (dur > 0) {
+          bridgeRef.current.sendAction('SYNC_TIME', {
+            currentTime: Math.floor(cur),
+            duration: Math.floor(dur),
+            isPlaying
+          });
+        }
+      } catch {
+        // ignore
+      }
+    }, 1500);
+    return () => window.clearInterval(id);
+  }, [currentTrack?.videoId, isPlaying]);
 
   // Escuchar fin de video de YouTube iframe (auto-avance continuo de la Onda en la TV)
   useEffect(() => {

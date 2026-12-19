@@ -95,6 +95,9 @@ export default function MobileRemote() {
   const [tvCurrentIdx, setTvCurrentIdx] = useState(0);
   const [tvSignalTitle, setTvSignalTitle] = useState<string | null>(null);
   const [showTvQueue, setShowTvQueue] = useState(false);
+  const [tvCurrentTimeSec, setTvCurrentTimeSec] = useState(0);
+  const [tvDurationSec, setTvDurationSec] = useState(0);
+  const [seekDraftSec, setSeekDraftSec] = useState<number | null>(null);
   const [sleepRemainingMin, setSleepRemainingMin] = useState<number | null>(null);
   const sleepTargetTsRef = useRef<number | null>(null);
   const savedContent = useStore((s) => s.savedContent);
@@ -172,6 +175,13 @@ export default function MobileRemote() {
     });
 
     bridge.onAction((action, payload) => {
+      if (action === 'SYNC_TIME' && typeof payload?.duration === 'number') {
+        setIsTvConnected(true);
+        if (typeof payload.currentTime === 'number') setTvCurrentTimeSec(payload.currentTime);
+        if (payload.duration > 0) setTvDurationSec(payload.duration);
+        if (typeof payload.isPlaying === 'boolean') setIsPlaying(payload.isPlaying);
+        return;
+      }
       if (action === 'SYNC_TELE_STATE' && Array.isArray(payload?.tracks)) {
         setIsTvConnected(true);
         setTvQueueTracks(payload.tracks);
@@ -716,6 +726,32 @@ export default function MobileRemote() {
     }
   };
 
+  // Interpolación suave local cada 1s para que la barra de progreso se deslice sin saltos
+  useEffect(() => {
+    if (!isPlaying || tvDurationSec <= 0 || seekDraftSec !== null) return;
+    const id = window.setInterval(() => {
+      setTvCurrentTimeSec((prev) => Math.min(tvDurationSec, prev + 1));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isPlaying, tvDurationSec, seekDraftSec]);
+
+  const formatRemoteTime = (sec: number) => {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    return `${m}:${String(r).padStart(2, '0')}`;
+  };
+
+  const commitSeekPosition = (targetSec: number) => {
+    const clean = Math.max(0, Math.min(tvDurationSec || targetSec, Math.floor(targetSec)));
+    setTvCurrentTimeSec(clean);
+    setSeekDraftSec(null);
+    void sendAction('SEEK_TO', { seconds: clean });
+    flashAction(`⏱ ${formatRemoteTime(clean)}`);
+  };
+
   // Temporizador de apagado automático para el sillón (15 / 30 / 60 min -> envía TOGGLE_SLEEP a la TV)
   useEffect(() => {
     if (sleepRemainingMin === null) return;
@@ -940,6 +976,39 @@ export default function MobileRemote() {
               : `CH ${String(channelIdx + 1).padStart(2, '0')} · ${syncedChannel?.name || 'YOUAPP TV'}`}
             {isQuadActive ? ' · YOU4 activo' : ''}
           </p>
+
+          {/* BARRA SUAVE DE PROGRESO PARA ADELANTAR Y RETROCEDER EN LA TV */}
+          {tvDurationSec > 0 && (() => {
+            const displaySec = seekDraftSec !== null ? seekDraftSec : tvCurrentTimeSec;
+            const pct = Math.max(0, Math.min(100, (displaySec / Math.max(1, tvDurationSec)) * 100));
+            return (
+              <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(1, Math.floor(tvDurationSec))}
+                  step={1}
+                  value={Math.min(Math.floor(tvDurationSec), Math.floor(displaySec))}
+                  aria-label="Adelantar o retroceder video en TV"
+                  onChange={(e) => setSeekDraftSec(Number(e.target.value))}
+                  onPointerUp={(e) => commitSeekPosition(Number((e.target as HTMLInputElement).value))}
+                  onTouchEnd={(e) => commitSeekPosition(Number((e.target as HTMLInputElement).value))}
+                  style={{
+                    width: '100%',
+                    height: 6,
+                    cursor: 'pointer',
+                    accentColor: '#38bdf8',
+                    background: `linear-gradient(90deg, #38bdf8 ${pct}%, rgba(255,255,255,0.18) ${pct}%)`,
+                    borderRadius: 999
+                  }}
+                />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, fontWeight: 700, color: 'rgba(226,232,240,0.72)' }}>
+                  <span>{formatRemoteTime(displaySec)}</span>
+                  <span>{formatRemoteTime(tvDurationSec)}</span>
+                </div>
+              </div>
+            );
+          })()}
         </section>
 
         {/* COLA EN VIVO DE LA TV (SALTAR CON 1 TOQUE) */}

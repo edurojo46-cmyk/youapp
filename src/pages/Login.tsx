@@ -241,12 +241,26 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
     }
   };
 
+  const isAndroidApk =
+    typeof window !== 'undefined' && Boolean((window as any).YouAppAndroidPiP);
+
   const handleGoogleLogin = async () => {
     setError(null);
     setSuccess(null);
+    if (isAndroidApk) {
+      setError(
+        'En la app Android ingresá con tu correo y contraseña arriba para que la sesión quede guardada en la app. Si antes entrabas con Google, tocá «¿Olvidaste tu contraseña?» una sola vez para crear tu clave.'
+      );
+      return;
+    }
+    let releaseTimer: number | null = null;
     try {
       setLoading(true);
       reclaimSafeLocalStorageSpace(false);
+      // Timeout anti-tildado: si el usuario vuelve atrás o el navegador cancela la redirección, libera el botón
+      releaseTimer = window.setTimeout(() => {
+        setLoading(false);
+      }, 8000);
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -255,6 +269,7 @@ export default function Login({ social = false }: { social?: boolean } = {}) {
       });
       if (error) throw error;
     } catch (err: any) {
+      if (releaseTimer) window.clearTimeout(releaseTimer);
       setError(translateAuthError(err?.message));
       setLoading(false);
     }
